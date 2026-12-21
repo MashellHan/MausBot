@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import vm from "node:vm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SKIN_IDS } from "../../shared/app-settings";
 import {
   canSkipBlockingLocaleLoad,
@@ -123,5 +123,97 @@ describe("instant boot shell theme and CSP invariants", () => {
     expect(canSkipBlockingLocaleLoad("zh-CN")).toBe(false);
     expect(canSkipBlockingLocaleLoad("zh_CN")).toBe(false);
     expect(canSkipBlockingLocaleLoad("ja")).toBe(false);
+  });
+
+  function runBootThemeHarness(initialStorage: Record<string, string> = {}, nowMs = 200_000) {
+    const source = readFileSync(resolve(ROOT, "public/boot-theme.js"), "utf8");
+    const store = new Map<string, string>(Object.entries(initialStorage));
+    const winMap = new Map<string, Array<(ev: unknown) => void>>(), swMap = new Map<string, Array<(ev: unknown) => void>>();
+    const deletedCaches: string[] = [], reload = vi.fn();
+    let timerFn: (() => void) | null = null, timerCleared = false;
+    const appended: Array<{ attrs: Record<string, string>; children: Array<Record<string, unknown>> }> = [];
+    const shell = {
+      removedAriaHidden: false,
+      removeAttribute: (name: string) => { if (name === "aria-hidden") shell.removedAriaHidden = true; },
+      querySelector: (sel: string) => (sel === "[data-boot-recovery]" ? appended[0] ?? null : null),
+      appendChild: (node: { attrs: Record<string, string>; children: Array<Record<string, unknown>> }) => { appended.push(node); },
+    };
+    const makeEl = (tag: string) => {
+      const node = { tag, attrs: {} as Record<string, string>, style: { cssText: "" }, textContent: "", children: [] as Array<Record<string, unknown>>, setAttribute: (k: string, v: string) => { node.attrs[k] = v; }, appendChild: (c: Record<string, unknown>) => { node.children.push(c); } };
+      return node;
+    };
+    const bindMap = (map: Map<string, Array<(ev: unknown) => void>>) => ({
+      addEventListener: (type: string, fn: (ev: unknown) => void) => { map.set(type, [...(map.get(type) ?? []), fn]); },
+      removeEventListener: (type: string, fn: (ev: unknown) => void) => { map.set(type, (map.get(type) ?? []).filter((f) => f !== fn)); },
+    });
+    const sandbox = {
+      window: {
+        location: { origin: "https://mausbot.mxhan.com", reload },
+        localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } },
+        matchMedia: () => ({ matches: true }),
+        ...bindMap(winMap),
+      } as Record<string, unknown>,
+      navigator: { serviceWorker: bindMap(swMap) },
+      caches: { keys: async () => ["omb-pwa-shell-v29", "omb-pwa-shell-v30", "omb-pwa-assets-v4"], delete: async (key: string) => { deletedCaches.push(key); return true; } },
+      document: {
+        documentElement: { dataset: {} as Record<string, string>, style: { colorScheme: "", setProperty: () => {} } },
+        querySelector: (sel: string) => (sel === "[data-boot-shell]" ? shell : { setAttribute: () => {} }),
+        createElement: makeEl,
+      },
+      setTimeout: (fn: () => void) => { timerFn = fn; return 1; },
+      clearTimeout: () => { timerCleared = true; timerFn = null; },
+      Date: { now: () => nowMs }, performance: { now: () => 10 },
+      URL, Promise, Number, Object, Boolean,
+    };
+    vm.runInNewContext(source, sandbox);
+    return {
+      sandbox, store, reload, deletedCaches, appended, shell,
+      fireSwMessage: (data: unknown) => { for (const fn of swMap.get("message") ?? []) fn({ data }); },
+      fireWindowError: (target: unknown) => { for (const fn of winMap.get("error") ?? []) fn({ target }); },
+      fireWatchdog: () => { timerFn?.(); },
+      isTimerCleared: () => timerCleared,
+    };
+  }
+
+  const flushMicrotasks = async () => { for (let i = 0; i < 8; i += 1) await Promise.resolve(); };
+
+  it("heals stale-asset SW messages before main.tsx runs, and renders Reload UI instead of looping within cooldown", async () => {
+    const first = runBootThemeHarness({}, 200_000);
+    first.fireSwMessage({ type: "omb:stale-asset-reload" });
+    await flushMicrotasks();
+    expect(first.deletedCaches).toEqual(["omb-pwa-shell-v29", "omb-pwa-shell-v30"]);
+    expect(first.reload).toHaveBeenCalledTimes(1);
+    expect(first.store.get("omb-stale-module-reload-at")).toBe("200000");
+
+    const second = runBootThemeHarness({ "omb-stale-module-reload-at": "180000" }, 200_000);
+    second.fireSwMessage({ type: "omb:stale-asset-reload" });
+    expect(second.reload).not.toHaveBeenCalled();
+    expect(second.appended).toHaveLength(1);
+    expect(second.shell.removedAriaHidden).toBe(true);
+    (second.appended[0]!.children[1] as { onclick?: () => void }).onclick?.();
+    await flushMicrotasks();
+    expect(second.deletedCaches).toEqual(["omb-pwa-shell-v29", "omb-pwa-shell-v30"]);
+    expect(second.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("catches failed /assets/* script loads before mount, ignores non-asset/post-mount errors, and disarms watchdog on mount", async () => {
+    const h = runBootThemeHarness({}, 300_000);
+    h.fireWindowError({ tagName: "IMG", src: "https://mausbot.mxhan.com/foo.png" });
+    h.fireWindowError({ tagName: "SCRIPT", src: "https://other.example/assets/x.js" });
+    expect(h.reload).not.toHaveBeenCalled();
+    h.fireWindowError({ tagName: "SCRIPT", getAttribute: (k: string) => (k === "src" ? "/assets/index-old.js" : null) });
+    await flushMicrotasks();
+    expect(h.reload).toHaveBeenCalledTimes(1);
+
+    const slow = runBootThemeHarness({}, 400_000);
+    slow.fireWatchdog();
+    expect(slow.appended).toHaveLength(1);
+
+    const mounted = runBootThemeHarness({}, 400_000);
+    mounted.sandbox.window.__ombBootMounted = true;
+    (mounted.sandbox.window.__ombDisarmBootRecovery as () => void)();
+    expect(mounted.isTimerCleared()).toBe(true);
+    mounted.fireWindowError({ tagName: "SCRIPT", src: "/assets/index-old.js" });
+    expect(mounted.reload).not.toHaveBeenCalled();
   });
 });

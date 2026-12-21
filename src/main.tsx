@@ -51,9 +51,37 @@ applySoftwareRendering();
 applyChatWidth(readChatWidth());
 applyChatTextSize(readChatTextSize());
 startTheme();
+const PAGE_LANGUAGE_BOOT_TIMEOUT_MS = 4_500;
+
+function raceWithTimeout<T>(promise: Promise<T>, timeoutMs: number, fallback: T): Promise<T> {
+  return new Promise<T>((resolve) => {
+    let settled = false;
+    const done = (value: T) => { if (settled) return; settled = true; clearTimeout(timer); resolve(value); };
+    const timer = setTimeout(() => done(fallback), timeoutMs);
+    promise.then(done, () => done(fallback));
+  });
+}
+
+function disarmBootRecovery(): void {
+  const win = window as unknown as { __ombBootMounted?: boolean; __ombDisarmBootRecovery?: () => void };
+  win.__ombBootMounted = true;
+  try { win.__ombDisarmBootRecovery?.(); } catch {}
+}
+
+function StorageAutoHealPending() {
+  return (
+    <div role="status" data-boot-auto-heal="" className="flex min-h-dvh flex-col items-center justify-center gap-3 px-6 text-center text-ink">
+      <p className="text-sm text-ink-secondary">{t("pair.pwa.storageBusy")}</p>
+      <button type="button" onClick={() => location.reload()} className="rounded-full border border-hairline px-4 py-2 text-sm font-medium text-ink">
+        Reload
+      </button>
+    </div>
+  );
+}
+
 const pageLanguage = canSkipBlockingLocaleLoad(startupLocaleTag())
   ? Promise.resolve("en")
-  : loadPageLanguage();
+  : raceWithTimeout(loadPageLanguage(), PAGE_LANGUAGE_BOOT_TIMEOUT_MS, "en");
 
 // The app is its own chunk, so these pages don't parse it. Everywhere else its fetch starts now, alongside the session
 // read, instead of after it. A failed fetch renders as a throw, so PageBoundary offers a reload.
@@ -88,7 +116,7 @@ async function chooseRoot(
   pwaPerf.mark("pwa_config_ready", pwaBoot.status);
   if (pwaBoot.status === "storage-error") {
     if (attemptPwaStorageBootAutoHeal()) {
-      return null;
+      return <StorageAutoHealPending />;
     }
     await pageLanguage;
     pwaPerf.setBootPath("pair");
@@ -245,10 +273,12 @@ void Promise.all([
   }).catch(() => "en"),
 ])
   .then(([, root]) => {
+    disarmBootRecovery();
     pwaPerf.mark("root_render_called");
-    createRoot(rootEl).render(<StrictMode><PageBoundary>{root}</PageBoundary></StrictMode>);
+    createRoot(rootEl).render(<StrictMode><PageBoundary>{root ?? <StorageAutoHealPending />}</PageBoundary></StrictMode>);
   })
   .catch((error: unknown) => {
+    disarmBootRecovery();
     renderBootFallback(rootEl, error);
   })
   .finally(() => {

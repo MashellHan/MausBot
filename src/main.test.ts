@@ -345,15 +345,19 @@ describe("src/main.tsx bootstrap and routing", () => {
     expect(child.props).toEqual({ bridge: homeBridge, manage: manageFn });
   });
 
-  it("attempts one-shot silent auto-heal on storage-error and falls back to PairPage when cooldown blocks reload", async () => {
+  it("attempts one-shot auto-heal with visible Reload fallback on storage-error and falls back to PairPage when cooldown blocks reload", async () => {
+    const disarmSpy = vi.fn();
+    (window as unknown as { __ombBootMounted?: boolean; __ombDisarmBootRecovery?: () => void }).__ombDisarmBootRecovery = disarmSpy;
     mocks.attemptPwaStorageBootAutoHeal.mockReturnValueOnce(true);
     mocks.bootstrapPwaConfig.mockResolvedValue({ status: "storage-error", error: "IDB locked" });
     await bootMain();
     expect(mocks.attemptPwaStorageBootAutoHeal).toHaveBeenCalledTimes(1);
-    expect(mocks.renderCalls[0]!.node).toBeDefined();
-    // Auto-heal returns null root while location.reload() takes over, avoiding a flash of PairPage.
-    const strict = mocks.renderCalls[0]!.node as { props: { children: { props: { children: unknown } } } };
-    expect(strict.props.children.props.children).toBeNull();
+    expect(disarmSpy).toHaveBeenCalledTimes(1);
+    expect((window as unknown as { __ombBootMounted?: boolean }).__ombBootMounted).toBe(true);
+    // Auto-heal renders a lightweight status + manual Reload placeholder instead of a blank null screen.
+    const autoHealChild = unwrapRenderedChild(mocks.renderCalls[0]!.node);
+    expect(autoHealChild).not.toBeNull();
+    expect(typeof autoHealChild.type).toBe("function");
 
     // When cooldown blocks reload, PairPage with storageRetry is shown instead of looping.
     mocks.renderCalls.length = 0;
@@ -362,6 +366,21 @@ describe("src/main.tsx bootstrap and routing", () => {
     const child = unwrapRenderedChild(mocks.renderCalls[0]!.node);
     expect(child.type).toBe(PairPageStub);
     expect(child.props).toMatchObject({ initialCode: null, reason: t("pair.pwa.storageBusy"), storageRetry: true });
+  });
+
+  it("does not hang boot indefinitely when non-English pageLanguage chunk stalls on a slow network", async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.canSkipBlockingLocaleLoad.mockReturnValue(false);
+      mocks.loadPageLanguage.mockReturnValue(new Promise<string>(() => {}));
+      vi.resetModules();
+      await import("./main");
+      await vi.advanceTimersByTimeAsync(4_600);
+      expect(mocks.renderCalls).toHaveLength(1);
+      expect(unwrapRenderedChild(mocks.renderCalls[0]!.node).type).toBe(AppStub);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("handles PWA boot outcomes: storage-error, dpop-key-missing, failed, confirm, and cached fast-path", async () => {

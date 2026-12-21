@@ -186,6 +186,22 @@ describe("who the served UI is on its own machine", () => {
     expect(await readSessionState(answer({ kind: "loopback", scopes: ["client"], trust: "service", speaker: "loopback" })))
       .toEqual({ kind: "loopback", trust: "service" });
   });
+
+  it("aborts a hanging /api/auth/session request on timeout and returns unreachable (never unauthenticated)", async () => {
+    let sawSignal: AbortSignal | undefined;
+    const hangingFetch = ((_input: unknown, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        sawSignal = init?.signal ?? undefined;
+        init?.signal?.addEventListener("abort", () => {
+          reject(new DOMException("The operation was aborted.", "AbortError"));
+        });
+      })) as unknown as typeof fetch;
+
+    const result = await readSessionState(hangingFetch, { timeoutMs: 25 });
+    expect(sawSignal?.aborted).toBe(true);
+    expect(result.kind).toBe("unreachable");
+    expect(result).not.toMatchObject({ kind: "unauthenticated" });
+  });
 });
 
 describe("the profile shown for a signed-in session", () => {
