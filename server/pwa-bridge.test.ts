@@ -44,6 +44,7 @@ class MockBridgeRelay {
   readonly hellos: Array<{ hostId: string; token: string }> = [];
   readonly pings: number[] = [];
   ws: WebSocket | null = null;
+  tcpSocket: import("node:net").Socket | null = null;
   private readonly streams = new Map<string, MockRelayStream>();
   private readonly onConnectCallbacks: Array<() => void> = [];
 
@@ -51,8 +52,9 @@ class MockBridgeRelay {
     this.wss = wss;
     this.port = port;
     this.url = `http://127.0.0.1:${port}`;
-    wss.on("connection", (socket) => {
+    wss.on("connection", (socket, req) => {
       this.ws = socket;
+      this.tcpSocket = req.socket;
       socket.on("message", (data) => {
         const frame = JSON.parse(data.toString("utf8")) as Record<string, unknown>;
         if (frame.type === "hello") {
@@ -83,7 +85,10 @@ class MockBridgeRelay {
         }
       });
       socket.on("close", () => {
-        if (this.ws === socket) this.ws = null;
+        if (this.ws === socket) {
+          this.ws = null;
+          this.tcpSocket = null;
+        }
       });
     });
   }
@@ -984,6 +989,152 @@ describe("PWA bridge unit, config, and route enforcement", () => {
       body: validJson,
     });
     expect(afterReconnect.status).toBe(201);
+  });
+
+  it("resumes paused concurrent response streams once shared WebSocket backpressure drains instead of deadlocking", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "pwa-bridge-backpressure-"));
+    dirs.push(dir);
+    const relay = await MockBridgeRelay.start();
+    relays.push(relay);
+
+    // Use incompressible bytes so gzipTunnelReplies cannot shrink the payload below the TCP send buffer.
+    // Stream A writes a 1.5MB chunk that saturates the loopback TCP send buffer and pauses mid-response
+    // (with a second chunk waiting on res "drain"); 20ms later, while the relay TCP socket is still paused,
+    // Stream B queues 3MB behind it. When TCP reads resume, Stream A's own send callback fires while
+    // Stream B's queued frames still hold ws.bufferedAmount >> maxWsBufferedBytes. Without a connection-level
+    // drain wake-up, Stream A deadlocks permanently and leaks an ActiveStream slot.
+    const chunkA1 = randomBytes(1_536 * 1024);
+    const chunkA2 = randomBytes(128 * 1024);
+    const payloadA = Buffer.concat([chunkA1, chunkA2]);
+    const payloadB = randomBytes(3 * 1024 * 1024);
+    let streamAPausedOnFirst = false;
+
+    const bridge = startPwaBridge({
+      dataDir: dir,
+      maxWsBufferedBytes: 16 * 1024,
+      reconnectDelaysMs: [80],
+      jitterFactor: () => 0.5,
+      handle: (req, res) => {
+        const url = new URL(req.url ?? "/", "http://pwa-bridge.invalid");
+        if (url.searchParams.get("stream") === "a") {
+          res.writeHead(200, { "content-type": "application/octet-stream", "cache-control": "no-store" });
+          const ok = res.write(chunkA1);
+          if (!ok) {
+            streamAPausedOnFirst = true;
+            res.once("drain", () => res.end(chunkA2));
+          } else {
+            setTimeout(() => res.end(chunkA2), 40);
+          }
+        } else {
+          res.writeHead(200, {
+            "content-type": "application/octet-stream",
+            "content-length": String(payloadB.length),
+            "cache-control": "no-store",
+          });
+          res.end(payloadB);
+        }
+      },
+    })!;
+    bridges.push(bridge);
+
+    bridge.applyConfig({
+      enabled: true,
+      relayUrl: relay.url,
+      hostId: "mac-mini",
+      bridgeSecret: "omb_bridge_bp_secret_1234567890",
+      pwaOrigin: "https://mausbot.mxhan.com",
+      defaultBotId: null,
+    });
+    await relay.waitForHost();
+
+    // Pause relay TCP reads, let Stream A fill the kernel buffer and pause mid-response, then queue
+    // Stream B in a later event-loop turn before resuming relay reads.
+    relay.tcpSocket!.pause();
+    const streamA = relay.openStream({ method: "GET", path: "/api/bots?stream=a" });
+    await new Promise((r) => setTimeout(r, 40));
+    expect(streamAPausedOnFirst).toBe(true);
+    const streamB = relay.openStream({ method: "GET", path: "/api/bots?stream=b" });
+    await new Promise((r) => setTimeout(r, 60));
+    relay.tcpSocket!.resume();
+
+    const deadline = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error(`concurrent backpressure deadlock: activeStreams=${bridge.status().activeStreams}`)), 4_000),
+    );
+    const [headA, headB, bodyA, bodyB] = await Promise.race([
+      Promise.all([streamA.head, streamB.head, streamA.body, streamB.body]),
+      deadline,
+    ]);
+    expect(headA.status).toBe(200);
+    expect(headB.status).toBe(200);
+    expect(bodyA.equals(payloadA)).toBe(true);
+    expect(bodyB.equals(payloadB)).toBe(true);
+    expect(bridge.status().activeStreams).toBe(0);
+  });
+
+  it("cleans up a backpressure-paused stream on req.cancel without leaking slots or blocking subsequent streams", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "pwa-bridge-bp-cancel-"));
+    dirs.push(dir);
+    const relay = await MockBridgeRelay.start();
+    relays.push(relay);
+
+    let activeRes: import("node:http").ServerResponse | null = null;
+    let resClosed = false;
+    const block = randomBytes(64 * 1024);
+    const bridge = startPwaBridge({
+      dataDir: dir,
+      maxWsBufferedBytes: 16 * 1024,
+      reconnectDelaysMs: [80],
+      jitterFactor: () => 0.5,
+      handle: (req, res) => {
+        const url = new URL(req.url ?? "/", "http://pwa-bridge.invalid");
+        if (url.searchParams.get("kind") === "heavy") {
+          activeRes = res;
+          res.on("close", () => { resClosed = true; });
+          res.writeHead(200, { "content-type": "application/octet-stream", "cache-control": "no-store" });
+          const pump = () => {
+            while (!res.destroyed && res.write(block)) {
+              // Keep pushing until virtual socket applies backpressure.
+            }
+            if (!res.destroyed) res.once("drain", pump);
+          };
+          pump();
+          return;
+        }
+        json(res, 200, { ok: true });
+      },
+    })!;
+    bridges.push(bridge);
+
+    bridge.applyConfig({
+      enabled: true,
+      relayUrl: relay.url,
+      hostId: "mac-mini",
+      bridgeSecret: "omb_bridge_bp_cancel_secret_1234",
+      pwaOrigin: "https://mausbot.mxhan.com",
+      defaultBotId: null,
+    });
+    await relay.waitForHost();
+
+    relay.tcpSocket!.pause();
+    const heavy = relay.openStream({ method: "GET", path: "/api/bots?kind=heavy" });
+    await new Promise((r) => setTimeout(r, 80));
+    expect(bridge.status().activeStreams).toBe(1);
+    heavy.cancel();
+    relay.tcpSocket!.resume();
+
+    // Wait for req.cancel to be processed and stream teardown to complete.
+    const started = Date.now();
+    while (bridge.status().activeStreams !== 0 && Date.now() - started < 2_000) {
+      await new Promise((r) => setTimeout(r, 15));
+    }
+    expect(bridge.status().activeStreams).toBe(0);
+    expect(activeRes).not.toBeNull();
+    expect(resClosed || activeRes!.destroyed).toBe(true);
+
+    const followUp = await relay.request({ method: "GET", path: "/api/bots?kind=light" });
+    expect(followUp.status).toBe(200);
+    expect(followUp.json).toEqual({ ok: true });
+    expect(bridge.status().activeStreams).toBe(0);
   });
 
   it("rechecks admin session liveness and managed policy after reading route bodies", async () => {

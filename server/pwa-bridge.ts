@@ -71,6 +71,7 @@ export interface PwaBridgeOptions {
   heartbeatTimeoutMs?: number;
   bodyTimeoutMs?: number;
   maxPendingBodyBytes?: number;
+  maxWsBufferedBytes?: number;
   reconnectDelaysMs?: readonly number[];
   jitterFactor?: () => number;
   log?: (line: string) => void;
@@ -136,6 +137,7 @@ export function startPwaBridge(options: PwaBridgeOptions): PwaBridge | null {
   const heartbeatTimeoutMs = options.heartbeatTimeoutMs ?? DEFAULT_HEARTBEAT_TIMEOUT_MS;
   const bodyTimeoutMs = options.bodyTimeoutMs ?? DEFAULT_PRE_DISPATCH_TIMEOUT_MS;
   const maxPendingBodyBytes = options.maxPendingBodyBytes ?? PWA_BRIDGE_MAX_PENDING_BODY_BYTES;
+  const maxWsBufferedBytes = options.maxWsBufferedBytes ?? PWA_BRIDGE_MAX_WS_BUFFERED_BYTES;
   const reconnectDelays = options.reconnectDelaysMs ?? RECONNECT_BACKOFF_MS;
   const jitter = options.jitterFactor ?? Math.random;
 
@@ -152,6 +154,7 @@ export function startPwaBridge(options: PwaBridgeOptions): PwaBridge | null {
 
   const streamMeta = new WeakMap<object, StreamMeta>();
   const streams = new Map<string, ActiveStream>();
+  const pausedStreams = new Map<string, () => void>();
 
   const sendImmediateLocalResponse = (res: ServerResponse, status: number, body: unknown) => {
     if (res.headersSent) {
@@ -236,6 +239,7 @@ export function startPwaBridge(options: PwaBridgeOptions): PwaBridge | null {
     }
     stream.pendingChunks.length = 0;
     releasePendingBytes(stream);
+    pausedStreams.delete(streamId);
     streams.delete(streamId);
     if (destroy) {
       stream.clientReq?.destroy();
@@ -248,6 +252,7 @@ export function startPwaBridge(options: PwaBridgeOptions): PwaBridge | null {
     for (const streamId of streams.keys()) {
       cleanupStream(streamId, true);
     }
+    pausedStreams.clear();
   };
 
   const closeStreamsForPolicyRefusal = (socket: WebSocket | null, refusal: string) => {
@@ -263,9 +268,34 @@ export function startPwaBridge(options: PwaBridgeOptions): PwaBridge | null {
     }
   };
 
-  const sendFrame = (socket: WebSocket, frame: unknown, onFlushed?: () => void): boolean => {
+  const resumePausedStreamsIfDrained = (socket: WebSocket) => {
+    if (pausedStreams.size === 0 || ws !== socket || socket.readyState !== WebSocket.OPEN) return;
+    if (socket.bufferedAmount >= maxWsBufferedBytes) return;
+    const toResume = Array.from(pausedStreams.values());
+    pausedStreams.clear();
+    for (const resume of toResume) resume();
+  };
+
+  const pauseStreamForBackpressure = (stream: ActiveStream, proxyRes: IncomingMessage) => {
+    if (stream.finished) return;
+    proxyRes.pause();
+    if (!pausedStreams.has(stream.streamId)) {
+      pausedStreams.set(stream.streamId, () => {
+        if (!stream.finished) proxyRes.resume();
+      });
+    }
+  };
+
+  const sendFrame = (socket: WebSocket, frame: unknown, onFlushed?: () => void, trackDrain = false): boolean => {
     if (socket.readyState !== WebSocket.OPEN) return false;
-    socket.send(JSON.stringify(frame), onFlushed);
+    const needsDrainHook = trackDrain || pausedStreams.size > 0;
+    const callback = onFlushed || needsDrainHook
+      ? () => {
+          onFlushed?.();
+          resumePausedStreamsIfDrained(socket);
+        }
+      : undefined;
+    socket.send(JSON.stringify(frame), callback);
     return true;
   };
 
@@ -381,19 +411,17 @@ export function startPwaBridge(options: PwaBridgeOptions): PwaBridge | null {
         }
         for (let offset = 0; offset < chunk.length; offset += MAX_RAW_CHUNK_BYTES) {
           const slice = chunk.subarray(offset, offset + MAX_RAW_CHUNK_BYTES);
-          const overBuffered = socket.bufferedAmount >= PWA_BRIDGE_MAX_WS_BUFFERED_BYTES;
-          if (overBuffered) proxyRes.pause();
+          const overBefore = socket.bufferedAmount >= maxWsBufferedBytes;
+          if (overBefore) pauseStreamForBackpressure(stream, proxyRes);
           sendFrame(
             socket,
             { type: "res.body", streamId: stream.streamId, chunkB64: slice.toString("base64"), eof: false },
-            overBuffered
-              ? () => {
-                  if (!stream.finished && socket.bufferedAmount < PWA_BRIDGE_MAX_WS_BUFFERED_BYTES) {
-                    proxyRes.resume();
-                  }
-                }
-              : undefined,
+            undefined,
+            true,
           );
+          if (!overBefore && socket.bufferedAmount >= maxWsBufferedBytes) {
+            pauseStreamForBackpressure(stream, proxyRes);
+          }
         }
       });
 
