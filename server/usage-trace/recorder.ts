@@ -100,9 +100,10 @@ const at = (event: RuntimeEvent): number => {
 const bare = (name: string) => name.replace(TOOL_NAMESPACE, "");
 const zero = (): TraceTokens => ({ input: 0, cachedInput: 0, output: 0 });
 
-function remember<K, V>(map: Map<K, V>, key: K, value: V): void {
+function remember<K, V>(map: Map<K, V>, key: K, value: V, limit = MAX_LINKS): void {
+  map.delete(key);
   map.set(key, value);
-  if (map.size > MAX_LINKS) map.delete(map.keys().next().value as K);
+  while (map.size > limit) map.delete(map.keys().next().value as K);
 }
 
 function addTokens(step: StepSpan, delta: TraceTokens): void {
@@ -135,6 +136,15 @@ export function createTraceRecorder(options: { dataDir: string; now?: () => numb
   const nodeTurns = new Map<string, TraceParent>();
   const threadTotals = new Map<string, TraceTokens>();
   const finished = new Map<string, true>();
+  let lastLiveSweepAt = now();
+
+  function sweepStaleLive(force = false): void {
+    const current = now();
+    const interval = live.size > 64 ? 60_000 : STALE_MS;
+    if (!force && current - lastLiveSweepAt < interval) return;
+    lastLiveSweepAt = current;
+    for (const turn of live.values()) if (current - turn.lastEventAt > STALE_MS) close(turn, turn.lastEventAt, "interrupted");
+  }
 
   const stepId = (turn: Turn) => `${turn.threadId}:${turn.turnId}:step-${turn.steps.length + 1}`;
   const openStep = (turn: Turn, startedAt: number): StepSpan => {
@@ -255,7 +265,7 @@ export function createTraceRecorder(options: { dataDir: string; now?: () => numb
       step.tokens = { ...reported, output: Math.max(step.tokens?.output ?? 0, reported.output), ...(cacheWrite ? { cacheWrite } : {}) };
     } else if (THREAD_TOTALS.has(turn.provider)) {
       const before = threadTotals.get(turn.threadId);
-      threadTotals.set(turn.threadId, reported);
+      remember(threadTotals, turn.threadId, reported);
       const delta = before && difference(reported, before);
       if (delta) addTokens(step, delta);
     } else if (TURN_TOTALS.has(turn.provider)) {
@@ -303,6 +313,7 @@ export function createTraceRecorder(options: { dataDir: string; now?: () => numb
 
   function observe(event: RuntimeEvent): void {
     if (!event.threadId) return;
+    sweepStaleLive();
     if (event.type === "turn.started") {
       if (event.turnId && live.get(event.threadId)?.turnId !== event.turnId && !finished.has(`${event.threadId}:${event.turnId}`)) begin(event, event.turnId);
       return;
@@ -419,7 +430,7 @@ export function createTraceRecorder(options: { dataDir: string; now?: () => numb
 
   /** Turns not yet booked, with every span so far: what a live trace draws. */
   function liveTurns(): LiveTurnView[] {
-    for (const turn of live.values()) if (now() - turn.lastEventAt > STALE_MS) close(turn, turn.lastEventAt, "interrupted");
+    sweepStaleLive(true);
     const view = (turn: Turn, running: boolean): LiveTurnView => ({
       threadId: turn.threadId, turnId: turn.turnId, provider: turn.provider, startedAt: turn.startedAt,
       ...(turn.endedAt !== undefined ? { endedAt: turn.endedAt } : {}),
@@ -441,7 +452,12 @@ export function createTraceRecorder(options: { dataDir: string; now?: () => numb
     liveTurns,
     /** The next turn to start on `threadId` belongs to coordinator node `node`, or to an explicit parent turn. */
     expect(threadId: string, expectation: Expectation): void {
-      expected.set(threadId, { expectation, at: now() });
+      const current = now();
+      for (const [key, entry] of expected) {
+        if (current - entry.at > EXPECT_TTL_MS) expected.delete(key);
+        else break;
+      }
+      remember(expected, threadId, { expectation, at: current });
     },
     /** Coordinator node `node` was handed off by node `parentNode`, from the turn `parent`. */
     link(node: string, parentNode: string | undefined, parent: TraceParent): void {

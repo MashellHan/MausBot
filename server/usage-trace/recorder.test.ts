@@ -276,4 +276,45 @@ describe("trace recorder", () => {
     const spans = (await readSpans(dir, daysBetween(T0, T0 + 30_000), new Set(["busy:t1"]))).get("busy:t1")!;
     expect(spans.filter((span) => span.kind === "tool")).toHaveLength(2_000);
   });
+
+  it("sweeps stale live turns during observe() without liveTurns(), bounds threadTotals, and sweeps expired expectations", async () => {
+    const dir = dataDir();
+    let clock = T0;
+    const recorder = createTraceRecorder({ dataDir: dir, now: () => clock });
+
+    // Zombie live turn abandoned without turn.completed.
+    recorder.observe(started("zombie", "z1", 0));
+    expect(recorder.liveTurnOf("zombie")).toBe("z1");
+
+    // Advance past STALE_MS (30 min) and observe another thread; observe() itself sweeps the zombie.
+    clock = T0 + 31 * 60_000;
+    recorder.observe(started("fresh", "f1", 31 * 60_000));
+    expect(recorder.liveTurnOf("zombie")).toBeUndefined();
+    expect(recorder.liveTurnOf("fresh")).toBe("f1");
+
+    // Expectations older than EXPECT_TTL_MS are swept on later expect() calls and bounded.
+    recorder.expect("stale-exp", { parent: { threadId: "p", turnId: "t0" } });
+    clock += 61_000;
+    recorder.expect("fresh-exp", { parent: { threadId: "p", turnId: "t1" } });
+    recorder.observe(started("stale-exp", "s1", 32 * 60_000 + 2_000));
+    recorder.observe(completed("stale-exp", "s1", 32 * 60_000 + 3_000));
+    expect(recorder.settle("stale-exp")).not.toHaveProperty("parent");
+    recorder.observe(started("fresh-exp", "s2", 32 * 60_000 + 2_000));
+    recorder.observe(completed("fresh-exp", "s2", 32 * 60_000 + 3_000));
+    expect(recorder.settle("fresh-exp")).toMatchObject({ parent: { threadId: "p", turnId: "t1" } });
+
+    // Codex threadTotals is LRU-bounded to MAX_LINKS (5,000): evicting the oldest drops its baseline.
+    for (let i = 0; i < 5_002; i += 1) {
+      const thread = `codex-${i}`;
+      recorder.observe(started(thread, "c1", 33 * 60_000, "codex"));
+      recorder.observe(usage(thread, "c1", 33 * 60_000 + 10, { input: 100, cachedInput: 0, output: 10 }, "codex"));
+    }
+    // codex-0 was evicted from threadTotals, so its next usage sets a fresh baseline without adding a delta.
+    recorder.observe(started("codex-0", "c2", 34 * 60_000, "codex"));
+    recorder.observe(usage("codex-0", "c2", 34 * 60_000 + 10, { input: 150, cachedInput: 0, output: 20 }, "codex"));
+    recorder.observe(completed("codex-0", "c2", 34 * 60_000 + 20, true, { provider: "codex" }));
+    await flushSpans(dir);
+    const spans = (await readSpans(dir, daysBetween(T0, T0 + 35 * 60_000), new Set(["codex-0:c2"]))).get("codex-0:c2")!;
+    expect(spans.find((span) => span.kind === "step")?.tokens).toBeUndefined();
+  });
 });

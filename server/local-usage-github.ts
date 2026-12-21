@@ -39,7 +39,21 @@ function change(current: number | null, previous: number | null): number | "new"
   return current === null || previous === null ? null : previous === 0 ? current === 0 ? 0 : "new" : (current - previous) / previous * 100;
 }
 
-function projection(raw: unknown, now: number): LocalUsageGithubResponse {
+type GithubMeta = {
+  asOf: number;
+  capturedAt: number;
+  end: string;
+  observed: boolean;
+  hasStaleSource: boolean;
+  response: LocalUsageGithubResponse;
+};
+
+function githubStatus(meta: Omit<GithubMeta, "response">, now: number): LocalUsageGithubResponse["status"] {
+  if (!meta.observed) return "unavailable";
+  return now - meta.capturedAt > 900_000 || chinaDay(now) !== meta.end || meta.hasStaleSource ? "stale" : "partial";
+}
+
+function projectionMeta(raw: unknown, now: number): GithubMeta {
   const snapshot = object(raw), basis = object(snapshot.dateBasis), operation = object(snapshot.operationWindow);
   const asOf = instant(snapshot.asOfAt), capturedAt = instant(snapshot.capturedAt), end = chinaDay(asOf);
   if (snapshot.version !== 1 || snapshot.metricDefinition !== "github-profile-v1" || snapshot.qualification !== "nonfork-at-capture" || basis.prs !== "created-at/Asia-Shanghai" ||
@@ -141,23 +155,43 @@ function projection(raw: unknown, now: number): LocalUsageGithubResponse {
   });
   const sixty = makeWindow(60, end);
   const observed = sources.some(source => source.rows.size > 0);
-  const stale = now - capturedAt > 900_000 || chinaDay(now) !== end || sources.some(source => source.status === "stale" || [...source.rows.values()].some(row => row.day >= shift(end, -6) && row.status === "stale"));
-  return { metricDefinition: "github-profile-v1", dateBasis: { prs: "created-at/Asia-Shanghai", commits: "github-profile-day" },
-    chinaCommitAlignment: "unknown", qualification: "nonfork-at-capture", accounts: sources.map(source => source.account), status: !observed ? "unavailable" : stale ? "stale" : "partial", asOf, timeZone: "Asia/Shanghai", sourceCoverage, windows, trend: history.slice(-30), history,
-    sixtyDayRepositories: { startDay: sixty.startDay, endDay: sixty.endDay, repositories: sixty.repositories } };
+  const hasStaleSource = sources.some(source => source.status === "stale" || [...source.rows.values()].some(row => row.day >= shift(end, -6) && row.status === "stale"));
+  const meta = { asOf, capturedAt, end, observed, hasStaleSource };
+  return {
+    ...meta,
+    response: { metricDefinition: "github-profile-v1", dateBasis: { prs: "created-at/Asia-Shanghai", commits: "github-profile-day" },
+      chinaCommitAlignment: "unknown", qualification: "nonfork-at-capture", accounts: sources.map(source => source.account), status: githubStatus(meta, now), asOf, timeZone: "Asia/Shanghai", sourceCoverage, windows, trend: history.slice(-30), history,
+      sixtyDayRepositories: { startDay: sixty.startDay, endDay: sixty.endDay, repositories: sixty.repositories } },
+  };
 }
 
 export function createLocalUsageGithubReader(file: string, now: () => number = Date.now) {
   let lastGood: LocalUsageGithubResponse | undefined;
+  let cached: (GithubMeta & { ino: number; size: number; mtimeMs: number; ctimeMs: number }) | null = null;
   return async (): Promise<LocalUsageGithubResponse | undefined> => {
     try {
       const info = await stat(file);
       if (!info.isFile() || info.size > 16 * 1024 * 1024) throw new Error("Invalid contribution file");
+      const currentNow = now();
+      if (cached && cached.ino === info.ino && cached.size === info.size &&
+          cached.mtimeMs === info.mtimeMs && cached.ctimeMs === info.ctimeMs) {
+        if (cached.capturedAt > currentNow + 300_000 || cached.asOf > currentNow + 300_000) {
+          throw new Error("Invalid contribution definition or capture");
+        }
+        const nextStatus = githubStatus(cached, currentNow);
+        const result = cached.response.status === nextStatus ? cached.response : { ...cached.response, status: nextStatus };
+        if (result.status !== "unavailable") lastGood = result;
+        return result;
+      }
       const bytes = await readFile(file);
       if (bytes.length > 16 * 1024 * 1024) throw new Error("Invalid contribution file");
-      const result = projection(JSON.parse(bytes.toString("utf8")), now());
-      if (result.status !== "unavailable") lastGood = result;
-      return result;
-    } catch { return lastGood ? { ...lastGood, status: "stale" } : undefined; }
+      const meta = projectionMeta(JSON.parse(bytes.toString("utf8")), currentNow);
+      cached = { ...meta, ino: info.ino, size: info.size, mtimeMs: info.mtimeMs, ctimeMs: info.ctimeMs };
+      if (meta.response.status !== "unavailable") lastGood = meta.response;
+      return meta.response;
+    } catch {
+      cached = null;
+      return lastGood ? { ...lastGood, status: "stale" } : undefined;
+    }
   };
 }

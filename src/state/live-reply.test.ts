@@ -378,4 +378,36 @@ describe("concurrent primary and read-only worker streams in one thread", () => 
     expect(hasLiveReply("t")).toBe(true);
     expect(shown()).toEqual(["Visible answer "]);
   });
+
+  it("evicts companion turn metadata, endedTurns, and gap boundaries when exceeding 200 threads", () => {
+    // Seed thread-0 with turnMeta (replyToId), an ended turn, and a live reply.
+    note({ type: "turn.started", turnId: "old-1", replyToId: "u-old" } as Partial<RuntimeEvent>, "thread-0");
+    delta("hello ", "thread-0", { turnId: "old-1", itemId: "i-old" });
+    note({ type: "turn.completed", ok: true, turnId: "old-1" }, "thread-0");
+    delta("still open ", "thread-0", { turnId: "open-1", itemId: "i-open" });
+    expect(hasLiveReply("thread-0")).toBe(true);
+
+    // Push 205 newer threads so thread-0 is evicted past MAX_THREADS (200).
+    for (let i = 1; i <= 205; i += 1) {
+      const id = `thread-${i}`;
+      note({ type: "turn.started", turnId: "t1", replyToId: `u-${i}` } as Partial<RuntimeEvent>, id);
+      delta(`msg ${i} `, id, { turnId: "t1", itemId: `item-${i}` });
+    }
+    expect(hasLiveReply("thread-0")).toBe(false);
+    expect(hasLiveReply("thread-205")).toBe(true);
+
+    // A later delta on evicted thread-0 without replyToId must not inherit stale evicted turnMeta.
+    delta("fresh ", "thread-0", { turnId: "old-1", itemId: "i-new" });
+    expect(liveReplies("thread-0")[0]?.replyToId).toBeUndefined();
+
+    // Gap boundaries are also bounded to MAX_THREADS (200).
+    forgetLiveReplies();
+    for (let i = 0; i <= 205; i += 1) {
+      note({ type: "turn.started", turnId: "after-gap" }, `gap-${i}`);
+    }
+    delta("dropped ", "gap-0", { turnId: "after-gap", itemId: "g0" });
+    delta("kept ", "gap-205", { turnId: "after-gap", itemId: "g205" });
+    expect(liveReplies("gap-0")).toEqual([]);
+    expect(shown("gap-205")).toEqual(["kept "]);
+  });
 });
