@@ -3,7 +3,13 @@ import { createHash } from "node:crypto";
 import { request as httpRequest } from "node:http";
 import { afterEach, describe, it } from "node:test";
 import { WebSocket } from "ws";
-import { startBridge, type BridgeServer } from "./bridge.ts";
+import {
+  filterRequestHeaders,
+  flushPendingStreamBody,
+  startBridge,
+  validateUpstreamHeaders,
+  type BridgeServer,
+} from "./bridge.ts";
 import { loadConfig, type BridgeConfig } from "./config.ts";
 import type { BridgeLogEvent } from "./log.ts";
 import { BRIDGE_SUBPROTOCOL, CloseCode, type BridgeFrame } from "./wire.ts";
@@ -299,6 +305,12 @@ describe("pwa-relay/src/bridge unit & boundary tests", () => {
         "x-upstream-id": "abc-1",
         "set-cookie": "evil=1",
         "access-control-allow-origin": "https://evil.example",
+        "access-control-allow-credentials": "true",
+        "strict-transport-security": "max-age=63072000; includeSubDomains",
+        "proxy-connection": "keep-alive",
+        trailer: "x-checksum",
+        connection: "keep-alive, x-custom-hop",
+        "x-custom-hop": "should-not-forward",
         "cache-control": "public, max-age=9999",
       },
     });
@@ -313,8 +325,163 @@ describe("pwa-relay/src/bridge unit & boundary tests", () => {
     assert.equal(res.status, 200);
     assert.equal(res.headers.get("x-upstream-id"), "abc-1");
     assert.equal(res.headers.get("set-cookie"), null);
+    assert.equal(res.headers.get("access-control-allow-credentials"), null);
+    assert.equal(res.headers.get("strict-transport-security"), null);
+    assert.equal(res.headers.get("proxy-connection"), null);
+    assert.equal(res.headers.get("trailer"), null);
+    assert.equal(res.headers.get("x-custom-hop"), null);
     assertCorsAndNoStore(res.headers);
     assert.deepEqual(await res.json(), { ok: true });
+  });
+
+  it("strips RFC 9110 Connection-nominated hop-by-hop headers, trailer, proxy-connection, ACAC, and HSTS", () => {
+    const reqHeaders = filterRequestHeaders({
+      connection: "keep-alive, X-Custom-Hop, x-other-hop",
+      "x-custom-hop": "drop-me",
+      "x-other-hop": "drop-me-too",
+      trailer: "expires",
+      "proxy-connection": "keep-alive",
+      "x-client-keep": "ok",
+    });
+    assert.deepEqual(reqHeaders, { "x-client-keep": "ok" });
+
+    const resHeaders = validateUpstreamHeaders({
+      Connection: "close, X-Resp-Hop",
+      "X-Resp-Hop": "drop-me",
+      "Access-Control-Allow-Credentials": "true",
+      "Strict-Transport-Security": "max-age=31536000",
+      "Proxy-Connection": "keep-alive",
+      Trailer: "x-sig",
+      "Content-Type": "application/json",
+    });
+    assert.deepEqual(resHeaders, [["content-type", "application/json"]]);
+  });
+
+  it("keeps upload stream paused and registered for drain when last chunk saturates ws.bufferedAmount", () => {
+    let paused = 0;
+    let resumed = 0;
+    let cleared = 0;
+    let armed = 0;
+    let bufferedAmount = 512;
+    const sent: string[] = [];
+    const drainWaiters = new Set<() => void>();
+    const onDrain = () => {};
+    const host = {
+      ws: {
+        readyState: WebSocket.OPEN,
+        get bufferedAmount() {
+          return bufferedAmount;
+        },
+      } as unknown as WebSocket,
+      streams: new Map([["s1", {} as never]]),
+      drainWaiters,
+    };
+    const stream = {
+      streamId: "s1",
+      finished: false,
+      bodyEnded: false,
+      pendingChunks: [Buffer.from("final-buffered-chunk")],
+      pendingBytes: 20,
+      pendingEof: false,
+      uploadEofSent: false,
+      pausedForBackpressure: true,
+      req: {
+        pause: () => {
+          paused += 1;
+        },
+        resume: () => {
+          resumed += 1;
+        },
+      } as never,
+      onDrain,
+    };
+
+    // Sending the last pending chunk pushes bufferedAmount >= maxWsBufferedBytes (1024):
+    // must stay paused and register onDrain rather than prematurely resuming req.
+    flushPendingStreamBody(host, stream, {
+      maxRawChunk: 64,
+      maxWsBufferedBytes: 1024,
+      onChunkDequeued: () => {},
+      clearBodyTimer: () => {
+        cleared += 1;
+      },
+      armBodyTimer: () => {
+        armed += 1;
+      },
+      sendPayload: (payload) => {
+        sent.push(payload);
+        bufferedAmount = 1024;
+      },
+    });
+    assert.equal(sent.length, 1);
+    assert.equal(stream.pendingChunks.length, 0);
+    assert.equal(stream.pausedForBackpressure, true);
+    assert.equal(resumed, 0);
+    assert.equal(armed, 0);
+    assert.equal(drainWaiters.has(onDrain), true);
+
+    // Once ws drains below maxWsBufferedBytes, flushing resumes req and re-arms body timer.
+    bufferedAmount = 128;
+    drainWaiters.clear();
+    flushPendingStreamBody(host, stream, {
+      maxRawChunk: 64,
+      maxWsBufferedBytes: 1024,
+      onChunkDequeued: () => {},
+      clearBodyTimer: () => {
+        cleared += 1;
+      },
+      armBodyTimer: () => {
+        armed += 1;
+      },
+      sendPayload: (payload) => sent.push(payload),
+    });
+    assert.equal(stream.pausedForBackpressure, false);
+    assert.equal(resumed, 1);
+    assert.equal(armed, 1);
+    assert.equal(paused, 0);
+    assert.equal(cleared, 0);
+    assert.equal(drainWaiters.size, 0);
+  });
+
+  it("cleans up in-flight stream and sends req.cancel without crashing when client socket resets mid-response", async () => {
+    const bridge = await startBridge(makeConfig({ upstreamHeaderTimeoutMs: 5_000 }), { log: () => {} });
+    bridges.push(bridge);
+
+    const host = await connectHost(bridge.port);
+    await host.waitForFrame((f) => f.type === "hello");
+
+    const openPromise = host.waitForFrame((f) => f.type === "req.open" && f.path.includes("rst-test"));
+    const clientReq = httpRequest({
+      host: "127.0.0.1",
+      port: bridge.port,
+      method: "GET",
+      path: "/api/events?ticket=tk_rst_1&case=rst-test",
+    });
+    clientReq.on("error", () => {});
+    clientReq.end();
+
+    const open = (await openPromise) as Extract<BridgeFrame, { type: "req.open" }>;
+    host.sendFrame({
+      type: "res.head",
+      streamId: open.streamId,
+      status: 200,
+      headers: { "content-type": "text/event-stream" },
+    });
+    await new Promise<void>((resolve) => clientReq.once("response", () => resolve()));
+
+    // Abruptly destroy the client socket (RST) while response stream is open, then send another chunk.
+    clientReq.destroy(new Error("ECONNRESET"));
+    host.sendFrame({
+      type: "res.body",
+      streamId: open.streamId,
+      chunkB64: Buffer.from("data: late\n\n").toString("base64"),
+      eof: false,
+    });
+    await host.waitForFrame((f) => f.type === "req.cancel" && f.streamId === open.streamId);
+
+    // Bridge remains healthy for subsequent requests.
+    const health = await fetch(`http://127.0.0.1:${bridge.port}/healthz`);
+    assert.equal(health.status, 200);
   });
 
   it("handles 502 bad_gateway errors (res.body before res.head, bad base64) and keeps healthy streams intact", async () => {

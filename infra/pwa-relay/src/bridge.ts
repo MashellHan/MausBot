@@ -26,7 +26,9 @@ const HOP_BY_HOP_REQUEST_HEADERS = new Set([
   "keep-alive",
   "proxy-authenticate",
   "proxy-authorization",
+  "proxy-connection",
   "te",
+  "trailer",
   "trailers",
   "transfer-encoding",
   "upgrade",
@@ -37,11 +39,14 @@ const HOP_BY_HOP_AND_MANAGED_RESPONSE_HEADERS = new Set([
   "keep-alive",
   "proxy-authenticate",
   "proxy-authorization",
+  "proxy-connection",
   "te",
+  "trailer",
   "trailers",
   "transfer-encoding",
   "upgrade",
   "access-control-allow-origin",
+  "access-control-allow-credentials",
   "access-control-allow-methods",
   "access-control-allow-headers",
   "access-control-expose-headers",
@@ -49,6 +54,7 @@ const HOP_BY_HOP_AND_MANAGED_RESPONSE_HEADERS = new Set([
   "vary",
   "cache-control",
   "set-cookie",
+  "strict-transport-security",
   "x-content-type-options",
 ]);
 
@@ -231,13 +237,32 @@ function sendJsonError(
   res.end(JSON.stringify(body), onFlushed);
 }
 
-function filterRequestHeaders(raw: IncomingMessage["headers"]): HeaderMap {
+function parseConnectionHeaderTokens(
+  headers: Record<string, string | string[] | undefined>,
+): ReadonlySet<string> {
+  const tokens = new Set<string>();
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() !== "connection" || v === undefined) continue;
+    const values = Array.isArray(v) ? v : [v];
+    for (const raw of values) {
+      for (const part of raw.split(",")) {
+        const token = part.trim().toLowerCase();
+        if (token) tokens.add(token);
+      }
+    }
+  }
+  return tokens;
+}
+
+export function filterRequestHeaders(raw: IncomingMessage["headers"]): HeaderMap {
+  const connectionTokens = parseConnectionHeaderTokens(raw);
   const out: HeaderMap = {};
   for (const [k, v] of Object.entries(raw)) {
     const lower = k.toLowerCase();
     if (
       v === undefined ||
       HOP_BY_HOP_REQUEST_HEADERS.has(lower) ||
+      connectionTokens.has(lower) ||
       lower === "cookie" ||
       lower === "host" ||
       lower.startsWith("x-openmausbot-") ||
@@ -270,11 +295,12 @@ function sendFrame(ws: WebSocket, frame: unknown): boolean {
   return sendWsPayload(ws, JSON.stringify(frame));
 }
 
-function validateUpstreamHeaders(headers: HeaderMap): Array<[string, string | string[]]> | undefined {
+export function validateUpstreamHeaders(headers: HeaderMap): Array<[string, string | string[]]> | undefined {
+  const connectionTokens = parseConnectionHeaderTokens(headers);
   const filtered: Array<[string, string | string[]]> = [];
   for (const [k, v] of Object.entries(headers)) {
     const lower = k.toLowerCase();
-    if (HOP_BY_HOP_AND_MANAGED_RESPONSE_HEADERS.has(lower)) continue;
+    if (HOP_BY_HOP_AND_MANAGED_RESPONSE_HEADERS.has(lower) || connectionTokens.has(lower)) continue;
     try {
       validateHeaderName(lower);
       if (typeof v === "string") {
@@ -288,6 +314,86 @@ function validateUpstreamHeaders(headers: HeaderMap): Array<[string, string | st
     filtered.push([lower, v]);
   }
   return filtered;
+}
+
+export function flushPendingStreamBody(
+  host: Pick<HostSession, "ws" | "streams" | "drainWaiters">,
+  stream: Pick<
+    InFlightStream,
+    | "streamId"
+    | "finished"
+    | "bodyEnded"
+    | "pendingChunks"
+    | "pendingBytes"
+    | "pendingEof"
+    | "uploadEofSent"
+    | "pausedForBackpressure"
+    | "req"
+    | "onDrain"
+  >,
+  opts: {
+    maxRawChunk: number;
+    maxWsBufferedBytes: number;
+    onChunkDequeued: (bytes: number) => void;
+    clearBodyTimer: () => void;
+    armBodyTimer: () => void;
+    sendPayload: (payload: string) => void;
+  },
+): void {
+  if (stream.finished || !host.streams.has(stream.streamId) || host.ws.readyState !== WebSocket.OPEN) return;
+  while (stream.pendingChunks.length > 0) {
+    if (host.ws.bufferedAmount >= opts.maxWsBufferedBytes) {
+      if (!stream.pausedForBackpressure) {
+        stream.pausedForBackpressure = true;
+        opts.clearBodyTimer();
+        stream.req.pause();
+      }
+      host.drainWaiters.add(stream.onDrain);
+      return;
+    }
+    const head = stream.pendingChunks[0]!;
+    const slice = head.length <= opts.maxRawChunk ? stream.pendingChunks.shift()! : head.subarray(0, opts.maxRawChunk);
+    if (head.length > opts.maxRawChunk) {
+      stream.pendingChunks[0] = head.subarray(opts.maxRawChunk);
+    }
+    if (stream.pendingBytes > 0) {
+      opts.onChunkDequeued(slice.length);
+      stream.pendingBytes = Math.max(0, stream.pendingBytes - slice.length);
+    }
+    opts.sendPayload(
+      JSON.stringify({
+        type: "req.body",
+        streamId: stream.streamId,
+        chunkB64: slice.toString("base64"),
+        eof: false,
+      }),
+    );
+  }
+  if (stream.pendingEof) {
+    if (host.ws.bufferedAmount >= opts.maxWsBufferedBytes) {
+      host.drainWaiters.add(stream.onDrain);
+      return;
+    }
+    stream.pendingEof = false;
+    stream.uploadEofSent = true;
+    opts.sendPayload(
+      JSON.stringify({
+        type: "req.body",
+        streamId: stream.streamId,
+        chunkB64: "",
+        eof: true,
+      }),
+    );
+  }
+  if (stream.pausedForBackpressure) {
+    if (host.ws.bufferedAmount >= opts.maxWsBufferedBytes) {
+      host.drainWaiters.add(stream.onDrain);
+      return;
+    }
+    stream.pausedForBackpressure = false;
+    stream.req.resume();
+    opts.armBodyTimer();
+  }
 }
 
 export async function startBridge(
@@ -456,60 +562,16 @@ export async function startBridge(
   };
 
   const flushStreamBody = (host: HostSession, stream: InFlightStream) => {
-    if (stream.finished || !host.streams.has(stream.streamId) || host.ws.readyState !== WebSocket.OPEN) return;
-    while (stream.pendingChunks.length > 0) {
-      if (host.ws.bufferedAmount >= config.maxWsBufferedBytes) {
-        if (!stream.pausedForBackpressure) {
-          stream.pausedForBackpressure = true;
-          clearBodyTimer(stream);
-          stream.req.pause();
-        }
-        host.drainWaiters.add(stream.onDrain);
-        return;
-      }
-      const head = stream.pendingChunks[0]!;
-      const slice = head.length <= maxRawChunk ? stream.pendingChunks.shift()! : head.subarray(0, maxRawChunk);
-      if (head.length > maxRawChunk) {
-        stream.pendingChunks[0] = head.subarray(maxRawChunk);
-      }
-      if (stream.pendingBytes > 0) {
-        pendingBodyBytes = Math.max(0, pendingBodyBytes - slice.length);
-        stream.pendingBytes = Math.max(0, stream.pendingBytes - slice.length);
-      }
-      sendSessionPayload(
-        host,
-        JSON.stringify({
-          type: "req.body",
-          streamId: stream.streamId,
-          chunkB64: slice.toString("base64"),
-          eof: false,
-        }),
-        config.maxWsBufferedBytes,
-      );
-    }
-    if (stream.pendingEof) {
-      if (host.ws.bufferedAmount >= config.maxWsBufferedBytes) {
-        host.drainWaiters.add(stream.onDrain);
-        return;
-      }
-      stream.pendingEof = false;
-      stream.uploadEofSent = true;
-      sendSessionPayload(
-        host,
-        JSON.stringify({
-          type: "req.body",
-          streamId: stream.streamId,
-          chunkB64: "",
-          eof: true,
-        }),
-        config.maxWsBufferedBytes,
-      );
-    }
-    if (stream.pausedForBackpressure) {
-      stream.pausedForBackpressure = false;
-      stream.req.resume();
-      armBodyTimer(host, stream);
-    }
+    flushPendingStreamBody(host, stream, {
+      maxRawChunk,
+      maxWsBufferedBytes: config.maxWsBufferedBytes,
+      onChunkDequeued: (bytes) => {
+        pendingBodyBytes = Math.max(0, pendingBodyBytes - bytes);
+      },
+      clearBodyTimer: () => clearBodyTimer(stream),
+      armBodyTimer: () => armBodyTimer(host, stream),
+      sendPayload: (payload) => sendSessionPayload(host, payload, config.maxWsBufferedBytes),
+    });
   };
 
   const teardownHost = (host: HostSession, code: number, closeWs: boolean, reason?: string) => {
@@ -724,6 +786,7 @@ export async function startBridge(
     };
 
     res.on("close", onClientAbort);
+    res.on("error", onClientAbort);
     req.on("aborted", onClientAbort);
 
     let bodyExceeded = false;
