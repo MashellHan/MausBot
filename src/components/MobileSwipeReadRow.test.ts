@@ -406,4 +406,74 @@ describe("MobileSwipeReadRow", () => {
     expect(btn.parentElement!.style.transform).toBe("");
     expect(onToggleUnread).not.toHaveBeenCalled();
   });
+
+  it("resets offset and suppresses ghost click when a second finger touches down mid-swipe", async () => {
+    const { onToggleUnread, onOpenChat } = await renderRow({ enabled: true, unread: false });
+    const row = container.querySelector<HTMLElement>("[data-swipe-row]")!;
+    const btn = container.querySelector<HTMLElement>("[data-chat-btn]")!;
+
+    // Halfway swipe from closed state, then a second finger lands (touchstart with 2 touches).
+    await act(async () => {
+      dispatchTouch(btn, "touchstart", [{ identifier: 1, clientX: 20, clientY: 100 }]);
+      vi.advanceTimersByTime(100);
+      dispatchTouch(btn, "touchmove", [{ identifier: 1, clientX: 74, clientY: 100 }]);
+    });
+    expect(row.hasAttribute("data-swipe-row-dragging")).toBe(true);
+    expect(btn.parentElement!.style.transform).toBe("translate3d(54px, 0, 0)");
+
+    await act(async () => {
+      dispatchTouch(
+        btn,
+        "touchstart",
+        [
+          { identifier: 1, clientX: 74, clientY: 100 },
+          { identifier: 2, clientX: 140, clientY: 120 },
+        ],
+        [{ identifier: 2, clientX: 140, clientY: 120 }],
+      );
+    });
+    expect(row.hasAttribute("data-swipe-row-dragging")).toBe(false);
+    expect(row.hasAttribute("data-swipe-row-open")).toBe(false);
+    expect(btn.parentElement!.style.transform).toBe("");
+    expect(onToggleUnread).not.toHaveBeenCalled();
+
+    // Immediate synthetic click right after multi-touch abort must be suppressed.
+    await act(async () => {
+      btn.click();
+    });
+    expect(onOpenChat).not.toHaveBeenCalled();
+
+    // Now reveal the row, start dragging it partially closed, and land a second finger -> snaps back to REVEAL_WIDTH (88px).
+    await act(async () => {
+      vi.advanceTimersByTime(400);
+      dispatchTouch(btn, "touchstart", [{ identifier: 3, clientX: 20, clientY: 100 }]);
+      vi.advanceTimersByTime(200);
+      dispatchTouch(btn, "touchmove", [{ identifier: 3, clientX: 72, clientY: 100 }]);
+      dispatchTouch(btn, "touchend", [], [{ identifier: 3, clientX: 72, clientY: 100 }]);
+    });
+    expect(row.hasAttribute("data-swipe-row-open")).toBe(true);
+    expect(btn.parentElement!.style.transform).toBe("translate3d(88px, 0, 0)");
+
+    await act(async () => {
+      dispatchTouch(btn, "touchstart", [{ identifier: 4, clientX: 150, clientY: 100 }]);
+      vi.advanceTimersByTime(80);
+      dispatchTouch(btn, "touchmove", [{ identifier: 4, clientX: 116, clientY: 100 }]);
+    });
+    expect(btn.parentElement!.style.transform).toBe("translate3d(54px, 0, 0)");
+
+    await act(async () => {
+      dispatchTouch(
+        btn,
+        "touchstart",
+        [
+          { identifier: 4, clientX: 116, clientY: 100 },
+          { identifier: 5, clientX: 200, clientY: 110 },
+        ],
+        [{ identifier: 5, clientX: 200, clientY: 110 }],
+      );
+    });
+    expect(row.hasAttribute("data-swipe-row-dragging")).toBe(false);
+    expect(row.hasAttribute("data-swipe-row-open")).toBe(true);
+    expect(btn.parentElement!.style.transform).toBe("translate3d(88px, 0, 0)");
+  });
 });

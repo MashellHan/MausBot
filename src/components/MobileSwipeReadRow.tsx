@@ -101,7 +101,17 @@ export function MobileSwipeReadRow({
   const closeRow = () => { setOffset(0); setRevealed(false); };
 
   const onTouchStart = (event: TouchEvent<HTMLDivElement>) => {
-    if (event.touches.length !== 1) { gestureRef.current = null; setDragging(false); return; }
+    if (event.touches.length !== 1) {
+      const active = gestureRef.current;
+      gestureRef.current = null;
+      setDragging(false);
+      if (active) {
+        if (active.axis === "horizontal") suppressClickUntilRef.current = Date.now() + CLICK_SUPPRESS_MS;
+        setOffset(active.fromRevealed ? REVEAL_WIDTH : 0);
+        setRevealed(active.fromRevealed);
+      }
+      return;
+    }
     const touch = event.touches[0]!;
     gestureRef.current = {
       touchId: touch.identifier,
