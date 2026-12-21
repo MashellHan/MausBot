@@ -1049,6 +1049,73 @@ describe("ACP turns (fake CLI)", () => {
     expect(events[1]).toMatchObject({ type: "item.updated", title: "Read", input: expect.stringContaining("/work/notes.md") });
   });
 
+  it("emits turn.progress plan for update_steps tool_call and preserves plan across subsequent commands", async () => {
+    const { report, send, lastTurn } = await reportingThread("update-steps-direct");
+    report(
+      {
+        sessionUpdate: "tool_call",
+        toolCallId: "call-steps-1",
+        name: "update_steps",
+        title: "update_steps",
+        rawInput: {
+          steps: [
+            { title: "Inspect repo", status: "done" },
+            { title: "Apply fix", status: "in_progress" },
+            { title: "Verify tests", status: "pending" },
+          ],
+        },
+      },
+      { sessionUpdate: "tool_call_update", toolCallId: "call-steps-1", status: "completed", rawInput: {} },
+      { sessionUpdate: "tool_call", toolCallId: "call-cmd-1", title: "shell", kind: "execute", rawInput: { command: "pnpm test" } },
+      { sessionUpdate: "tool_call_update", toolCallId: "call-cmd-1", status: "in_progress", kind: "execute" },
+      { sessionUpdate: "tool_call_update", toolCallId: "call-cmd-1", status: "completed" },
+    );
+    await send("turn 1");
+    const planEvents = lastTurn().filter((event) => event.type === "turn.progress" && "plan" in event && event.plan);
+    expect(planEvents).toHaveLength(1);
+    expect(planEvents[0]).toMatchObject({
+      type: "turn.progress",
+      activity: "tool",
+      itemId: "call-steps-1",
+      plan: [
+        { label: "Inspect repo", status: "completed" },
+        { label: "Apply fix", status: "in_progress" },
+        { label: "Verify tests", status: "pending" },
+      ],
+    });
+    expect(lastTurn().some((event) => event.type === "turn.progress" && event.itemId === "call-cmd-1" && "plan" in event && event.plan)).toBe(false);
+  });
+
+  it("emits turn.progress plan when tool_call_update supplies delayed update_steps input without repeating on empty completion", async () => {
+    const { report, send, lastTurn } = await reportingThread("update-steps-delayed");
+    report(
+      { sessionUpdate: "tool_call", toolCallId: "call-steps-2", name: "update_steps", rawInput: {} },
+      {
+        sessionUpdate: "tool_call_update",
+        toolCallId: "call-steps-2",
+        rawInput: {
+          steps: [
+            { title: "Read logs", status: "done" },
+            { title: "Patch driver", status: "in_progress" },
+          ],
+        },
+      },
+      { sessionUpdate: "tool_call_update", toolCallId: "call-steps-2", status: "completed", rawInput: {} },
+    );
+    await send("turn 1");
+    const planEvents = lastTurn().filter((event) => event.type === "turn.progress" && "plan" in event && event.plan);
+    expect(planEvents).toHaveLength(1);
+    expect(planEvents[0]).toMatchObject({
+      type: "turn.progress",
+      activity: "tool",
+      itemId: "call-steps-2",
+      plan: [
+        { label: "Read logs", status: "completed" },
+        { label: "Patch driver", status: "in_progress" },
+      ],
+    });
+  });
+
   it("fails clearly when an image-capable adapter meets an older ACP runtime", async () => {
     const imagePath = join(scratch, "tiny.png");
     writeFileSync(imagePath, "not-read-before-capability-check");

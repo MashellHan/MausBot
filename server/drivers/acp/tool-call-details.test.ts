@@ -4,9 +4,9 @@ import { ToolCallDetails } from "./tool-call-details.ts";
 describe("ToolCallDetails", () => {
   it("keeps a field an update leaves out or sends as null, and replaces content", () => {
     const details = new ToolCallDetails();
-    details.record({ toolCallId: "a", title: "Bash", kind: "execute", content: [{ type: "content", content: { type: "text", text: "one" } }] });
+    details.record({ toolCallId: "a", name: "update_steps", title: "Bash", kind: "execute", content: [{ type: "content", content: { type: "text", text: "one" } }] });
     details.record({ toolCallId: "a", title: null, rawInput: { command: "ls" }, content: [] });
-    expect(details.merged({ toolCallId: "a" })).toEqual({ title: "Bash", kind: "execute", rawInput: { command: "ls" }, content: [] });
+    expect(details.merged({ toolCallId: "a" })).toEqual({ name: "update_steps", title: "Bash", kind: "execute", rawInput: { command: "ls" }, content: [] });
   });
 
   it("puts the request's own fields over what was recorded and ignores calls it does not name", () => {

@@ -60,6 +60,12 @@ publish to `upstream` or `legacy-fork`.
    accepted feature history. Read both contracts at every conflict. Preserve
    Agent Team, Usage, sections, quoted replies, user data, pairing, and access
    boundaries.
+   - Preserve the cross-engine plan-tool single source of truth (`PLAN_TOOL_NAMES`
+     / `isPlanToolName` in `packages/phone-protocol/src/turn-progress.ts`,
+     re-exported by `shared/turn-progress.ts` and `server/turn-plan.ts`,
+     covering Antigravity `update_steps`, Claude `TodoWrite`, Codex
+     `update_plan`, and OpenCode/MCP `set_plan`) and its Cross-Engine Plan
+     Contract regression matrix so daily upstream syncs never drop `update_steps`.
 5. Run required hooks and meaningful affected tests on the integrated tree.
    Continue development, CLI/headless checks and PR preparation if local
    Accessibility, Screen Recording or the CUA driver is unavailable. Mark each

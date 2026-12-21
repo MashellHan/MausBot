@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { normalizeTurnPlan, TURN_PLAN_LABEL_MAX, TURN_PLAN_MAX_STEPS } from "./turn-plan.ts";
+import { extractPlanInput, isPlanToolName, normalizeTurnPlan, PLAN_TOOL_NAMES, TURN_PLAN_LABEL_MAX, TURN_PLAN_MAX_STEPS } from "./turn-plan.ts";
 import { createTurnPlanRoutes, TURN_PLAN_PATH } from "./routes/turn-plan.ts";
 import { PASS } from "./routes/table.ts";
 import { callSetPlanTool } from "./drivers/agents-plan-tool.ts";
+import { traceToolLook } from "../shared/usage-trace.ts";
+import { describedTool } from "./activity.ts";
 import type { RuntimeEvent } from "./contracts.ts";
 
 describe("normalizeTurnPlan", () => {
@@ -12,11 +14,13 @@ describe("normalizeTurnPlan", () => {
       { step: "寻找 mini app", status: "completed" },
       { content: "检查布局", activeForm: "正在检查布局", status: "inProgress" },
       { label: "修改 mini app 布局", status: "in_progress" },
+      { title: "完成准备", status: "done" },
       { title: "验证结果", status: "pending" },
     ])).toEqual([
       { label: "寻找 mini app", status: "completed" },
       { label: "检查布局", activeLabel: "正在检查布局", status: "in_progress" },
       { label: "修改 mini app 布局", status: "in_progress" },
+      { label: "完成准备", status: "completed" },
       { label: "验证结果", status: "pending" },
     ]);
   });
@@ -113,5 +117,63 @@ describe("turn-plan internal route and tool", () => {
       body: JSON.stringify({ steps: [{ label: "Step 1", status: "in_progress" }] }),
     });
     expect(res).toEqual({ text: "Plan updated (2 steps)." });
+  });
+});
+
+describe("cross-engine plan contract matrix", () => {
+  it("recognizes every canonical plan tool and extracts/normalizes all four engine shapes consistently", () => {
+    expect(PLAN_TOOL_NAMES).toEqual(["set_plan", "todowrite", "update_plan", "update_steps"]);
+    const cases: Array<{ name: string; payload: { rawInput?: Record<string, unknown>; args?: Record<string, unknown> }; expected: Array<{ label: string; activeLabel?: string; status: string }> }> = [
+      {
+        name: "TodoWrite",
+        payload: { rawInput: { todos: [{ content: "Inspect layout", activeForm: "Inspecting layout", status: "in_progress" }, { content: "Ship", status: "completed" }] } },
+        expected: [{ label: "Inspect layout", activeLabel: "Inspecting layout", status: "in_progress" }, { label: "Ship", status: "completed" }],
+      },
+      {
+        name: "update_plan",
+        payload: { args: { plan: [{ step: "Read logs", status: "completed" }, { step: "Fix race", status: "pending" }] } },
+        expected: [{ label: "Read logs", status: "completed" }, { label: "Fix race", status: "pending" }],
+      },
+      {
+        name: "Run mcp_agents_set_plan",
+        payload: { rawInput: { steps: [{ label: "Audit endpoints", status: "inProgress" }] } },
+        expected: [{ label: "Audit endpoints", status: "in_progress" }],
+      },
+      {
+        name: "mcp__agents__set_plan",
+        payload: { rawInput: { steps: [{ label: "Draft schema", status: "done" }] } },
+        expected: [{ label: "Draft schema", status: "completed" }],
+      },
+      {
+        name: "default_api:update_steps",
+        payload: {
+          rawInput: {
+            steps: [
+              { title: "Step 1", status: "done" },
+              { title: "Step 2", status: "in_progress" },
+              { title: "Step 3", status: "pending" },
+              { title: "Step 4", status: "skipped" },
+              { title: "Step 5", status: "failed" },
+            ],
+          },
+        },
+        expected: [
+          { label: "Step 1", status: "completed" },
+          { label: "Step 2", status: "in_progress" },
+          { label: "Step 3", status: "pending" },
+          { label: "Step 4", status: "pending" },
+          { label: "Step 5", status: "pending" },
+        ],
+      },
+    ];
+    for (const tc of cases) {
+      expect(isPlanToolName(tc.name), tc.name).toBe(true);
+      expect(normalizeTurnPlan(extractPlanInput(tc.payload)), tc.name).toEqual(tc.expected);
+    }
+    expect(traceToolLook("update_steps").icon).toBe("plan");
+    expect(describedTool("update_steps").labelKey).toBe("activity.tool.updatedTasks");
+    for (const nonPlan of ["run_command", "Bash", "update_steps_log", "read_file", "", undefined]) {
+      expect(isPlanToolName(nonPlan), String(nonPlan)).toBe(false);
+    }
   });
 });

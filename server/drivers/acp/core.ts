@@ -30,7 +30,7 @@ import { isInternalWaitMarker, stripLeakedSystemHarnessMessages } from "../../..
 import { stripThoughtTags, ThoughtTagStreamParser } from "../../../shared/thought-tags.ts";
 import { formatQuietLimit, lastSeenPhrase, LIMIT_WORDS, promptIdleTimeoutMs, type LogSignal, type QuietHints } from "./quiet-status.ts"; import { startAcpQuietWatch } from "./quiet-watch.ts"; import { AppliedConfig } from "./applied-config.ts"; import { offeredModels } from "./config-options.ts"; import { modelRefused, roomForReadBeside, startupRefresh } from "./startup-refresh.ts"; import { stderrFailureOf, watchStderrFailure, type StderrFailure } from "./harness-failure.ts"; import { timed, turnStartClock, type TurnStartClock } from "../../perf/turn-starts.ts";
 import { acpMissingSession, transientEntityNotFoundBackoff } from "./rpc-error.ts"; import { busyOf } from "../../harness/probe-hold.ts"; import { sessionNewRetried } from "./busy-start.ts";import { readSessionReport } from "./session-reports.ts";
-import { normalizeTurnPlan } from "../../turn-plan.ts";
+import { extractPlanInput, isPlanToolName, normalizeTurnPlan } from "../../turn-plan.ts";
 import { promptTokenUsage } from "./prompt-usage.ts";
 import { advertisedCommands, deliverAcpImageSteer, turnSteering, type AcpSteerSupport } from "./steer.ts";
 import { pickSessionModel, receiveConfigOptionUpdate, SessionModelControls, type AcpModelSelection } from "./session-model-controls.ts";
@@ -87,6 +87,8 @@ const ACCOUNT_ERROR_CODES: ReadonlySet<ProviderErrorCode> = new Set<AccountError
 ]);
 const isAccountError = (code: ProviderErrorCode | undefined): code is AccountErrorCode =>
   code !== undefined && ACCOUNT_ERROR_CODES.has(code);
+const extractToolCallPlan = (meta: Record<string, any>, payload: Record<string, any>) =>
+  isPlanToolName(String(meta.name ?? meta.title ?? "")) ? normalizeTurnPlan(extractPlanInput(payload)) : undefined;
 
 export interface AcpConfig {
   cli: string; fullAuto: boolean; workspace?: string;
@@ -791,13 +793,9 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               // tool_call_update after it.
               const itemId = (typeof u.toolCallId === "string" && u.toolCallId) ? u.toolCallId
                 : finished ? `acp-tool-unkeyed-${++unkeyedToolSeq}` : nextUnkeyedToolId(current);
-              const rawName = String(u.name ?? u.title ?? "");
               emit({ ...base(threadId, current.turnId), type: "item.started", itemType: "tool", itemId, ...current.toolItems.start(itemId, u) });
-              if (/(?:^|[_:\s])(?:set_plan|todowrite|update_plan)$/i.test(rawName.trim())) {
-                const rawPlan = u.rawInput?.steps ?? u.args?.steps ?? u.rawInput?.todos ?? u.args?.todos ?? u.rawInput?.plan ?? u.args?.plan;
-                const plan = normalizeTurnPlan(rawPlan);
-                if (plan) emit({ ...base(threadId, current.turnId), type: "turn.progress", activity: "tool", itemId, plan });
-              }
+              const plan = extractToolCallPlan(u, u);
+              if (plan) emit({ ...base(threadId, current.turnId), type: "turn.progress", activity: "tool", itemId, plan });
               if (isOwnScreenToolName(u.title, current.ownScreen)) current.ownScreenToolIds.add(itemId); if (finished) toolEnded(itemId);
               break;
             }
@@ -805,8 +803,11 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               trackRunningTool(current, u); current.toolDetails.record(u);
               const itemId = (typeof u.toolCallId === "string" && u.toolCallId) ? u.toolCallId : undefined;
               if (itemId && isOwnScreenToolName(u.title, current.ownScreen)) current.ownScreenToolIds.add(itemId);
-              const updated = itemId ? current.toolItems.update(itemId, current.toolDetails.merged(u), current.endedToolIds) : null;
+              const merged = current.toolDetails.merged(u);
+              const updated = itemId ? current.toolItems.update(itemId, merged, current.endedToolIds) : null;
               if (updated) emit({ ...base(threadId, current.turnId), ...updated });
+              const plan = extractToolCallPlan(merged, u);
+              if (plan) emit({ ...base(threadId, current.turnId), type: "turn.progress", activity: "tool", ...(itemId ? { itemId } : {}), plan });
               if (finished) {
                 if (isInternalWaitMarker(current.state.text)) current.state.text = "";
                 toolEnded(itemId ?? current.unkeyedToolIds.shift());
