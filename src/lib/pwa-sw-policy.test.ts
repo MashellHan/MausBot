@@ -181,6 +181,17 @@ describe("public/sw.js bounded asset cache & font protection", () => {
     expect(harness.navigated).toEqual([]);
   });
 
+  it("returns Response.error() instead of an unhandled rejection when offline /assets/* fetch fails", async () => {
+    const harness = createSwHarness(async () => {
+      throw new TypeError("NetworkError when attempting to fetch resource.");
+    });
+
+    const res = await harness.dispatchFetch(new Request("https://mausbot.mxhan.com/assets/offline-chunk.js"));
+    expect(res).not.toBeNull();
+    expect(res?.type).toBe("error");
+    expect(res?.status).toBe(0);
+  });
+
   it("bypasses /mini-app-frame and /mini-app-frame.html so navigation does not serve cached '/' SPA shell", async () => {
     const harness = createSwHarness(async () => makeBasicResponse("<html>fallback</html>", "text/html"));
     const shell = makeMockCache();

@@ -35,11 +35,45 @@ export async function clearPwaShellCaches(): Promise<void> {
   }
 }
 
+type CooldownStorage = Pick<Storage, "getItem" | "setItem">;
+
+function candidateCooldownStorages(explicit: CooldownStorage | null | undefined): CooldownStorage[] {
+  if (explicit !== undefined) return explicit ? [explicit] : [];
+  const candidates: CooldownStorage[] = [];
+  try {
+    if (typeof localStorage !== "undefined" && localStorage) candidates.push(localStorage);
+  } catch {}
+  try {
+    if (typeof sessionStorage !== "undefined" && sessionStorage) candidates.push(sessionStorage);
+  } catch {}
+  return candidates;
+}
+
+function claimStaleModuleReloadCooldown(now: number, explicit: CooldownStorage | null | undefined): boolean {
+  const candidates = candidateCooldownStorages(explicit);
+  for (const storage of candidates) {
+    try {
+      const last = Number(storage.getItem(STALE_MODULE_RELOAD_KEY) ?? 0);
+      if (Number.isFinite(last) && last > 0 && now - last < STALE_MODULE_RELOAD_COOLDOWN_MS) {
+        return false;
+      }
+    } catch {}
+  }
+  for (const storage of candidates) {
+    try {
+      if (typeof storage.getItem !== "function" || typeof storage.setItem !== "function") continue;
+      storage.setItem(STALE_MODULE_RELOAD_KEY, String(now));
+      return true;
+    } catch {}
+  }
+  return false;
+}
+
 export function attemptStaleModuleAutoReload(
   error: unknown,
   options: {
     now?: number;
-    storage?: Pick<Storage, "getItem" | "setItem"> | null;
+    storage?: CooldownStorage | null;
     reload?: () => void;
     clearCaches?: () => Promise<void>;
   } = {},
@@ -47,18 +81,7 @@ export function attemptStaleModuleAutoReload(
   if (!isStaleModuleError(error)) return false;
   if (options.reload === undefined && reloadScheduled) return false;
   const now = options.now ?? Date.now();
-  const storage = options.storage === undefined
-    ? (typeof localStorage !== "undefined" ? localStorage : typeof sessionStorage !== "undefined" ? sessionStorage : null)
-    : options.storage;
-  try {
-    const last = Number(storage?.getItem(STALE_MODULE_RELOAD_KEY) ?? 0);
-    if (Number.isFinite(last) && last > 0 && now - last < STALE_MODULE_RELOAD_COOLDOWN_MS) {
-      return false;
-    }
-    storage?.setItem(STALE_MODULE_RELOAD_KEY, String(now));
-  } catch {
-    // Private browsing or unavailable storage: allow a single reload attempt anyway.
-  }
+  if (!claimStaleModuleReloadCooldown(now, options.storage)) return false;
   if (options.reload === undefined) reloadScheduled = true;
   const doReload = options.reload ?? (() => {
     if (typeof window !== "undefined") window.location.reload();

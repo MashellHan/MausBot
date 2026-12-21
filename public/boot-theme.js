@@ -63,7 +63,8 @@
 
   // Pre-React recovery guard: heals stale cached HTML -> 404 /assets/* deadlocks before main.tsx runs.
   var RELOAD_KEY = "omb-stale-module-reload-at", COOLDOWN_MS = 60000, WATCHDOG_MS = 12000;
-  var reloadScheduled = false, watchdogTimer = null;
+  var reloadScheduled = false, disarmed = false, watchdogTimer = null;
+  var pendingRecoveryMessage = null, domReadyBound = false;
   var isMounted = function () { try { return Boolean(window.__ombBootMounted); } catch { return false; } };
 
   function clearShellCaches() {
@@ -77,10 +78,32 @@
     } catch { return Promise.resolve(); }
   }
 
-  function getStorage() {
-    try { if (window.localStorage) return window.localStorage; } catch {}
-    try { if (window.sessionStorage) return window.sessionStorage; } catch {}
-    return null;
+  function listStorages() {
+    var list = [];
+    try { if (window.localStorage) list.push(window.localStorage); } catch {}
+    try { if (window.sessionStorage) list.push(window.sessionStorage); } catch {}
+    return list;
+  }
+
+  function claimReloadCooldown(now) {
+    var storages = listStorages();
+    for (var i = 0; i < storages.length; i += 1) {
+      try {
+        if (typeof storages[i].getItem === "function") {
+          var last = Number(storages[i].getItem(RELOAD_KEY) || 0);
+          if (last > 0 && last < Infinity && now - last < COOLDOWN_MS) return false;
+        }
+      } catch {}
+    }
+    for (var j = 0; j < storages.length; j += 1) {
+      try {
+        if (typeof storages[j].getItem === "function" && typeof storages[j].setItem === "function") {
+          storages[j].setItem(RELOAD_KEY, String(now));
+          return true;
+        }
+      } catch {}
+    }
+    return false;
   }
 
   function clearAndReload() {
@@ -88,12 +111,35 @@
     clearShellCaches().then(go, go);
   }
 
+  function unbindDomReady() {
+    if (!domReadyBound) return;
+    domReadyBound = false;
+    try { if (typeof document.removeEventListener === "function") document.removeEventListener("DOMContentLoaded", onDomReady); } catch {}
+  }
+
+  function onDomReady() {
+    unbindDomReady();
+    var msg = pendingRecoveryMessage;
+    pendingRecoveryMessage = null;
+    if (msg && !disarmed && !isMounted()) showRecoveryUi(msg);
+  }
+
   function showRecoveryUi(message) {
-    if (isMounted()) return;
+    if (disarmed || isMounted()) return;
     try {
       var shell = (typeof document.querySelector === "function" && document.querySelector("[data-boot-shell]"))
         || (typeof document.getElementById === "function" && document.getElementById("root"));
-      if (!shell || typeof document.createElement !== "function") return;
+      if (!shell) {
+        pendingRecoveryMessage = message;
+        if (!domReadyBound && typeof document.addEventListener === "function") {
+          document.addEventListener("DOMContentLoaded", onDomReady);
+          domReadyBound = true;
+        }
+        return;
+      }
+      pendingRecoveryMessage = null;
+      unbindDomReady();
+      if (typeof document.createElement !== "function") return;
       if (typeof shell.querySelector === "function" && shell.querySelector("[data-boot-recovery]")) return;
       if (typeof shell.removeAttribute === "function") shell.removeAttribute("aria-hidden");
       var box = document.createElement("div");
@@ -116,16 +162,11 @@
   }
 
   function attemptRecovery(reason) {
-    if (isMounted() || reloadScheduled) return;
-    var now = Date.now(), storage = getStorage(), inCooldown = false;
-    try {
-      if (storage && typeof storage.getItem === "function") {
-        var last = Number(storage.getItem(RELOAD_KEY) || 0);
-        if (last > 0 && now - last < COOLDOWN_MS) inCooldown = true;
-        else if (typeof storage.setItem === "function") storage.setItem(RELOAD_KEY, String(now));
-      }
-    } catch {}
-    if (inCooldown) { showRecoveryUi(reason || "The app could not finish loading. Tap Reload to refresh."); return; }
+    if (disarmed || isMounted() || reloadScheduled) return;
+    if (!claimReloadCooldown(Date.now())) {
+      showRecoveryUi(reason || "The app could not finish loading. Tap Reload to refresh.");
+      return;
+    }
     reloadScheduled = true;
     clearAndReload();
   }
@@ -142,7 +183,7 @@
   }
 
   function onAssetError(event) {
-    if (isMounted() || !event || !event.target) return;
+    if (disarmed || isMounted() || !event || !event.target) return;
     var target = event.target, tag = typeof target.tagName === "string" ? target.tagName.toUpperCase() : "";
     if (tag !== "SCRIPT" && tag !== "LINK") return;
     var rawUrl = (typeof target.getAttribute === "function" && (target.getAttribute("src") || target.getAttribute("href"))) || target.src || target.href || "";
@@ -150,7 +191,7 @@
   }
 
   function onSwMessage(event) {
-    if (isMounted() || !event || !event.data || typeof event.data !== "object") return;
+    if (disarmed || isMounted() || !event || !event.data || typeof event.data !== "object") return;
     if (event.data.type === "omb:stale-asset-reload") attemptRecovery("A newer version of MausBot is available. Tap Reload to update.");
   }
 
@@ -158,6 +199,9 @@
   try { sw = typeof navigator !== "undefined" && navigator && navigator.serviceWorker ? navigator.serviceWorker : null; } catch {}
 
   function disarm() {
+    disarmed = true;
+    pendingRecoveryMessage = null;
+    unbindDomReady();
     if (watchdogTimer !== null) { try { clearTimeout(watchdogTimer); } catch {} watchdogTimer = null; }
     try { if (typeof window.removeEventListener === "function") window.removeEventListener("error", onAssetError, true); } catch {}
     try { if (sw && typeof sw.removeEventListener === "function") sw.removeEventListener("message", onSwMessage); } catch {}
@@ -170,7 +214,7 @@
     if (typeof setTimeout === "function") {
       watchdogTimer = setTimeout(function () {
         watchdogTimer = null;
-        if (isMounted()) return;
+        if (disarmed || isMounted()) return;
         try { if (typeof document.querySelector !== "function" || !document.querySelector("[data-boot-shell]")) return; } catch { return; }
         showRecoveryUi("Taking longer than expected to load. Check your connection or tap Reload.");
       }, WATCHDOG_MS);
