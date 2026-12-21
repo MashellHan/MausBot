@@ -740,9 +740,9 @@ const useCloudComputer = () => {
   if (!server?.command || server.args?.at(-1) !== "computer" || !/harness-mcp-proxy/.test(server.args[0] ?? "")) return;
   const id = `tu-${process.pid}-${++toolUseCount}`;
   out({ type: "assistant", message: { content: [{ type: "tool_use", id, name: "mcp__computer__screenshot", input: {} }] } });
-  const ran = spawnSync(server.command, server.args, {
-    input: `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "screenshot", arguments: {} } })}\n`,
-    env: { ...process.env, ...server.env }, encoding: "utf8", timeout: 150_000,
+  const request = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "screenshot", arguments: {} } };
+  const ran = spawnSync(process.execPath, ["-e", MCP_CALL_PROGRAM, JSON.stringify({ command: server.command, args: server.args ?? [], env: server.env ?? {}, request })], {
+    encoding: "utf8", timeout: 150_000,
   });
   let reply: { result?: { isError?: boolean; content?: unknown }; error?: { message?: string } } = {};
   try { reply = JSON.parse(ran.stdout.trim().split("\n")[0] ?? ""); } catch { reply = { error: { message: ran.stderr || "no answer" } }; }
