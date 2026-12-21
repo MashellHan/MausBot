@@ -1,7 +1,7 @@
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { removeTempDir } from "./testing/cleanup.ts";
 import { createLocalUsageProvider } from "./local-usage.ts";
@@ -1563,5 +1563,50 @@ describe("daily model attribution and Activities list estimates", () => {
       agentType: "claude", totalTokens: 15, input: 5, output: 0, cacheRead: 10,
       estimatedCost: { coverage: "unavailable", usd: null },
     });
+  });
+
+  it("caches unchanged latest.json by stat, flips stale on clock/day rollover without re-parsing, and invalidates on rewrite", async () => {
+    const asOf = Date.parse("2026-06-15T23:55:00+08:00");
+    let nowMs = Date.parse("2026-06-15T23:56:00+08:00");
+    const { file, snapshot } = await fixture(asOf);
+    const provider = createLocalUsageProvider({
+      file,
+      mergedFile: join(dirname(file), "absent-merged.json"),
+      githubFile: join(dirname(file), "absent-github.json"),
+      contributionsFile: join(dirname(file), "absent-contributions.json"),
+      teamPrProvider: { getOptional: async () => undefined },
+      now: () => nowMs,
+    });
+    const parseSpy = vi.spyOn(JSON, "parse");
+    try {
+      const first = await provider.get();
+      expect(first.status).toBe("ready");
+      expect(first.windows?.["1"].prs).toBe(1);
+      expect(parseSpy).toHaveBeenCalledTimes(1);
+
+      const second = await provider.get();
+      expect(second.status).toBe("ready");
+      expect(second.windows?.["1"].prs).toBe(1);
+      expect(parseSpy).toHaveBeenCalledTimes(1);
+
+      // Day rollover flips stale and recomputes stale commit scope, then subsequent stale polls hit cache.
+      nowMs = Date.parse("2026-06-16T00:01:00+08:00");
+      const rolled = await provider.get();
+      expect(rolled.status).toBe("stale");
+      expect(rolled.windows?.["1"]).toMatchObject({ prs: 1, commits: null, knownCommits: 2 });
+      expect(parseSpy).toHaveBeenCalledTimes(2);
+      expect((await provider.get()).status).toBe("stale");
+      expect(parseSpy).toHaveBeenCalledTimes(2);
+
+      // Rewriting latest.json invalidates the stat cache.
+      nowMs = Date.parse("2026-06-15T23:57:00+08:00");
+      snapshot.daily.at(-1)!.categories.work.prs = 4;
+      snapshot.daily.at(-1)!.categories.work.knownPrs = 4;
+      await writeFile(file, JSON.stringify(snapshot));
+      const rewritten = await provider.get();
+      expect(rewritten.status).toBe("ready");
+      expect(rewritten.windows?.["1"].prs).toBe(4);
+      expect(parseSpy).toHaveBeenCalledTimes(3);
+    } finally { parseSpy.mockRestore(); }
   });
 });

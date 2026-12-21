@@ -63,13 +63,35 @@ let gapped = false;
 const boundarySinceGap = new Set<string>();
 const shapes = new Map<string, { items: readonly LiveReplyItem[]; shapes: readonly LiveRowShape[] }>();
 
+function evictThread(threadId: string): void {
+  threads.delete(threadId);
+  pacing.delete(threadId);
+  pacedViews.delete(threadId);
+  shapes.delete(threadId);
+  turnMeta.delete(threadId);
+  endedTurns.delete(threadId);
+  boundarySinceGap.delete(threadId);
+}
+
+function touchBounded<V>(map: Map<string, V>, threadId: string, value: V): void {
+  map.delete(threadId);
+  map.set(threadId, value);
+  while (map.size > MAX_THREADS) map.delete(map.keys().next().value!);
+}
+
+function markBoundarySinceGap(threadId: string): void {
+  boundarySinceGap.delete(threadId);
+  boundarySinceGap.add(threadId);
+  while (boundarySinceGap.size > MAX_THREADS) boundarySinceGap.delete(boundarySinceGap.values().next().value!);
+}
+
 function put(threadId: string, next: ThreadReplies): void {
   const current = threads.get(threadId);
   if (current && current.items === next.items && current.skipping === next.skipping) return;
   if (next.items.length > MAX_ITEMS) next = { ...next, items: next.items.slice(-MAX_ITEMS) };
   threads.delete(threadId);
   if (next.items.length || next.skipping) threads.set(threadId, next);
-  if (threads.size > MAX_THREADS) threads.delete(threads.keys().next().value!);
+  while (threads.size > MAX_THREADS) evictThread(threads.keys().next().value!);
   if ((current?.items ?? EMPTY) === next.items) return;
   pace(threadId, current?.items ?? EMPTY, next.items);
   notify(threadId);
@@ -193,24 +215,23 @@ function recordTurnMeta(threadId: string, event: RuntimeEventWithIntake): TurnAn
   const concurrentWorker = event.concurrentWorker;
   if (!event.turnId) return replyToId || concurrentWorker ? { ...(replyToId ? { replyToId } : {}), ...(concurrentWorker ? { concurrentWorker } : {}) } : undefined;
   let perTurn = turnMeta.get(threadId);
-  if (!perTurn) turnMeta.set(threadId, (perTurn = new Map()));
+  if (!replyToId && !concurrentWorker) return perTurn?.get(event.turnId);
+  if (!perTurn) perTurn = new Map();
+  touchBounded(turnMeta, threadId, perTurn);
   const prev = perTurn.get(event.turnId);
-  if (replyToId || concurrentWorker) {
-    const next: TurnAnchorMeta = {
-      replyToId: replyToId ?? prev?.replyToId,
-      concurrentWorker: concurrentWorker ?? prev?.concurrentWorker,
-    };
-    perTurn.set(event.turnId, next);
-    while (perTurn.size > MAX_ENDED_TURNS) perTurn.delete(perTurn.keys().next().value!);
-    return next;
-  }
-  return prev;
+  const next: TurnAnchorMeta = {
+    replyToId: replyToId ?? prev?.replyToId,
+    concurrentWorker: concurrentWorker ?? prev?.concurrentWorker,
+  };
+  perTurn.set(event.turnId, next);
+  while (perTurn.size > MAX_ENDED_TURNS) perTurn.delete(perTurn.keys().next().value!);
+  return next;
 }
 
 function markTurnEnded(threadId: string, turnId: string | undefined): void {
   if (!turnId) return;
-  let set = endedTurns.get(threadId);
-  if (!set) endedTurns.set(threadId, (set = new Set()));
+  const set = endedTurns.get(threadId) ?? new Set<string>();
+  touchBounded(endedTurns, threadId, set);
   set.add(turnId);
   while (set.size > MAX_ENDED_TURNS) set.delete(set.values().next().value!);
 }
@@ -260,7 +281,7 @@ export function noteLiveReplyEvent(rawEvent: RuntimeEvent): void {
     });
   } else if (event.type === "item.completed" && event.itemType === "assistant_text") {
     if (!firstSeen(event.eventId)) return;
-    if (gapped) boundarySinceGap.add(threadId);
+    if (gapped) markBoundarySinceGap(threadId);
     const meta = recordTurnMeta(threadId, event);
     const at = event.itemId ? items.findIndex((item) => item.itemId === event.itemId) : legacyOpen(items, event.turnId);
     const next = at >= 0 && !items[at]!.done
@@ -274,9 +295,9 @@ export function noteLiveReplyEvent(rawEvent: RuntimeEvent): void {
       : items;
     put(threadId, { items: next, skipping: false });
   } else if (event.type === "item.started" && event.itemType === "tool") {
-    if (gapped) boundarySinceGap.add(threadId);
+    if (gapped) markBoundarySinceGap(threadId);
   } else if (event.type === "turn.started") {
-    if (gapped) boundarySinceGap.add(threadId);
+    if (gapped) markBoundarySinceGap(threadId);
     if (event.turnId) endedTurns.get(threadId)?.delete(event.turnId);
     recordTurnMeta(threadId, event);
     const ended = endedTurns.get(threadId);
@@ -290,7 +311,7 @@ export function noteLiveReplyEvent(rawEvent: RuntimeEvent): void {
       skipping: false,
     });
   } else if (isTurnEnd(event)) {
-    if (gapped) boundarySinceGap.add(threadId);
+    if (gapped) markBoundarySinceGap(threadId);
     markTurnEnded(threadId, event.turnId);
     put(threadId, {
       items: kept(items, (item) => isSaved(item) || Boolean(event.turnId && item.turnId && item.turnId !== event.turnId)),

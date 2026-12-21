@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLocalUsageGithubReader } from "./local-usage-github.ts";
 import { createLocalUsageProvider } from "./local-usage.ts";
 import { resolvePythonCommands } from "./local-team-pr.ts";
@@ -208,4 +208,45 @@ it("reads an explicit sixty-day Profile operation while preserving unknown exact
   raw.operationWindow.startDay = "2026-10-11";
   await writeFile(file, JSON.stringify(raw));
   expect(await createLocalUsageGithubReader(file, () => now)()).toBeUndefined();
+});
+
+it("caches unchanged github profile files by stat, recomputes stale/future-skew in O(1), and invalidates on rewrite", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "mausbot-profile-cache-"));
+  folders.push(folder);
+  const file = join(folder, "github-profile-v1.json");
+  const raw = syntheticCapture();
+  raw.capturedAt = raw.asOfAt;
+  await writeFile(file, JSON.stringify(raw));
+  let nowMs = Date.parse(raw.asOfAt) + 60_000;
+  const read = createLocalUsageGithubReader(file, () => nowMs);
+  const parseSpy = vi.spyOn(JSON, "parse");
+  try {
+    const first = await read();
+    expect(first?.status).toBe("partial");
+    expect(parseSpy).toHaveBeenCalledTimes(1);
+    expect(await read()).toBe(first);
+    expect(parseSpy).toHaveBeenCalledTimes(1);
+
+    // Aging past 15 minutes flips stale without re-reading or re-parsing.
+    nowMs = Date.parse(raw.asOfAt) + 16 * 60_000;
+    const aged = await read();
+    expect(aged?.status).toBe("stale");
+    expect(parseSpy).toHaveBeenCalledTimes(1);
+
+    // Clock rollback past 5-minute future skew invalidates the cache and falls back to stale lastGood.
+    nowMs = Date.parse(raw.asOfAt) - 6 * 60_000;
+    expect((await read())?.status).toBe("stale");
+    expect(parseSpy).toHaveBeenCalledTimes(1);
+
+    // Rewrite with fresh clock reparses and picks up updated counts.
+    nowMs = Date.parse(raw.asOfAt) + 60_000;
+    raw.sources[0].days.at(-1).knownPrs += 1;
+    raw.sources[0].days.at(-1).rawPrs += 1;
+    raw.sources[0].days.at(-1).repositories[0].knownPrs += 1;
+    await writeFile(file, JSON.stringify(raw));
+    const updated = await read();
+    expect(updated?.status).toBe("partial");
+    expect(updated?.windows?.["1"].knownPrs).toBe(first!.windows!["1"].knownPrs + 1);
+    expect(parseSpy).toHaveBeenCalledTimes(2);
+  } finally { parseSpy.mockRestore(); }
 });

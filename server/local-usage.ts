@@ -743,6 +743,7 @@ export function createLocalUsageProvider({ file = DEFAULT_LOCAL_FILE,
   teamPrProvider?: Pick<LocalTeamPrProvider, "getOptional">; teamPrFile?: string; now?: () => number;
 } = {}) {
   let lastGood: LocalUsageResponse | null = null;
+  let cached: { ino: number; size: number; mtimeMs: number; ctimeMs: number; asOf: number; endDay: string; wasStale: boolean; response: LocalUsageResponse } | null = null;
   const readMerged = createLocalUsageMergedReader(mergedFile, now);
   const readGithub = createLocalUsageGithubReader(githubFile, now);
   const readContributions = createLocalContributionsReader(contributionsFile ??
@@ -758,15 +759,30 @@ export function createLocalUsageProvider({ file = DEFAULT_LOCAL_FILE,
       const githubPromise = readGithub();
       const contributionsPromise = readContributions();
       const teamPrPromise = effectiveTeamPr.getOptional();
-      let local: LocalUsageResponse;
+      let local: LocalUsageResponse | undefined;
       try {
         const info = await stat(file);
         if (!info.isFile() || info.size > MAX_FILE_BYTES) throw new Error("Invalid activity file");
-        const data = await readFile(file, "utf8");
-        if (Buffer.byteLength(data) > MAX_FILE_BYTES) throw new Error("Invalid activity file");
-        lastGood = project(JSON.parse(data), now());
-        local = lastGood;
+        const currentNow = now();
+        if (cached && cached.ino === info.ino && cached.size === info.size &&
+            cached.mtimeMs === info.mtimeMs && cached.ctimeMs === info.ctimeMs) {
+          if (cached.asOf > currentNow + 5 * 60_000) throw new Error("Invalid activity snapshot");
+          if ((chinaDay(currentNow) !== cached.endDay || currentNow - cached.asOf > STALE_AFTER_MS) === cached.wasStale) {
+            lastGood = cached.response;
+            local = cached.response;
+          }
+        }
+        if (!local) {
+          const data = await readFile(file, "utf8");
+          if (Buffer.byteLength(data) > MAX_FILE_BYTES) throw new Error("Invalid activity file");
+          const projected = project(JSON.parse(data), currentNow);
+          cached = { ino: info.ino, size: info.size, mtimeMs: info.mtimeMs, ctimeMs: info.ctimeMs,
+            asOf: projected.asOf!, endDay: chinaDay(projected.asOf!), wasStale: projected.status === "stale", response: projected };
+          lastGood = projected;
+          local = projected;
+        }
       } catch {
+        cached = null;
         local = lastGood ? {
           ...lastGood,
           status: "stale",
