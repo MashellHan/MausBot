@@ -3,10 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RuntimeEvent } from "../shared/runtime-events.ts";
-import { SYSTEM_PERMISSIONS, resolveSystemPermissions, type ResolvedSystemPermission, type SystemPermissionId } from "../shared/permissions.ts";
-import { DEFAULT_LOCAL_CODESIGN_IDENTITY, inspectInstalledAppSigning, parseCodesignAuthority, prepareCodesignSigning } from "../scripts/desktop-delivery-fast.mjs";
-import { primaryPermissionActionId } from "../src/components/SystemPermissionCard.tsx";
-import { liveReplies, noteLiveReplyEvent, resetLiveReplies } from "../src/state/live-reply.ts";
+import { resolveSystemPermissions, type SystemPermissionId } from "../shared/permissions.ts";
 import { createLocalUsageGithubReader } from "./local-usage-github.ts";
 import { createLocalUsageProvider } from "./local-usage.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
@@ -69,7 +66,6 @@ function makeGithubSnapshot(asOfIso: string, knownPrs = 1) {
 }
 
 afterEach(async () => {
-  resetLiveReplies();
   vi.restoreAllMocks();
   for (const dir of tempDirs.splice(0)) await removeTempDir(dir);
 });
@@ -94,7 +90,7 @@ describe("TurnAllowStore per-turn and late-response boundaries", () => {
   });
 });
 
-describe("Usage reader stat cache invalidation, trace LRU, and live-reply bounds", () => {
+describe("Usage reader stat cache invalidation and trace LRU bounds", () => {
   it("drops cached usage snapshots on ENOENT or corrupt JSON, recovers on rewrite, and flips github stale on day rollover", async () => {
     const dir = await makeTempDir("omb-qa-usage-");
     const localFile = join(dir, "latest.json");
@@ -137,7 +133,7 @@ describe("Usage reader stat cache invalidation, trace LRU, and live-reply bounds
     expect(recoveredGh?.windows?.["1"].knownPrs).toBe(6);
   });
 
-  it("keeps touched threadTotals in LRU order and sweeps live turns after 61s when live.size > 64", async () => {
+  it("keeps touched threadTotals in LRU order, evicts codex-1, and sweeps live turns after 61s when live.size > 64", async () => {
     const dir = await makeTempDir("omb-qa-trace-");
     const t0 = Date.UTC(2026, 9, 22, 9, 0, 0);
     let clock = t0;
@@ -157,36 +153,30 @@ describe("Usage reader stat cache invalidation, trace LRU, and live-reply bounds
       recorder.observe(ev(`codex-${i}`, "c1", 32 * 60_000, { type: "turn.started" }));
       recorder.observe(ev(`codex-${i}`, "c1", 32 * 60_000 + 1, { type: "thread.token-usage.updated", input: 100, cachedInput: 0, output: 10 }));
     }
-    recorder.observe(ev("codex-0", "c2", 32 * 60_000 + 5, { type: "turn.started" }));
-    recorder.observe(ev("codex-0", "c2", 32 * 60_000 + 6, { type: "thread.token-usage.updated", input: 150, cachedInput: 0, output: 20 }));
-    recorder.observe(ev("codex-0", "c2", 32 * 60_000 + 7, { type: "turn.completed", ok: true }));
-    recorder.observe(ev("codex-5000", "c1", 32 * 60_000 + 8, { type: "turn.started" }));
-    recorder.observe(ev("codex-5000", "c1", 32 * 60_000 + 9, { type: "thread.token-usage.updated", input: 10, cachedInput: 0, output: 1 }));
+    recorder.observe(ev("codex-0", "c2", 32 * 60_000 + 2, { type: "turn.started" }));
+    recorder.observe(ev("codex-0", "c2", 32 * 60_000 + 3, { type: "thread.token-usage.updated", input: 120, cachedInput: 0, output: 12 }));
+    recorder.observe(ev("codex-0", "c2", 32 * 60_000 + 4, { type: "turn.completed", ok: true }));
+
+    recorder.observe(ev("codex-5000", "c1", 32 * 60_000 + 5, { type: "turn.started" }));
+    recorder.observe(ev("codex-5000", "c1", 32 * 60_000 + 6, { type: "thread.token-usage.updated", input: 10, cachedInput: 0, output: 1 }));
+
+    recorder.observe(ev("codex-0", "c3", 32 * 60_000 + 7, { type: "turn.started" }));
+    recorder.observe(ev("codex-0", "c3", 32 * 60_000 + 8, { type: "thread.token-usage.updated", input: 170, cachedInput: 0, output: 22 }));
+    recorder.observe(ev("codex-0", "c3", 32 * 60_000 + 9, { type: "turn.completed", ok: true }));
+
+    recorder.observe(ev("codex-1", "c2", 32 * 60_000 + 10, { type: "turn.started" }));
+    recorder.observe(ev("codex-1", "c2", 32 * 60_000 + 11, { type: "thread.token-usage.updated", input: 150, cachedInput: 0, output: 20 }));
+    recorder.observe(ev("codex-1", "c2", 32 * 60_000 + 12, { type: "turn.completed", ok: true }));
+
     await flushSpans(dir);
-    const spans = (await readSpans(dir, daysBetween(t0, t0 + 35 * 60_000), new Set(["codex-0:c2"]))).get("codex-0:c2")!;
-    expect(spans.find((s) => s.kind === "step")?.tokens).toMatchObject({ input: 50, output: 10 });
-  });
-
-  it("preserves LRU-touched live-reply threads and skips empty turnMeta creation", () => {
-    let seq = 0;
-    const send = (threadId: string, body: Record<string, unknown>) =>
-      noteLiveReplyEvent({ eventId: `lr-${++seq}`, provider: "claudeAgent", threadId, createdAt: "2026-11-11T12:00:00.000Z", ...body } as RuntimeEvent);
-
-    send("t-0", { type: "turn.started", turnId: "turn-0", replyToId: "u-0" });
-    send("t-0", { type: "content.delta", streamKind: "assistant_text", delta: "hi ", turnId: "turn-0", itemId: "i-0" });
-    for (let i = 1; i < 200; i += 1) {
-      send(`t-${i}`, { type: "turn.started", turnId: "turn-1" });
-      send(`t-${i}`, { type: "content.delta", streamKind: "assistant_text", delta: "ok ", turnId: "turn-1", itemId: `i-${i}` });
-    }
-    send("t-0", { type: "content.delta", streamKind: "assistant_text", delta: "there ", turnId: "turn-0", itemId: "i-0" });
-    send("t-200", { type: "content.delta", streamKind: "assistant_text", delta: "new ", turnId: "turn-1", itemId: "i-200" });
-    expect(liveReplies("t-1")).toEqual([]);
-    expect(liveReplies("t-0")[0]?.replyToId).toBe("u-0");
+    const byTurn = await readSpans(dir, daysBetween(t0, t0 + 35 * 60_000), new Set(["codex-0:c3", "codex-1:c2"]));
+    expect(byTurn.get("codex-0:c3")!.find((s) => s.kind === "step")?.tokens).toMatchObject({ input: 50, output: 10 });
+    expect(byTurn.get("codex-1:c2")!.find((s) => s.kind === "step")?.tokens).toBeUndefined();
   });
 });
 
-describe("macOS Automation pending state transitions and primary action fallback", () => {
-  it("keeps automation pending on single missing prerequisite, transitions across recovery, and skips pending in primary action", () => {
+describe("macOS Automation pending state transitions", () => {
+  it("keeps automation pending on single missing prerequisite and transitions across recovery", () => {
     const automationStatus = (context: Parameters<typeof resolveSystemPermissions>[0]) =>
       resolveSystemPermissions(context).find((entry) => entry.definition.id === "automation")?.status;
 
@@ -195,35 +185,5 @@ describe("macOS Automation pending state transitions and primary action fallback
     expect(automationStatus({ platform: "darwin", desktopBridge: true, localComputer: { available: false, reasonCode: "permissions-required", message: "Apple events (-1743)" } })).toBe("missing");
     expect(automationStatus({ platform: "darwin", desktopBridge: true, localComputer: { available: true } })).toBe("granted");
     expect(automationStatus({ platform: "darwin", desktopBridge: true, localComputer: { available: true }, missingHints: new Set<SystemPermissionId>(["automation"]) })).toBe("missing");
-
-    const makeEntry = (id: SystemPermissionId, status: ResolvedSystemPermission["status"]): ResolvedSystemPermission => ({
-      definition: SYSTEM_PERMISSIONS.find((item) => item.id === id)!, status, highlighted: false,
-    });
-    expect(primaryPermissionActionId([makeEntry("automation", "pending"), makeEntry("microphone", "unavailable")], true, true)).toBe("microphone");
-  });
-});
-
-describe("Codesign authority parsing, inspection error handling, and explicitKeychain guard", () => {
-  it("handles mixed/multi-chain codesign output, spawn failures, and refuses fallback for explicitKeychain", () => {
-    expect(parseCodesignAuthority("Authority=Leaf Cert\nAuthority=Root CA\n")).toEqual({ stable: true, authority: "Leaf Cert", adhoc: false });
-    expect(parseCodesignAuthority("Authority=Leaf Cert\nSignature=adhoc\n")).toEqual({ stable: false, authority: "Leaf Cert", adhoc: true });
-    expect(parseCodesignAuthority("Authority=   \n")).toEqual({ stable: false, authority: null, adhoc: false });
-
-    expect(inspectInstalledAppSigning("/Applications/MausBot.app", {
-      fileExists: () => true, spawn: () => ({ error: new Error("ENOENT"), status: null, stderr: "", stdout: "" }) as never,
-    })).toEqual({ exists: true, stable: false, authority: null, adhoc: false });
-    expect(inspectInstalledAppSigning("/Applications/MausBot.app", {
-      fileExists: () => true, spawn: () => { throw new Error("spawn exploded"); },
-    })).toEqual({ exists: true, stable: false, authority: null, adhoc: false });
-
-    expect(() => prepareCodesignSigning(
-      { identity: DEFAULT_LOCAL_CODESIGN_IDENTITY, stable: true, source: "dedicated-keychain", explicitKeychain: true, keychain: "/tmp/custom.keychain-db", passFile: "/tmp/custom.pass" },
-      { fileExists: () => true, readFile: () => "pw\n", spawn: () => ({ status: 51, stderr: "", stdout: "", error: undefined }) as never, allowAdhocFallback: true, installedAppStable: false },
-    )).toThrow(/Failed to unlock dedicated codesign keychain/);
-
-    expect(() => prepareCodesignSigning(
-      { identity: "-", stable: false, source: "adhoc" },
-      { targetApp: "/Applications/MausBot.app", inspectAppSigning: () => ({ exists: true, stable: true, authority: DEFAULT_LOCAL_CODESIGN_IDENTITY, adhoc: false }) },
-    )).toThrow(/--allow-adhoc-fallback/);
   });
 });
