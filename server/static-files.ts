@@ -1,7 +1,9 @@
 // The desktop bundle served from OMB_STATIC_DIR: content types, cache rules and the SPA fallback.
-import { readFileSync, statSync } from "node:fs";
+import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { extname, isAbsolute, join, relative, resolve } from "node:path";
+import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+
+import { matchesIfNoneMatch } from "./http-etag.ts";
 
 const MIME: Record<string, string> = {
   ".html": "text/html",
@@ -26,6 +28,7 @@ const PAGES: Record<string, string> = { "/": "/index.html", "/rail": "/rail.html
 const MAX_CACHED_FILE_BYTES = 512 * 1024;
 const MAX_CACHE_TOTAL_BYTES = 4 * 1024 * 1024;
 const MAX_CACHE_ENTRIES = 64;
+export const MAX_STATIC_FILE_BYTES = 16 * 1024 * 1024;
 
 interface CachedFile {
   readonly data: Buffer;
@@ -37,13 +40,14 @@ interface CachedFile {
 const fileCache = new Map<string, CachedFile>();
 let cachedBytes = 0;
 
-function readCachedFile(file: string): { data: Buffer; etag: string } | null {
+function readCachedFile(file: string): { data: Buffer; etag: string } | "forbidden" | null {
   let stat;
   try {
-    stat = statSync(file);
-  } catch {
-    return null;
+    stat = lstatSync(file);
+  } catch (error) {
+    return (error as NodeJS.ErrnoException)?.code === "ENOENT" ? null : "forbidden";
   }
+  if (stat.isSymbolicLink() || stat.size > MAX_STATIC_FILE_BYTES) return "forbidden";
   if (!stat.isFile()) return null;
   const mtimeMs = Math.trunc(stat.mtimeMs);
   const etag = `W/"${stat.size.toString(16)}-${mtimeMs.toString(16)}"`;
@@ -55,6 +59,7 @@ function readCachedFile(file: string): { data: Buffer; etag: string } | null {
     return { data: hit.data, etag: hit.etag };
   }
   const data = readFileSync(file);
+  if (data.length > MAX_STATIC_FILE_BYTES) return "forbidden";
   if (data.length <= MAX_CACHED_FILE_BYTES) {
     if (hit) {
       cachedBytes -= hit.data.length;
@@ -73,20 +78,29 @@ function readCachedFile(file: string): { data: Buffer; etag: string } | null {
   return { data, etag };
 }
 
-function resolveInside(root: string, target: string): string | null {
+function resolveInside(root: string, target: string): string | "forbidden" | null {
   const base = resolve(root);
   const full = resolve(base, target.replace(/^\/+/, ""));
   const rel = relative(base, full);
   // isAbsolute: on Windows a path naming another drive ("/D:/x") resolves outside, and relative() returns it whole.
-  if (rel.startsWith("..") || isAbsolute(rel) || rel.includes("\0")) return null;
-  return full;
-}
-
-function etagMatches(ifNoneMatch: string | string[] | undefined, etag: string): boolean {
-  if (!ifNoneMatch) return false;
-  const header = Array.isArray(ifNoneMatch) ? ifNoneMatch.join(",") : ifNoneMatch;
-  if (header.trim() === "*") return true;
-  return header.split(",").some((part) => part.trim() === etag);
+  if (!rel || rel.startsWith("..") || isAbsolute(rel) || rel.includes("\0")) return "forbidden";
+  let realRoot: string;
+  try { realRoot = realpathSync(base); } catch { return null; }
+  const segments = rel.split(sep).filter(Boolean);
+  let current = realRoot;
+  for (let i = 0; i < segments.length; i++) {
+    current = join(current, segments[i]!);
+    let st;
+    try { st = lstatSync(current); } catch (error) {
+      return (error as NodeJS.ErrnoException)?.code === "ENOENT" ? null : "forbidden";
+    }
+    if (st.isSymbolicLink()) return "forbidden";
+    if (i < segments.length - 1 && !st.isDirectory()) return null;
+  }
+  try {
+    const realFile = realpathSync(current);
+    return realFile.startsWith(`${realRoot}${sep}`) ? realFile : "forbidden";
+  } catch { return "forbidden"; }
 }
 
 function sendStatic(
@@ -94,9 +108,9 @@ function sendStatic(
   file: string,
   cache: string | null,
   req?: Pick<IncomingMessage, "headers">,
-): boolean {
+): boolean | "forbidden" {
   const loaded = readCachedFile(file);
-  if (!loaded) return false;
+  if (!loaded || loaded === "forbidden") return loaded === "forbidden" ? "forbidden" : false;
   const type = MIME[extname(file)] ?? "application/octet-stream";
   const headers: Record<string, string | number> = {
     "content-type": type,
@@ -104,7 +118,7 @@ function sendStatic(
     ...(type === "text/html" ? PAGE_HEADERS : {}),
     ...(cache ? { "cache-control": cache } : {}),
   };
-  if (etagMatches(req?.headers["if-none-match"], loaded.etag)) {
+  if (matchesIfNoneMatch(req?.headers["if-none-match"], loaded.etag)) {
     res.writeHead(304, headers);
     res.end();
     return true;
@@ -125,12 +139,15 @@ export function serveStatic(
   if (!staticDir) return false;
   const safe = PAGES[path] ?? path.replace(/\.\./g, "");
   const file = resolveInside(staticDir, safe);
+  if (file === "forbidden") return false;
   if (file) {
     const type = MIME[extname(file)] ?? "application/octet-stream";
     // Vite content-hashes every file under /assets/, so those URLs are immutable while public/ has no assets/ dir.
     const cache = type === "text/html" ? "no-cache" : safe.startsWith("/assets/") ? "public, max-age=31536000, immutable" : null;
-    if (sendStatic(res, file, cache, req)) return true;
+    const outcome = sendStatic(res, file, cache, req);
+    if (outcome !== false) return outcome === true;
   }
   // SPA fallback, never immutable: a missing chunk answered with the page must not stay cached under the chunk's URL.
-  return sendStatic(res, join(staticDir, "index.html"), "no-cache", req);
+  const fallback = resolveInside(staticDir, "/index.html");
+  return typeof fallback === "string" && sendStatic(res, fallback, "no-cache", req) === true;
 }

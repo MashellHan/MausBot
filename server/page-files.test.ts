@@ -1,4 +1,4 @@
-import { mkdtempSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Writable } from "node:stream";
@@ -8,6 +8,8 @@ import { describe, expect, it, vi } from "vitest";
 import { AppDocs } from "./app-docs.ts";
 import { createPageFiles, pageFilePath, PAGE_FILES_PREFIX } from "./page-files.ts";
 import type { PageVideo } from "./pages/bundle.ts";
+import { PublishedPageFiles } from "./pages/owner-files.ts";
+import { createOwnerPageLinks } from "./pages/owner-links.ts";
 
 const opened = vi.hoisted(() => [] as import("node:fs/promises").FileHandle[]);
 vi.mock("node:fs/promises", async (original) => {
@@ -72,7 +74,35 @@ describe("a folder page's files route", () => {
     expect(get(folder).body.toString()).toBe("<h1>Sales</h1><script src=\"app.js\"></script>");
     expect(get(`${folder}app.js`, { method: "HEAD" })).toMatchObject({ status: 200, body: Buffer.alloc(0) });
     expect(get(`${folder}app.js`, { method: "POST" }).status).toBe(405);
-    expect(get(`${folder}app.js`, { method: "OPTIONS" })).toMatchObject({ status: 204, headers: { "access-control-allow-headers": "Range" } });
+    expect(get(`${folder}app.js`, { method: "OPTIONS" })).toMatchObject({ status: 204, headers: { "access-control-allow-headers": "Range, If-None-Match" } });
+    expect(script.headers.etag).toMatch(/^"[0-9a-f]{32}"$/);
+    expect(get(`${folder}app.js`, { headers: { "if-none-match": `W/${script.headers.etag}` } })).toMatchObject({ status: 304, body: Buffer.alloc(0) });
+    expect(get(`${folder}app.js`, { headers: { "if-none-match": script.headers.etag!, range: "bytes=0-1" } }).status).toBe(206);
+  });
+
+  it.skipIf(process.platform === "win32")("refuses intermediate directory symlinks in owner-files and serves ETag/304 on owner-page-files", () => {
+    const root = mkdtempSync(join(tmpdir(), "omb-owner-etag-")), outside = mkdtempSync(join(tmpdir(), "omb-owner-out-"));
+    try {
+      const pageId = "abcdefghijklmnopqrstuvwxyz", ownerFiles = new PublishedPageFiles(join(root, "owner-pages"));
+      ownerFiles.save(pageId, [{ path: "index.html", data: Buffer.from("<h1>Hi</h1>") }, { path: "data.csv", data: Buffer.from("a,1") }]);
+      writeFileSync(join(outside, "leak.txt"), "secret");
+      mkdirSync(join(root, "owner-pages", pageId, "nested"), { recursive: true });
+      symlinkSync(outside, join(root, "owner-pages", pageId, "nested", "sub"));
+      expect([ownerFiles.read(pageId, "nested/sub/leak.txt"), ownerFiles.readMeta(pageId, "nested/sub/leak.txt")]).toEqual([null, null]);
+
+      const links = createOwnerPageLinks({ files: ownerFiles, ownerPage: () => true });
+      const url = `${links.folder(pageId, { key: "s1", allowed: () => true })}data.csv`;
+      const hit = (headers: Record<string, string> = {}) => {
+        const out: { status?: number; headers?: Record<string, string>; body?: Buffer } = {};
+        const res = { writeHead: (s: number, h: Record<string, string>) => { out.status = s; out.headers = h; }, end: (b?: Buffer) => { out.body = b; } };
+        links.serve({ url, headers } as never, res as never, url, "GET");
+        return out;
+      };
+      const first = hit();
+      expect(first.status).toBe(200);
+      expect(first.headers?.etag).toMatch(/^W\/"/);
+      expect(hit({ "if-none-match": first.headers!.etag!.replace(/^W\//, "") })).toMatchObject({ status: 304, body: undefined });
+    } finally { rmSync(root, { recursive: true, force: true }); rmSync(outside, { recursive: true, force: true }); }
   });
 
   it("answers a byte range, as DuckDB reads a Parquet file", () => {

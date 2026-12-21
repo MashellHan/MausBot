@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync, type Dirent } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync, type Dirent } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { MINI_APPS_OWNER, ensureMiniApps, type MiniAppActor } from "./registry.ts";
@@ -8,6 +8,8 @@ import { appFailure } from "./validation.ts";
 const IGNORED_DIRS = new Set([".git", ".obsidian", ".trash", ".kb", "node_modules", "__pycache__"]);
 const MAX_DOC_BYTES = 2 * 1024 * 1024;
 const MAX_DOCS = 2000;
+export const MAX_VAULT_DEPTH = 16;
+export const MAX_VAULT_TOTAL_BYTES = 32 * 1024 * 1024;
 const MAX_TITLE_CHARS = 300;
 const MAX_AUTHOR_CHARS = 120;
 const MAX_SOURCE_CHARS = 200;
@@ -296,24 +298,36 @@ function resolveContainedPath(vaultRoot: string, relPath: string): { fullPath: s
   return { fullPath: full, exists: true };
 }
 
-function walkMarkdownFiles(rootDir: string, currentDir = rootDir, acc: string[] = []): string[] {
-  if (!existsSync(currentDir)) return acc;
-  let entries: Dirent<string>[];
+function isInsideRoot(realRoot: string, target: string): boolean {
   try {
-    entries = readdirSync(currentDir, { withFileTypes: true });
-  } catch (err) {
+    const resolved = realpathSync(target);
+    return resolved === realRoot || resolved.startsWith(`${realRoot}${sep}`);
+  } catch { return false; }
+}
+
+function walkMarkdownFiles(
+  rootDir: string, currentDir = rootDir, acc: string[] = [], depth = 0, realRoot?: string, maxDepth = MAX_VAULT_DEPTH,
+): string[] {
+  if (depth > maxDepth || !existsSync(currentDir)) return acc;
+  let canonicalRoot = realRoot;
+  if (!canonicalRoot) { try { canonicalRoot = realpathSync(rootDir); } catch { return acc; } }
+  let entries: Dirent<string>[];
+  try { entries = readdirSync(currentDir, { withFileTypes: true }); } catch (err) {
     if ((err as NodeJS.ErrnoException)?.code === "ENOENT") return acc;
     throw err;
   }
   for (const entry of entries) {
     if (acc.length >= MAX_DOCS) break;
-    if (entry.name.startsWith(".") || IGNORED_DIRS.has(entry.name)) continue;
+    if (entry.name.startsWith(".") || IGNORED_DIRS.has(entry.name) || entry.isSymbolicLink()) continue;
     const full = join(currentDir, entry.name);
-    if (entry.isDirectory()) {
-      walkMarkdownFiles(rootDir, full, acc);
-    } else if (entry.isFile() && entry.name.toLowerCase().endsWith(".md")) {
-      acc.push(full);
+    let st: ReturnType<typeof lstatSync>;
+    try { st = lstatSync(full); } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code === "ENOENT") continue;
+      throw err;
     }
+    if (st.isSymbolicLink() || !isInsideRoot(canonicalRoot, full)) continue;
+    if (st.isDirectory()) { if (depth < maxDepth) walkMarkdownFiles(rootDir, full, acc, depth + 1, canonicalRoot, maxDepth); }
+    else if (st.isFile() && entry.name.toLowerCase().endsWith(".md")) acc.push(full);
   }
   return acc;
 }
@@ -349,24 +363,39 @@ function assertKnowledgeBaseApp(db: DatabaseSync, actor: MiniAppActor, appId: st
   }
 }
 
-export function scanKnowledgeBaseVault(vaultDir: string): KnowledgeBaseSnapshot {
-  const files = walkMarkdownFiles(vaultDir).sort();
+export function scanKnowledgeBaseVault(
+  vaultDir: string,
+  options?: { maxTotalBytes?: number; maxDepth?: number },
+): KnowledgeBaseSnapshot {
+  const maxTotalBytes = options?.maxTotalBytes ?? MAX_VAULT_TOTAL_BYTES;
+  const maxDepth = options?.maxDepth ?? MAX_VAULT_DEPTH;
+  let canonicalRoot: string | null = null;
+  if (existsSync(vaultDir)) {
+    try { canonicalRoot = realpathSync(vaultDir); } catch { canonicalRoot = null; }
+  }
+  const files = canonicalRoot ? walkMarkdownFiles(vaultDir, vaultDir, [], 0, canonicalRoot, maxDepth).sort() : [];
   const docs: KnowledgeBaseDoc[] = [];
   const allTags = new Set<string>();
   const allFolders = new Set<string>();
   let totalLinks = 0;
+  let totalBytes = 0;
 
   for (const file of files) {
-    let stat: ReturnType<typeof statSync>;
+    if (totalBytes >= maxTotalBytes) break;
+    let stat: ReturnType<typeof lstatSync>;
     let raw: string;
     try {
-      stat = statSync(file);
-      if (stat.size > MAX_DOC_BYTES) continue;
+      stat = lstatSync(file);
+      if (stat.isSymbolicLink() || !stat.isFile() || stat.size > MAX_DOC_BYTES || totalBytes + stat.size > maxTotalBytes) continue;
+      if (canonicalRoot && !isInsideRoot(canonicalRoot, file)) continue;
       raw = readFileSync(file, "utf8");
     } catch (err) {
       if ((err as NodeJS.ErrnoException)?.code === "ENOENT") continue;
       throw err;
     }
+    const byteLen = Buffer.byteLength(raw, "utf8");
+    if (byteLen > MAX_DOC_BYTES || totalBytes + byteLen > maxTotalBytes) continue;
+    totalBytes += byteLen;
     const relPath = relative(vaultDir, file).split(sep).join("/");
     const withoutExt = relPath.replace(/\.md$/i, "");
     const parts = withoutExt.split("/");

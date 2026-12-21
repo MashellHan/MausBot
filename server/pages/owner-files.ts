@@ -2,8 +2,8 @@
 // Each page is written to a fresh folder and swapped in whole, so a reader never sees half an update; files and folders
 // are owner-only, and only paths a page may carry are read back.
 import { randomBytes } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync, type Stats } from "node:fs";
+import { dirname, join, sep } from "node:path";
 
 import { renameWithRetry } from "../atomic.ts";
 import { pageFilePath } from "../page-files.ts";
@@ -52,25 +52,46 @@ export class PublishedPageFiles {
 
   /** The bytes of one file of the page, or null for a path the page cannot hold, a link, a folder, or a missing file. */
   read(pageId: string, path: string): Buffer | null {
-    const file = pageFilePath(path);
-    if (file === null) return null;
-    const target = join(this.dir, pageId), full = resolve(target, file), inside = relative(target, full);
-    if (!inside || inside === ".." || inside.startsWith(`..${sep}`) || inside.includes(`${sep}..`)) return null;
+    const resolved = this.resolveSafeFile(pageId, path);
+    if (!resolved) return null;
     try {
-      this.restore(pageId);
-      return lstatSync(full).isFile() ? readFileSync(full) : null;
+      return readFileSync(resolved.full);
     } catch {
       return null;
     }
   }
 
+  /** Stat metadata and weak ETag for one file of the page without reading its bytes. */
+  readMeta(pageId: string, path: string): { size: number; mtimeMs: number; etag: string } | null {
+    const resolved = this.resolveSafeFile(pageId, path);
+    if (!resolved) return null;
+    const mtimeMs = Math.trunc(resolved.stat.mtimeMs);
+    return { size: resolved.stat.size, mtimeMs, etag: `W/"${resolved.stat.size.toString(16)}-${mtimeMs.toString(16)}"` };
+  }
+
   has(pageId: string): boolean {
+    return this.resolveSafeFile(pageId, "index.html") !== null;
+  }
+
+  private resolveSafeFile(pageId: string, path: string): { full: string; stat: Stats } | null {
+    if (!pageId || pageId === "." || pageId === ".." || /[\\/\0]/.test(pageId)) return null;
+    const file = pageFilePath(path);
+    if (file === null) return null;
     try {
       this.restore(pageId);
-      return lstatSync(join(this.dir, pageId, "index.html")).isFile();
-    } catch {
-      return false;
-    }
+      const realRoot = realpathSync(this.dir);
+      const segments = [pageId, ...file.split("/")];
+      let current = realRoot;
+      let stat: Stats | null = null;
+      for (let i = 0; i < segments.length; i++) {
+        current = join(current, segments[i]!);
+        const st = lstatSync(current);
+        if (st.isSymbolicLink() || (i < segments.length - 1 ? !st.isDirectory() : !st.isFile())) return null;
+        if (i === segments.length - 1) stat = st;
+      }
+      const full = realpathSync(current);
+      return stat && full.startsWith(`${realRoot}${sep}`) ? { full, stat } : null;
+    } catch { return null; }
   }
 
   remove(pageId: string): void {

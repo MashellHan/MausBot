@@ -40,6 +40,7 @@ import { parseReportTool, reportKindSchema } from "../mini-apps/report-schema.ts
 import { localDashboardProviders, type LocalDashboardProviders } from "./local-dashboard.ts";
 import type { RoutineManager } from "../routines.ts";
 import { isPwaBridgeRequest } from "../pwa-bridge.ts";
+import { matchesIfNoneMatch } from "../http-etag.ts";
 import { tailnetRequestPeerInfo } from "../tailnet-auto-auth.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -505,8 +506,7 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
         if (meta) {
           res.setHeader("cache-control", "private, no-cache");
           res.setHeader("etag", meta.etag);
-          const ifNoneMatch = req.headers["if-none-match"];
-          if (typeof ifNoneMatch === "string" && ifNoneMatch.split(",").some((tag) => tag.trim() === meta.etag || tag.trim() === "*")) {
+          if (matchesIfNoneMatch(req.headers["if-none-match"], meta.etag)) {
             res.statusCode = 304;
             res.end();
             return;
