@@ -32,6 +32,7 @@ describe("pwa-relay/src/config unit & boundary tests", () => {
     assert.equal(cfg.host, "127.0.0.1");
     assert.equal(cfg.pinnedHostId, "mac_mini-01.local");
     assert.equal(cfg.pwaOrigin, "https://mausbot.mxhan.com");
+    assert.deepEqual(cfg.pwaOrigins, ["https://mausbot.mxhan.com"]);
     assert.equal(cfg.upstreamHeaderTimeoutMs, 5_000);
     assert.equal(cfg.uploadHeaderTimeoutMs, 30_000);
     assert.equal(cfg.maxBodyBytes, 12 * MiB);
@@ -93,6 +94,7 @@ describe("pwa-relay/src/config unit & boundary tests", () => {
     assert.equal(cfg.port, 0);
     assert.equal(cfg.host, "0.0.0.0");
     assert.equal(cfg.pwaOrigin, "http://127.0.0.1:5173");
+    assert.deepEqual(cfg.pwaOrigins, ["http://127.0.0.1:5173"]);
     assert.equal(cfg.upstreamHeaderTimeoutMs, 100);
     assert.equal(cfg.uploadHeaderTimeoutMs, 300_000);
     assert.equal(cfg.maxBodyBytes, 64 * MiB);
@@ -152,6 +154,48 @@ describe("pwa-relay/src/config unit & boundary tests", () => {
     ]) {
       assert.throws(() => loadConfig(minimalEnv({ PWA_ORIGIN: nonExact })), /exact http\(s\) origin/);
     }
+  });
+
+  it("parses comma-separated multi-origin allowlists, merges PWA_ORIGINS, deduplicates, and rejects malformed items", () => {
+    const dual = loadConfig(
+      minimalEnv({ PWA_ORIGIN: " https://mausbot.mxhan.com , https://mymausbot.pages.dev , https://mausbot.mxhan.com " }),
+    );
+    assert.equal(dual.pwaOrigin, "https://mausbot.mxhan.com");
+    assert.deepEqual(dual.pwaOrigins, ["https://mausbot.mxhan.com", "https://mymausbot.pages.dev"]);
+
+    const merged = loadConfig(
+      minimalEnv({
+        PWA_ORIGIN: "https://mausbot.mxhan.com",
+        PWA_ORIGINS: "https://mymausbot.pages.dev, https://mausbot.mxhan.com",
+      }),
+    );
+    assert.equal(merged.pwaOrigin, "https://mausbot.mxhan.com");
+    assert.deepEqual(merged.pwaOrigins, ["https://mausbot.mxhan.com", "https://mymausbot.pages.dev"]);
+
+    const originsOnly = loadConfig(minimalEnv({ PWA_ORIGINS: "https://mymausbot.pages.dev" }));
+    assert.equal(originsOnly.pwaOrigin, "https://mymausbot.pages.dev");
+    assert.deepEqual(originsOnly.pwaOrigins, ["https://mymausbot.pages.dev"]);
+
+    assert.throws(
+      () => loadConfig(minimalEnv({ PWA_ORIGIN: "https://mausbot.mxhan.com, *" })),
+      /never '\*'/,
+    );
+    for (const emptyList of [
+      "   ",
+      "https://mausbot.mxhan.com,,https://mymausbot.pages.dev",
+      "https://mausbot.mxhan.com,",
+      ",https://mymausbot.pages.dev",
+    ]) {
+      assert.throws(() => loadConfig(minimalEnv({ PWA_ORIGIN: emptyList })), /valid URL origin/);
+    }
+    assert.throws(
+      () => loadConfig(minimalEnv({ PWA_ORIGIN: "https://mausbot.mxhan.com,https://mymausbot.pages.dev/chat" })),
+      /exact http\(s\) origin/,
+    );
+    assert.throws(
+      () => loadConfig(minimalEnv({ PWA_ORIGINS: "https://mymausbot.pages.dev,ftp://bad.example" })),
+      /PWA_ORIGINS must be an exact http\(s\) origin/,
+    );
   });
 
   it("rejects out-of-range, non-integer, and non-numeric numeric config values", () => {

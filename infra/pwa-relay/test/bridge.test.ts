@@ -723,7 +723,12 @@ describe("pwa-relay bridge", () => {
     const caddySite = readFileSync(resolvePath(here, "../deploy/Caddyfile.pwa-site.example"), "utf8");
     const cfHeaders = readFileSync(resolvePath(here, "../../deploy/pwa-cf/public/_headers"), "utf8");
     assert.ok(!caddyfile.includes("flush_interval -1"), "Caddyfile must not set flush_interval -1 (breaks SSE cancellation)");
-    assert.match(caddyfile, /handle_errors\s*\{[\s\S]*Access-Control-Allow-Origin\s+\{\$PWA_ORIGIN\}/);
+    assert.ok(!caddyfile.includes("{$PWA_ORIGIN}"), "Caddyfile must not emit comma-joined PWA_ORIGIN directly in ACAO");
+    assert.ok(!/Access-Control-Allow-Origin\s+\*/.test(caddyfile), "Caddyfile must never emit wildcard ACAO");
+    assert.match(
+      caddyfile,
+      /handle_errors\s*\{[\s\S]*@allowedOrigin\s+header_regexp\s+Origin\s+\{\$PWA_ORIGIN_REGEX:\^https:\/\/mausbot\\\.mxhan\\\.com\$\}[\s\S]*header\s+@allowedOrigin\s+Access-Control-Allow-Origin\s+\{http\.request\.header\.Origin\}[\s\S]*header\s+Vary\s+Origin/,
+    );
     assert.match(caddyfile, /handle_errors\s*\{[\s\S]*Cache-Control\s+"no-store"/);
     assert.match(caddyfile, /replace ticket REDACTED/);
     assert.match(caddyfile, /request>headers>Authorization delete/);
@@ -1030,6 +1035,69 @@ describe("pwa-relay bridge", () => {
 
     ac1.abort();
     ac2.abort();
+    mac.ws.close();
+  });
+
+  it("supports dual PWA origins on end-to-end REST, SSE, and failStream errors while rejecting unknown Origin headers", async () => {
+    const pagesOrigin = "https://mymausbot.pages.dev";
+    const evilOrigin = "https://evil.example";
+    const bridge = await startBridge(
+      loadConfig({
+        BRIDGE_PORT: "0",
+        BRIDGE_HOST: "127.0.0.1",
+        PINNED_HOST_ID: HOST_ID,
+        HOST_TOKEN_HASHES: SECRET_SHA256,
+        PWA_ORIGIN: `${PWA_ORIGIN},${pagesOrigin}`,
+        UPSTREAM_HEADER_TIMEOUT_MS: "120",
+      }),
+      { log: () => {} },
+    );
+    bridges.push(bridge);
+
+    const mac = await connectMockMac(bridge.port);
+    await mac.waitForFrame((f) => f.type === "hello");
+
+    // 1. Secondary origin (pages.dev) gets exact ACAO on REST + failStream 504 timeout.
+    const pagesTimeout = await fetch(`http://127.0.0.1:${bridge.port}/api/bots?case=timeout-pages`, {
+      headers: { ...AUTH_HEADER, Origin: pagesOrigin },
+    });
+    assert.equal(pagesTimeout.status, 504);
+    assert.equal(pagesTimeout.headers.get("access-control-allow-origin"), pagesOrigin);
+    assert.equal(pagesTimeout.headers.get("vary"), "Origin");
+    assert.equal(pagesTimeout.headers.get("cache-control"), "no-store");
+
+    // 2. Disallowed origin gets no ACAO even on failStream 504 or upstream spoofed ACAO.
+    const evilTimeout = await fetch(`http://127.0.0.1:${bridge.port}/api/bots?case=timeout-evil`, {
+      headers: { ...AUTH_HEADER, Origin: evilOrigin },
+    });
+    assert.equal(evilTimeout.status, 504);
+    assert.equal(evilTimeout.headers.get("access-control-allow-origin"), null);
+    assert.equal(evilTimeout.headers.get("vary"), "Origin");
+    assert.equal(evilTimeout.headers.get("cache-control"), "no-store");
+
+    // 3. Disallowed origin on SSE receives no ACAO and strips upstream ACAO.
+    const ac = new AbortController();
+    const evilSsePromise = fetch(`http://127.0.0.1:${bridge.port}/api/events?ticket=tk-evil`, {
+      headers: { Origin: evilOrigin },
+      signal: ac.signal,
+    });
+    const sseOpen = (await mac.waitForFrame((f) => f.type === "req.open" && f.path.includes("tk-evil"))) as Extract<
+      BridgeFrame,
+      { type: "req.open" }
+    >;
+    mac.sendFrame({
+      type: "res.head",
+      streamId: sseOpen.streamId,
+      status: 200,
+      headers: { "content-type": "text/event-stream", "access-control-allow-origin": evilOrigin },
+    });
+    const evilSse = await evilSsePromise;
+    assert.equal(evilSse.status, 200);
+    assert.equal(evilSse.headers.get("access-control-allow-origin"), null);
+    assert.equal(evilSse.headers.get("vary"), "Origin");
+    assert.equal(evilSse.headers.get("cache-control"), "no-store");
+
+    ac.abort();
     mac.ws.close();
   });
 });
