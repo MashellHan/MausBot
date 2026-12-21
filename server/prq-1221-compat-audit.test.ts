@@ -97,12 +97,7 @@ class MiniRelay {
     this.ws.send(JSON.stringify({ type: "req.body", streamId, chunkB64: "", eof: true }));
     return { head, body, cancel: () => { this.ws?.send(JSON.stringify({ type: "req.cancel", streamId })); this.streams.delete(streamId); } };
   }
-
-  async close(): Promise<void> {
-    for (const timer of this.helloTimers) clearTimeout(timer);
-    this.helloTimers.clear(); this.ws?.terminate();
-    await new Promise<void>((r) => this.wss.close(() => r()));
-  }
+  async close(): Promise<void> { for (const t of this.helloTimers) clearTimeout(t); this.helloTimers.clear(); this.ws?.terminate(); await new Promise<void>((r) => this.wss.close(() => r())); }
 }
 
 afterEach(async () => {
@@ -114,13 +109,9 @@ afterEach(async () => {
 describe("compat audit edge coverage", () => {
   it("handles RFC 9110 If-None-Match edge syntax", () => {
     expect([
-      matchesIfNoneMatch(' "a" , * ', '"z"'),
-      matchesIfNoneMatch('  W/"x"  ,  ', 'W/"x"'),
-      matchesIfNoneMatch('"a", , "b"', '"b"'),
-      matchesIfNoneMatch('"unclosed', '"unclosed'),
-      matchesIfNoneMatch("", '"x"'),
-      matchesIfNoneMatch([], '"x"'),
-      matchesIfNoneMatch('W/"x"', 'W/"x"'),
+      matchesIfNoneMatch(' "a" , * ', '"z"'), matchesIfNoneMatch('  W/"x"  ,  ', 'W/"x"'),
+      matchesIfNoneMatch('"a", , "b"', '"b"'), matchesIfNoneMatch('"unclosed', '"unclosed'),
+      matchesIfNoneMatch("", '"x"'), matchesIfNoneMatch([], '"x"'), matchesIfNoneMatch('W/"x"', 'W/"x"'),
     ]).toEqual([true, true, true, false, false, false, true]);
   });
 
@@ -129,8 +120,8 @@ describe("compat audit edge coverage", () => {
     writeFileSync(join(dir, "index.html"), "shell");
     writeFileSync(join(outside, "leak.txt"), "secret");
     mkdirSync(join(dir, "assets"), { recursive: true });
-    writeFileSync(join(dir, "exact.bin"), "");
-    truncateSync(join(dir, "exact.bin"), MAX_STATIC_FILE_BYTES);
+    const exact = join(dir, "exact.bin");
+    writeFileSync(exact, ""); truncateSync(exact, MAX_STATIC_FILE_BYTES);
     symlinkSync(relative(dir, outside), join(dir, "rel-dir"));
     symlinkSync(join(outside, "missing.txt"), join(dir, "dangling.txt"));
     expect(existsSync(join(dir, "rel-dir", "leak.txt"))).toBe(true);
@@ -145,8 +136,7 @@ describe("compat audit edge coverage", () => {
     expect(hit("/assets")).toEqual({ served: true, status: 200, bodyLen: 5 });
 
     const bigShell = makeTempDir("omb-static-big-shell-");
-    writeFileSync(join(bigShell, "index.html"), "");
-    truncateSync(join(bigShell, "index.html"), MAX_STATIC_FILE_BYTES + 1);
+    writeFileSync(join(bigShell, "index.html"), ""); truncateSync(join(bigShell, "index.html"), MAX_STATIC_FILE_BYTES + 1);
     expect(hit("/", bigShell).served).toBe(false);
   });
 
@@ -192,8 +182,7 @@ describe("compat audit edge coverage", () => {
       memLinks.serve({ url: memUrl, headers } as never, res as never, memUrl, method);
       return out;
     };
-    const head200 = hitLink("HEAD");
-    expect(head200.status).toBe(200);
+    const head200 = hitLink("HEAD"); expect(head200.status).toBe(200);
     expect(hitLink("HEAD", { "if-none-match": head200.headers!.etag! })).toMatchObject({ status: 304, body: undefined });
   });
 
@@ -225,15 +214,30 @@ describe("compat audit edge coverage", () => {
     const dir = makeTempDir("omb-bridge-edge-"), relay = await MiniRelay.start();
     relays.push(relay);
     let pausedCount = 0;
-    const payloads = new Map([["1", randomBytes(1_200 * 1024)], ["2", randomBytes(1_200 * 1024)], ["3", randomBytes(1_200 * 1024)]]);
+    const payloads = new Map([["1", randomBytes(3 * 1024 * 1024)], ["2", randomBytes(3 * 1024 * 1024)], ["3", randomBytes(3 * 1024 * 1024)]]);
+    const floodChunk = randomBytes(256 * 1024);
     const bridge = startPwaBridge({
       dataDir: dir, maxWsBufferedBytes: 16 * 1024, reconnectDelaysMs: [40], jitterFactor: () => 0.5,
       handle: (req, res) => {
-        const buf = payloads.get(new URL(req.url ?? "/", "http://bridge.invalid").searchParams.get("id") ?? "ok");
+        const id = new URL(req.url ?? "/", "http://bridge.invalid").searchParams.get("id") ?? "ok";
+        if (id === "flood") {
+          res.writeHead(200, { "content-type": "application/octet-stream" });
+          for (let i = 0; i < 64 && !res.destroyed; i++) if (!res.write(floodChunk)) { pausedCount += 1; return; }
+          if (!res.destroyed) res.end();
+          return;
+        }
+        const buf = payloads.get(id);
         if (!buf) { res.writeHead(200, { "content-type": "text/plain" }); res.end("pong"); return; }
         res.writeHead(200, { "content-type": "application/octet-stream", "content-length": String(buf.length) });
-        if (!res.write(buf.subarray(0, 700 * 1024))) { pausedCount += 1; res.once("drain", () => { if (!res.destroyed) res.end(buf.subarray(700 * 1024)); }); }
-        else res.end(buf.subarray(700 * 1024));
+        let off = 0;
+        const pump = () => {
+          while (off < buf.length && !res.destroyed) {
+            const end = Math.min(off + 256 * 1024, buf.length), ok = res.write(buf.subarray(off, end));
+            off = end; if (!ok) { pausedCount += 1; res.once("drain", pump); return; }
+          }
+          if (!res.destroyed) res.end();
+        };
+        pump();
       },
     })!;
     bridges.push(bridge);
@@ -251,11 +255,9 @@ describe("compat audit edge coverage", () => {
     await expect.poll(() => bridge.status().activeStreams, { timeout: 5_000, interval: 10 }).toBe(0);
 
     const beforeDisconnect = pausedCount;
-    relay.tcpSocket!.pause();
-    relay.openStream("/api/bots?id=1"); relay.openStream("/api/bots?id=3");
+    relay.tcpSocket!.pause(); relay.openStream("/api/bots?id=flood"); relay.openStream("/api/bots?id=flood");
     await expect.poll(() => pausedCount > beforeDisconnect && bridge.status().activeStreams > 0, { timeout: 5_000, interval: 10 }).toBe(true);
-    relay.ws!.terminate();
-    await relay.waitForHello(2);
+    relay.ws!.terminate(); await relay.waitForHello(2);
     expect(bridge.status().activeStreams).toBe(0);
     expect((await relay.openStream("/api/bots?id=ok").body).toString("utf8")).toBe("pong");
     expect(bridge.status().activeStreams).toBe(0);
