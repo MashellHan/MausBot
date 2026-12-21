@@ -489,13 +489,64 @@ export function resolveCodesignIdentity({
   return { identity: "-", stable: false, source: "adhoc" };
 }
 
+export function parseCodesignAuthority(output) {
+  let authority = null;
+  let adhoc = false;
+  for (const rawLine of String(output || "").split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (/^Signature=adhoc$/i.test(line)) {
+      adhoc = true;
+    } else if (!authority && line.startsWith("Authority=")) {
+      const value = line.slice("Authority=".length).trim();
+      if (value) authority = value;
+    }
+  }
+  return {
+    stable: Boolean(authority && !adhoc),
+    authority,
+    adhoc,
+  };
+}
+
+export function inspectInstalledAppSigning(
+  appPath,
+  { fileExists = existsSync, spawn = spawnSync } = {},
+) {
+  if (!appPath || !fileExists(appPath)) {
+    return { exists: false, stable: false, authority: null, adhoc: false };
+  }
+  try {
+    const res = spawn("/usr/bin/codesign", ["-dv", "--verbose=2", appPath], {
+      encoding: "utf8",
+      timeout: 10_000,
+    });
+    if (res?.error || res?.status !== 0) {
+      return { exists: true, stable: false, authority: null, adhoc: false };
+    }
+    const output = `${res.stderr ?? ""}\n${res.stdout ?? ""}`;
+    return { exists: true, ...parseCodesignAuthority(output) };
+  } catch {
+    return { exists: true, stable: false, authority: null, adhoc: false };
+  }
+}
+
+export function buildDeliverySigningFields(signing, installedSigning = null) {
+  return {
+    signingIdentity: signing.identity,
+    signingSource: signing.source,
+    ...(signing.keychain ? { signingKeychain: signing.keychain } : {}),
+    tccPreserved: Boolean(signing.stable),
+    installedSigningStable: Boolean(installedSigning?.stable),
+  };
+}
+
 export function unlockDedicatedCodesignKeychain(
   signing,
   { fileExists = existsSync, readFile = readFileSync, spawn = spawnSync } = {},
 ) {
   assertNonLoginKeychain(signing?.keychain);
   if (!signing?.keychain || !signing?.passFile || !fileExists(signing.keychain) || !fileExists(signing.passFile)) return;
-  const pass = readFile(signing.passFile, "utf8");
+  const pass = readFile(signing.passFile, "utf8").replace(/[\r\n]+$/, "");
   const res = spawn("/usr/bin/security", ["unlock-keychain", "-p", pass, signing.keychain], {
     encoding: "utf8",
     timeout: 15_000,
@@ -512,23 +563,43 @@ export function prepareCodesignSigning(
     readFile = readFileSync,
     spawn = spawnSync,
     warn = (message) => console.warn(message),
+    allowAdhocFallback = false,
+    installedAppStable,
+    targetApp = null,
+    inspectAppSigning = inspectInstalledAppSigning,
   } = {},
 ) {
   assertNonLoginKeychain(signing?.keychain);
+  const installedStable = typeof installedAppStable === "boolean"
+    ? installedAppStable
+    : Boolean(targetApp && inspectAppSigning(targetApp, { fileExists, spawn }).stable);
   try {
     unlockDedicatedCodesignKeychain(signing, { fileExists, readFile, spawn });
-    return signing;
   } catch (error) {
-    const allowFallback = signing?.source === "dedicated-keychain" && !signing?.explicitKeychain;
-    if (!allowFallback) throw error;
+    const allowFallbackSource = signing?.source === "dedicated-keychain" && !signing?.explicitKeychain;
+    if (!allowFallbackSource) throw error;
     const reason = error instanceof Error ? error.message : String(error);
-    warn(`[desktop-delivery] warning: ${reason}; falling back to ad-hoc signing`);
+    if (installedStable && !allowAdhocFallback) {
+      const targetLabel = targetApp || "installed app";
+      throw new Error(
+        `${reason}; refusing silent ad-hoc fallback because ${targetLabel} has a stable certificate signature and ad-hoc signing would reset macOS TCC permissions. Check or recreate ${signing.keychain || DEFAULT_LOCAL_CODESIGN_KEYCHAIN}, or explicitly pass --allow-adhoc-fallback or --sign-identity -.`,
+      );
+    }
+    warn(`[desktop-delivery] warning: ${reason}; falling back to ad-hoc signing (tccPreserved=false)`);
     return {
       identity: "-",
       stable: false,
       source: "adhoc-fallback",
     };
   }
+  const explicitCliAdhoc = signing?.source === "cli" && signing?.identity === "-";
+  if (!signing?.stable && installedStable && !allowAdhocFallback && !explicitCliAdhoc) {
+    const targetLabel = targetApp || "installed app";
+    throw new Error(
+      `Refusing ad-hoc signing (signingSource=${signing?.source ?? "unknown"}) because ${targetLabel} has a stable certificate signature and ad-hoc signing would reset macOS TCC permissions. Restore ${DEFAULT_LOCAL_CODESIGN_KEYCHAIN}, or explicitly pass --allow-adhoc-fallback or --sign-identity -.`,
+    );
+  }
+  return signing;
 }
 
 function hasUnsafeRequirementChars(value) {

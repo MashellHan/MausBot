@@ -24,6 +24,7 @@ import {
   DEFAULT_LOCAL_CODESIGN_PASS_FILE,
   DEFAULT_MAX_BUSY_BOTS_FOR_SWITCH,
   buildCodesignVerifyArgs,
+  buildDeliverySigningFields,
   buildElectronBuilderArgs,
   buildElectronBuilderEnv,
   buildFullPackageSignOptions,
@@ -34,8 +35,10 @@ import {
   collectActiveLiveWork,
   defaultFindCodesignIdentities,
   findActiveLiveWork,
+  inspectInstalledAppSigning,
   isAsarExcludedElectronPath,
   isElectronFullBuildInput,
+  parseCodesignAuthority,
   prepareCodesignSigning,
   pruneOldDeliveryDirs,
   readActiveRoutineRuns,
@@ -54,6 +57,7 @@ export {
   DEFAULT_LOCAL_CODESIGN_PASS_FILE,
   DEFAULT_MAX_BUSY_BOTS_FOR_SWITCH,
   buildCodesignVerifyArgs,
+  buildDeliverySigningFields,
   buildFullPackageSignOptions,
   buildOuterCodesignArgs,
   buildStableDesignatedRequirement,
@@ -61,6 +65,8 @@ export {
   collectActiveLiveWork,
   defaultFindCodesignIdentities,
   findActiveLiveWork,
+  inspectInstalledAppSigning,
+  parseCodesignAuthority,
   prepareCodesignSigning,
   pruneOldDeliveryDirs,
   readElectronVersion,
@@ -280,6 +286,7 @@ export function parseDeliveryArgs(argv) {
     statePath: DEFAULT_STATE_PATH,
     signIdentity: null,
     signKeychain: null,
+    allowAdhocFallback: false,
     skipTsc: true,
     forceFull: false,
     forceFresh: false,
@@ -303,6 +310,7 @@ export function parseDeliveryArgs(argv) {
     else if (arg === "--state-file" && argv[i + 1]) opts.statePath = resolve(argv[++i]);
     else if (arg === "--sign-identity" && argv[i + 1]) opts.signIdentity = argv[++i];
     else if (arg === "--sign-keychain" && argv[i + 1]) opts.signKeychain = resolve(argv[++i]);
+    else if (arg === "--allow-adhoc-fallback") opts.allowAdhocFallback = true;
     else if (arg === "--keep-backups" && argv[i + 1]) opts.keepBackups = Math.max(1, Number(argv[++i]) || MAX_DELIVERY_BACKUPS);
     else if (arg === "--max-busy-bots" && argv[i + 1]) opts.maxBusyBots = Math.max(0, Number(argv[++i]) || 0);
     else if (arg === "--strict-idle") opts.maxBusyBots = 0;
@@ -401,7 +409,7 @@ export function syncResidentWorktree({ repo, worktree, targetCommit, donor = nul
   return { reusedNodeModules: check.reuse, lockfileSha256: targetLockSha, reason: check.reason };
 }
 
-async function stageFastPatch({ worktree, targetApp, stagedApp, layers, jobDir, signing }) {
+async function stageFastPatch({ worktree, targetApp, stagedApp, layers, jobDir, signing, allowAdhocFallback = false, installedAppStable = false }) {
   run("/usr/bin/codesign", buildCodesignVerifyArgs({ appPath: targetApp }), { cwd: worktree, timeout: 120_000 });
   rmSync(stagedApp, { recursive: true, force: true });
   mkdirSync(dirname(stagedApp), { recursive: true });
@@ -445,7 +453,7 @@ async function stageFastPatch({ worktree, targetApp, stagedApp, layers, jobDir, 
     run("pnpm", ["check:delivery", "signed-helpers", helperDir, hashFile], { cwd: worktree, timeout: 30_000 });
   }
 
-  const effectiveSigning = prepareCodesignSigning(signing);
+  const effectiveSigning = prepareCodesignSigning(signing, { allowAdhocFallback, installedAppStable, targetApp });
   run(
     "/usr/bin/codesign",
     buildOuterCodesignArgs({
@@ -460,7 +468,7 @@ async function stageFastPatch({ worktree, targetApp, stagedApp, layers, jobDir, 
   return effectiveSigning;
 }
 
-function stageFullPackage({ worktree, stagedApp, jobDir, signing }) {
+function stageFullPackage({ worktree, targetApp, stagedApp, jobDir, signing, allowAdhocFallback = false, installedAppStable = false }) {
   const pkgOut = join(jobDir, "package");
   rmSync(pkgOut, { recursive: true, force: true });
   run("pnpm", buildElectronBuilderArgs({ pkgOut }), {
@@ -470,7 +478,7 @@ function stageFullPackage({ worktree, stagedApp, jobDir, signing }) {
   });
   const builtApp = join(pkgOut, "mac-arm64", "MausBot.app");
   const entitlements = join(worktree, "electron", "build", "entitlements.mac.plist");
-  const effectiveSigning = prepareCodesignSigning(signing);
+  const effectiveSigning = prepareCodesignSigning(signing, { allowAdhocFallback, installedAppStable, targetApp });
   const signArgs = buildFullPackageSignOptions({
     osxSignPath: resolveOsxSignPath(worktree),
     appPath: builtApp,
@@ -748,6 +756,7 @@ export async function runDesktopDelivery(opts) {
     plan.reasons.push("live-app-missing");
   }
   const compileSteps = buildCompilePlan({ mode: plan.mode, layers: plan.layers, skipTsc: opts.skipTsc });
+  const installedSigning = inspectInstalledAppSigning(opts.targetApp);
   const signing = resolveCodesignIdentity({ cliIdentity: opts.signIdentity, cliKeychain: opts.signKeychain });
 
   const scratchRoot = join(opts.repo, ".omb-scratch");
@@ -761,13 +770,24 @@ export async function runDesktopDelivery(opts) {
     reasons: plan.reasons,
     layers: plan.layers,
     compileSteps,
-    signingIdentity: signing.identity,
-    signingSource: signing.source,
-    ...(signing.keychain ? { signingKeychain: signing.keychain } : {}),
+    ...buildDeliverySigningFields(signing, installedSigning),
     switchAfterBuild: shouldSwitchAfterBuild({ noSwitch: opts.noSwitch }),
     jobDir,
   };
   if (opts.dryRun) return summary;
+
+  const preparedSigning = prepareCodesignSigning(signing, {
+    allowAdhocFallback: opts.allowAdhocFallback,
+    installedAppStable: installedSigning.stable,
+    targetApp: opts.targetApp,
+  });
+  Object.assign(summary, buildDeliverySigningFields(preparedSigning, installedSigning));
+  if (!preparedSigning.keychain) delete summary.signingKeychain;
+  if (!summary.tccPreserved) {
+    console.warn(
+      `[desktop-delivery] WARNING: tccPreserved=false (signingSource=${preparedSigning.source}); macOS TCC permissions will reset on switch`,
+    );
+  }
 
   const lock = acquireDesktopBuildLock({ label: `desktop-delivery:${targetCommit.slice(0, 9)}`, cwd: opts.worktree });
   const releaseLock = () => lock.release();
@@ -792,12 +812,27 @@ export async function runDesktopDelivery(opts) {
     }
     const stagedApp = join(jobDir, "stage", "MausBot.app");
     const effectiveSigning = plan.mode === "fast-patch"
-      ? await stageFastPatch({ worktree: opts.worktree, targetApp: opts.targetApp, stagedApp, layers: plan.layers, jobDir, signing })
-      : stageFullPackage({ worktree: opts.worktree, stagedApp, jobDir, signing });
-    summary.signingIdentity = effectiveSigning.identity;
-    summary.signingSource = effectiveSigning.source;
-    if (effectiveSigning.keychain) summary.signingKeychain = effectiveSigning.keychain;
-    else delete summary.signingKeychain;
+      ? await stageFastPatch({
+          worktree: opts.worktree,
+          targetApp: opts.targetApp,
+          stagedApp,
+          layers: plan.layers,
+          jobDir,
+          signing: preparedSigning,
+          allowAdhocFallback: opts.allowAdhocFallback,
+          installedAppStable: installedSigning.stable,
+        })
+      : stageFullPackage({
+          worktree: opts.worktree,
+          targetApp: opts.targetApp,
+          stagedApp,
+          jobDir,
+          signing: preparedSigning,
+          allowAdhocFallback: opts.allowAdhocFallback,
+          installedAppStable: installedSigning.stable,
+        });
+    Object.assign(summary, buildDeliverySigningFields(effectiveSigning, installedSigning));
+    if (!effectiveSigning.keychain) delete summary.signingKeychain;
     const stagedCdHash = codesignCdHash(stagedApp);
     const verifyResults = opts.skipVerify
       ? []
@@ -824,9 +859,7 @@ export async function runDesktopDelivery(opts) {
           sourceCommit: targetCommit,
           cdhash: stagedCdHash,
           mode: plan.mode,
-          signingIdentity: effectiveSigning.identity,
-          signingSource: effectiveSigning.source,
-          ...(effectiveSigning.keychain ? { signingKeychain: effectiveSigning.keychain } : {}),
+          ...buildDeliverySigningFields(effectiveSigning, installedSigning),
           updatedAt: new Date().toISOString(),
         }, null, 2)}\n`,
         { mode: 0o600 },

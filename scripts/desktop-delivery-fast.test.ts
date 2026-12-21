@@ -9,12 +9,15 @@ import {
   ELECTRON_PACK_LOCALES,
   checkSwitchBusyThreshold,
   collectActiveLiveWork,
+  buildDeliverySigningFields,
   buildElectronBuilderArgs,
   buildElectronBuilderEnv,
   buildVerifyPlan,
   collectAsarFiles,
   computeAsarHeaderSha256,
+  inspectInstalledAppSigning,
   isElectronFullBuildInput,
+  parseCodesignAuthority,
   readInstalledElectronVersion,
   rebuildAppAsar,
   resolveAsarPath,
@@ -259,6 +262,56 @@ describe("desktop delivery fast helpers", () => {
     expect(checkSwitchBusyThreshold(twoBusy, { maxBusyBots: 0 })).toMatchObject({
       ok: false,
       busyCount: 2,
+    });
+  });
+
+  it("parses codesign -dv authority output, inspects installed app signing, and formats delivery signing fields", () => {
+    const stableOutput = "Identifier=com.openmausbot.app\nAuthority=mymausbot Local Sign\nSignature size=4800\n";
+    expect(parseCodesignAuthority(stableOutput)).toEqual({ stable: true, authority: "mymausbot Local Sign", adhoc: false });
+
+    const adhocOutput = "Identifier=com.openmausbot.app\nSignature=adhoc\n";
+    expect(parseCodesignAuthority(adhocOutput)).toEqual({ stable: false, authority: null, adhoc: true });
+    expect(parseCodesignAuthority("")).toEqual({ stable: false, authority: null, adhoc: false });
+
+    expect(inspectInstalledAppSigning("/Applications/Missing.app", { fileExists: () => false }))
+      .toEqual({ exists: false, stable: false, authority: null, adhoc: false });
+
+    const spawnCalls: Array<{ cmd: string; args: string[] }> = [];
+    const stableInspect = inspectInstalledAppSigning("/Applications/MausBot.app", {
+      fileExists: () => true,
+      spawn: (cmd, args) => {
+        spawnCalls.push({ cmd, args: [...args] });
+        return { status: 0, stderr: stableOutput, stdout: "", error: undefined } as never;
+      },
+    });
+    expect(spawnCalls).toEqual([{ cmd: "/usr/bin/codesign", args: ["-dv", "--verbose=2", "/Applications/MausBot.app"] }]);
+    expect(stableInspect).toEqual({ exists: true, stable: true, authority: "mymausbot Local Sign", adhoc: false });
+
+    expect(inspectInstalledAppSigning("/Applications/MausBot.app", {
+      fileExists: () => true,
+      spawn: () => ({ status: 0, stderr: adhocOutput, stdout: "", error: undefined }) as never,
+    })).toEqual({ exists: true, stable: false, authority: null, adhoc: true });
+
+    expect(inspectInstalledAppSigning("/Applications/MausBot.app", {
+      fileExists: () => true,
+      spawn: () => ({ status: 1, stderr: "code object is not signed at all", stdout: "", error: undefined }) as never,
+    })).toEqual({ exists: true, stable: false, authority: null, adhoc: false });
+
+    expect(buildDeliverySigningFields(
+      { identity: "mymausbot Local Sign", stable: true, source: "dedicated-keychain", keychain: "/tmp/local.keychain-db" },
+      stableInspect,
+    )).toEqual({
+      signingIdentity: "mymausbot Local Sign",
+      signingSource: "dedicated-keychain",
+      signingKeychain: "/tmp/local.keychain-db",
+      tccPreserved: true,
+      installedSigningStable: true,
+    });
+    expect(buildDeliverySigningFields({ identity: "-", stable: false, source: "adhoc-fallback" }, { stable: false })).toEqual({
+      signingIdentity: "-",
+      signingSource: "adhoc-fallback",
+      tccPreserved: false,
+      installedSigningStable: false,
     });
   });
 });
