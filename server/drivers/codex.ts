@@ -357,7 +357,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       let stopRequested = false;
       let promptSubmitted = false;
       let recoveredSession = false;
-      let droppedSession: "unsupported-input" | "instruction-overflow" | "instruction-unsupported" | null = null;
+      let droppedSession: "unsupported-input" | "instruction-overflow" | "instruction-unsupported" | "connection-input-refused" | null = null;
       let loginRaceRetried = false;
       const stopSignal = new AbortController();
       const { threadId } = turn;
@@ -510,7 +510,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         // A plan login reaches its process through this turn's token or bridge, which end with the turn.
         const contract = plan ? null : codexSpawnContract({ cli: config.cli, args: appServerArgs, env, cwd: turn.cwd ?? homedir(), box: customBox,
           login: await codexOwnLoginNow(config.cli, ownLogin, env), thread: { model: turn.model ?? null, approvalMode, ...threadConfig } });
-        const reused = contract && attempt === 0 ? warm.take(threadId, contract, typeof turn.resumeCursor === "string" ? turn.resumeCursor : null) : null;
+        const reused = !droppedSession && contract && attempt === 0 ? warm.take(threadId, contract, typeof turn.resumeCursor === "string" ? turn.resumeCursor : null) : null;
         const releaseSlot = reused ? () => {} : tryCodexLaunchSlot() ?? await waitForLaunchSlot(attempt);
         if (!releaseSlot) return;
         const connection = reused?.connection ?? new CodexConnection(spawnHoldingSlot(releaseSlot, () => spawnCli(...codexLaunch(config.cli, appServerArgs), {
@@ -860,9 +860,31 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         emit({ ...base(threadId, turnId), type: "runtime.error", message, terminal: true });
         return settle(false, "refusal");
       };
+      const brokenResumedSession = (): string | null =>
+        resumedNativeThread ? codexThreadId : (!droppedSession && !codexThreadId && typeof turn.resumeCursor === "string" ? turn.resumeCursor : null);
+      const canRecoverConnectionInputRefusal = (): boolean =>
+        brokenResumedSession() !== null &&
+        !droppedSession &&
+        !recoveredSession &&
+        !stopRequested &&
+        !state.settled &&
+        !abandoned &&
+        !state.sawStreamDelta &&
+        !state.streamed &&
+        Boolean(turn.recoveryText?.trim());
+      const handleConnectionInputRefusal = (): Promise<void> => {
+        if (canRecoverConnectionInputRefusal()) {
+          recoveredSession = true;
+          droppedSession = "connection-input-refused";
+          return relaunch("connection_input_refused", CONNECTION_INPUT_REFUSAL, "refusal", true);
+        }
+        const broken = brokenResumedSession();
+        if (broken) state.invalidatedSessionId = broken;
+        return failConnection(CONNECTION_INPUT_REFUSAL);
+      };
       const noteInvalidEncrypted = (session: string | null) => { state.invalidEncrypted = true; if (session) state.invalidatedSessionId = session; };
       const turnError = (error: { message?: unknown; codexErrorInfo?: unknown; additionalDetails?: unknown }) => {
-        if (codexConnectionInputRefused(error)) return void failConnection(CONNECTION_INPUT_REFUSAL);
+        if (codexConnectionInputRefused(error)) return void handleConnectionInputRefusal();
         if (codexInvalidEncryptedContent(error)) noteInvalidEncrypted(resumedNativeThread ? codexThreadId : null);
         const raw = String(error.message);
         if (route === "other" && isCodexToolConversionRefusal(raw)) return void failConnection(CODEX_TOOL_CONVERSION_REFUSAL);
@@ -1270,15 +1292,24 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
             rolloutAt = rolloutMark(resumed?.thread?.path);
             resumedNativeThread = true;
           } catch (error) {
-            const failure = classifyResumeFailure({ attempted: true, rejected: error instanceof CodexRpcError, promptSubmitted, producedOutput: state.sawStreamDelta });
-            const recoverable = codexResumeRebuild(error, cursor, turn.recoveryText);
-            if (recoveredSession || stopRequested || state.settled || codexConnectionInputRefused(error) || !recoverable || !mayReplay(failure)) throw error;
-            // Rebuild once, or every later turn fails the same way.
-            recoveredSession = true;
-            busySession = recoverable.busy;
-            const rebuild = recoveryPromptFor({ recoveryText: turn.recoveryText, currentText: turn.text, failure });
-            rebuiltFromReplay = rebuild.replayed;
-            promptText = rebuild.text;
+            if (codexConnectionInputRefused(error)) {
+              if (!canRecoverConnectionInputRefusal()) throw error;
+              recoveredSession = true;
+              droppedSession = "connection-input-refused";
+              const rebuild = recoveryPromptFor({ recoveryText: turn.recoveryText, currentText: turn.text, failure: "before-accept" });
+              rebuiltFromReplay = rebuild.replayed;
+              promptText = rebuild.text;
+            } else {
+              const failure = classifyResumeFailure({ attempted: true, rejected: error instanceof CodexRpcError, promptSubmitted, producedOutput: state.sawStreamDelta });
+              const recoverable = codexResumeRebuild(error, cursor, turn.recoveryText);
+              if (recoveredSession || stopRequested || state.settled || !recoverable || !mayReplay(failure)) throw error;
+              // Rebuild once, or every later turn fails the same way.
+              recoveredSession = true;
+              busySession = recoverable.busy;
+              const rebuild = recoveryPromptFor({ recoveryText: turn.recoveryText, currentText: turn.text, failure });
+              rebuiltFromReplay = rebuild.replayed;
+              promptText = rebuild.text;
+            }
           }
         }
         if (!codexThreadId) {
@@ -1311,8 +1342,8 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         if (resetSession) { droppedSession = resetSession; return relaunch(resetSession.replace("-", "_"), "Codex did not shut down while moving this conversation to a fresh session", "rpc_error"); }
         if (deliverVolatile) promptText = withContextNote(volatileContextNote(promptSplit ? turn.systemVolatile ?? "" : "", hadVolatile), promptText);
         if (deliverRoster) promptText = withContextNote(rosterContextNote(promptSplit ? turn.systemRoster ?? "" : "", hadRoster), promptText);
-        emit({ ...base(threadId, turnId), type: "session.started", sessionId: codexThreadId, selectedModel: turn.model || undefined, model: startedModel ?? turn.model ?? null, ...(rebuiltFromReplay || busySession ? { rebuilt: true } : {}) });
-        if (busySession || droppedSession === "instruction-unsupported" || (rebuiltFromReplay && !coldEphemeral)) emit({ ...base(threadId, turnId), type: "runtime.notice", message: sessionRebuildNotice("Codex", busySession, droppedSession) });
+        emit({ ...base(threadId, turnId), type: "session.started", sessionId: codexThreadId, selectedModel: turn.model || undefined, model: startedModel ?? turn.model ?? null, ...(rebuiltFromReplay || busySession || droppedSession === "connection-input-refused" ? { rebuilt: true } : {}) });
+        if (busySession || droppedSession === "instruction-unsupported" || droppedSession === "connection-input-refused" || (rebuiltFromReplay && !coldEphemeral)) emit({ ...base(threadId, turnId), type: "runtime.notice", message: sessionRebuildNotice("Codex", busySession, droppedSession) });
         const turnInput = [
           ...(promptText ? [{ type: "text" as const, text: withTrailingTurnClock(promptText) }] : []),
           ...await codexImageInputs(turn.images),
@@ -1350,7 +1381,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         const raw = e instanceof Error ? e.message : String(e);
         const detail = e instanceof Error && e.cause !== undefined ? e.cause : e;
         const detailRaw = detail instanceof Error ? detail.message : typeof detail === "object" && detail && "message" in detail && typeof (detail as { message?: unknown }).message === "string" ? (detail as { message: string }).message : String(detail);
-        if (!state.settled && !abandoned && (codexConnectionInputRefused(e) || codexConnectionInputRefused(detail))) return failConnection(CONNECTION_INPUT_REFUSAL);
+        if (!state.settled && !abandoned && (codexConnectionInputRefused(e) || codexConnectionInputRefused(detail))) return handleConnectionInputRefusal();
         if (!state.settled && !abandoned && route === "other" && (isCodexToolConversionRefusal(raw) || isCodexToolConversionRefusal(detailRaw))) return failConnection(CODEX_TOOL_CONVERSION_REFUSAL);
         const refused = chatgptTurn && loginMark() !== null && (codexSignInRefused({ message: raw }) || codexSignInRefused(detail));
         hideRefusedModel(raw);

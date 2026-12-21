@@ -1055,11 +1055,20 @@ process.stdin.on("data", (chunk) => {
           notify("turn/completed", { turn: { status: "failed", error: { message: "unexpected status 401 Unauthorized", codexErrorInfo: null } } });
           break;
         }
-        if (mode === "connection-input-refused") {
+        const connRefusal = process.env.FAKE_CODEX_CONNECTION_REFUSAL ?? "";
+        if (mode === "connection-input-refused" && (!connRefusal || connRefusal === "always" || (connRefusal === "resumed-only" && resumedThread) || (connRefusal === "resumed-rpc" && resumedThread) || (connRefusal === "resumed-streamed" && resumedThread))) {
+          const detail = 'unexpected status 401 Unauthorized: {"error":{"message":"input item does not belong to this connection"}}';
+          if (connRefusal === "resumed-rpc") {
+            out({ jsonrpc: "2.0", id: msg.id, error: { code: -32603, message: detail } });
+            break;
+          }
           out({ jsonrpc: "2.0", id: msg.id, result: { turn: { id: nativeTurnId } } });
+          if (connRefusal === "resumed-streamed") {
+            notify("item/agentMessage/delta", { itemId: "m1", delta: "partial" });
+          }
           notify("error", { willRetry: true, error: {
             message: "Reconnecting... 1/5", codexErrorInfo: { httpConnectionFailed: { httpStatusCode: 401 } },
-            additionalDetails: 'unexpected status 401 Unauthorized: {"error":{"message":"input item does not belong to this connection"}}',
+            additionalDetails: detail,
           } });
           break;
         }

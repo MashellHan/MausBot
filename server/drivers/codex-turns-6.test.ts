@@ -243,8 +243,8 @@ describe("CodexDriver turns (fake app-server, part 6)", () => {
     });
   });
 
-  it.each(["resume", "connection-input-refused"])("stops a connection's refusal in %s without setting up ChatGPT or replaying history", async (mode) => {
-    const dump = join(fx.scratch, "connection-input-refused.json");
+  it.each(["resume", "connection-input-refused"])("invalidates a resumed cursor on connection refusal in %s when no recoveryText is available without setting up ChatGPT", async (mode) => {
+    const dump = join(fx.scratch, `connection-input-refused-no-recovery-${mode}.json`);
     vi.stubEnv("FAKE_CODEX_DUMP", dump);
     if (mode === "resume") {
       vi.stubEnv("FAKE_CODEX_RESUME_ERROR", JSON.stringify({
@@ -255,9 +255,11 @@ describe("CodexDriver turns (fake app-server, part 6)", () => {
     await fx.create({ mode, environment: { HOME: fx.scratch, CODEX_HOME: join(fx.scratch, ".codex") } });
     await fx.instance.adapter.sendTurn({
       threadId: "t-connection-refused", text: "Continue", resumeCursor: "native-thread",
-      recoveryText: "The previous conversation\nUser: Continue", model: "raven::gpt-6.2-sol",
+      model: "raven::gpt-6.2-sol",
     });
-    await expect(fx.recorder.until((event) => event.type === "turn.completed")).resolves.toMatchObject({ ok: false, stopReason: "refusal" });
+    await expect(fx.recorder.until((event) => event.type === "turn.completed")).resolves.toMatchObject({
+      ok: false, stopReason: "refusal", invalidatedSessionId: "native-thread",
+    });
     const errors = fx.recorder.events.filter((event) => event.type === "runtime.error");
     expect(errors).toEqual([expect.objectContaining({ message: expect.stringContaining("input item does not belong to this connection"), terminal: true })]);
     expect(errors[0]).not.toHaveProperty("setup");
@@ -267,6 +269,31 @@ describe("CodexDriver turns (fake app-server, part 6)", () => {
       .toEqual(mode === "resume" ? ["thread/resume"] : ["thread/resume", "turn/start"]);
     if (mode !== "resume") expect(calls.find((call) => call.method === "turn/start")?.params)
       .toMatchObject({ threadId: "native-thread", input: [{ type: "text", text: "Continue" }] });
+  });
+
+  it("rebuilds a resumed session once from recoveryText when thread/resume refuses the connection", async () => {
+    const dump = join(fx.scratch, "connection-input-refused-resume-rebuild.json");
+    vi.stubEnv("FAKE_CODEX_DUMP", dump);
+    vi.stubEnv("FAKE_CODEX_RESUME_ERROR", JSON.stringify({
+      code: -32603,
+      message: 'unexpected status 401 Unauthorized: {"error":{"message":"input item does not belong to this connection"}}',
+    }));
+    await fx.create({ mode: "resume", environment: { HOME: fx.scratch, CODEX_HOME: join(fx.scratch, ".codex") } });
+    await fx.instance.adapter.sendTurn({
+      threadId: "t-connection-refused-rebuild", text: "Continue", resumeCursor: "native-thread",
+      recoveryText: "The previous conversation\nUser: Continue", model: "raven::gpt-6.2-sol",
+    });
+    await expect(fx.recorder.until((event) => event.type === "turn.completed")).resolves.toMatchObject({ ok: true });
+    expect(fx.recorder.events.find((event) => event.type === "session.started")).toMatchObject({ rebuilt: true });
+    expect(fx.recorder.events.find((event) => event.type === "runtime.notice")).toMatchObject({
+      message: expect.stringContaining("belonged to another connection"),
+    });
+    const calls = JSON.parse(readFileSync(dump, "utf8")).calls as Array<{ method: string; params: Record<string, unknown> }>;
+    expect(calls.filter((call) => ["thread/resume", "thread/start", "turn/start"].includes(call.method)).map((call) => call.method))
+      .toEqual(["thread/resume", "thread/start", "turn/start"]);
+    expect(calls.find((call) => call.method === "turn/start")?.params).toMatchObject({
+      input: [{ type: "text", text: expect.stringContaining("The previous conversation") }],
+    });
   });
 
   it("marks only the model whose connection rejected Codex's tools", async () => {
