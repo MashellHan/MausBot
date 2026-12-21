@@ -20,7 +20,7 @@ export function missingMacCuaPermissions(reason: unknown): MacCuaPermission[] {
 
 export type PermissionCategory = "macos" | "computer" | "browser" | "media";
 export type PermissionPlatform = "darwin" | "win32" | "linux";
-export type SystemPermissionStatus = "granted" | "missing" | "unavailable" | "not-applicable";
+export type SystemPermissionStatus = "granted" | "missing" | "pending" | "unavailable" | "not-applicable";
 export type PrivacySettingsPane = "mic" | "screen" | "speech" | "accessibility" | "automation";
 
 export interface SystemPermissionDefinition {
@@ -190,9 +190,15 @@ export function resolveSystemPermissions(context: PermissionResolutionContext): 
       if (hints.has("automation") || MAC_AUTOMATION_RE.test(localMsg)) {
         return { definition, status: "missing", detail: localMsg || undefined, highlighted };
       }
+      if (local?.available === true) {
+        return { definition, status: "granted", highlighted };
+      }
+      if (local?.reasonCode === "permissions-required") {
+        return { definition, status: "pending", detail: localMsg || undefined, highlighted };
+      }
       return {
         definition,
-        status: local?.available === true ? "granted" : "unavailable",
+        status: "unavailable",
         detail: localMsg || undefined,
         highlighted,
       };

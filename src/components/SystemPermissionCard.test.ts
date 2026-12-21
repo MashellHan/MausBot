@@ -49,16 +49,19 @@ describe("SystemPermissionCard helpers", () => {
   it("maps status labels, pill classes, icon classes, and request labels", () => {
     expect(statusLabel("granted")).toBe(t("systemPermissions.status.granted"));
     expect(statusLabel("missing")).toBe(t("systemPermissions.status.missing"));
+    expect(statusLabel("pending")).toBe(t("systemPermissions.status.pending"));
     expect(statusLabel("unavailable")).toBe(t("systemPermissions.status.unavailable"));
     expect(statusLabel("not-applicable")).toBe(t("systemPermissions.status.notApplicable"));
 
     expect(statusPillClasses("granted")).toBe("bg-success/15 text-success");
     expect(statusPillClasses("missing")).toBe("bg-warning/15 text-warning");
+    expect(statusPillClasses("pending")).toBe("bg-raised text-ink-secondary");
     expect(statusPillClasses("unavailable")).toBe("bg-danger/15 text-danger");
     expect(statusPillClasses("not-applicable")).toBe("bg-raised text-ink-tertiary");
 
     expect(iconStatusClass("granted")).toBe("text-success");
     expect(iconStatusClass("missing")).toBe("text-warning");
+    expect(iconStatusClass("pending")).toBe("text-ink-secondary");
     expect(iconStatusClass("unavailable")).toBe("text-danger");
     expect(iconStatusClass("not-applicable")).toBe("text-ink-tertiary");
 
@@ -67,11 +70,12 @@ describe("SystemPermissionCard helpers", () => {
     expect(permissionRequestLabel("microphone")).toBe(t("systemPermissions.action.grant"));
   });
 
-  it("sorts highlighted actionable, missing, unavailable, highlighted granted, then remaining granted entries", () => {
+  it("sorts highlighted actionable, missing, pending, unavailable, highlighted granted, then remaining granted entries", () => {
     const items = [
-      makeEntry("automation", "granted", false),
+      makeEntry("microphone", "granted", false),
       makeEntry("screen", "granted", true),
       makeEntry("browserUse", "unavailable", false),
+      makeEntry("automation", "pending", false),
       makeEntry("localComputer", "missing", false),
       makeEntry("accessibility", "missing", true),
     ];
@@ -79,9 +83,10 @@ describe("SystemPermissionCard helpers", () => {
     expect(sortResolvedPermissions(items).map((entry) => entry.definition.id)).toEqual([
       "accessibility",
       "localComputer",
+      "automation",
       "browserUse",
       "screen",
-      "automation",
+      "microphone",
     ]);
   });
 
@@ -99,6 +104,10 @@ describe("SystemPermissionCard helpers", () => {
     ];
     expect(primaryPermissionActionId(list, true, true)).toBe("accessibility");
     expect(primaryPermissionActionId(list, false, false)).toBe("microphone");
+    expect(
+      primaryPermissionActionId([makeEntry("automation", "pending"), makeEntry("accessibility", "missing")], true, true),
+    ).toBe("accessibility");
+    expect(primaryPermissionActionId([makeEntry("automation", "pending")], true, true)).toBeNull();
     expect(primaryPermissionActionId([makeEntry("microphone", "granted")], true, true)).toBeNull();
   });
 });
@@ -174,5 +183,38 @@ describe("SystemPermissionCard component", () => {
 
     expect(host.querySelectorAll("button")).toHaveLength(0);
     expect(host.textContent).toContain(t("systemPermissions.status.granted"));
+  });
+
+  it("renders pending macOS automation neutrally with re-check guidance and keeps Open System Settings available", async () => {
+    const onRequest = vi.fn();
+    const onOpenSettings = vi.fn();
+    const entry = makeEntry("automation", "pending", false);
+
+    await act(async () => {
+      root.render(createElement(SystemPermissionCard, {
+        entry,
+        isBusy: false,
+        isPrimaryCard: false,
+        ownerOrAdmin: true,
+        canOpenSettingsBridge: true,
+        onRequest,
+        onOpenSettings,
+      }));
+    });
+
+    const card = host.querySelector('[data-permission-id="automation"]')!;
+    expect(card.getAttribute("data-permission-status")).toBe("pending");
+    expect(card.innerHTML).not.toContain("text-danger");
+    expect(card.innerHTML).not.toContain("bg-danger");
+    expect(card.textContent).toContain(t("systemPermissions.status.pending"));
+    expect(card.textContent).toContain(t("systemPermissions.item.automation.pendingDescription"));
+
+    const settingsBtn = card.querySelector<HTMLButtonElement>("button")!;
+    expect(settingsBtn.textContent).toContain(t("systemPermissions.action.openSettings"));
+    expect(settingsBtn.className).not.toContain("ui-button-primary");
+    await act(async () => {
+      settingsBtn.click();
+    });
+    expect(onOpenSettings).toHaveBeenCalledWith(entry);
   });
 });

@@ -40,9 +40,72 @@ describe("SYSTEM_PERMISSIONS registry", () => {
     const byId = Object.fromEntries(resolved.map((entry) => [entry.definition.id, entry.status]));
     expect(byId.accessibility).toBe("missing");
     expect(byId.screen).toBe("missing");
+    expect(byId.automation).toBe("pending");
     expect(byId.localComputer).toBe("missing");
     expect(byId.browserUse).toBe("granted");
     expect(byId.microphone).toBe("granted");
+  });
+
+  it("distinguishes macOS automation pending, missing (-1743 or hint), unavailable, and granted states", () => {
+    const statusOf = (context: Parameters<typeof resolveSystemPermissions>[0]) =>
+      resolveSystemPermissions(context).find((entry) => entry.definition.id === "automation")?.status;
+
+    expect(
+      statusOf({
+        platform: "darwin",
+        desktopBridge: true,
+        localComputer: {
+          available: false,
+          reasonCode: "permissions-required",
+          message: "Accessibility and Screen Recording required",
+        },
+      }),
+    ).toBe("pending");
+
+    expect(
+      statusOf({
+        platform: "darwin",
+        desktopBridge: true,
+        localComputer: {
+          available: false,
+          reasonCode: "permissions-required",
+          message: "Not authorized to send Apple events to System Events (-1743)",
+        },
+      }),
+    ).toBe("missing");
+
+    expect(
+      statusOf({
+        platform: "darwin",
+        desktopBridge: true,
+        localComputer: { available: false, reasonCode: "permissions-required" },
+        missingHints: new Set(["automation"]),
+      }),
+    ).toBe("missing");
+
+    expect(
+      statusOf({
+        platform: "darwin",
+        desktopBridge: true,
+        localComputer: { available: false, reasonCode: "macos-version-unsupported", message: "macOS 15+ required" },
+      }),
+    ).toBe("unavailable");
+
+    expect(
+      statusOf({
+        platform: "darwin",
+        desktopBridge: true,
+        localComputer: { available: false, reasonCode: "driver-crash", message: "CUA backend failed to start" },
+      }),
+    ).toBe("unavailable");
+
+    expect(
+      statusOf({
+        platform: "darwin",
+        desktopBridge: true,
+        localComputer: { available: true },
+      }),
+    ).toBe("granted");
   });
 
   it("marks macOS-only permissions as not-applicable on Windows and remote clients", () => {
