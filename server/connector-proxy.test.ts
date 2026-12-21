@@ -6,7 +6,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import readline from "node:readline";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { relay } from "./connector-proxy.ts";
+import { relay, resetConnectorRelayState } from "./connector-proxy.ts";
 import { createPageSchema } from "./testing/oversized-tool-schema.ts";
 import { schemaBytes, TOOL_SCHEMA_PROFILE_ENV } from "./tool-schema-profile.ts";
 import { TOOL_LIMIT_ENV } from "./tool-count-limit.ts";
@@ -43,6 +43,7 @@ function nextJson(lines: readline.Interface) {
 }
 
 afterEach(async () => {
+  resetConnectorRelayState();
   child?.kill("SIGKILL");
   child = null;
   if (server) await new Promise<void>((resolve) => server!.close(() => resolve()));
@@ -1158,6 +1159,156 @@ describe("connected-app tools by name", () => {
     }
     expect(received.some((msg) => msg.id === 78)).toBe(true);
     expect(received.some((msg) => msg.id === 77)).toBe(false);
+  });
+
+  it("deduplicates concurrent 404 re-initializations and waits for the new session before replaying", async () => {
+    const seen: string[] = [];
+    let live = "transport-1";
+    let initCount = 0;
+    let releaseReinit!: () => void;
+    let reinitArrived!: () => void;
+    const gate = new Promise<void>((resolve) => { releaseReinit = resolve; });
+    const reinitStarted = new Promise<void>((resolve) => { reinitArrived = resolve; });
+    const upstream = await listen((request, response) => {
+      let body = "";
+      request.on("data", (chunk) => { body += chunk; });
+      request.on("end", async () => {
+        const message = JSON.parse(body);
+        const sent = String(request.headers["mcp-session-id"] ?? "");
+        seen.push(`${message.method}:${sent}`);
+        if (message.method === "initialize") {
+          initCount += 1;
+          if (initCount === 2) {
+            reinitArrived();
+            await gate;
+          }
+          response.writeHead(200, { "content-type": "application/json", "mcp-session-id": live });
+          response.end(JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { protocolVersion: "2025-06-18" } }));
+          return;
+        }
+        if (sent !== live) {
+          response.writeHead(404, { "content-type": "application/json" });
+          response.end(JSON.stringify({ jsonrpc: "2.0", id: message.id ?? null, error: { code: -32001, message: "Session not found" } }));
+          return;
+        }
+        response.writeHead(200, { "content-type": "application/json", "mcp-session-id": live });
+        response.end(message.id === undefined ? "" : JSON.stringify({
+          jsonrpc: "2.0",
+          id: message.id,
+          result: { content: [{ type: "text", text: `ok-${message.id}` }] },
+        }));
+      });
+    });
+
+    await relay({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2024-11-05" } }, 2_000, upstream);
+    live = "transport-2";
+    const callA = relay({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "CALL_A", arguments: {} } }, 2_000, upstream);
+    const callB = relay({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "CALL_B", arguments: {} } }, 2_000, upstream);
+    await reinitStarted;
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    releaseReinit();
+    const [resA, resB] = await Promise.all([callA, callB]);
+    expect((resA as any).result.content[0].text).toBe("ok-2");
+    expect((resB as any).result.content[0].text).toBe("ok-3");
+    expect(seen.filter((entry) => entry === "initialize:")).toHaveLength(2);
+    expect(seen.filter((entry) => entry === "notifications/initialized:transport-2")).toHaveLength(1);
+    expect(seen.filter((entry) => entry === "tools/call:transport-2")).toHaveLength(2);
+  });
+
+  it("recovers on a later call after a transient 503 failure during 404 re-initialization", async () => {
+    let live = "transport-1";
+    let initCount = 0;
+    const upstream = await listen((request, response) => {
+      let body = "";
+      request.on("data", (chunk) => { body += chunk; });
+      request.on("end", () => {
+        const message = JSON.parse(body);
+        const sent = String(request.headers["mcp-session-id"] ?? "");
+        if (message.method === "initialize") {
+          initCount += 1;
+          if (initCount === 2) {
+            response.writeHead(503, { "content-type": "application/json" });
+            response.end(JSON.stringify({ error: "temporary outage" }));
+            return;
+          }
+          response.writeHead(200, { "content-type": "application/json", "mcp-session-id": live });
+          response.end(JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { protocolVersion: "2025-06-18" } }));
+          return;
+        }
+        if (sent !== live) {
+          response.writeHead(404, { "content-type": "application/json" });
+          response.end(JSON.stringify({ jsonrpc: "2.0", id: message.id ?? null, error: { code: -32001, message: "Session not found" } }));
+          return;
+        }
+        response.writeHead(200, { "content-type": "application/json", "mcp-session-id": live });
+        response.end(message.id === undefined ? "" : JSON.stringify({
+          jsonrpc: "2.0",
+          id: message.id,
+          result: { content: [{ type: "text", text: "healed" }] },
+        }));
+      });
+    });
+
+    await relay({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2024-11-05" } }, 2_000, upstream);
+    live = "transport-2";
+    await expect(
+      relay({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "CALL_FAIL", arguments: {} } }, 2_000, upstream),
+    ).rejects.toThrow(/HTTP 503/);
+
+    const healed = await relay({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "CALL_RECOVER", arguments: {} } }, 2_000, upstream);
+    expect((healed as any).result.content[0].text).toBe("healed");
+    expect(initCount).toBe(3);
+  });
+
+  it("isolates one caller's abort from the shared re-initialization waited on by a concurrent caller", async () => {
+    let live = "transport-1";
+    let initCount = 0;
+    let releaseReinit!: () => void;
+    let reinitArrived!: () => void;
+    const gate = new Promise<void>((resolve) => { releaseReinit = resolve; });
+    const reinitStarted = new Promise<void>((resolve) => { reinitArrived = resolve; });
+    const upstream = await listen((request, response) => {
+      let body = "";
+      request.on("data", (chunk) => { body += chunk; });
+      request.on("end", async () => {
+        const message = JSON.parse(body);
+        const sent = String(request.headers["mcp-session-id"] ?? "");
+        if (message.method === "initialize") {
+          initCount += 1;
+          if (initCount === 2) {
+            reinitArrived();
+            await gate;
+          }
+          response.writeHead(200, { "content-type": "application/json", "mcp-session-id": live });
+          response.end(JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { protocolVersion: "2025-06-18" } }));
+          return;
+        }
+        if (sent !== live) {
+          response.writeHead(404, { "content-type": "application/json" });
+          response.end(JSON.stringify({ jsonrpc: "2.0", id: message.id ?? null, error: { code: -32001, message: "Session not found" } }));
+          return;
+        }
+        response.writeHead(200, { "content-type": "application/json", "mcp-session-id": live });
+        response.end(message.id === undefined ? "" : JSON.stringify({
+          jsonrpc: "2.0",
+          id: message.id,
+          result: { content: [{ type: "text", text: `survived-${message.id}` }] },
+        }));
+      });
+    });
+
+    await relay({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2024-11-05" } }, 2_000, upstream);
+    live = "transport-2";
+    const ac1 = new AbortController();
+    const call1 = relay({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "CALL_1", arguments: {} } }, 2_000, upstream, ac1.signal);
+    const call2 = relay({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "CALL_2", arguments: {} } }, 2_000, upstream);
+    await reinitStarted;
+    ac1.abort();
+    await expect(call1).rejects.toMatchObject({ name: "AbortError" });
+    releaseReinit();
+    const res2 = await call2;
+    expect((res2 as any).result.content[0].text).toBe("survived-3");
+    expect(initCount).toBe(2);
   });
 
 });
