@@ -9,12 +9,13 @@
 //   a token folder (/api/owner-page-files/<token>/) through a <base> written ahead of the page. That token lives only in
 //   the page's markup: opening a token URL as a page moves the browser back to the stable link, and the files answer
 //   cross-origin reads only to the sandbox's own (null) origin.
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname } from "node:path";
 import { stripDocumentPreamble } from "../../shared/app-frame/document.ts";
 import { BOT_HTML_CSP } from "../../shared/app-frame/csp.ts";
 import { PAGE_FILE_TYPES } from "../../shared/published-page.ts";
+import { matchesIfNoneMatch } from "../http-etag.ts";
 import { pageFilePath } from "../page-files.ts";
 import { requestOrigin } from "../request-auth.ts";
 import type { PublishedPageFiles } from "./owner-files.ts";
@@ -63,7 +64,7 @@ function cookieValue(req: IncomingMessage, name: string): string | undefined {
 const escapeAttribute = (value: string) => value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 export function createOwnerPageLinks(deps: {
-  files: Pick<PublishedPageFiles, "read">;
+  files: Pick<PublishedPageFiles, "read"> & Partial<Pick<PublishedPageFiles, "readMeta">>;
   /** True while the page is still an owner-only page this server keeps. */
   ownerPage(pageId: string): boolean;
   /** The address this server answers at, for the link an open code is sent with; a path alone when null. */
@@ -180,23 +181,35 @@ export function createOwnerPageLinks(deps: {
           answer(res, 400, "Not a file of this page.");
           return true;
         }
-        const body = deps.files.read(grant.pageId, file);
-        if (!body) {
-          answer(res, 404, "Not found.");
-          return true;
-        }
         // Only the page's own sandbox (an opaque, "null" origin) may read a file across origins, never any site.
         const sandboxed = req.headers.origin === "null";
-        res.writeHead(200, {
+        const baseHeaders = {
           "content-type": PAGE_FILE_TYPES[extname(file).slice(1).toLowerCase()] ?? "application/octet-stream",
-          "content-length": String(body.byteLength),
           "content-security-policy": ownerPageCsp(requestOrigin(req) ?? "http://127.0.0.1"),
           "x-content-type-options": "nosniff",
           "referrer-policy": "no-referrer",
           "cache-control": "private, no-store",
           vary: "origin",
           ...(sandboxed ? { "access-control-allow-origin": "null" } : {}),
-        });
+        };
+        const meta = deps.files.readMeta?.(grant.pageId, file);
+        if (meta && matchesIfNoneMatch(req.headers["if-none-match"], meta.etag)) {
+          res.writeHead(304, { ...baseHeaders, etag: meta.etag });
+          res.end();
+          return true;
+        }
+        const body = deps.files.read(grant.pageId, file);
+        if (!body) {
+          answer(res, 404, "Not found.");
+          return true;
+        }
+        const etag = meta?.etag ?? `W/"${body.byteLength.toString(16)}-${createHash("sha256").update(body).digest("hex").slice(0, 16)}"`;
+        if (!meta && matchesIfNoneMatch(req.headers["if-none-match"], etag)) {
+          res.writeHead(304, { ...baseHeaders, etag });
+          res.end();
+          return true;
+        }
+        res.writeHead(200, { ...baseHeaders, etag, "content-length": String(body.byteLength) });
         res.end(method === "HEAD" ? undefined : body);
         return true;
       }

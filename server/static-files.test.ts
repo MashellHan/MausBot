@@ -1,10 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { serveStatic } from "./static-files.ts";
+import { MAX_STATIC_FILE_BYTES, serveStatic } from "./static-files.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "omb-static-"));
 writeFileSync(join(dir, "index.html"), "app");
@@ -58,5 +58,26 @@ describe("serveStatic", () => {
     expect(updated.status).toBe(200);
     expect(updated.body).toBe("app-v2");
     expect(updated.headers.etag).not.toBe(etag);
+
+    const strongTag = String(updated.headers.etag).replace(/^W\//, "");
+    expect(get("/", dir, { "if-none-match": `"other", ${strongTag}` }).status).toBe(304);
+    expect(get("/", dir, { "if-none-match": "*" }).status).toBe(304);
+  });
+
+  it("refuses symlink escapes (file, intermediate dir, index fallback) and oversized static files", () => {
+    const outside = mkdtempSync(join(tmpdir(), "omb-static-outside-")), symDir = mkdtempSync(join(tmpdir(), "omb-static-sym-"));
+    try {
+      writeFileSync(join(outside, "secret.txt"), "secret");
+      symlinkSync(join(outside, "secret.txt"), join(dir, "leak.txt"));
+      symlinkSync(outside, join(dir, "linked-sub"));
+      symlinkSync(join(outside, "secret.txt"), join(symDir, "index.html"));
+      const big = join(dir, "huge.bin");
+      writeFileSync(big, "");
+      truncateSync(big, MAX_STATIC_FILE_BYTES + 1);
+      expect([get("/leak.txt").served, get("/linked-sub/secret.txt").served, get("/", symDir).served, get("/huge.bin").served]).toEqual([false, false, false, false]);
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+      rmSync(symDir, { recursive: true, force: true });
+    }
   });
 });

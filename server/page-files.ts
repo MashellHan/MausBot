@@ -10,7 +10,7 @@
 //   is still the file on disk, compared on the open handle;
 // - every answer is read-only, sandboxed if opened directly (no app origin, no cookies), and readable from the frame's
 //   opaque origin.
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
 import { open, type FileHandle } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -19,6 +19,7 @@ import { pipeline } from "node:stream";
 
 import { PAGE_FILE_TYPES } from "../shared/published-page.ts";
 import type { AppDocs } from "./app-docs.ts";
+import { matchesIfNoneMatch } from "./http-etag.ts";
 import type { PageVideo } from "./pages/bundle.ts";
 
 export const PAGE_FILES_PREFIX = "/api/page-files/";
@@ -33,7 +34,7 @@ const VIDEO_OPEN_FLAGS = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0) | 
 
 const SHARED_HEADERS = {
   "access-control-allow-origin": "*",
-  "access-control-expose-headers": "Content-Length, Content-Range, Accept-Ranges",
+  "access-control-expose-headers": "Content-Length, Content-Range, Accept-Ranges, ETag",
   "cross-origin-resource-policy": "cross-origin",
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
@@ -105,7 +106,14 @@ export function createPageFiles(deps: { docs: AppDocs; now?: () => number }) {
   const sendVideo = async (req: IncomingMessage, res: ServerResponse, video: PageVideo, type: string, method: string) => {
     const handle = await openRecordedVideo(video);
     if (!handle) return answer(res, 404, "Not found.");
-    const size = video.bytes, headers = { ...SHARED_HEADERS, "content-type": type, "accept-ranges": "bytes" };
+    const size = video.bytes, etag = `W/"${size.toString(16)}-${video.mtimeNs}"`;
+    const headers = { ...SHARED_HEADERS, "content-type": type, "accept-ranges": "bytes", etag };
+    if (req.headers.range === undefined && matchesIfNoneMatch(req.headers["if-none-match"], etag)) {
+      await handle.close().catch(() => {});
+      res.writeHead(304, headers);
+      res.end();
+      return;
+    }
     const part = req.headers.range === undefined ? null : rangeOf(String(req.headers.range), size);
     if (req.headers.range !== undefined && !part) {
       await handle.close().catch(() => {});
@@ -146,7 +154,7 @@ export function createPageFiles(deps: { docs: AppDocs; now?: () => number }) {
       const slash = rest.indexOf("/");
       const token = slash === -1 ? rest : rest.slice(0, slash);
       if (method === "OPTIONS") {
-        res.writeHead(204, { ...SHARED_HEADERS, "access-control-allow-methods": "GET, HEAD, OPTIONS", "access-control-allow-headers": "Range", "access-control-max-age": "600" });
+        res.writeHead(204, { ...SHARED_HEADERS, "access-control-allow-methods": "GET, HEAD, OPTIONS", "access-control-allow-headers": "Range, If-None-Match", "access-control-max-age": "600" });
         res.end();
         return true;
       }
@@ -177,7 +185,8 @@ export function createPageFiles(deps: { docs: AppDocs; now?: () => number }) {
         answer(res, 404, "Not found.");
         return true;
       }
-      const headers = { ...SHARED_HEADERS, "content-type": type, "accept-ranges": "bytes" };
+      const etag = `"${createHash("sha256").update(body).digest("hex").slice(0, 32)}"`;
+      const headers = { ...SHARED_HEADERS, "content-type": type, "accept-ranges": "bytes", etag };
       if (req.headers.range !== undefined) {
         const size = body.byteLength;
         const part = rangeOf(String(req.headers.range), size);
@@ -190,6 +199,11 @@ export function createPageFiles(deps: { docs: AppDocs; now?: () => number }) {
         const slice = body.subarray(start, end + 1);
         res.writeHead(206, { ...headers, "content-range": `bytes ${start}-${end}/${size}`, "content-length": String(slice.byteLength) });
         res.end(method === "HEAD" ? undefined : slice);
+        return true;
+      }
+      if (matchesIfNoneMatch(req.headers["if-none-match"], etag)) {
+        res.writeHead(304, headers);
+        res.end();
         return true;
       }
       res.writeHead(200, { ...headers, "content-length": String(body.byteLength) });

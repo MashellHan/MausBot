@@ -216,4 +216,17 @@ describe("KnowledgeBaseVaultStore", () => {
       vi.resetModules();
     }
   });
+
+  it("enforces maxDepth, maxTotalBytes, and skips symlinked directories/files during scanKnowledgeBaseVault", () => {
+    const vaultDir = createTempDir("omb-kb-bounds-"), outsideDir = createTempDir("omb-kb-bounds-out-");
+    writeFileSync(join(outsideDir, "outside.md"), "# Escaped", "utf8");
+    symlinkSync(outsideDir, join(vaultDir, "sym-dir"));
+    symlinkSync(join(outsideDir, "outside.md"), join(vaultDir, "sym-file.md"));
+    writeFileSync(join(vaultDir, "a.md"), `# A\n\n${"x".repeat(60)}`, "utf8");
+    writeFileSync(join(vaultDir, "b.md"), `# B\n\n${"y".repeat(60)}`, "utf8");
+    const deepDir = join(vaultDir, "d1", "d2", "d3");
+    mkdirSync(deepDir, { recursive: true });
+    writeFileSync(join(deepDir, "too-deep.md"), "# Deep", "utf8");
+    expect(scanKnowledgeBaseVault(vaultDir, { maxDepth: 2, maxTotalBytes: 90 }).docs.map((d) => d.file_path)).toEqual(["a.md"]);
+  });
 });
