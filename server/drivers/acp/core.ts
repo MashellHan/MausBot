@@ -88,7 +88,9 @@ const ACCOUNT_ERROR_CODES: ReadonlySet<ProviderErrorCode> = new Set<AccountError
 const isAccountError = (code: ProviderErrorCode | undefined): code is AccountErrorCode =>
   code !== undefined && ACCOUNT_ERROR_CODES.has(code);
 const extractToolCallPlan = (meta: Record<string, any>, payload: Record<string, any>) =>
-  isPlanToolName(String(meta.name ?? meta.title ?? "")) ? normalizeTurnPlan(extractPlanInput(payload)) : undefined;
+  (isPlanToolName(typeof meta.name === "string" ? meta.name : undefined)
+    || isPlanToolName(typeof meta.title === "string" ? meta.title : undefined))
+    ? normalizeTurnPlan(extractPlanInput(payload)) : undefined;
 
 export interface AcpConfig {
   cli: string; fullAuto: boolean; workspace?: string;

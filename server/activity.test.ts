@@ -15,6 +15,8 @@ describe("describeTool", () => {
     expect(describeTool("Edit")).toEqual({ app: null, label: "Edited a file" });
     expect(describeTool("Write")).toEqual({ app: null, label: "Wrote a file" });
     expect(describeTool("WebSearch")).toEqual({ app: null, label: "Searched the web" });
+    expect(describedTool("update_steps")).toEqual({ app: null, label: "Updated its task list", labelKey: "activity.tool.updatedTasks" });
+    expect(describedTool("default_api:update_steps")).toEqual({ app: null, label: "Updated its task list", labelKey: "activity.tool.updatedTasks" });
   });
 
   it("splits an MCP connector tool into the app and the action", () => {

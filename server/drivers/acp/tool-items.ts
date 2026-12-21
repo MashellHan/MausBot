@@ -39,18 +39,28 @@ function hasFileTarget(rawInput: unknown): boolean {
   return FILE_TARGET_KEYS.some((key) => typeof rawInput[key] === "string" && rawInput[key].trim().length > 0);
 }
 
+function nonEmptyString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim().length > 0 ? value : undefined;
+}
+
+function hasPayload(value: unknown): boolean {
+  return value !== undefined && (!isPlainObject(value) || Object.keys(value).length > 0);
+}
+
 export function acpToolDetailFields(fields: ToolCallFields): AcpToolDetailFields {
-  const summary = commandSummary(fields.rawInput) || undefined;
-  const title = toolTitleSummary(fields.title, fields.rawInput);
+  const inputPayload = hasPayload(fields.rawInput) ? fields.rawInput : (fields.args ?? fields.rawInput);
+  const rawTitle = nonEmptyString(fields.title) ?? nonEmptyString(fields.name);
+  const summary = commandSummary(inputPayload) || undefined;
+  const title = toolTitleSummary(rawTitle, inputPayload);
   const locationPath = firstLocationPath(fields);
   const previewSource =
-    locationPath && !hasFileTarget(fields.rawInput)
-      ? isPlainObject(fields.rawInput)
-        ? { ...fields.rawInput, path: locationPath }
-        : fields.rawInput === undefined
+    locationPath && !hasFileTarget(inputPayload)
+      ? isPlainObject(inputPayload)
+        ? { ...inputPayload, path: locationPath }
+        : inputPayload === undefined
           ? { path: locationPath }
-          : fields.rawInput
-      : fields.rawInput;
+          : inputPayload
+      : inputPayload;
   const input = toolDetailPreview(previewSource) ?? (locationPath ? toolDetailPreview({ path: locationPath }) : undefined);
   return { title, ...(summary !== undefined ? { summary } : {}), ...(input !== undefined ? { input } : {}) };
 }
