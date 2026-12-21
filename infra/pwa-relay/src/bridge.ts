@@ -56,6 +56,7 @@ interface InFlightStream {
   streamId: string;
   res: ServerResponse;
   req: IncomingMessage;
+  corsOrigin: string | undefined;
   remoteIp: string;
   ipReleased: boolean;
   headersSent: boolean;
@@ -169,8 +170,20 @@ function hasPublicProxyAuth(req: IncomingMessage, pathname: string): boolean {
   return false;
 }
 
-function applyCorsAndNoStore(res: ServerResponse, pwaOrigin: string): void {
-  res.setHeader("Access-Control-Allow-Origin", pwaOrigin);
+export function resolveCorsOrigin(
+  originHeader: string | string[] | undefined,
+  allowedOrigins: ReadonlySet<string>,
+  primaryOrigin: string,
+): string | undefined {
+  if (originHeader === undefined) return primaryOrigin;
+  if (typeof originHeader !== "string") return undefined;
+  return allowedOrigins.has(originHeader) ? originHeader : undefined;
+}
+
+function applyCorsAndNoStore(res: ServerResponse, corsOrigin: string | undefined): void {
+  if (corsOrigin !== undefined) {
+    res.setHeader("Access-Control-Allow-Origin", corsOrigin);
+  }
   res.setHeader("Vary", "Origin");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, DPoP, x-omb-background");
@@ -197,7 +210,7 @@ function closeRequestAfterError(req: IncomingMessage, res: ServerResponse): void
 
 function sendJsonError(
   res: ServerResponse,
-  pwaOrigin: string,
+  corsOrigin: string | undefined,
   status: number,
   body: Record<string, unknown>,
   extraHeaders?: Record<string, string>,
@@ -208,7 +221,7 @@ function sendJsonError(
     return;
   }
   if (!res.headersSent) {
-    applyCorsAndNoStore(res, pwaOrigin);
+    applyCorsAndNoStore(res, corsOrigin);
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     if (extraHeaders) {
       for (const [k, v] of Object.entries(extraHeaders)) res.setHeader(k, v);
@@ -282,6 +295,8 @@ export async function startBridge(
   options: { log?: BridgeLogger } = {},
 ): Promise<BridgeServer> {
   const log = options.log ?? createJsonLogger();
+  const allowedOrigins = new Set(config.pwaOrigins.length > 0 ? config.pwaOrigins : [config.pwaOrigin]);
+  const primaryOrigin = config.pwaOrigins[0] ?? config.pwaOrigin;
   const maxRawChunk = maxRawChunkForFrame(config.maxFrameBytes);
   const maxPendingBodyBytes = config.maxPendingBodyBytes ?? 32 * 1024 * 1024;
   const idleUploadTimeoutMs = config.idleUploadTimeoutMs ?? 10_000;
@@ -416,7 +431,7 @@ export async function startBridge(
       if (closeReqAfterEnd) extraHeaders.Connection = "close";
       sendJsonError(
         stream.res,
-        config.pwaOrigin,
+        stream.corsOrigin,
         status,
         { error: message, code },
         Object.keys(extraHeaders).length > 0 ? extraHeaders : undefined,
@@ -523,16 +538,17 @@ export async function startBridge(
 
   const httpServer: Server = createServer((req, res) => {
     const pathname = pathnameOf(req.url);
+    const corsOrigin = resolveCorsOrigin(req.headers.origin, allowedOrigins, primaryOrigin);
 
     if (req.method === "OPTIONS") {
-      applyCorsAndNoStore(res, config.pwaOrigin);
+      applyCorsAndNoStore(res, corsOrigin);
       res.statusCode = 204;
       res.end();
       return;
     }
 
     if (req.method === "GET" && pathname === "/healthz") {
-      applyCorsAndNoStore(res, config.pwaOrigin);
+      applyCorsAndNoStore(res, corsOrigin);
       res.setHeader("Content-Type", "application/json; charset=utf-8");
       res.statusCode = 200;
       res.end(JSON.stringify({ ok: true }));
@@ -546,7 +562,7 @@ export async function startBridge(
       log({ ev: "http_rate_limited", reason: "ip_rate_limit" });
       sendJsonError(
         res,
-        config.pwaOrigin,
+        corsOrigin,
         429,
         { error: "Rate limit exceeded", code: "rate_limited" },
         { "Retry-After": String(rate.retryAfterSec), ...(closeAfter ? { Connection: "close" } : {}) },
@@ -560,7 +576,7 @@ export async function startBridge(
       const closeAfter = !req.readableEnded && !req.destroyed;
       sendJsonError(
         res,
-        config.pwaOrigin,
+        corsOrigin,
         401,
         { error: "Unauthorized", code: "unauthorized" },
         closeAfter ? { Connection: "close" } : undefined,
@@ -570,7 +586,7 @@ export async function startBridge(
     }
 
     if (draining || !activeHost || activeHost.ws.readyState !== WebSocket.OPEN) {
-      sendJsonError(res, config.pwaOrigin, 503, { error: "Mac host is offline", code: "mac_offline" });
+      sendJsonError(res, corsOrigin, 503, { error: "Mac host is offline", code: "mac_offline" });
       return;
     }
 
@@ -578,7 +594,7 @@ export async function startBridge(
       const closeAfter = !req.readableEnded && !req.destroyed;
       sendJsonError(
         res,
-        config.pwaOrigin,
+        corsOrigin,
         429,
         { error: "Too many concurrent streams from IP", code: "too_many_streams" },
         { "Retry-After": "1", ...(closeAfter ? { Connection: "close" } : {}) },
@@ -595,7 +611,7 @@ export async function startBridge(
     ) {
       sendJsonError(
         res,
-        config.pwaOrigin,
+        corsOrigin,
         503,
         { error: "Too many concurrent requests", code: "bridge_busy" },
         { "Retry-After": "1" },
@@ -610,7 +626,7 @@ export async function startBridge(
         const closeAfter = !req.readableEnded && !req.destroyed;
         sendJsonError(
           res,
-          config.pwaOrigin,
+          corsOrigin,
           413,
           { error: "Request body too large", code: "payload_too_large" },
           closeAfter ? { Connection: "close" } : undefined,
@@ -637,7 +653,7 @@ export async function startBridge(
       const closeAfter = !req.readableEnded && !req.destroyed;
       sendJsonError(
         res,
-        config.pwaOrigin,
+        corsOrigin,
         431,
         { error: "Request headers too large", code: "headers_too_large" },
         closeAfter ? { Connection: "close" } : undefined,
@@ -659,6 +675,7 @@ export async function startBridge(
       streamId,
       res,
       req,
+      corsOrigin,
       remoteIp,
       ipReleased: false,
       headersSent: false,
@@ -960,7 +977,7 @@ export async function startBridge(
             stream.headerTimer = undefined;
           }
           try {
-            applyCorsAndNoStore(stream.res, config.pwaOrigin);
+            applyCorsAndNoStore(stream.res, stream.corsOrigin);
             let contentType = "";
             for (const [lower, v] of validatedHeaders) {
               if (lower === "content-type") {

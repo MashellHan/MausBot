@@ -9,6 +9,7 @@ export interface BridgeConfig {
   pinnedHostId: string;
   hostTokenHashes: ReadonlyMap<string, readonly Buffer[]>;
   pwaOrigin: string;
+  pwaOrigins: readonly string[];
   upstreamHeaderTimeoutMs: number;
   uploadHeaderTimeoutMs: number;
   maxBodyBytes: number;
@@ -44,19 +45,48 @@ function parsePositiveInt(raw: string | undefined, fallback: number, name: strin
   return parsed;
 }
 
-function parsePwaOrigin(raw: string | undefined): string {
-  const value = (raw ?? "https://mausbot.mxhan.com").trim();
-  if (value === "*") throw new Error("PWA_ORIGIN must be an explicit origin, never '*'");
+const DEFAULT_PWA_ORIGIN = "https://mausbot.mxhan.com";
+
+function parseSinglePwaOrigin(raw: string, envName: string): string {
+  const value = raw.trim();
+  if (value === "*") throw new Error(`${envName} must be an explicit origin, never '*'`);
+  if (!value) throw new Error(`${envName} must be a valid URL origin`);
   let url: URL;
   try {
     url = new URL(value);
   } catch {
-    throw new Error("PWA_ORIGIN must be a valid URL origin");
+    throw new Error(`${envName} must be a valid URL origin`);
   }
   if (!["https:", "http:"].includes(url.protocol) || url.origin !== value) {
-    throw new Error("PWA_ORIGIN must be an exact http(s) origin without path or trailing slash");
+    throw new Error(`${envName} must be an exact http(s) origin without path or trailing slash`);
   }
   return url.origin;
+}
+
+function parsePwaOriginList(raw: string, envName: string): string[] {
+  return raw.split(",").map((entry) => parseSinglePwaOrigin(entry, envName));
+}
+
+export function parsePwaOrigins(
+  pwaOriginEnv: string | undefined,
+  pwaOriginsEnv?: string | undefined,
+): readonly string[] {
+  if (pwaOriginEnv === undefined && pwaOriginsEnv === undefined) {
+    return [DEFAULT_PWA_ORIGIN];
+  }
+  const seen = new Set<string>();
+  const origins: string[] = [];
+  const add = (entries: string[]) => {
+    for (const origin of entries) {
+      if (!seen.has(origin)) {
+        seen.add(origin);
+        origins.push(origin);
+      }
+    }
+  };
+  if (pwaOriginEnv !== undefined) add(parsePwaOriginList(pwaOriginEnv, "PWA_ORIGIN"));
+  if (pwaOriginsEnv !== undefined) add(parsePwaOriginList(pwaOriginsEnv, "PWA_ORIGINS"));
+  return origins;
 }
 
 function parseDigest(hex: unknown): Buffer {
@@ -127,7 +157,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): BridgeConfig {
   const port = parsePositiveInt(env.BRIDGE_PORT, 8080, "BRIDGE_PORT", 0, 65_535);
   const host = (env.BRIDGE_HOST ?? "127.0.0.1").trim() || "127.0.0.1";
   const hostTokenHashes = parseHostTokenHashes(env.HOST_TOKEN_HASHES, pinnedHostId);
-  const pwaOrigin = parsePwaOrigin(env.PWA_ORIGIN);
+  const pwaOrigins = parsePwaOrigins(env.PWA_ORIGIN, env.PWA_ORIGINS);
+  const pwaOrigin = pwaOrigins[0] ?? DEFAULT_PWA_ORIGIN;
   const maxBodyBytes = parsePositiveInt(env.MAX_BODY_BYTES, 12 * MiB, "MAX_BODY_BYTES", KiB, 64 * MiB);
   const maxFrameBytes = parsePositiveInt(env.MAX_FRAME_BYTES, 512 * KiB, "MAX_FRAME_BYTES", 4 * KiB, 8 * MiB);
 
@@ -137,6 +168,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): BridgeConfig {
     pinnedHostId,
     hostTokenHashes,
     pwaOrigin,
+    pwaOrigins,
     upstreamHeaderTimeoutMs: parsePositiveInt(env.UPSTREAM_HEADER_TIMEOUT_MS, 5_000, "UPSTREAM_HEADER_TIMEOUT_MS", 100, 120_000),
     uploadHeaderTimeoutMs: parsePositiveInt(env.UPLOAD_HEADER_TIMEOUT_MS, 30_000, "UPLOAD_HEADER_TIMEOUT_MS", 100, 300_000),
     maxBodyBytes,

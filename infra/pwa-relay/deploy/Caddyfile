@@ -46,7 +46,8 @@
 		header Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		header X-Content-Type-Options "nosniff"
 		header Referrer-Policy "no-referrer"
-		header Access-Control-Allow-Origin {$PWA_ORIGIN}
+		@allowedOrigin header_regexp Origin {$PWA_ORIGIN_REGEX:^https://mausbot\.mxhan\.com$}
+		header @allowedOrigin Access-Control-Allow-Origin {http.request.header.Origin}
 		header Vary Origin
 		header Access-Control-Allow-Methods "GET, POST, PUT, PATCH, DELETE, OPTIONS"
 		header Access-Control-Allow-Headers "Authorization, Content-Type, DPoP, x-omb-background"

@@ -29,8 +29,8 @@ function makeConfig(overrides: Partial<BridgeConfig> = {}): BridgeConfig {
   return { ...base, ...overrides };
 }
 
-function assertCorsAndNoStore(headers: Headers): void {
-  assert.equal(headers.get("access-control-allow-origin"), PWA_ORIGIN);
+function assertCorsAndNoStore(headers: Headers, expectedOrigin: string | null = PWA_ORIGIN): void {
+  assert.equal(headers.get("access-control-allow-origin"), expectedOrigin);
   assert.equal(headers.get("vary"), "Origin");
   assert.equal(headers.get("access-control-allow-methods"), "GET, POST, PUT, PATCH, DELETE, OPTIONS");
   assert.equal(headers.get("access-control-allow-headers"), "Authorization, Content-Type, DPoP, x-omb-background");
@@ -555,5 +555,87 @@ describe("pwa-relay/src/bridge unit & boundary tests", () => {
     assertCorsAndNoStore(b1Res.headers);
     assert.deepEqual(await b1Res.json(), { error: "Upstream response timed out", code: "upstream_timeout" });
     await host.waitForFrame((f) => f.type === "req.cancel" && f.streamId === openB1.streamId);
+  });
+
+  it("enforces multi-origin CORS allowlist across OPTIONS, /healthz, API, SSE, and errors while omitting ACAO for disallowed origins", async () => {
+    const pagesOrigin = "https://mymausbot.pages.dev";
+    const evilOrigin = "https://evil.example";
+    const bridge = await startBridge(
+      makeConfig({ pwaOrigin: PWA_ORIGIN, pwaOrigins: [PWA_ORIGIN, pagesOrigin] }),
+      { log: () => {} },
+    );
+    bridges.push(bridge);
+
+    for (const [origin, expected] of [
+      [PWA_ORIGIN, PWA_ORIGIN],
+      [pagesOrigin, pagesOrigin],
+      [evilOrigin, null],
+    ] as const) {
+      const opt = await fetch(`http://127.0.0.1:${bridge.port}/api/bots`, { method: "OPTIONS", headers: { Origin: origin } });
+      assert.equal(opt.status, 204);
+      assertCorsAndNoStore(opt.headers, expected);
+
+      const health = await fetch(`http://127.0.0.1:${bridge.port}/healthz`, { headers: { Origin: origin } });
+      assert.equal(health.status, 200);
+      assertCorsAndNoStore(health.headers, expected);
+
+      const unauth = await fetch(`http://127.0.0.1:${bridge.port}/api/bots`, { headers: { Origin: origin } });
+      assert.equal(unauth.status, 401);
+      assertCorsAndNoStore(unauth.headers, expected);
+
+      const offline = await fetch(`http://127.0.0.1:${bridge.port}/api/bots`, {
+        headers: { Authorization: VALID_BEARER, Origin: origin },
+      });
+      assert.equal(offline.status, 503);
+      assertCorsAndNoStore(offline.headers, expected);
+    }
+
+    const host = await connectHost(bridge.port);
+    await host.waitForFrame((f) => f.type === "hello");
+
+    for (const [origin, expected] of [
+      [PWA_ORIGIN, PWA_ORIGIN],
+      [pagesOrigin, pagesOrigin],
+      [evilOrigin, null],
+    ] as const) {
+      const apiPromise = fetch(`http://127.0.0.1:${bridge.port}/api/bots?o=${encodeURIComponent(origin)}`, {
+        headers: { Authorization: VALID_BEARER, Origin: origin },
+      });
+      const open = (await host.waitForFrame(
+        (f) => f.type === "req.open" && f.path.includes(encodeURIComponent(origin)),
+      )) as Extract<BridgeFrame, { type: "req.open" }>;
+      host.sendFrame({
+        type: "res.head",
+        streamId: open.streamId,
+        status: 200,
+        headers: { "content-type": "application/json", "access-control-allow-origin": "*" },
+      });
+      host.sendFrame({
+        type: "res.body",
+        streamId: open.streamId,
+        chunkB64: Buffer.from('{"ok":true}').toString("base64"),
+        eof: true,
+      });
+      const apiRes = await apiPromise;
+      assert.equal(apiRes.status, 200);
+      assertCorsAndNoStore(apiRes.headers, expected);
+    }
+
+    const sseAc = new AbortController();
+    const ssePromise = fetch(`http://127.0.0.1:${bridge.port}/api/events?ticket=tk_pages_1`, {
+      headers: { Origin: pagesOrigin },
+      signal: sseAc.signal,
+    });
+    const sseOpen = (await host.waitForFrame((f) => f.type === "req.open" && f.path.includes("tk_pages_1"))) as Extract<
+      BridgeFrame,
+      { type: "req.open" }
+    >;
+    host.sendFrame({ type: "res.head", streamId: sseOpen.streamId, status: 200, headers: { "content-type": "text/event-stream" } });
+    host.sendFrame({ type: "res.body", streamId: sseOpen.streamId, chunkB64: Buffer.from(": ok\n\n").toString("base64"), eof: false });
+    const sseRes = await ssePromise;
+    assert.equal(sseRes.status, 200);
+    assertCorsAndNoStore(sseRes.headers, pagesOrigin);
+    sseAc.abort();
+    await host.waitForFrame((f) => f.type === "req.cancel" && f.streamId === sseOpen.streamId);
   });
 });
