@@ -919,4 +919,66 @@ describe("CodexDriver turns (fake app-server, part 3)", () => {
     expect(completed).toMatchObject({ ok: false, stopReason: "invalid_encrypted_content" });
     expect(completed).not.toHaveProperty("invalidatedSessionId");
   });
+
+  it.each(["resumed-only", "resumed-rpc"] as const)("rebuilds a resumed session once from recoveryText on %s connection input refusal", async (kind) => {
+    vi.stubEnv("FAKE_CODEX_CONNECTION_REFUSAL", kind);
+    const dump = join(fx.scratch, `conn-refusal-${kind}.json`);
+    vi.stubEnv("FAKE_CODEX_DUMP", dump);
+    await fx.create({ mode: "connection-input-refused" });
+    const { turnId } = await fx.instance.adapter.sendTurn({
+      threadId: `t-conn-${kind}`, text: "continue", resumeCursor: "stale-conn-thread",
+      recoveryText: "Prior chat\nUser: continue",
+    });
+    await expect(fx.recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId)).resolves.toMatchObject({ ok: true });
+    const started = fx.recorder.events.filter((event) => event.type === "session.started" && event.turnId === turnId);
+    expect(started.at(-1)).toMatchObject({ rebuilt: true });
+    expect((started.at(-1) as { sessionId: string }).sessionId).not.toBe("stale-conn-thread");
+    expect(fx.recorder.events.find((event) => event.type === "runtime.notice" && event.turnId === turnId)).toMatchObject({
+      message: expect.stringContaining("belonged to another connection"),
+    });
+    expect(fx.recorder.events.some((event) => event.type === "runtime.error" && event.turnId === turnId)).toBe(false);
+    const calls = JSON.parse(readFileSync(dump, "utf8")).calls as Array<{ method: string; params: Record<string, unknown> }>;
+    expect(calls.some((call) => call.method === "thread/start")).toBe(true);
+    expect(calls.find((call) => call.method === "turn/start")?.params).toMatchObject({
+      input: [{ type: "text", text: expect.stringContaining("Prior chat") }],
+    });
+  });
+
+  it("stops with invalidatedSessionId when connection input refusal happens after streamed output", async () => {
+    vi.stubEnv("FAKE_CODEX_CONNECTION_REFUSAL", "resumed-streamed");
+    await fx.create({ mode: "connection-input-refused" });
+    const { turnId } = await fx.instance.adapter.sendTurn({
+      threadId: "t-conn-streamed", text: "continue", resumeCursor: "stale-streamed-thread",
+      recoveryText: "Prior chat\nUser: continue",
+    });
+    const completed = await fx.recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+    expect(completed).toMatchObject({ ok: false, stopReason: "refusal", invalidatedSessionId: "stale-streamed-thread" });
+    expect(fx.recorder.events.some((event) => event.type === "session.started" && event.turnId === turnId && event.rebuilt)).toBe(false);
+  });
+
+  it("stops once without looping or invalidating a fresh session when the rebuilt session also refuses", async () => {
+    vi.stubEnv("FAKE_CODEX_CONNECTION_REFUSAL", "always");
+    await fx.create({ mode: "connection-input-refused" });
+    const { turnId } = await fx.instance.adapter.sendTurn({
+      threadId: "t-conn-always", text: "continue", resumeCursor: "stale-always-thread",
+      recoveryText: "Prior chat\nUser: continue",
+    });
+    const completed = await fx.recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+    expect(completed).toMatchObject({ ok: false, stopReason: "refusal" });
+    expect(completed).not.toHaveProperty("invalidatedSessionId");
+    expect(fx.recorder.events.filter((event) => event.type === "session.started" && event.turnId === turnId && event.rebuilt)).toHaveLength(1);
+    expect(fx.recorder.events.filter((event) => event.type === "runtime.error" && event.turnId === turnId)).toHaveLength(1);
+  });
+
+  it("leaves invalidatedSessionId off when a fresh thread triggers connection input refusal", async () => {
+    vi.stubEnv("FAKE_CODEX_CONNECTION_REFUSAL", "always");
+    await fx.create({ mode: "connection-input-refused" });
+    const { turnId } = await fx.instance.adapter.sendTurn({
+      threadId: "t-conn-fresh", text: "hello", recoveryText: "Prior chat\nUser: hello",
+    });
+    const completed = await fx.recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+    expect(completed).toMatchObject({ ok: false, stopReason: "refusal" });
+    expect(completed).not.toHaveProperty("invalidatedSessionId");
+    expect(fx.recorder.events.some((event) => event.type === "session.started" && event.turnId === turnId && event.rebuilt)).toBe(false);
+  });
 });

@@ -58,5 +58,6 @@ export function sessionRebuildNotice(engine: string, busy: boolean, droppedSessi
   return busy ? busySessionNotice(engine)
     : droppedSession === "instruction-overflow" ? instructionsOverflowNotice(engine)
     : droppedSession === "instruction-unsupported" ? `${engine} started a fresh session because this version cannot update instructions in an existing session. Update ${engine} to keep the session when instructions change.`
+    : droppedSession === "connection-input-refused" ? `${engine} started a fresh session from the chat because the previous session belonged to another connection; results of earlier tool calls did not carry over.`
     : rebuiltSessionNotice(engine);
 }
