@@ -85,5 +85,5 @@ function MarkdownFileContent({ file }: { file: PreviewFile }) {
     <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />{t("file.loading")}
   </div>;
   if (!source.trim()) return <p className="py-6 text-[13px] text-ink-secondary">{t("file.empty")}</p>;
-  return <article className="min-w-0 max-w-[75ch] text-[14px] leading-relaxed break-words"><ChatMarkdown text={source} /></article>;
+  return <article className="w-full min-w-0 md:px-2 text-[14px] leading-relaxed break-words"><ChatMarkdown text={source} /></article>;
 }

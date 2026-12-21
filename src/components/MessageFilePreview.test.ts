@@ -114,9 +114,14 @@ describe("generated files in the right panel", () => {
     expect(fetch).toHaveBeenCalledWith("/api/threads/thread%20%2F%201/messages/reply%20%2F%201/file", expect.objectContaining({
       method: "POST", body: JSON.stringify({ path: "file:///workspace/report%20%231.md" }),
     }));
-    expect(preview()?.querySelector("article strong")?.textContent).toBe("complete");
-    expect(preview()?.querySelector("article table")).not.toBeNull();
-    expect(preview()?.querySelector("article pre")?.textContent).toContain("hello");
+    const article = preview()?.querySelector("article");
+    expect(article).not.toBeNull();
+    expect(article?.classList.contains("w-full")).toBe(true);
+    expect(article?.classList.contains("min-w-0")).toBe(true);
+    expect(article?.className).not.toMatch(/\bmax-w-(?:\[[^\]]*ch\]|\S*ch\b)/);
+    expect(article?.querySelector("strong")?.textContent).toBe("complete");
+    expect(article?.querySelector("table")).not.toBeNull();
+    expect(article?.querySelector("pre")?.textContent).toContain("hello");
     expect(preview()?.querySelector('script, a[href^="file:"], a[href^="javascript:"], img[src^="https:"]')).toBeNull();
     expect(button("secret", preview()!)).toBeUndefined();
     expect(document.activeElement).toBe(button("Back to files"));
