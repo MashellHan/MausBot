@@ -139,6 +139,45 @@ function parseUpstream(text: string, id: unknown): Json | null {
 
 /** The client's own initialize, kept so a transport the service no longer knows can be opened again mid-turn. */
 let initializeMessage: Json | undefined;
+let reinitializing: Promise<void> | null = null;
+
+/** Clears module-scoped upstream session state between direct `relay()` calls in tests. */
+export function resetConnectorRelayState(): void {
+  upstreamSessionId = "";
+  initializeMessage = undefined;
+  reinitializing = null;
+}
+
+function awaitWithCallerBudget(shared: Promise<void>, deadline: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.reject(signal.reason ?? new DOMException("The operation was aborted", "AbortError"));
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) return Promise.reject(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+  return new Promise<void>((resolve, reject) => {
+    const cleanup = () => { clearTimeout(timer); signal?.removeEventListener("abort", onAbort); };
+    const timer = setTimeout(() => { cleanup(); reject(new DOMException("The operation was aborted due to timeout", "TimeoutError")); }, Math.max(1, Math.floor(remaining)));
+    const onAbort = () => { cleanup(); reject(signal?.reason ?? new DOMException("The operation was aborted", "AbortError")); };
+    signal?.addEventListener("abort", onAbort, { once: true });
+    shared.then(() => { cleanup(); resolve(); }, (error: unknown) => { cleanup(); reject(error); });
+  });
+}
+
+function ensureReinitialized(sentSession: string, upstream: string): Promise<void> | null {
+  if (reinitializing) return reinitializing;
+  if (upstreamSessionId !== sentSession) return null;
+  if (!initializeMessage) {
+    upstreamSessionId = "";
+    return null;
+  }
+  const initMessage = initializeMessage;
+  const run = (async () => {
+    await relayOnce(initMessage, INITIALIZE_RELAY_TIMEOUT_MS, upstream, undefined, "");
+    if (upstreamSessionId === sentSession) upstreamSessionId = "";
+    await relayOnce({ jsonrpc: "2.0", method: "notifications/initialized" }, INITIALIZE_RELAY_TIMEOUT_MS, upstream).catch(() => {});
+  })().finally(() => { if (reinitializing === run) reinitializing = null; });
+  reinitializing = run;
+  run.catch(() => {});
+  return run;
+}
 
 export async function relay(
   message: Json,
@@ -155,20 +194,23 @@ export async function relay(
     if (signal?.aborted) throw error;
     // 404 on a transport id means the service dropped it (its Session was replaced): the id is dead for good, so open a
     // fresh transport and ask once more rather than fail every app call until this process restarts.
-    if ((error as { status?: number }).status !== 404 || !sentSession || message.method === "initialize") throw error;
-    if (upstreamSessionId === sentSession) {
-      upstreamSessionId = "";
-      if (initializeMessage) {
-        await relayOnce(initializeMessage, Math.max(1, Math.min(INITIALIZE_RELAY_TIMEOUT_MS, deadline - Date.now())), upstream, signal);
-        await relayOnce({ jsonrpc: "2.0", method: "notifications/initialized" }, Math.max(1, deadline - Date.now()), upstream, signal).catch(() => {});
-      }
-    }
+    const recoverable = Boolean(sentSession || initializeMessage);
+    if ((error as { status?: number }).status !== 404 || !recoverable || message.method === "initialize") throw error;
+    const pending = ensureReinitialized(sentSession, upstream);
+    if (pending) await awaitWithCallerBudget(pending, deadline, signal);
     return relayOnce(message, Math.max(1, deadline - Date.now()), upstream, signal);
   }
 }
 
-async function relayOnce(message: Json, timeoutMs: number, upstream = UPSTREAM, signal?: AbortSignal): Promise<Json | null> {
+async function relayOnce(
+  message: Json,
+  timeoutMs: number,
+  upstream = UPSTREAM,
+  signal?: AbortSignal,
+  sessionOverride?: string,
+): Promise<Json | null> {
   if (!upstream) throw new Error("connected apps are unavailable");
+  const sessionId = sessionOverride !== undefined ? sessionOverride : upstreamSessionId;
   const timeoutSignal = AbortSignal.timeout(Math.max(1, Math.floor(timeoutMs)));
   const fetchSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
   const response = await relayFetch(upstream, {
@@ -179,7 +221,7 @@ async function relayOnce(message: Json, timeoutMs: number, upstream = UPSTREAM, 
       "content-type": "application/json",
       accept: "application/json, text/event-stream",
       ...upstreamHeaders,
-      ...(upstreamSessionId ? { "mcp-session-id": upstreamSessionId } : {}),
+      ...(sessionId ? { "mcp-session-id": sessionId } : {}),
     },
     body: JSON.stringify(message),
   }, RELAY_TIMEOUT_MS);
