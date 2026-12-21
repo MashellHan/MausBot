@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { HtmlFileButton } from "./HtmlFilePreview";
+import { HtmlFileButton, PDF_PREVIEW_FRAME_NAME } from "./HtmlFilePreview";
 import { chipNameAction, useFilePreview } from "./FilePreviewButton";
 
 const message = { threadId: "t", messageId: "m" };
@@ -125,6 +125,7 @@ describe("PDF file preview", () => {
       await act(async () => root.render(createElement(HtmlFileButton, { path: "/workspace/report.pdf", name: "report.pdf", message })));
       await act(async () => host.querySelector<HTMLButtonElement>("button")!.click());
       await vi.waitFor(() => expect(document.body.querySelector("iframe")?.getAttribute("src")).toBe("blob:pdf-preview"));
+      expect(document.body.querySelector("iframe")?.getAttribute("name")).toBe(PDF_PREVIEW_FRAME_NAME);
       expect(made).toHaveLength(1);
       expect(made[0]!.type).toBe("application/pdf");
       expect(await made[0]!.text()).toBe("%PDF-1.4 report");
