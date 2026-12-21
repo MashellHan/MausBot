@@ -33,6 +33,7 @@ class MiniRelay {
   tcpSocket: Socket | null = null;
   hellos = 0;
   private readonly onConnect: Array<() => void> = [];
+  private readonly helloTimers = new Set<ReturnType<typeof setTimeout>>();
   private readonly streams = new Map<string, {
     resolveHead: (h: { status: number; headers: Record<string, string | string[]> }) => void;
     chunks: Buffer[];
@@ -73,8 +74,13 @@ class MiniRelay {
   async waitForHello(targetCount = 1, timeoutMs = 8_000): Promise<void> {
     if (this.hellos >= targetCount && this.ws?.readyState === 1) return;
     await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error("timed out waiting for hello")), timeoutMs);
-      const check = () => { if (this.hellos >= targetCount && this.ws?.readyState === 1) { clearTimeout(timer); resolve(); } else this.onConnect.push(check); };
+      const timer = setTimeout(() => { this.helloTimers.delete(timer); reject(new Error("timed out waiting for hello")); }, timeoutMs);
+      timer.unref?.();
+      this.helloTimers.add(timer);
+      const check = () => {
+        if (this.hellos >= targetCount && this.ws?.readyState === 1) { clearTimeout(timer); this.helloTimers.delete(timer); resolve(); }
+        else this.onConnect.push(check);
+      };
       this.onConnect.push(check);
     });
   }
@@ -92,7 +98,11 @@ class MiniRelay {
     return { head, body, cancel: () => { this.ws?.send(JSON.stringify({ type: "req.cancel", streamId })); this.streams.delete(streamId); } };
   }
 
-  async close(): Promise<void> { this.ws?.terminate(); await new Promise<void>((r) => this.wss.close(() => r())); }
+  async close(): Promise<void> {
+    for (const timer of this.helloTimers) clearTimeout(timer);
+    this.helloTimers.clear(); this.ws?.terminate();
+    await new Promise<void>((r) => this.wss.close(() => r()));
+  }
 }
 
 afterEach(async () => {
@@ -191,23 +201,24 @@ describe("compat audit edge coverage", () => {
     const vaultDir = makeTempDir("omb-kb-edge-"), outside = makeTempDir("omb-kb-edge-out-");
     writeFileSync(join(outside, "ext.md"), "# Ext", "utf8");
     const db = new DatabaseSync(":memory:");
-    ensureMiniApps(db);
-    const appId = "22222222-2222-4222-8222-222222222222";
-    db.prepare("INSERT INTO mini_apps (id, owner_id, slug, title, description, status, revision, template_version, publishers, created_at, updated_at) VALUES (?, ?, 'knowledge-base', 'KB', '', 'active', 1, 1, '[]', 1, 1)").run(appId, MINI_APPS_OWNER);
-    const store = new KnowledgeBaseVaultStore(vaultDir, { database: () => db });
-    const actor: MiniAppActor = { writeAllowed: true, assertActive: () => {}, canBind: () => true };
+    try {
+      ensureMiniApps(db);
+      const appId = "22222222-2222-4222-8222-222222222222";
+      db.prepare("INSERT INTO mini_apps (id, owner_id, slug, title, description, status, revision, template_version, publishers, created_at, updated_at) VALUES (?, ?, 'knowledge-base', 'KB', '', 'active', 1, 1, '[]', 1, 1)").run(appId, MINI_APPS_OWNER);
+      const store = new KnowledgeBaseVaultStore(vaultDir, { database: () => db });
+      const actor: MiniAppActor = { writeAllowed: true, assertActive: () => {}, canBind: () => true };
 
-    symlinkSync(outside, join(vaultDir, "symdir"));
-    symlinkSync(relative(vaultDir, join(outside, "ext.md")), join(vaultDir, "rel.md"));
-    mkdirSync(join(vaultDir, "folder.md"), { recursive: true });
-    expect(() => store.writeDoc(actor, appId, { filePath: "symdir/a.md", content: "x" })).toThrow(/escape/i);
-    expect(() => store.deleteDoc(actor, appId, "rel.md")).toThrow(/escape/i);
-    expect(() => store.writeDoc(actor, appId, { filePath: "folder.md", content: "x" })).toThrow(/invalid/i);
-
-    symlinkSync(join(outside, "missing.md"), join(vaultDir, "dangling.md"));
-    writeFileSync(join(vaultDir, "a-big.md"), `# Big\n\n${"z".repeat(120)}`, "utf8");
-    writeFileSync(join(vaultDir, "b-small.md"), "# Small\n\nok", "utf8");
-    expect(scanKnowledgeBaseVault(vaultDir, { maxTotalBytes: 60 }).docs.map((d) => d.file_path)).toEqual(["b-small.md"]);
+      symlinkSync(outside, join(vaultDir, "symdir"));
+      symlinkSync(relative(vaultDir, join(outside, "ext.md")), join(vaultDir, "rel.md"));
+      mkdirSync(join(vaultDir, "folder.md"), { recursive: true });
+      expect(() => store.writeDoc(actor, appId, { filePath: "symdir/a.md", content: "x" })).toThrow(/escape/i);
+      expect(() => store.deleteDoc(actor, appId, "rel.md")).toThrow(/escape/i);
+      expect(() => store.writeDoc(actor, appId, { filePath: "folder.md", content: "x" })).toThrow(/invalid/i);
+      symlinkSync(join(outside, "missing.md"), join(vaultDir, "dangling.md"));
+      writeFileSync(join(vaultDir, "a-big.md"), `# Big\n\n${"z".repeat(120)}`, "utf8");
+      writeFileSync(join(vaultDir, "b-small.md"), "# Small\n\nok", "utf8");
+      expect(scanKnowledgeBaseVault(vaultDir, { maxTotalBytes: 60 }).docs.map((d) => d.file_path)).toEqual(["b-small.md"]);
+    } finally { db.close(); }
   });
 
   it("resumes remaining concurrent streams after cancel and resets paused streams on disconnect", async () => {
@@ -231,20 +242,18 @@ describe("compat audit edge coverage", () => {
 
     relay.tcpSocket!.pause();
     const s1 = relay.openStream("/api/bots?id=1"), s2 = relay.openStream("/api/bots?id=2"), s3 = relay.openStream("/api/bots?id=3");
-    await new Promise((r) => setTimeout(r, 60));
+    await expect.poll(() => pausedCount >= 2 && bridge.status().activeStreams >= 2, { timeout: 5_000, interval: 10 }).toBe(true);
     s2.cancel();
     relay.tcpSocket!.resume();
-    expect(pausedCount).toBeGreaterThanOrEqual(2);
 
     const [b1, b3] = await Promise.all([s1.body, s3.body]);
     expect([b1.equals(payloads.get("1")!), b3.equals(payloads.get("3")!)]).toEqual([true, true]);
-    for (let i = 0; i < 40 && bridge.status().activeStreams > 0; i++) await new Promise((r) => setTimeout(r, 15));
-    expect(bridge.status().activeStreams).toBe(0);
+    await expect.poll(() => bridge.status().activeStreams, { timeout: 5_000, interval: 10 }).toBe(0);
 
+    const beforeDisconnect = pausedCount;
     relay.tcpSocket!.pause();
-    relay.openStream("/api/bots?id=1");
-    relay.openStream("/api/bots?id=3");
-    await new Promise((r) => setTimeout(r, 50));
+    relay.openStream("/api/bots?id=1"); relay.openStream("/api/bots?id=3");
+    await expect.poll(() => pausedCount > beforeDisconnect && bridge.status().activeStreams > 0, { timeout: 5_000, interval: 10 }).toBe(true);
     relay.ws!.terminate();
     await relay.waitForHello(2);
     expect(bridge.status().activeStreams).toBe(0);
