@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   LIVE_EVENTS_RESUME_RECONNECT_MS,
   LIVE_EVENTS_STALE_MS,
+  LIVE_EVENTS_TICKET_TIMEOUT_MS,
   isLivePing,
   listenLiveFrames,
   liveEventsUrl,
@@ -910,6 +911,118 @@ describe("remote stream-ticket and auth termination", () => {
     expect(test.sources).toHaveLength(1);
     expect(test.sources[0]!.url).toContain("ticket=tkt-recovered");
     stop();
+  });
+
+  it("aborts a hung stream-ticket fetch after ticketTimeoutMs and reconnects cleanly once", async () => {
+    const test = harness();
+    const signals: AbortSignal[] = [];
+    const onError = vi.fn();
+    let calls = 0;
+    const acquireTicket = vi.fn((signal: AbortSignal) => {
+      signals.push(signal);
+      calls += 1;
+      if (calls === 1) {
+        return new Promise<{ ok: false }>((resolve) => {
+          signal.addEventListener("abort", () => resolve({ ok: false }), { once: true });
+        });
+      }
+      return Promise.resolve({ ok: true as const, ticket: "tkt-2" });
+    });
+
+    expect(LIVE_EVENTS_TICKET_TIMEOUT_MS).toBe(15_000);
+    const stop = openLiveEvents(
+      {
+        onFrame: vi.fn(),
+        onSnapshotRequired: async () => true,
+        onError,
+        retryMinMs: 100,
+        retryMaxMs: 100,
+        ticketTimeoutMs: 500,
+      },
+      { ...test.platform, acquireTicket },
+    );
+
+    expect(acquireTicket).toHaveBeenCalledTimes(1);
+    expect(signals[0]!.aborted).toBe(false);
+    expect(test.sources).toHaveLength(0);
+
+    await vi.advanceTimersByTimeAsync(499);
+    expect(signals[0]!.aborted).toBe(false);
+    expect(onError).not.toHaveBeenCalled();
+
+    // Crossing ticketTimeoutMs aborts the hung ticket request once and schedules a single retry.
+    await vi.advanceTimersByTimeAsync(1);
+    expect(signals[0]!.aborted).toBe(true);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(acquireTicket).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(100);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(acquireTicket).toHaveBeenCalledTimes(2);
+    expect(test.sources).toHaveLength(1);
+    expect(test.sources[0]!.url).toContain("ticket=tkt-2");
+    expect(onError).toHaveBeenCalledTimes(1);
+
+    // No stray extra retries once connected.
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(acquireTicket).toHaveBeenCalledTimes(2);
+    expect(test.sources).toHaveLength(1);
+    stop();
+  });
+
+  it("aborts a hung stream-ticket fetch immediately when the network comes back online", async () => {
+    const test = harness();
+    const signals: AbortSignal[] = [];
+    let calls = 0;
+    const acquireTicket = vi.fn((signal: AbortSignal) => {
+      signals.push(signal);
+      calls += 1;
+      if (calls === 1) {
+        return new Promise<{ ok: false }>((resolve) => {
+          signal.addEventListener("abort", () => resolve({ ok: false }), { once: true });
+        });
+      }
+      return Promise.resolve({ ok: true as const, ticket: "tkt-online" });
+    });
+
+    const stop = openLiveEvents(
+      { onFrame: vi.fn(), onSnapshotRequired: async () => true, ticketTimeoutMs: 10_000 },
+      { ...test.platform, acquireTicket },
+    );
+
+    expect(acquireTicket).toHaveBeenCalledTimes(1);
+    expect(signals[0]!.aborted).toBe(false);
+
+    test.windowTarget.emit("online");
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(signals[0]!.aborted).toBe(true);
+    expect(acquireTicket).toHaveBeenCalledTimes(2);
+    expect(test.sources).toHaveLength(1);
+    expect(test.sources[0]!.url).toContain("ticket=tkt-online");
+    stop();
+  });
+
+  it("clears the stream-ticket timeout timer on close without leaving dangling timers", () => {
+    const test = harness();
+    const signals: AbortSignal[] = [];
+    const acquireTicket = vi.fn((signal: AbortSignal) => {
+      signals.push(signal);
+      return new Promise<{ ok: false }>(() => {});
+    });
+
+    const stop = openLiveEvents(
+      { onFrame: vi.fn(), onSnapshotRequired: async () => true, ticketTimeoutMs: 5_000 },
+      { ...test.platform, acquireTicket },
+    );
+
+    // staleTimer + ticketTimer are active while acquiring a ticket.
+    expect(vi.getTimerCount()).toBe(2);
+    stop();
+    expect(signals[0]!.aborted).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 
