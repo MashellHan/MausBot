@@ -474,6 +474,7 @@ describe("CI concurrency", () => {
     expect(cgroupTest.run).toMatch(/sudo setpriv .*--bounding-set=-sys_admin.*OMB_CGROUP_TEST=require .*vitest run server\/browser\/memory-cgroup\.linux\.test\.ts/s);
     expect(steps.indexOf(cgroupTest)).toBeGreaterThan(steps.findIndex((step) => step.name === "production UI build"));
     expect(workflow.jobs.gate.steps.at(-1).env.OMB_CI_EXECUTION_BINDING).toBe("1");
+    const staggeredAdvisoryMacosJobs = new Set(["ui-smoke", "browser-identity", "browser-driver"]);
     for (const [name, job] of Object.entries(workflow.jobs) as [string, { needs?: string | string[]; if?: string }][]) {
       if (["static", "gate", "shadow"].includes(name)) continue;
       // The one deploy job: after the control-plane checks, on main pushes only. It is
@@ -497,6 +498,21 @@ describe("CI concurrency", () => {
         expect(checked).toContain("pnpm broker:check");
         expect(checked).toContain("pnpm broker:test");
         expect(checked.indexOf("pnpm broker:check")).toBeLessThan(checked.indexOf("pnpm broker:test"));
+        continue;
+      }
+      if (staggeredAdvisoryMacosJobs.has(name)) {
+        expect(job.needs, name).toEqual(["static", "vitest"]);
+        expect(job.if, name).toBe(`\${{ !cancelled() && needs.static.result == 'success' && contains(needs.static.outputs.jobs, '"${name}"') }}`);
+        const evalIf = (staticResult: string, vitestResult: string, jobs: string[], cancelled = false) =>
+          interpolate(job.if!.replace(/!cancelled\(\)/, cancelled ? "false" : "true"), {
+            needs: { static: { result: staticResult, outputs: { jobs: JSON.stringify(jobs) } }, vitest: { result: vitestResult } },
+          });
+        for (const vitestResult of ["success", "failure", "skipped"]) {
+          expect(evalIf("success", vitestResult, [name]), `${name} with vitest=${vitestResult}`).toBe(true);
+        }
+        expect(evalIf("failure", "skipped", [name]), `${name} with static=failure`).toBe(false);
+        expect(evalIf("success", "success", ["vitest"]), `${name} unselected`).toBe(false);
+        expect(evalIf("success", "success", [name], true), `${name} cancelled`).toBe(false);
         continue;
       }
       expect(job.needs).toBe("static");

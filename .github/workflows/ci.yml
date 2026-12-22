@@ -645,8 +645,8 @@ jobs:
           command: deploy --config infra/cloudflare/composio-broker/wrangler.jsonc
 
   ui-smoke:
-    needs: static
-    if: contains(needs.static.outputs.jobs, '"ui-smoke"')
+    needs: [static, vitest]
+    if: ${{ !cancelled() && needs.static.result == 'success' && contains(needs.static.outputs.jobs, '"ui-smoke"') }}
     # Advisory, outside the required `test` matrix: the renderer recipe in
     # docs/verification/chat-ui.md run by a machine. It downloads the pinned
     # agent-browser release (digest verified) and its Chrome, drives the real
@@ -694,8 +694,8 @@ jobs:
           retention-days: 7
 
   browser-identity:
-    needs: static
-    if: contains(needs.static.outputs.jobs, '"browser-identity"')
+    needs: [static, vitest]
+    if: ${{ !cancelled() && needs.static.result == 'success' && contains(needs.static.outputs.jobs, '"browser-identity"') }}
     # Advisory, outside the required gate: the pinned agent-browser drives a
     # real Chrome for Testing through OMB's launcher and identity connection
     # (scripts/testing/browser-identity.e2e.test.ts): a 1280x720 page whose
@@ -734,8 +734,8 @@ jobs:
           retention-days: 7
 
   browser-driver:
-    needs: static
-    if: contains(needs.static.outputs.jobs, '"browser-driver"')
+    needs: [static, vitest]
+    if: ${{ !cancelled() && needs.static.result == 'success' && contains(needs.static.outputs.jobs, '"browser-driver"') }}
     # Advisory, outside the CI gate until it has run green for a while: the
     # omb-cdp S4 conformance suites and the new browser's checklist and viewer
     # suites on the runner's own Google Chrome. Every S4 suite also fails when its trace holds Runtime.enable or
