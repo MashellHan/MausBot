@@ -1015,4 +1015,31 @@ describe("CodexDriver turns (fake app-server, part 3)", () => {
       killSpy.mockRestore();
     }
   });
+
+  it("clears active and emits runtime.error + turn.completed when spawnCli throws synchronously before attach", async () => {
+    await fx.create();
+    const realSpawn = procs.spawnCli;
+    let failOnce = true;
+    const spawnSpy = vi.spyOn(procs, "spawnCli").mockImplementation((...args) => {
+      if (failOnce) {
+        failOnce = false;
+        throw Object.assign(new Error("spawn ENOMEM"), { code: "ENOMEM" });
+      }
+      return realSpawn(...args);
+    });
+    try {
+      const first = await fx.instance.adapter.sendTurn({ threadId: "t-preattach-fail", text: "first" });
+      const failed = await fx.recorder.until((event) => event.type === "turn.completed" && event.turnId === first.turnId);
+      expect(failed).toMatchObject({ ok: false, stopReason: "spawn_error" });
+      expect(fx.recorder.events.some((event) => event.type === "turn.started" && event.turnId === first.turnId)).toBe(true);
+      expect(fx.recorder.events.some((event) => event.type === "runtime.error" && event.turnId === first.turnId)).toBe(true);
+      expect(fx.recorder.events.filter((event) => event.type === "turn.completed" && event.turnId === first.turnId)).toHaveLength(1);
+
+      const second = await fx.instance.adapter.sendTurn({ threadId: "t-preattach-fail", text: "second" });
+      const recovered = await fx.recorder.until((event) => event.type === "turn.completed" && event.turnId === second.turnId);
+      expect(recovered).toMatchObject({ ok: true });
+    } finally {
+      spawnSpy.mockRestore();
+    }
+  });
 });

@@ -137,4 +137,27 @@ describe("the scheduler and a run that is being made ready", () => {
     expect(h.started).toEqual([]);
     expect(runOf(h, held!.id).status).toBe("cancelled");
   });
+
+  it("aborts an in-flight prepareRun immediately on pause, remove, and close without waiting for another tick", async () => {
+    const hPause = harness();
+    const pausedRoutine = hPause.routine("cloud-bot");
+    await hPause.due();
+    expect(hPause.prepared[0]!.signal.aborted).toBe(false);
+    hPause.manager.update(pausedRoutine.id, { enabled: false });
+    expect(hPause.prepared[0]!.signal.aborted).toBe(true);
+
+    const hRemove = harness();
+    const removedRoutine = hRemove.routine("cloud-bot");
+    await hRemove.due();
+    expect(hRemove.prepared[0]!.signal.aborted).toBe(false);
+    hRemove.manager.remove(removedRoutine.id);
+    expect(hRemove.prepared[0]!.signal.aborted).toBe(true);
+
+    const hClose = harness();
+    hClose.routine("cloud-bot");
+    await hClose.due();
+    expect(hClose.prepared[0]!.signal.aborted).toBe(false);
+    hClose.manager.close();
+    expect(hClose.prepared[0]!.signal.aborted).toBe(true);
+  });
 });

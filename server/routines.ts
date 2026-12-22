@@ -646,6 +646,7 @@ export class RoutineManager {
       if (request) this.rememberRoutineRequest(request, routine.id, now);
     }, discardResults);
     for (const run of stopped?.cancelled ?? []) this.emitRun(run); for (const run of clearedLent) if (run.status === "queued") this.emitRun(run);
+    if (stopped?.cancelled.length) this.sweepGate();
     interruptRunTurns(stopped?.waited ?? [], this.options);
     this.emitRoutine(routine);
     return this.routineWithHealth(routine);
@@ -669,6 +670,7 @@ export class RoutineManager {
       if (request) this.rememberRoutineRequest(request, id, this.now());
     });
     for (const run of [...stopped!.cancelled, ...changedRuns]) this.emitRun(run);
+    this.sweepGate();
     interruptRunTurns(stopped!.waited, this.options);
     this.options.emit?.({ kind: "routine.deleted", routineId: id });
     return true;
@@ -690,6 +692,7 @@ export class RoutineManager {
     }
     const kept = this.runs.filter((run) => run.botId !== botId || (routineId !== undefined && run.routineId !== routineId));
     if (kept.length !== this.runs.length) this.commitMutation(() => { this.runs = kept; });
+    this.sweepGate();
   }
 
   disableForGroup(groupId: string) {
@@ -716,7 +719,7 @@ export class RoutineManager {
       }
       changed = true;
     }
-    if (changed) this.saveLater();
+    if (changed) { this.sweepGate(); this.saveLater(); }
   }
 
   runNow(id: string, request?: RoutineRequestCommitFor<"run_now">): RoutineRun | null {
@@ -828,7 +831,7 @@ export class RoutineManager {
       this.emitRun(run);
       changed = true;
     }
-    if (changed) this.saveLater();
+    if (changed) { this.sweepGate(); this.saveLater(); }
   }
 
   async cancelRun(id: string, reason?: string): Promise<RoutineRun | null> {
@@ -839,6 +842,7 @@ export class RoutineManager {
     run.attention = undefined;
     run.finishedAt = this.now();
     if (reason) run.error = reason;
+    this.sweepGate();
     this.saveLater();
     this.emitRun(run);
     if (run.threadId) {
@@ -919,6 +923,7 @@ export class RoutineManager {
     let held: AppliedHolds<Routine, RoutineRun> | undefined;
     this.commitMutation(() => { held = applyHolds(this.routines, this.runs, this.holds, after, this.now(), (schedule, now) => this.initialOccurrence(schedule, now)); this.holds = after; });
     for (const run of held!.cancelled) this.emitRun(run);
+    if (held!.cancelled.length) this.sweepGate();
     for (const routine of [...held!.paused, ...held!.resumed]) this.emitRoutine(routine);
     return held!.paused.length ? held!.began : [];
   }
@@ -956,9 +961,14 @@ export class RoutineManager {
     try { this.progress.flush(); } catch (error) { console.error("routines: could not save run progress", error); }
   }
 
+  private sweepGate(all = false): void {
+    this.gate.sweep(all ? () => false : (id) => this.runs.some((run) => run.id === id && run.status === "queued"));
+  }
+
   /** At shutdown: a run whose turn the shutdown cuts stays running on disk, for the next start to pick up once. */
   close() {
     this.closing = true; this.progress.atOnce();
+    this.sweepGate(true);
     this.stop(); this.ledger.close();
   }
 
@@ -1003,7 +1013,7 @@ export class RoutineManager {
     let batched = false;
     const openSaves = () => { if (!batched) { beginSaves(); batched = true; } }, closeSaves = () => { if (batched) { endSaves(); batched = false; } };
     try {
-      const now = this.now(); this.gate.sweep((id) => this.runs.some((run) => run.id === id && run.status === "queued"));
+      const now = this.now(); this.sweepGate();
       if (this.unreadable) {
         const read = readRoutineFile(this.file, now);
         if (read.state === "unreadable" || this.options.restartsToReload?.() === true) return;
