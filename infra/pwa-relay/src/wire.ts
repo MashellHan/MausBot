@@ -41,6 +41,21 @@ export function decodeBase64Chunk(text: unknown, maxDecodedBytes: number): Buffe
   return buf;
 }
 
+function appendHeaderValue(out: HeaderMap, key: string, next: string | string[]): void {
+  if (Object.hasOwn(out, key)) {
+    const existing = out[key];
+    out[key] = Array.isArray(existing)
+      ? Array.isArray(next)
+        ? [...existing, ...next]
+        : [...existing, next]
+      : Array.isArray(next)
+        ? [existing, ...next]
+        : [existing, next];
+    return;
+  }
+  out[key] = next;
+}
+
 function sanitizeHeaders(raw: unknown, strictRequestCheck: boolean): HeaderMap | undefined {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return undefined;
   const out = Object.create(null) as HeaderMap;
@@ -50,10 +65,10 @@ function sanitizeHeaders(raw: unknown, strictRequestCheck: boolean): HeaderMap |
     if (strictRequestCheck && /[\r\n:]/.test(key)) return undefined;
     if (typeof v === "string") {
       if (strictRequestCheck && /[\r\n]/.test(v)) return undefined;
-      out[key] = v;
+      appendHeaderValue(out, key, v);
     } else if (Array.isArray(v) && v.every((item) => typeof item === "string")) {
       if (strictRequestCheck && v.some((item) => /[\r\n]/.test(item))) return undefined;
-      out[key] = v;
+      appendHeaderValue(out, key, v);
     } else {
       return undefined;
     }

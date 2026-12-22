@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { json, readBody } from "../harness/http.ts";
-import { PeerProxyRegistry } from "../peer-proxy.ts";
+import { buildUpstreamHeaders, PeerProxyRegistry } from "../peer-proxy.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { createPeerProxyRoutes } from "./peer-proxy.ts";
 import { dispatchRoutes } from "./table.ts";
@@ -170,12 +170,18 @@ describe("peer-proxy routes", () => {
       const body = await readBody(req);
       res.setHeader("set-cookie", "omb_sess=leaked; HttpOnly");
       res.setHeader("www-authenticate", "Bearer");
+      res.setHeader("cache-control", "public, max-age=3600");
+      res.setHeader("strict-transport-security", "max-age=31536000");
+      res.setHeader("access-control-allow-origin", "https://evil.example");
+      res.setHeader("access-control-allow-credentials", "true");
       json(res, 202, {
         url: req.url,
         method: req.method,
         cookie: req.headers.cookie,
         fromDevice: req.headers["x-omb-from-device"],
         desktopOwnerLeak: req.headers["x-openmausbot-desktop-owner"] ?? null,
+        relayTokenLeak: req.headers["x-openmausbot-relay-token"] ?? null,
+        forwardedLeak: req.headers["x-forwarded-for"] ?? req.headers.forwarded ?? null,
         body,
       });
     });
@@ -192,13 +198,20 @@ describe("peer-proxy routes", () => {
         "content-type": "application/json",
         cookie: "client_cookie=should_be_stripped",
         "x-openmausbot-desktop-owner": "local-secret",
+        "x-openmausbot-relay-token": "relay-secret",
         "x-omb-from-device": "spoofed-device",
+        "x-forwarded-for": "198.51.100.9",
+        forwarded: "for=198.51.100.9",
       },
       body: JSON.stringify({ text: "hello from afar" }),
     });
     expect(res.status).toBe(202);
     expect(res.headers.get("set-cookie")).toBeNull();
     expect(res.headers.get("www-authenticate")).toBeNull();
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(res.headers.get("strict-transport-security")).toBeNull();
+    expect(res.headers.get("access-control-allow-origin")).toBeNull();
+    expect(res.headers.get("access-control-allow-credentials")).toBeNull();
     const payload = await res.json();
     expect(payload).toEqual({
       url: "/api/bots/scout/messages?tail=10",
@@ -206,7 +219,28 @@ describe("peer-proxy routes", () => {
       cookie: "omb_sess=peer-cookie",
       fromDevice: "MacBook-Pro",
       desktopOwnerLeak: null,
+      relayTokenLeak: null,
+      forwardedLeak: null,
       body: { text: "hello from afar" },
+    });
+
+    const built = buildUpstreamHeaders(
+      {
+        Connection: "X-Peer-Hop",
+        "X-Peer-Hop": "drop-me",
+        "Proxy-Connection": "keep-alive",
+        Trailers: "x-t",
+        "X-Omb-Custom": "internal",
+        "True-Client-IP": "1.2.3.4",
+        Accept: "application/json",
+      },
+      { id: "peer-mini", name: "MacMini-2", origin: remote.origin, online: true },
+      "MacBook-Pro",
+    );
+    expect(built).toEqual({
+      accept: "application/json",
+      origin: remote.origin,
+      "x-omb-from-device": "MacBook-Pro",
     });
   });
 
@@ -233,6 +267,7 @@ describe("peer-proxy routes", () => {
     const res = await fetch(`${fx.origin}/api/peers/peer-mini/proxy/api/events?since=42`);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/event-stream");
+    expect(res.headers.get("cache-control")).toBe("private, no-store, no-transform");
     const reader = res.body!.getReader();
     const first = await reader.read();
     expect(new TextDecoder().decode(first.value)).toContain("{\"kind\":\"ping\"}");

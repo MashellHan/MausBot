@@ -72,6 +72,10 @@ describe("Stage 8 Cloudflare Pages headers & optional Worker proxy", () => {
             "content-type": "application/json",
             "retry-after": "5",
             "set-cookie": "bad=1",
+            "set-cookie2": "bad2=1",
+            connection: "keep-alive, x-res-hop",
+            "proxy-connection": "keep-alive",
+            "x-res-hop": "drop",
           },
         });
       }),
@@ -84,6 +88,12 @@ describe("Stage 8 Cloudflare Pages headers & optional Worker proxy", () => {
           authorization: "Bearer tok-1",
           cookie: "secret=bad",
           "x-forwarded-for": "1.2.3.4",
+          forwarded: "for=1.2.3.4",
+          "true-client-ip": "1.2.3.4",
+          "x-client-ip": "1.2.3.4",
+          connection: "keep-alive, x-req-hop",
+          "proxy-connection": "keep-alive",
+          "x-req-hop": "drop",
           "x-omb-background": "1",
         },
       }),
@@ -96,9 +106,19 @@ describe("Stage 8 Cloudflare Pages headers & optional Worker proxy", () => {
     expect(sentHeaders.get("x-omb-background")).toBe("1");
     expect(sentHeaders.has("cookie")).toBe(false);
     expect(sentHeaders.has("x-forwarded-for")).toBe(false);
+    expect(sentHeaders.has("forwarded")).toBe(false);
+    expect(sentHeaders.has("true-client-ip")).toBe(false);
+    expect(sentHeaders.has("x-client-ip")).toBe(false);
+    expect(sentHeaders.has("connection")).toBe(false);
+    expect(sentHeaders.has("proxy-connection")).toBe(false);
+    expect(sentHeaders.has("x-req-hop")).toBe(false);
     expect(proxied.status).toBe(503);
     expect(proxied.headers.get("retry-after")).toBe("5");
     expect(proxied.headers.get("cache-control")).toBe("no-store");
     expect(proxied.headers.has("set-cookie")).toBe(false);
+    expect(proxied.headers.has("set-cookie2")).toBe(false);
+    expect(proxied.headers.has("connection")).toBe(false);
+    expect(proxied.headers.has("proxy-connection")).toBe(false);
+    expect(proxied.headers.has("x-res-hop")).toBe(false);
   });
 });

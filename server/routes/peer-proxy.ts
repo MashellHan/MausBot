@@ -57,8 +57,8 @@ async function fetchPeerBots(
 
 async function streamUpstreamResponse(upstream: Response, req: IncomingMessage, res: ServerResponse): Promise<void> {
   copyUpstreamResponseHeaders(upstream.headers, res);
-  if (!res.hasHeader("cache-control") && upstream.headers.get("content-type")?.includes("text/event-stream")) {
-    res.setHeader("cache-control", "no-cache, no-transform");
+  if (upstream.headers.get("content-type")?.includes("text/event-stream")) {
+    res.setHeader("cache-control", "private, no-store, no-transform");
   }
   res.writeHead(upstream.status);
   if (!upstream.body) {

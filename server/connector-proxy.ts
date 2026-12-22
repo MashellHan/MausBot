@@ -48,6 +48,20 @@ const TOOLS_LIST_RETRY_MS = 500;
 // Both listing attempts together: Antigravity's CLI drops a stdio server whose tool list is not back ~5 s after it starts.
 const TOOLS_LIST_BUDGET_MS = 3_000;
 
+const FORBIDDEN_UPSTREAM_HEADERS = new Set([
+  "mcp-session-id",
+  "connection",
+  "keep-alive",
+  "proxy-connection",
+  "transfer-encoding",
+  "content-length",
+  "host",
+  "upgrade",
+  "te",
+  "trailer",
+  "trailers",
+]);
+
 function parsedHeaders(): Record<string, string> {
   try {
     const value: unknown = JSON.parse(process.env.OMB_CONNECTOR_UPSTREAM_HEADERS ?? "{}");
@@ -55,7 +69,8 @@ function parsedHeaders(): Record<string, string> {
     return Object.fromEntries(
       Object.entries(value)
         .filter((entry): entry is [string, string] => typeof entry[1] === "string")
-        .map(([k, v]) => [k.toLowerCase(), v]),
+        .map(([k, v]) => [k.toLowerCase(), v] as const)
+        .filter(([k]) => !FORBIDDEN_UPSTREAM_HEADERS.has(k)),
     );
   } catch {
     return {};

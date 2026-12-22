@@ -285,7 +285,11 @@ describe("scrubHeadersObject", () => {
         "X-Omb-Role": "admin",
         "X-Forwarded-For": "127.0.0.1",
         "CF-Connecting-IP": "127.0.0.1",
-        Connection: "keep-alive",
+        Connection: "keep-alive, x-req-hop",
+        "Proxy-Connection": "keep-alive",
+        "X-Req-Hop": "secret",
+        "X-Dup": "a",
+        "x-dup": "b",
         "Transfer-Encoding": "chunked",
         Upgrade: "websocket",
         "X-Undefined": undefined,
@@ -300,6 +304,7 @@ describe("scrubHeadersObject", () => {
         "content-type": "application/json",
         authorization: "Bearer tok_123",
         "x-custom": ["v1", "v2"],
+        "x-dup": ["a", "b"],
         "content-length": "1024",
         host: "pwa-bridge.invalid",
         "x-forwarded-for": "198.51.100.7",
@@ -374,13 +379,17 @@ describe("scrubIncomingRequest and sanitizeResponseHeaders", () => {
     });
   });
 
-  it("drops hop-by-hop, set-cookie, and undefined response headers while lowercasing safe headers", () => {
+  it("drops hop-by-hop, Connection-nominated, set-cookie, and undefined response headers while merging mixed-case duplicates", () => {
     expect(
       sanitizeResponseHeaders({
         "Content-Type": "text/event-stream",
         "Cache-Control": "no-cache",
         "Set-Cookie": ["omb_sess=secret; HttpOnly"],
-        Connection: "keep-alive",
+        Connection: "keep-alive, X-Internal-Hop",
+        "Proxy-Connection": "keep-alive",
+        "X-Internal-Hop": "leak",
+        "X-Multi": "first",
+        "x-multi": "second",
         "Transfer-Encoding": "chunked",
         "Keep-Alive": "timeout=5",
         Upgrade: "h2c",
@@ -389,6 +398,7 @@ describe("scrubIncomingRequest and sanitizeResponseHeaders", () => {
     ).toEqual({
       "content-type": "text/event-stream",
       "cache-control": "no-cache",
+      "x-multi": ["first", "second"],
     });
   });
 });
