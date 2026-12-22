@@ -1,6 +1,6 @@
 // POSIX-gated like the other CLI e2es: the fakes are shebang scripts.
 import { spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { dirname, join } from "node:path";
@@ -27,6 +27,7 @@ posixOnly("mid-turn steering e2e", () => {
   let steerFinishGate: string;
   let lateSteerFinishGate: string;
   let lateSteerContinuationGate: string;
+  let lateSteerReceived: string;
   let lateSteerDump: string;
   let codexSteerGate: string;
   let hermesGate: string;
@@ -84,6 +85,7 @@ posixOnly("mid-turn steering e2e", () => {
     steerFinishGate = join(home, "finish-steered-turn.gate");
     lateSteerFinishGate = join(home, "finish-late-steered-turn.gate");
     lateSteerContinuationGate = join(home, "finish-late-steer-continuation.gate");
+    lateSteerReceived = join(home, "late-steer-received.flag");
     lateSteerDump = join(home, "late-steer-dump.json");
     codexSteerGate = join(home, "codex-steer-refused.gate");
     hermesGate = join(home, "finish-hermes-turn.gate");
@@ -113,6 +115,7 @@ posixOnly("mid-turn steering e2e", () => {
               FAKE_CLAUDE_MODE: "slow",
               FAKE_CLAUDE_SLOW_FINISH_GATE: lateSteerFinishGate,
               FAKE_CLAUDE_LATE_STEER_GATE: lateSteerContinuationGate,
+              FAKE_CLAUDE_STEER_RECEIVED: lateSteerReceived,
               FAKE_CLAUDE_QUEUED_TURN_COUNT: "zero",
               FAKE_CLAUDE_DUMP: lateSteerDump,
             },
@@ -446,6 +449,7 @@ posixOnly("mid-turn steering e2e", () => {
   it("a steer the CLI runs as its next native turn keeps the turn, its busy state and its internal tool pass until that reply lands", async () => {
     rmSync(lateSteerFinishGate, { force: true });
     rmSync(lateSteerContinuationGate, { force: true });
+    rmSync(lateSteerReceived, { force: true });
     rmSync(lateSteerDump, { force: true });
     const created = (await api("POST", "/api/bots")).body.bot;
     await api("PATCH", `/api/bots/${created.id}`, { modelSelection: { instanceId: "claudeLateSteer", model: "claude-fake" } });
@@ -471,6 +475,7 @@ posixOnly("mid-turn steering e2e", () => {
     const second = await api("POST", `/api/bots/${created.id}/messages`, { text: "and also this" });
     expect(second.status).toBe(202);
     expect(second.body.steered).toBe(true);
+    await waitFor(async () => existsSync(lateSteerReceived), "the fake CLI to receive the late steer");
     writeFileSync(lateSteerFinishGate, "finish");
     await waitFor(
       async () => (await getBot(created.id)).messages.filter((m: any) => m.kind === "activity").length === 2,
