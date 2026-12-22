@@ -13,6 +13,7 @@ export const LIVE_EVENTS_STALE_MS = 40_000;
 export const LIVE_EVENTS_RESUME_RECONNECT_MS = 5_000;
 export const LIVE_EVENTS_RETRY_MIN_MS = 500;
 export const LIVE_EVENTS_RETRY_MAX_MS = 10_000;
+export const LIVE_EVENTS_TICKET_TIMEOUT_MS = 15_000;
 const RETRY_LIVE_EVENTS = "omb:retry-live-events";
 
 /** What the page's live connection is doing, by a fixed word: the app's 30-second "still waiting" event names it. */
@@ -89,6 +90,7 @@ export interface LiveEventsHandlers {
   staleMs?: number;
   retryMinMs?: number;
   retryMaxMs?: number;
+  ticketTimeoutMs?: number;
 }
 
 /** `screens: false` asks the server to leave out live screen frames; `window=1` tells it an app window is open;
@@ -287,6 +289,7 @@ export function openLiveEvents(
   const staleMs = handlers.staleMs ?? LIVE_EVENTS_STALE_MS;
   const retryMinMs = Math.max(1, handlers.retryMinMs ?? LIVE_EVENTS_RETRY_MIN_MS);
   const retryMaxMs = Math.max(retryMinMs, handlers.retryMaxMs ?? LIVE_EVENTS_RETRY_MAX_MS);
+  const ticketTimeoutMs = Math.max(1, handlers.ticketTimeoutMs ?? LIVE_EVENTS_TICKET_TIMEOUT_MS);
   const staleCheckMs = Math.min(10_000, Math.max(250, staleMs / 2));
 
   // A direct browser tries the socket first. One that never says hello (a proxy that blocks upgrades, or a browser this
@@ -321,6 +324,8 @@ export function openLiveEvents(
   let hiddenAt: number | null = platform.isVisible() ? null : platform.now();
   let connectGeneration = 0;
   let ticketAbort: AbortController | null = null;
+  let ticketTimer: ReturnType<typeof setTimeout> | null = null;
+  let ticketStartedAt = 0;
   let snapshotGeneration = 0;
   let pendingSnapshot: {
     generation: number;
@@ -335,7 +340,14 @@ export function openLiveEvents(
     retryTimer = null;
   };
 
+  const clearTicketTimer = () => {
+    if (ticketTimer === null) return;
+    clearTimeout(ticketTimer);
+    ticketTimer = null;
+  };
+
   const abortTicketFetch = () => {
+    clearTicketTimer();
     if (!ticketAbort) return;
     ticketAbort.abort();
     ticketAbort = null;
@@ -601,9 +613,22 @@ export function openLiveEvents(
     }
     const controller = new AbortController();
     ticketAbort = controller;
+    ticketStartedAt = platform.now();
+    clearTicketTimer();
+    ticketTimer = setTimeout(() => {
+      ticketTimer = null;
+      if (ticketAbort !== controller || stopped || unauthenticated || generation !== connectGeneration) return;
+      ticketAbort = null;
+      controller.abort();
+      handlers.onError?.();
+      scheduleReconnect();
+    }, ticketTimeoutMs);
     void platform.acquireTicket(controller.signal).then(
       (result) => {
-        if (ticketAbort === controller) ticketAbort = null;
+        if (ticketAbort === controller) {
+          clearTicketTimer();
+          ticketAbort = null;
+        }
         if (stopped || unauthenticated || generation !== connectGeneration || controller.signal.aborted) return;
         if (!result.ok) {
           if (result.status === 401 || result.status === 403) {
@@ -639,7 +664,10 @@ export function openLiveEvents(
         openStreamWithTicket(generation, result.ticket);
       },
       () => {
-        if (ticketAbort === controller) ticketAbort = null;
+        if (ticketAbort === controller) {
+          clearTicketTimer();
+          ticketAbort = null;
+        }
         if (stopped || unauthenticated || generation !== connectGeneration || controller.signal.aborted) return;
         handlers.onError?.();
         scheduleReconnect();
@@ -665,14 +693,14 @@ export function openLiveEvents(
   const recover = (person = false, forceReconnect = false) => {
     // Background tabs suspend timers and network delivery: recover once on wake.
     if (stopped || unauthenticated || !platform.isOnline() || !platform.isVisible() || cloudAsleep()) return;
-    if (ticketAbort) return;
+    if (ticketAbort && !forceReconnect && platform.now() - ticketStartedAt < ticketTimeoutMs) return;
     if (source && sourceIsSocket && !helloReceived) return;
     if (!source || forceReconnect || shouldReconnectLiveEvents(lastHeardAt, platform.now(), staleMs)) {
       if (person) reconnectNow(source !== null && !forceReconnect);
       else unlessAsleep(() => recover(true, forceReconnect));
     }
   };
-  const onOnline = () => { updateHelloDeadline(); recover(); };
+  const onOnline = () => { updateHelloDeadline(); recover(false, Boolean(ticketAbort)); };
   const onFocus = () => {
     if (platform.isVisible()) { personAt = platform.now(); recover(true); }
   };
