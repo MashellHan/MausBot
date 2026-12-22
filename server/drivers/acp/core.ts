@@ -889,6 +889,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               settle(threadId, session, current.state.stopped, current.state.stopped ? "cancelled" : "exit_before_result");
             } else if (sessions.get(threadId) === session) {
               // The identity check keeps an old child's exit from unlinking its replacement.
+              if (session.idleTimer) { stopIdleClose(`${instanceId}\0${threadId}`, session.idleTimer); session.idleTimer = null; }
               sessions.delete(threadId);
             }
           },
@@ -1003,7 +1004,10 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           session = pooled;
         } else {
           if (pooled) {
-            if (pooled.dead) sessions.delete(threadId);
+            if (pooled.dead) {
+              if (pooled.idleTimer) { stopIdleClose(`${instanceId}\0${threadId}`, pooled.idleTimer); pooled.idleTimer = null; }
+              sessions.delete(threadId);
+            }
             else closeSession(threadId, "contract");
           }
           const joining = sharedHost(hostKey, threadId, cwd);

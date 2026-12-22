@@ -15,6 +15,9 @@ import { removeTempDir } from "../testing/cleanup.ts";
 import { rebuiltSessionNotice } from "../resume-recovery.ts";
 import { ephemeralWorkspaceTokenPath } from "../workspace-backup-policy.ts";
 import { COLLISION_THREAD_IDS, FAKE_CLI } from "../testing/claude-driver-turns.ts";
+import { armedIdleCount, warmEngineKeys } from "./session-idle.ts";
+import { sawThread } from "../thread-presence.ts";
+import * as procs from "../procs.ts";
 describe("ClaudeDriver.decodeConfig", () => {
   it("quotes hook paths as shell data rather than JSON strings", () => {
     const settings = claudeHookSettings("/tmp/it's $OMB_HOOK_TEST `literal`/helper.ts", "linux") as { PostToolUse: Array<{ hooks: Array<{ command: string }> }> };
@@ -610,6 +613,33 @@ describe("ClaudeDriver resume recovery (fake CLI)", () => {
     const content = JSON.parse(readFileSync(dump, "utf8")).prompt.message.content;
     const text = typeof content === "string" ? content : content.map((c: any) => c.text ?? "").join("");
     expect(text).toBe("what now?");
+  });
+
+  it("clears renewed idle timer and warmEngines when an idle Claude child exits unexpectedly", async () => {
+    process.env.FAKE_CLAUDE_MODE = "happy";
+    const threadId = "t-idle-exit-cleanup";
+    const key = `${instance.instanceId}\0${threadId}`;
+    let spawnedChild: ReturnType<typeof procs.spawnCli> | undefined;
+    const realSpawn = procs.spawnCli;
+    const spawnSpy = vi.spyOn(procs, "spawnCli").mockImplementation((...args) => {
+      const child = realSpawn(...args);
+      spawnedChild = child;
+      return child;
+    });
+    try {
+      const { turnId } = await instance.adapter.sendTurn({ threadId, text: "stay warm" });
+      await expect(recorder.until((e) => e.type === "turn.completed" && e.turnId === turnId)).resolves.toMatchObject({ ok: true });
+      expect(warmEngineKeys()).toContain(key);
+      const before = armedIdleCount();
+      expect(before).toBeGreaterThan(0);
+      sawThread(threadId);
+      expect(spawnedChild?.pid).toBeTruthy();
+      spawnedChild!.kill("SIGKILL");
+      await expect.poll(() => warmEngineKeys().includes(key)).toBe(false);
+      expect(armedIdleCount()).toBe(0);
+    } finally {
+      spawnSpy.mockRestore();
+    }
   });
 });
 

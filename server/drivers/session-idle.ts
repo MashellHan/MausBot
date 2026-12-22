@@ -177,6 +177,7 @@ function scheduleIdleClose(
   const timer = setTimeout(() => {
     if (armed.get(key)?.timer !== timer) return;
     armed.delete(key);
+    warmEngines.delete(key);
     if (!engine.idle() || engine.held?.()) return;
     engine.close();
   }, ms);

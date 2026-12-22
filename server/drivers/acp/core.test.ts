@@ -9,6 +9,8 @@ import { ensureDirs } from "../../config.ts";
 import type { ProviderInstance, RuntimeEvent, SendTurnInput } from "../../contracts.ts";
 import { LiveSwitchRefused } from "./driver-hooks.ts";
 import { createAcpDriver, type AcpSupport } from "./core.ts";
+import { armedIdleCount, warmEngineKeys } from "../session-idle.ts";
+import { sawThread } from "../../thread-presence.ts";
 import { skipSubscriptionAuthForLocalInject } from "../local-inject.ts";
 import * as procs from "../../procs.ts";
 import { removeTempDir } from "../../testing/cleanup.ts";
@@ -1046,6 +1048,37 @@ describe("ACP core error propagation, stopAll, and dispose lifecycle", () => {
     );
     expect(replies).toHaveLength(1);
     expect(replies[0]?.text).toBe("Checking now.");
+  });
+
+  it("clears renewed idle timer and warmEngines when an idle ACP child exits unexpectedly", async () => {
+    const cwd = makeTempDir();
+    let activeChild: MockAcpChild | null = null;
+    installMockSpawn((msg, child) => {
+      activeChild = child;
+      if (msg.method === "initialize") child.reply(msg.id, { protocolVersion: 1 });
+      else if (msg.method === "session/new") child.reply(msg.id, { sessionId: "s-idle-exit" });
+      else if (msg.method === "session/prompt") {
+        child.pushStdout({
+          jsonrpc: "2.0",
+          method: "session/update",
+          params: { sessionId: "s-idle-exit", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Done." } } },
+        });
+        child.reply(msg.id, { stopReason: "end_turn" });
+      }
+    });
+
+    const threadId = "t-acp-idle-exit";
+    const { instance, recorder } = await createTestInstance();
+    const { turnId } = await instance.adapter.sendTurn({ threadId, cwd, text: "hello" });
+    await expect(recorder.until((e) => e.type === "turn.completed" && e.turnId === turnId)).resolves.toMatchObject({ ok: true });
+    const key = `${instance.instanceId}\0${threadId}`;
+    expect(warmEngineKeys()).toContain(key);
+    expect(armedIdleCount()).toBeGreaterThan(0);
+
+    sawThread(threadId);
+    activeChild!.terminate(null, "SIGKILL");
+    await expect.poll(() => warmEngineKeys().includes(key)).toBe(false);
+    expect(armedIdleCount()).toBe(0);
   });
 });
 
