@@ -478,4 +478,25 @@ describe("an engine whose cold start is expensive", () => {
     expect(sweepIdleEngines(room(0.5), now + 20 * 60_000, small)).toBe(1);
     expect(closed).toBe(1);
   });
+
+  it("removes key from warmEngines when an idle timer fires while the engine is held or no longer idle", () => {
+    vi.useFakeTimers();
+    try {
+      let closed = 0;
+      const held: WarmEngine = {
+        threadId: "held-chat",
+        idle: () => true,
+        held: () => true,
+        close: () => { closed += 1; },
+      };
+      armIdleClose("held-key", 1_000, held);
+      expect(warmEngineKeys()).toContain("held-key");
+      vi.advanceTimersByTime(1_000);
+      expect(closed).toBe(0);
+      expect(warmEngineKeys()).not.toContain("held-key");
+    } finally {
+      for (const key of warmEngineKeys()) stopIdleClose(key, null);
+      vi.useRealTimers();
+    }
+  });
 });

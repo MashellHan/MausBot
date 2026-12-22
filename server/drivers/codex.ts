@@ -358,6 +358,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       let promptSubmitted = false;
       let recoveredSession = false;
       let droppedSession: "unsupported-input" | "instruction-overflow" | "instruction-unsupported" | "connection-input-refused" | null = null;
+      let invalidatedSessionId: string | undefined;
       let loginRaceRetried = false;
       const stopSignal = new AbortController();
       const { threadId } = turn;
@@ -391,7 +392,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         slot?.(); authBridge?.close();
         if (active.get(threadId) === waiting) {
           active.delete(threadId);
-          emit({ ...base(threadId, turnId), type: "turn.completed", ok: false, stopReason: "interrupted", cost: null });
+          emit({ ...base(threadId, turnId), type: "turn.completed", ok: false, stopReason: "interrupted", cost: null, ...(invalidatedSessionId ? { invalidatedSessionId } : {}) });
         }
         return null;
       };
@@ -641,7 +642,8 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         const complete = () => {
           if (active.get(threadId)?.stop !== stop) return;
           active.delete(threadId);
-          emit({ ...base(threadId, turnId), type: "turn.completed", ok, stopReason, cost: null, ...(state.usage ? { usage: state.usage } : {}), ...(!ok && state.invalidatedSessionId ? { invalidatedSessionId: state.invalidatedSessionId } : {}) });
+          const invalidated = state.invalidatedSessionId ?? invalidatedSessionId;
+          emit({ ...base(threadId, turnId), type: "turn.completed", ok, stopReason, cost: null, ...(state.usage ? { usage: state.usage } : {}), ...(!ok && invalidated ? { invalidatedSessionId: invalidated } : {}) });
         };
         if (ok && contract && keepable && codexThreadId && !stopRequested && !abandoned && !disposed && !mcpFailed
           && warm.keep(threadId, { connection, contract, nativeThreadId: codexThreadId, ...keepable })) return complete();
@@ -873,13 +875,16 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         !state.streamed &&
         Boolean(turn.recoveryText?.trim());
       const handleConnectionInputRefusal = (): Promise<void> => {
+        const broken = brokenResumedSession();
+        if (broken) {
+          state.invalidatedSessionId = broken;
+          invalidatedSessionId = broken;
+        }
         if (canRecoverConnectionInputRefusal()) {
           recoveredSession = true;
           droppedSession = "connection-input-refused";
           return relaunch("connection_input_refused", CONNECTION_INPUT_REFUSAL, "refusal", true);
         }
-        const broken = brokenResumedSession();
-        if (broken) state.invalidatedSessionId = broken;
         return failConnection(CONNECTION_INPUT_REFUSAL);
       };
       const noteInvalidEncrypted = (session: string | null) => { state.invalidEncrypted = true; if (session) state.invalidatedSessionId = session; };
@@ -1293,6 +1298,11 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
             resumedNativeThread = true;
           } catch (error) {
             if (codexConnectionInputRefused(error)) {
+              const broken = brokenResumedSession();
+              if (broken) {
+                state.invalidatedSessionId = broken;
+                invalidatedSessionId = broken;
+              }
               if (!canRecoverConnectionInputRefusal()) throw error;
               recoveredSession = true;
               droppedSession = "connection-input-refused";
@@ -1342,6 +1352,8 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         if (resetSession) { droppedSession = resetSession; return relaunch(resetSession.replace("-", "_"), "Codex did not shut down while moving this conversation to a fresh session", "rpc_error"); }
         if (deliverVolatile) promptText = withContextNote(volatileContextNote(promptSplit ? turn.systemVolatile ?? "" : "", hadVolatile), promptText);
         if (deliverRoster) promptText = withContextNote(rosterContextNote(promptSplit ? turn.systemRoster ?? "" : "", hadRoster), promptText);
+        state.invalidatedSessionId = undefined;
+        invalidatedSessionId = undefined;
         emit({ ...base(threadId, turnId), type: "session.started", sessionId: codexThreadId, selectedModel: turn.model || undefined, model: startedModel ?? turn.model ?? null, ...(rebuiltFromReplay || busySession || droppedSession === "connection-input-refused" ? { rebuilt: true } : {}) });
         if (busySession || droppedSession === "instruction-unsupported" || droppedSession === "connection-input-refused" || (rebuiltFromReplay && !coldEphemeral)) emit({ ...base(threadId, turnId), type: "runtime.notice", message: sessionRebuildNotice("Codex", busySession, droppedSession) });
         const turnInput = [

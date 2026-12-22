@@ -767,7 +767,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
       if (!s || s.closing) return;
       s.closing = true;
       if (!s.spare) forks.closed(threadId, why, s.sessionId);
-      stopIdleClose(`${instanceId}\0${threadId}`, s.idleTimer);
+      if (s.idleTimer) { stopIdleClose(`${instanceId}\0${threadId}`, s.idleTimer); s.idleTimer = null; }
       // Close the broker before a replacement binds the same socket; a late close must not unlink it.
       const broker = s.broker;
       s.broker = undefined;
@@ -1083,7 +1083,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
       if (!spare && ahead?.spare && !ahead.closing && (Date.now() - (ahead.spareAt ?? 0) > (ahead.spareMs ?? PRESTART_IDLE_MS) + 5_000 || (ahead.argsKey === argsKey && !(ahead.tools?.ready && await ahead.tools.relist(Object.keys(mcpServers)))))) closeSession(threadId, "never used");
       const live = sessions.get(threadId), transcript = imageFoldTarget(config, env, cwd), imagesOver = !!transcript && !turn.sessionReset && !!sessionId && live?.sessionId === sessionId && !live.turn && transcriptImagesOver({ ...transcript, sessionId }, turn.images?.length ?? 0);
       if (!turn.sessionReset && !imagesOver && live && !live.turn && !live.closing && live.child.exitCode === null && live.argsKey === argsKey && (sessionId ? sessionId === live.sessionId : !live.resumed)) {
-        stopIdleClose(`${instanceId}\0${threadId}`, live.idleTimer); // busy again: no longer idle
+        if (live.idleTimer) { stopIdleClose(`${instanceId}\0${threadId}`, live.idleTimer); live.idleTimer = null; } // busy again: no longer idle
         const engineStart = live.spare ? "prestarted" : "warm"; if (live.spare) { live.spare = false; live.resumed = undefined; live.take?.(turnId); appendNative(threadId, { dir: "out", source: "claude.session", msg: { took: "prestarted" } }); }
         live.turn = { turnId, input: turn, retryAbort, settled: false, sawStreamDelta: false, awaitingInit: true, pendingSteers: new Set(), deferred: null, continuationGrace: null, continuationSilence: null };
         active.set(threadId, { stop: () => {
@@ -1684,7 +1684,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
           });
           settle(false, "exit_before_result");
         }
-        if (session.idleTimer) clearTimeout(session.idleTimer);
+        if (session.idleTimer) { stopIdleClose(`${instanceId}\0${threadId}`, session.idleTimer); session.idleTimer = null; }
         session.broker?.close();
         session.elicit.close();
         session.context.close();

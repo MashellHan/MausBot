@@ -981,4 +981,38 @@ describe("CodexDriver turns (fake app-server, part 3)", () => {
     expect(completed).not.toHaveProperty("invalidatedSessionId");
     expect(fx.recorder.events.some((event) => event.type === "session.started" && event.turnId === turnId && event.rebuilt)).toBe(false);
   });
+
+  it("still emits invalidatedSessionId when a connection-input-refused rebuild is interrupted during relaunch", async () => {
+    vi.stubEnv("FAKE_CODEX_CONNECTION_REFUSAL", "resumed-only");
+    await fx.create({ mode: "connection-input-refused" });
+    const realKill = procs.killCliTree;
+    let releaseKill!: () => void;
+    let killReached!: () => void;
+    const killGate = new Promise<void>((resolve) => { releaseKill = resolve; });
+    const killStarted = new Promise<void>((resolve) => { killReached = resolve; });
+    let intercepted = false;
+    const killSpy = vi.spyOn(procs, "killCliTree").mockImplementation(async (...args) => {
+      if (!intercepted) {
+        intercepted = true;
+        killReached();
+        await killGate;
+      }
+      return realKill(...args);
+    });
+    try {
+      const { turnId } = await fx.instance.adapter.sendTurn({
+        threadId: "t-conn-relaunch-stop", text: "continue", resumeCursor: "stale-conn-thread",
+        recoveryText: "Prior chat\nUser: continue",
+      });
+      await killStarted;
+      const stopping = fx.instance.adapter.interruptTurn("t-conn-relaunch-stop");
+      releaseKill();
+      await stopping;
+      const completed = await fx.recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+      expect(completed).toMatchObject({ ok: false, stopReason: "interrupted", invalidatedSessionId: "stale-conn-thread" });
+      expect(fx.recorder.events.some((event) => event.type === "session.started" && event.turnId === turnId && event.rebuilt)).toBe(false);
+    } finally {
+      killSpy.mockRestore();
+    }
+  });
 });
