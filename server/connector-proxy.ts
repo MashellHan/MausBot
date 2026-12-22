@@ -53,7 +53,9 @@ function parsedHeaders(): Record<string, string> {
     const value: unknown = JSON.parse(process.env.OMB_CONNECTOR_UPSTREAM_HEADERS ?? "{}");
     if (!value || typeof value !== "object" || Array.isArray(value)) return {};
     return Object.fromEntries(
-      Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+      Object.entries(value)
+        .filter((entry): entry is [string, string] => typeof entry[1] === "string")
+        .map(([k, v]) => [k.toLowerCase(), v]),
     );
   } catch {
     return {};

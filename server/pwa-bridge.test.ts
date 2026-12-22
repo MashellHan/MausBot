@@ -33,6 +33,7 @@ interface MockRelayStream {
   resolveHeaders: (head: { status: number; headers: Record<string, string | string[]> }) => void;
   chunks: Buffer[];
   eof: boolean;
+  aborted: boolean;
   onData?: (chunk: Buffer) => void;
   onEnd?: () => void;
 }
@@ -76,6 +77,9 @@ class MockBridgeRelay {
           if (chunk.length > 0) {
             stream.chunks.push(chunk);
             stream.onData?.(chunk);
+          }
+          if (frame.abort === true) {
+            stream.aborted = true;
           }
           if (frame.eof === true) {
             stream.eof = true;
@@ -149,6 +153,7 @@ class MockBridgeRelay {
     streamId: string;
     head: Promise<{ status: number; headers: Record<string, string | string[]> }>;
     body: Promise<Buffer>;
+    aborted: () => boolean;
     readUntil: (predicate: (text: string) => boolean, timeoutMs?: number) => Promise<string>;
     cancel: () => void;
   } {
@@ -163,6 +168,7 @@ class MockBridgeRelay {
       resolveHeaders,
       chunks: [],
       eof: false,
+      aborted: false,
     };
     this.streams.set(streamId, stream);
 
@@ -213,6 +219,7 @@ class MockBridgeRelay {
       streamId,
       head: headersPromise,
       body: bodyPromise,
+      aborted: () => stream.aborted,
       readUntil: (predicate, timeoutMs = 5_000) => {
         const current = Buffer.concat(stream.chunks).toString("utf8");
         if (predicate(current)) return Promise.resolve(current);
@@ -1965,6 +1972,34 @@ describe("PWA bridge real handleRequest integration", () => {
     const sseBody = await sse.readUntil((txt) => txt.includes("hello"));
     expect(sseBody).toContain("hello");
     sse.cancel();
+  });
+
+  it("emits res.body abort:true when the local upstream response stream is destroyed mid-body", async () => {
+    const relay = await MockBridgeRelay.start();
+    const dir = mkdtempSync(join(tmpdir(), "omb-pwa-bridge-abort-"));
+    const bridge = startPwaBridge({
+      dataDir: dir,
+      handle: (_req, res) => {
+        res.writeHead(200, { "content-type": "application/octet-stream", "transfer-encoding": "chunked" });
+        res.write("partial-body");
+        setTimeout(() => res.destroy(), 15);
+      },
+    });
+    try {
+      bridge.applyConfig({
+        enabled: true, relayUrl: relay.url, hostId: "mac-abort-test",
+        bridgeSecret: "bridge-abort-secret-0123456789abcdef", pwaOrigin: "https://mausbot.mxhan.com",
+      });
+      await relay.waitForHost();
+      const stream = relay.openStream({ method: "GET", path: "/api/bots", headers: { authorization: "Bearer omb_sess_1234567890" } });
+      expect((await stream.head).status).toBe(200);
+      expect((await stream.body).toString("utf8")).toBe("partial-body");
+      expect(stream.aborted()).toBe(true);
+    } finally {
+      bridge.stop();
+      await relay.close();
+      removeTempDir(dir);
+    }
   });
 });
 

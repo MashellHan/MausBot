@@ -4,6 +4,7 @@ import { request as httpRequest } from "node:http";
 import { afterEach, describe, it } from "node:test";
 import { WebSocket } from "ws";
 import {
+  applyUpstreamResponseHead,
   filterRequestHeaders,
   flushPendingStreamBody,
   startBridge,
@@ -38,9 +39,15 @@ function makeConfig(overrides: Partial<BridgeConfig> = {}): BridgeConfig {
 function assertCorsAndNoStore(headers: Headers, expectedOrigin: string | null = PWA_ORIGIN): void {
   assert.equal(headers.get("access-control-allow-origin"), expectedOrigin);
   assert.equal(headers.get("vary"), "Origin");
-  assert.equal(headers.get("access-control-allow-methods"), "GET, POST, PUT, PATCH, DELETE, OPTIONS");
-  assert.equal(headers.get("access-control-allow-headers"), "Authorization, Content-Type, DPoP, x-omb-background");
-  assert.equal(headers.get("access-control-expose-headers"), "Retry-After, Date");
+  assert.equal(headers.get("access-control-allow-methods"), "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS");
+  assert.equal(
+    headers.get("access-control-allow-headers"),
+    "Authorization, Content-Type, DPoP, x-omb-background, Range, If-None-Match",
+  );
+  assert.equal(
+    headers.get("access-control-expose-headers"),
+    "Retry-After, Date, ETag, Content-Range, Accept-Ranges, Content-Length",
+  );
   assert.equal(headers.get("access-control-max-age"), "86400");
   assert.equal(headers.get("cache-control"), "no-store");
   assert.equal(headers.get("x-content-type-options"), "nosniff");
@@ -804,5 +811,65 @@ describe("pwa-relay/src/bridge unit & boundary tests", () => {
     assertCorsAndNoStore(sseRes.headers, pagesOrigin);
     sseAc.abort();
     await host.waitForFrame((f) => f.type === "req.cancel" && f.streamId === sseOpen.streamId);
+  });
+
+  it("clears staged upstream headers before 502 fallback and aborts response stream on res.body abort:true", async () => {
+    const staged = new Map<string, string | string[]>();
+    const fakeRes = {
+      headersSent: false,
+      statusCode: 200,
+      setHeader(name: string, value: string | string[]) { staged.set(name.toLowerCase(), value); },
+      getHeaderNames() { return Array.from(staged.keys()); },
+      removeHeader(name: string) { staged.delete(name.toLowerCase()); },
+      flushHeaders() { throw new Error("flush failed before write"); },
+    };
+    const applied = applyUpstreamResponseHead(
+      fakeRes as never,
+      PWA_ORIGIN,
+      200,
+      [["content-length", "999999"], ["content-encoding", "gzip"], ["content-type", "application/octet-stream"]],
+      false,
+    );
+    assert.deepEqual(applied, { ok: false });
+    assert.equal(staged.size, 0);
+
+    const bridge = await startBridge(makeConfig({ upstreamHeaderTimeoutMs: 5_000 }), { log: () => {} });
+    bridges.push(bridge);
+    const host = await connectHost(bridge.port);
+    await host.waitForFrame((f) => f.type === "hello");
+
+    let sawPartial!: () => void;
+    const partialReceived = new Promise<void>((resolve) => { sawPartial = resolve; });
+    const abortReqPromise = new Promise<{ status: number; chunks: string; ended: boolean; aborted: boolean }>((resolve) => {
+      const req = httpRequest(
+        { host: "127.0.0.1", port: bridge.port, method: "GET", path: "/api/bots?case=upstream-abort", headers: { Authorization: VALID_BEARER } },
+        (res) => {
+          let chunks = "";
+          let ended = false;
+          let aborted = false;
+          res.on("data", (c: Buffer) => { chunks += c.toString("utf8"); if (chunks.includes("partial-data")) sawPartial(); });
+          res.on("end", () => { ended = true; });
+          res.on("aborted", () => { aborted = true; });
+          res.on("close", () => resolve({ status: res.statusCode ?? 0, chunks, ended, aborted }));
+        },
+      );
+      req.on("error", () => {});
+      req.end();
+    });
+
+    const abortOpen = (await host.waitForFrame((f) => f.type === "req.open" && f.path.includes("upstream-abort"))) as Extract<BridgeFrame, { type: "req.open" }>;
+    host.sendFrame({ type: "res.head", streamId: abortOpen.streamId, status: 200, headers: { "content-type": "application/octet-stream" } });
+    host.sendFrame({ type: "res.body", streamId: abortOpen.streamId, chunkB64: Buffer.from("partial-data").toString("base64"), eof: false });
+    await partialReceived;
+    host.sendFrame({ type: "res.body", streamId: abortOpen.streamId, chunkB64: "", eof: true, abort: true });
+
+    const abortResult = await abortReqPromise;
+    assert.equal(abortResult.status, 200);
+    assert.equal(abortResult.chunks, "partial-data");
+    assert.equal(abortResult.ended, false);
+    assert.equal(abortResult.aborted, true);
+
+    const followUp = await fetch(`http://127.0.0.1:${bridge.port}/healthz`);
+    assert.equal(followUp.status, 200);
   });
 });

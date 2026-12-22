@@ -18,7 +18,7 @@ export type BridgeFrame =
   | { type: "req.body"; streamId: string; chunkB64: string; eof: boolean }
   | { type: "req.cancel"; streamId: string }
   | { type: "res.head"; streamId: string; status: number; headers: HeaderMap; invalidMetadata?: boolean }
-  | { type: "res.body"; streamId: string; chunkB64: string; eof: boolean }
+  | { type: "res.body"; streamId: string; chunkB64: string; eof: boolean; abort?: boolean }
   | { type: "ping"; ts: number }
   | { type: "pong"; ts: number };
 
@@ -112,6 +112,16 @@ export function parseBridgeFrame(rawText: string, maxFrameBytes: number): Bridge
         typeof obj.eof !== "boolean"
       ) {
         return undefined;
+      }
+      if (type === "res.body") {
+        if (obj.abort !== undefined && typeof obj.abort !== "boolean") return undefined;
+        return {
+          type,
+          streamId: obj.streamId,
+          chunkB64: obj.chunkB64,
+          eof: obj.eof,
+          ...(obj.abort !== undefined ? { abort: obj.abort } : {}),
+        };
       }
       return { type, streamId: obj.streamId, chunkB64: obj.chunkB64, eof: obj.eof };
     }
