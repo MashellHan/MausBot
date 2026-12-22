@@ -25,6 +25,7 @@ posixOnly("mid-turn steering e2e", () => {
   let stderr = "";
   let steerGate: string;
   let steerFinishGate: string;
+  let steerReceived: string;
   let lateSteerFinishGate: string;
   let lateSteerContinuationGate: string;
   let lateSteerReceived: string;
@@ -83,6 +84,7 @@ posixOnly("mid-turn steering e2e", () => {
     mkdirSync(join(home, ".openmausbot"), { recursive: true });
     steerGate = join(home, "delayed-steer.gate");
     steerFinishGate = join(home, "finish-steered-turn.gate");
+    steerReceived = join(home, "steer-received.flag");
     lateSteerFinishGate = join(home, "finish-late-steered-turn.gate");
     lateSteerContinuationGate = join(home, "finish-late-steer-continuation.gate");
     lateSteerReceived = join(home, "late-steer-received.flag");
@@ -100,7 +102,11 @@ posixOnly("mid-turn steering e2e", () => {
           claude: { driver: "claudeAgent", environment: { FAKE_CLAUDE_MODE: "slow" }, config: { cli: FAKE_CLAUDE, permissionMode: "bypassPermissions" } },
           claudeSteer: {
             driver: "claudeAgent",
-            environment: { FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: steerFinishGate },
+            environment: {
+              FAKE_CLAUDE_MODE: "slow",
+              FAKE_CLAUDE_SLOW_FINISH_GATE: steerFinishGate,
+              FAKE_CLAUDE_STEER_RECEIVED: steerReceived,
+            },
             config: { cli: FAKE_CLAUDE, permissionMode: "bypassPermissions" },
           },
           claudeRace: {
@@ -185,6 +191,7 @@ posixOnly("mid-turn steering e2e", () => {
     "a message during a Claude turn is steered into it: 202, in the transcript in order and marked, folded into the reply",
     async () => {
       rmSync(steerFinishGate, { force: true });
+      rmSync(steerReceived, { force: true });
       const created = (await api("POST", "/api/bots")).body.bot;
       await api("PATCH", `/api/bots/${created.id}`, { modelSelection: { instanceId: "claudeSteer", model: "claude-fake" } });
       const instances = (await api("GET", "/api/instances")).body.instances;
@@ -197,11 +204,12 @@ posixOnly("mid-turn steering e2e", () => {
       let second: Awaited<ReturnType<typeof api>>;
       try {
         second = await api("POST", `/api/bots/${created.id}/messages`, { text: "and also this" });
+        expect(second.status).toBe(202);
+        expect(second.body.steered).toBe(true);
+        await waitFor(async () => existsSync(steerReceived), "the fake CLI to receive the steer");
       } finally {
         writeFileSync(steerFinishGate, "finish");
       }
-      expect(second.status).toBe(202);
-      expect(second.body.steered).toBe(true);
 
       await waitFor(async () => (await getBot(created.id)).busy === false, "the turn to settle");
       const bot = await getBot(created.id);
@@ -224,6 +232,7 @@ posixOnly("mid-turn steering e2e", () => {
 
   it.each(["direct", "queued"])("keeps a recorded %s steer successful when journal cleanup fails", async (delivery) => {
     rmSync(steerFinishGate, { force: true });
+    rmSync(steerReceived, { force: true });
     const created = (await api("POST", "/api/bots")).body.bot;
     const path = `/api/bots/${created.id}`;
     await api("PATCH", path, { modelSelection: { instanceId: "claudeSteer", model: "claude-fake" } });
@@ -249,6 +258,7 @@ posixOnly("mid-turn steering e2e", () => {
       expect(retry.body.message.id).toBe(message.id);
       if (!queued) expect(claim()).toBeUndefined();
       expect((await getBot(created.id)).messages.filter((m: any) => m.sendId === body.sendId)).toHaveLength(1);
+      await waitFor(async () => existsSync(steerReceived), "the fake CLI to receive the steer");
     } finally {
       db.exec("DROP TRIGGER IF EXISTS fail_steer_cleanup");
       db.close();
@@ -601,6 +611,7 @@ posixOnly("mid-turn steering e2e", () => {
 
   it("an attachment sent during a Claude turn is steered into it as native images", async () => {
     rmSync(steerFinishGate, { force: true });
+    rmSync(steerReceived, { force: true });
     const created = (await api("POST", "/api/bots")).body.bot;
     await api("PATCH", `/api/bots/${created.id}`, { modelSelection: { instanceId: "claudeSteer", model: "claude-fake" } });
 
@@ -616,11 +627,12 @@ posixOnly("mid-turn steering e2e", () => {
     let second: Awaited<ReturnType<typeof api>>;
     try {
       second = await api("POST", `/api/bots/${created.id}/messages`, { text: imageText });
+      expect(second.status).toBe(202);
+      expect(second.body.steered).toBe(true);
+      await waitFor(async () => existsSync(steerReceived), "the fake CLI to receive the steer");
     } finally {
       writeFileSync(steerFinishGate, "finish");
     }
-    expect(second.status).toBe(202);
-    expect(second.body.steered).toBe(true);
 
     await waitFor(async () => (await getBot(created.id)).busy === false, "the turn to settle");
     const bot = await getBot(created.id);
@@ -1121,6 +1133,7 @@ posixOnly("mid-turn steering e2e", () => {
 
   it("a room steer folds a queued attachment into the running Claude turn as native images", async () => {
     rmSync(steerFinishGate, { force: true });
+    rmSync(steerReceived, { force: true });
     const created = (await api("POST", "/api/bots")).body.bot;
     await api("PATCH", `/api/bots/${created.id}`, { modelSelection: { instanceId: "claudeSteer", model: "claude-fake" } });
     const room = (await api("POST", "/api/groups", {
@@ -1155,6 +1168,7 @@ posixOnly("mid-turn steering e2e", () => {
       const folded = (await getGroup())?.messages.find((m: any) => m.text === imageText);
       expect(folded?.steered).toBe(true);
       expect(folded?.sender).toEqual(PAIRED);
+      await waitFor(async () => existsSync(steerReceived), "the fake CLI to receive the steer");
     } finally {
       writeFileSync(steerFinishGate, "finish");
     }
