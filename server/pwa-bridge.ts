@@ -435,8 +435,15 @@ export function startPwaBridge(options: PwaBridgeOptions): PwaBridge | null {
 
       proxyRes.on("close", () => {
         if (stream.finished) return;
+        const aborted = !proxyRes.complete;
         if (ws === socket && socket.readyState === WebSocket.OPEN) {
-          sendFrame(socket, { type: "res.body", streamId: stream.streamId, chunkB64: "", eof: true });
+          sendFrame(socket, {
+            type: "res.body",
+            streamId: stream.streamId,
+            chunkB64: "",
+            eof: true,
+            ...(aborted ? { abort: true } : {}),
+          });
         }
         cleanupStream(stream.streamId, false);
       });
@@ -444,7 +451,7 @@ export function startPwaBridge(options: PwaBridgeOptions): PwaBridge | null {
       proxyRes.on("error", () => {
         if (stream.finished) return;
         if (ws === socket && socket.readyState === WebSocket.OPEN) {
-          sendFrame(socket, { type: "res.body", streamId: stream.streamId, chunkB64: "", eof: true });
+          sendFrame(socket, { type: "res.body", streamId: stream.streamId, chunkB64: "", eof: true, abort: true });
         }
         cleanupStream(stream.streamId, true);
       });
@@ -456,7 +463,7 @@ export function startPwaBridge(options: PwaBridgeOptions): PwaBridge | null {
         if (!stream.responseStarted) {
           sendImmediateJson(socket, stream.streamId, 502, { error: "upstream dispatch failed" });
         } else {
-          sendFrame(socket, { type: "res.body", streamId: stream.streamId, chunkB64: "", eof: true });
+          sendFrame(socket, { type: "res.body", streamId: stream.streamId, chunkB64: "", eof: true, abort: true });
         }
       }
       cleanupStream(stream.streamId, true);

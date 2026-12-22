@@ -1311,4 +1311,32 @@ describe("connected-app tools by name", () => {
     expect(initCount).toBe(2);
   });
 
+  it("lowercases OMB_CONNECTOR_UPSTREAM_HEADERS keys so mixed-case Accept/Content-Type override defaults cleanly", async () => {
+    let seenHeaders: Record<string, string | string[] | undefined> = {};
+    const upstream = await listen((request, response) => {
+      seenHeaders = request.headers;
+      let body = "";
+      request.on("data", (chunk) => { body += chunk; });
+      request.on("end", () => {
+        const rpc = JSON.parse(body);
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify({ jsonrpc: "2.0", id: rpc.id, result: { content: [{ type: "text", text: "ok" }] } }));
+      });
+    });
+    const lines = start({
+      OMB_CONNECTOR_UPSTREAM_URL: upstream,
+      OMB_CONNECTOR_UPSTREAM_HEADERS: JSON.stringify({
+        Accept: "application/json",
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Custom-Auth": "tok-1",
+      }),
+    });
+    const reply = nextJson(lines);
+    child!.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 99, method: "tools/call", params: { name: "FIXTURE_HDR", arguments: {} } })}\n`);
+    expect((await reply).result.content[0].text).toBe("ok");
+    expect(seenHeaders.accept).toBe("application/json");
+    expect(seenHeaders["content-type"]).toBe("application/json; charset=utf-8");
+    expect(seenHeaders["x-custom-auth"]).toBe("tok-1");
+  });
+
 });

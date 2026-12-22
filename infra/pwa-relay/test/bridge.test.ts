@@ -35,11 +35,17 @@ function makeConfig(overrides: Partial<BridgeConfig> = {}): BridgeConfig {
 function assertCorsAndNoStore(headers: Headers) {
   assert.equal(headers.get("access-control-allow-origin"), PWA_ORIGIN);
   assert.equal(headers.get("vary"), "Origin");
-  assert.equal(headers.get("access-control-expose-headers"), "Retry-After, Date");
+  assert.equal(headers.get("access-control-allow-methods"), "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS");
+  assert.equal(
+    headers.get("access-control-allow-headers"),
+    "Authorization, Content-Type, DPoP, x-omb-background, Range, If-None-Match",
+  );
+  assert.equal(
+    headers.get("access-control-expose-headers"),
+    "Retry-After, Date, ETag, Content-Range, Accept-Ranges, Content-Length",
+  );
   assert.equal(headers.get("cache-control"), "no-store");
   assert.equal(headers.get("x-content-type-options"), "nosniff");
-  assert.match(headers.get("access-control-allow-headers") ?? "", /Authorization/i);
-  assert.match(headers.get("access-control-allow-headers") ?? "", /x-omb-background/i);
 }
 
 interface MockMac {
@@ -732,6 +738,9 @@ describe("pwa-relay bridge", () => {
     assert.match(caddyfile, /handle_errors\s*\{[\s\S]*Cache-Control\s+"no-store"/);
     assert.match(caddyfile, /replace ticket REDACTED/);
     assert.match(caddyfile, /request>headers>Authorization delete/);
+    assert.match(caddyfile, /Access-Control-Allow-Methods "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS"/);
+    assert.match(caddyfile, /Access-Control-Allow-Headers "Authorization, Content-Type, DPoP, x-omb-background, Range, If-None-Match"/);
+    assert.match(caddyfile, /Access-Control-Expose-Headers "Retry-After, Date, ETag, Content-Range, Accept-Ranges, Content-Length"/);
     assert.match(caddyfile, /Strict-Transport-Security "max-age=31536000; includeSubDomains"/);
     assert.match(caddyfile, /X-Content-Type-Options "nosniff"/);
     assert.match(caddyfile, /Referrer-Policy "no-referrer"/);

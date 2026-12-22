@@ -191,9 +191,9 @@ function applyCorsAndNoStore(res: ServerResponse, corsOrigin: string | undefined
     res.setHeader("Access-Control-Allow-Origin", corsOrigin);
   }
   res.setHeader("Vary", "Origin");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, DPoP, x-omb-background");
-  res.setHeader("Access-Control-Expose-Headers", "Retry-After, Date");
+  res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, DPoP, x-omb-background, Range, If-None-Match");
+  res.setHeader("Access-Control-Expose-Headers", "Retry-After, Date, ETag, Content-Range, Accept-Ranges, Content-Length");
   res.setHeader("Access-Control-Max-Age", "86400");
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
@@ -393,6 +393,42 @@ export function flushPendingStreamBody(
     stream.pausedForBackpressure = false;
     stream.req.resume();
     opts.armBodyTimer();
+  }
+}
+
+export function applyUpstreamResponseHead(
+  res: Pick<ServerResponse, "setHeader" | "getHeaderNames" | "removeHeader" | "flushHeaders" | "headersSent" | "statusCode">,
+  corsOrigin: string | undefined,
+  status: number,
+  validatedHeaders: ReadonlyArray<[string, string | string[]]>,
+  closeConnection: boolean,
+): { ok: true; isSse: boolean } | { ok: false } {
+  try {
+    applyCorsAndNoStore(res as ServerResponse, corsOrigin);
+    let contentType = "";
+    for (const [lower, v] of validatedHeaders) {
+      if (lower === "content-type") {
+        contentType = Array.isArray(v) ? (v[0] ?? "") : v;
+      }
+      res.setHeader(lower, v);
+    }
+    const isSse = contentType.toLowerCase().startsWith("text/event-stream");
+    if (isSse) {
+      res.setHeader("X-Accel-Buffering", "no");
+    }
+    if (closeConnection) {
+      res.setHeader("Connection", "close");
+    }
+    res.statusCode = status;
+    res.flushHeaders();
+    return { ok: true, isSse };
+  } catch {
+    if (!res.headersSent) {
+      for (const name of res.getHeaderNames()) {
+        res.removeHeader(name);
+      }
+    }
+    return { ok: false };
   }
 }
 
@@ -1039,31 +1075,20 @@ export async function startBridge(
             clearTimeout(stream.headerTimer);
             stream.headerTimer = undefined;
           }
-          try {
-            applyCorsAndNoStore(stream.res, stream.corsOrigin);
-            let contentType = "";
-            for (const [lower, v] of validatedHeaders) {
-              if (lower === "content-type") {
-                contentType = Array.isArray(v) ? (v[0] ?? "") : v;
-              }
-              stream.res.setHeader(lower, v);
-            }
-            stream.isSse = contentType.toLowerCase().startsWith("text/event-stream");
-            if (stream.isSse) {
-              stream.res.setHeader("X-Accel-Buffering", "no");
-            }
-            if (stream.hasRequestBody && !stream.uploadEofSent) {
-              stream.res.setHeader("Connection", "close");
-            }
-            stream.res.statusCode = frame.status;
-            stream.res.flushHeaders();
+          const applied = applyUpstreamResponseHead(
+            stream.res,
+            stream.corsOrigin,
+            frame.status,
+            validatedHeaders,
+            stream.hasRequestBody && !stream.uploadEofSent,
+          );
+          if (applied.ok) {
+            stream.isSse = applied.isSse;
             stream.headersSent = true;
-          } catch {
-            if (!stream.res.headersSent) {
-              failStream(session, stream, 502, "bad_gateway", "Upstream sent invalid response headers", true);
-            } else {
-              failStream(session, stream, 502, "bad_gateway", "Upstream response failed", true);
-            }
+          } else if (!stream.res.headersSent) {
+            failStream(session, stream, 502, "bad_gateway", "Upstream sent invalid response headers", true);
+          } else {
+            failStream(session, stream, 502, "bad_gateway", "Upstream response failed", true);
           }
           break;
         }
@@ -1101,6 +1126,16 @@ export async function startBridge(
           }
           if (chunk.length > 0) {
             stream.res.write(chunk);
+          }
+          if (frame.abort) {
+            stream.finished = true;
+            releaseStreamIp(stream);
+            session.streams.delete(stream.streamId);
+            const uploadUnfinished = stream.hasRequestBody && !stream.uploadEofSent;
+            cleanupStreamUpload(session, stream, uploadUnfinished);
+            stream.res.destroy();
+            if (!stream.req.destroyed) stream.req.destroy();
+            break;
           }
           if (frame.eof) {
             stream.finished = true;
