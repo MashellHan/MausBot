@@ -1980,7 +1980,12 @@ describe("PWA bridge real handleRequest integration", () => {
     const bridge = startPwaBridge({
       dataDir: dir,
       handle: (_req, res) => {
-        res.writeHead(200, { "content-type": "application/octet-stream", "transfer-encoding": "chunked" });
+        res.writeHead(200, {
+          "content-type": "application/octet-stream",
+          "transfer-encoding": "chunked",
+          connection: "keep-alive, x-internal-hop",
+          "x-internal-hop": "should-not-leak",
+        });
         res.write("partial-body");
         setTimeout(() => res.destroy(), 15);
       },
@@ -1994,7 +1999,9 @@ describe("PWA bridge real handleRequest integration", () => {
       });
       await relay.waitForHost();
       const stream = relay.openStream({ method: "GET", path: "/api/bots", headers: { authorization: "Bearer omb_sess_1234567890" } });
-      expect((await stream.head).status).toBe(200);
+      const head = await stream.head;
+      expect(head.status).toBe(200);
+      expect(head.headers["x-internal-hop"]).toBeUndefined();
       expect((await stream.body).toString("utf8")).toBe("partial-body");
       expect(stream.aborted()).toBe(true);
     } finally {

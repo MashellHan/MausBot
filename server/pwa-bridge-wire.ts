@@ -26,6 +26,7 @@ const HOP_BY_HOP_HEADERS = new Set([
   "keep-alive",
   "proxy-authenticate",
   "proxy-authorization",
+  "proxy-connection",
   "te",
   "trailer",
   "trailers",
@@ -304,11 +305,27 @@ export function normalizeBridgeRemoteAddr(raw: string | undefined): string {
   return cleaned;
 }
 
+function parseConnectionHeaderTokens(headers: IncomingHttpHeaders | HeaderMap): ReadonlySet<string> {
+  const tokens = new Set<string>();
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() !== "connection" || v === undefined) continue;
+    const values = Array.isArray(v) ? v : [v];
+    for (const raw of values) {
+      for (const part of raw.split(",")) {
+        const token = part.trim().toLowerCase();
+        if (token) tokens.add(token);
+      }
+    }
+  }
+  return tokens;
+}
+
 export function scrubHeadersObject(
   headers: IncomingHttpHeaders | HeaderMap,
   remoteAddr: string,
 ): { ok: true; headers: HeaderMap; declaredContentLength?: number } | { ok: false; status: number; error: string } {
   const clean: HeaderMap = {};
+  const connectionTokens = parseConnectionHeaderTokens(headers);
   let declaredContentLength: number | undefined;
   for (const [rawName, value] of Object.entries(headers)) {
     try {
@@ -317,7 +334,7 @@ export function scrubHeadersObject(
       return { ok: false, status: 400, error: "invalid request header name" };
     }
     const name = rawName.toLowerCase();
-    if (value === undefined || isSensitiveHeader(name)) continue;
+    if (value === undefined || isSensitiveHeader(name) || connectionTokens.has(name)) continue;
     try {
       if (Array.isArray(value)) {
         for (const item of value) validateHeaderValue(name, item);
@@ -343,7 +360,7 @@ export function scrubHeadersObject(
       }
       declaredContentLength = parsedLength;
     }
-    clean[name] = value;
+    appendHeaderValue(clean, name, value);
   }
   clean.host = "pwa-bridge.invalid";
   clean["x-forwarded-for"] = normalizeBridgeRemoteAddr(remoteAddr);
@@ -368,10 +385,11 @@ export function scrubIncomingRequest(req: IncomingMessage, remoteAddr: string): 
 
 export function sanitizeResponseHeaders(headers: IncomingHttpHeaders): HeaderMap {
   const out: HeaderMap = {};
+  const connectionTokens = parseConnectionHeaderTokens(headers);
   for (const [k, v] of Object.entries(headers)) {
     const lower = k.toLowerCase();
-    if (v === undefined || HOP_BY_HOP_HEADERS.has(lower) || lower === "set-cookie") continue;
-    out[lower] = v;
+    if (v === undefined || HOP_BY_HOP_HEADERS.has(lower) || connectionTokens.has(lower) || lower === "set-cookie") continue;
+    appendHeaderValue(out, lower, v);
   }
   return out;
 }

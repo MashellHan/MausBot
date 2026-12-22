@@ -13,7 +13,7 @@ import {
 } from "./bridge.ts";
 import { loadConfig, type BridgeConfig } from "./config.ts";
 import type { BridgeLogEvent } from "./log.ts";
-import { BRIDGE_SUBPROTOCOL, CloseCode, type BridgeFrame } from "./wire.ts";
+import { BRIDGE_SUBPROTOCOL, CloseCode, parseBridgeFrame, type BridgeFrame } from "./wire.ts";
 
 const SECRET = "unit-bridge-secret-value-123456";
 const SECRET_SHA256 = createHash("sha256").update(SECRET, "utf8").digest("hex");
@@ -871,5 +871,29 @@ describe("pwa-relay/src/bridge unit & boundary tests", () => {
 
     const followUp = await fetch(`http://127.0.0.1:${bridge.port}/healthz`);
     assert.equal(followUp.status, 200);
+  });
+
+  it("merges mixed-case duplicate headers in parseBridgeFrame so Connection-nominated hop headers cannot bypass validateUpstreamHeaders", () => {
+    const parsed = parseBridgeFrame(
+      JSON.stringify({
+        type: "res.head",
+        streamId: "s-dup",
+        status: 200,
+        headers: {
+          Connection: "x-hop-secret",
+          connection: "keep-alive",
+          "X-Hop-Secret": "must-strip",
+          "X-Multi": "a",
+          "x-multi": ["b", "c"],
+        },
+      }),
+      4096,
+    );
+    assert.equal(parsed?.type, "res.head");
+    if (parsed?.type !== "res.head") return;
+    assert.deepEqual(parsed.headers.connection, ["x-hop-secret", "keep-alive"]);
+    assert.deepEqual(parsed.headers["x-multi"], ["a", "b", "c"]);
+    const validated = validateUpstreamHeaders(parsed.headers);
+    assert.deepEqual(validated, [["x-multi", ["a", "b", "c"]]]);
   });
 });

@@ -1328,7 +1328,18 @@ describe("connected-app tools by name", () => {
       OMB_CONNECTOR_UPSTREAM_HEADERS: JSON.stringify({
         Accept: "application/json",
         "Content-Type": "application/json; charset=utf-8",
+        Authorization: "Bearer env-tok",
         "X-Custom-Auth": "tok-1",
+        "Mcp-Session-Id": "stale-from-env",
+        Connection: "keep-alive",
+        "Proxy-Connection": "keep-alive",
+        "Transfer-Encoding": "chunked",
+        "Content-Length": "9999",
+        Host: "evil.example",
+        Upgrade: "h2c",
+        TE: "trailers",
+        Trailer: "x-t",
+        Trailers: "x-t",
       }),
     });
     const reply = nextJson(lines);
@@ -1336,7 +1347,15 @@ describe("connected-app tools by name", () => {
     expect((await reply).result.content[0].text).toBe("ok");
     expect(seenHeaders.accept).toBe("application/json");
     expect(seenHeaders["content-type"]).toBe("application/json; charset=utf-8");
+    expect(seenHeaders.authorization).toBe("Bearer env-tok");
     expect(seenHeaders["x-custom-auth"]).toBe("tok-1");
+    expect(seenHeaders["mcp-session-id"]).toBeUndefined();
+    expect(seenHeaders["proxy-connection"]).toBeUndefined();
+    expect(seenHeaders.upgrade).toBeUndefined();
+    expect(seenHeaders.te).toBeUndefined();
+    expect(seenHeaders.trailer).toBeUndefined();
+    expect(seenHeaders.trailers).toBeUndefined();
+    expect(seenHeaders.host).toMatch(/^127\.0\.0\.1:/);
   });
 
 });

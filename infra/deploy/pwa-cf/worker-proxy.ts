@@ -12,20 +12,51 @@ export interface Env {
 }
 
 const DEFAULT_RELAY_ORIGIN = "https://relay.mxhan.com";
+const HOP_BY_HOP_HEADERS = new Set([
+  "connection",
+  "keep-alive",
+  "proxy-authenticate",
+  "proxy-authorization",
+  "proxy-connection",
+  "te",
+  "trailer",
+  "trailers",
+  "transfer-encoding",
+  "upgrade",
+]);
 const STRIPPED_REQUEST_HEADERS = new Set([
+  ...HOP_BY_HOP_HEADERS,
   "host",
   "cookie",
-  "connection",
   "content-length",
   "cf-connecting-ip",
   "cf-ipcountry",
   "cf-ray",
   "cf-visitor",
+  "forwarded",
+  "true-client-ip",
+  "x-client-ip",
   "x-forwarded-for",
   "x-forwarded-host",
   "x-forwarded-proto",
   "x-real-ip",
 ]);
+const STRIPPED_RESPONSE_HEADERS = new Set([
+  ...HOP_BY_HOP_HEADERS,
+  "set-cookie",
+  "set-cookie2",
+]);
+
+function parseConnectionHeaderTokens(headers: Headers): ReadonlySet<string> {
+  const tokens = new Set<string>();
+  const raw = headers.get("connection");
+  if (!raw) return tokens;
+  for (const part of raw.split(",")) {
+    const token = part.trim().toLowerCase();
+    if (token) tokens.add(token);
+  }
+  return tokens;
+}
 
 function resolveRelayOrigin(raw: string | undefined): string {
   const candidate = (raw ?? DEFAULT_RELAY_ORIGIN).trim();
@@ -63,10 +94,11 @@ export default {
     }
 
     const upstreamUrl = new URL(`${incomingUrl.pathname}${incomingUrl.search}`, relayOrigin);
+    const requestConnectionTokens = parseConnectionHeaderTokens(request.headers);
     const forwardedHeaders = new Headers();
     for (const [key, value] of request.headers.entries()) {
       const lower = key.toLowerCase();
-      if (STRIPPED_REQUEST_HEADERS.has(lower)) continue;
+      if (STRIPPED_REQUEST_HEADERS.has(lower) || requestConnectionTokens.has(lower)) continue;
       forwardedHeaders.set(key, value);
     }
 
@@ -96,9 +128,14 @@ export default {
       );
     }
 
-    const responseHeaders = new Headers(upstream.headers);
+    const responseConnectionTokens = parseConnectionHeaderTokens(upstream.headers);
+    const responseHeaders = new Headers();
+    for (const [key, value] of upstream.headers.entries()) {
+      const lower = key.toLowerCase();
+      if (STRIPPED_RESPONSE_HEADERS.has(lower) || responseConnectionTokens.has(lower)) continue;
+      responseHeaders.append(key, value);
+    }
     responseHeaders.set("cache-control", "no-store");
-    responseHeaders.delete("set-cookie");
 
     return new Response(upstream.body, {
       status: upstream.status,

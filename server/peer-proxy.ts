@@ -2,6 +2,7 @@
 // Security: never exposed to remote sessions, service-trust loopback, or companion devices; peer credentials
 // stay in the server process and are never returned to renderer JS.
 import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from "node:http";
+import { PROXY_HEADERS } from "./request-auth.ts";
 import type { RequestAuth } from "./request-auth.ts";
 
 export interface VerifiedPeerInput {
@@ -53,24 +54,21 @@ const HOP_BY_HOP_HEADERS = new Set([
   "keep-alive",
   "proxy-authenticate",
   "proxy-authorization",
+  "proxy-connection",
   "te",
   "trailer",
+  "trailers",
   "transfer-encoding",
   "upgrade",
 ]);
 
 const STRIPPED_REQUEST_HEADERS = new Set([
   ...HOP_BY_HOP_HEADERS,
+  ...PROXY_HEADERS,
   "host",
   "cookie",
   "authorization",
   "content-length",
-  "x-openmausbot-desktop-owner",
-  "x-openmausbot-companion-auth",
-  "x-openmausbot-companion",
-  "x-openmausbot-companion-device",
-  "x-openmausbot-cli-owner",
-  "x-omb-from-device",
 ]);
 
 const STRIPPED_RESPONSE_HEADERS = new Set([
@@ -80,6 +78,8 @@ const STRIPPED_RESPONSE_HEADERS = new Set([
   "www-authenticate",
   "content-length",
   "content-encoding",
+  "cache-control",
+  "strict-transport-security",
 ]);
 
 function normalizeOrigin(raw: unknown): string | null {
@@ -308,22 +308,39 @@ export class PeerProxyRegistry {
   }
 }
 
+function parseConnectionHeaderTokens(headers: IncomingHttpHeaders): ReadonlySet<string> {
+  const tokens = new Set<string>();
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() !== "connection" || v === undefined) continue;
+    const values = Array.isArray(v) ? v : [v];
+    for (const raw of values) {
+      for (const part of raw.split(",")) {
+        const token = part.trim().toLowerCase();
+        if (token) tokens.add(token);
+      }
+    }
+  }
+  return tokens;
+}
+
 export function buildUpstreamHeaders(
   incomingHeaders: IncomingHttpHeaders,
   peer: PeerProxyPeer,
   localDeviceLabel: string,
 ): Record<string, string> {
   const headers: Record<string, string> = {};
-  const connectionTokens = new Set(
-    String(incomingHeaders.connection ?? "")
-      .split(",")
-      .map((item) => item.trim().toLowerCase())
-      .filter(Boolean),
-  );
+  const connectionTokens = parseConnectionHeaderTokens(incomingHeaders);
   for (const [key, value] of Object.entries(incomingHeaders)) {
     if (value === undefined) continue;
     const lower = key.toLowerCase();
-    if (STRIPPED_REQUEST_HEADERS.has(lower) || connectionTokens.has(lower)) continue;
+    if (
+      STRIPPED_REQUEST_HEADERS.has(lower) ||
+      connectionTokens.has(lower) ||
+      lower.startsWith("x-openmausbot-") ||
+      lower.startsWith("x-omb-")
+    ) {
+      continue;
+    }
     headers[lower] = Array.isArray(value) ? value.join(", ") : value;
   }
   if (peer.headers) {
@@ -351,7 +368,13 @@ export function copyUpstreamResponseHeaders(upstreamHeaders: Headers, res: Serve
   );
   upstreamHeaders.forEach((value, key) => {
     const lower = key.toLowerCase();
-    if (STRIPPED_RESPONSE_HEADERS.has(lower) || connectionTokens.has(lower)) return;
+    if (
+      STRIPPED_RESPONSE_HEADERS.has(lower) ||
+      connectionTokens.has(lower) ||
+      lower.startsWith("access-control-")
+    ) {
+      return;
+    }
     res.setHeader(key, value);
   });
 }
