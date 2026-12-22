@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
-import { mkdtempSync, rmSync } from "node:fs";
+import { createConnection, type AddressInfo } from "node:net";
+import { mkdtempSync, rmSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -96,9 +96,70 @@ describe("theme routes", () => {
     expect(svg.headers.get("content-security-policy")).toMatch(/default-src 'none'/);
     const again = await fetch(`${base}/api/theme-assets/neon/stars.png`, { headers: { "if-none-match": png.headers.get("etag")! } });
     expect(again.status).toBe(304);
+    const etag = png.headers.get("etag")!;
+    expect((await fetch(`${base}/api/theme-assets/neon/stars.png`, { headers: { "if-none-match": `W/${etag}` } })).status).toBe(304);
+    expect((await fetch(`${base}/api/theme-assets/neon/stars.png`, { headers: { "if-none-match": `"other", W/${etag}` } })).status).toBe(304);
+    expect((await fetch(`${base}/api/theme-assets/neon/stars.png`, { headers: { "if-none-match": "*" } })).status).toBe(304);
+    expect((await fetch(`${base}/api/theme-assets/neon/stars.png`, { headers: { "if-none-match": '"mismatch"' } })).status).toBe(200);
     expect((await fetch(`${base}/api/theme-assets/neon/stars.png`, { headers: { "x-who": "bob" } })).status).toBe(404);
     expect((await fetch(`${base}/api/theme-assets/neon/..%2Ftheme.json`)).status).toBe(404);
     expect((await fetch(`${base}/api/theme-assets/neon/theme.json`)).status).toBe(404);
+  });
+
+  it("handles missing asset file after lookup and mid-stream client disconnect without uncaught stream errors", async () => {
+    const { store } = fixture();
+    store.save("p_ann", "neon", { name: "Neon" });
+    store.addAsset("p_ann", "neon", "vanish.png", PNG);
+    const big = Buffer.concat([PNG, Buffer.alloc(512 * 1024, 0x41)]);
+    store.addAsset("p_ann", "neon", "big.png", big);
+    let vanishNext = false;
+    const wrappedStore = {
+      ...store,
+      asset(person: string, id: string, name: string) {
+        const found = store.asset(person, id, name);
+        if (found && vanishNext && name === "vanish.png") {
+          vanishNext = false;
+          unlinkSync(found.path);
+        }
+        return found;
+      },
+    };
+    const routes = createThemeRoutes({ store: wrappedStore, changed: () => {}, person: () => "p_ann" });
+    const uncaught: unknown[] = [];
+    const onUncaught = (error: unknown) => uncaught.push(error);
+    process.on("uncaughtException", onUncaught);
+    cleanup.push(() => process.off("uncaughtException", onUncaught));
+
+    const settled: Array<{ destroyed: boolean }> = [];
+    const server: Server = createServer(async (req, res) => {
+      const url = new URL(req.url ?? "/", "http://127.0.0.1");
+      await routes({ req, res, url, path: url.pathname, method: req.method ?? "GET", auth: ann, json, readBody });
+      settled.push({ destroyed: res.destroyed });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    cleanup.push(() => server.close());
+    const port = (server.address() as AddressInfo).port;
+
+    // 1. File vanishes between store.asset() statSync and createReadStream() open: pipeline catches ENOENT & destroys res.
+    vanishNext = true;
+    await expect(fetch(`http://127.0.0.1:${port}/api/theme-assets/neon/vanish.png`)).rejects.toThrow();
+    await expect.poll(() => settled.length).toBe(1);
+    expect(settled[0]!.destroyed).toBe(true);
+    expect(uncaught).toEqual([]);
+
+    // 2. Client disconnects mid-stream: pipeline settles and destroys res without leaking the read stream.
+    await new Promise<void>((resolve, reject) => {
+      const socket = createConnection({ host: "127.0.0.1", port }, () => {
+        socket.write("GET /api/theme-assets/neon/big.png HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+      });
+      socket.once("data", () => {
+        socket.destroy();
+        resolve();
+      });
+      socket.once("error", reject);
+    });
+    await expect.poll(() => settled.length).toBe(2);
+    expect(uncaught).toEqual([]);
   });
 
   it("exports a theme as one file and imports it as a new one", async () => {

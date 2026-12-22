@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import { createConnection, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
@@ -136,10 +136,12 @@ async function serve(options: ServeOptions) {
 
   const routes = [createThreadRoutes(deps)];
   const defaultAuth: RequestAuth = options.auth ?? { kind: "loopback", scopes: ["admin", "client"] };
+  const errors: Array<{ status: number; message: string }> = [];
+  const handled: number[] = [];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     try {
-      const handled = await dispatchRoutes(routes, {
+      const matched = await dispatchRoutes(routes, {
         req,
         res,
         url,
@@ -149,16 +151,21 @@ async function serve(options: ServeOptions) {
         json,
         readBody,
       });
-      if (!handled) json(res, 404, { pass: true });
+      if (!matched && !res.writableEnded) json(res, 404, { pass: true });
     } catch (error) {
       const status = typeof (error as { status?: unknown }).status === "number" ? (error as { status: number }).status : 500;
-      json(res, status, { error: error instanceof Error ? error.message : String(error) });
+      const message = error instanceof Error ? error.message : String(error);
+      errors.push({ status, message });
+      if (!res.headersSent && !res.destroyed) json(res, status, { error: message });
+    } finally {
+      handled.push(Date.now());
     }
   });
   servers.push(server);
   await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
-  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return { base, notedUploads };
+  const port = (server.address() as AddressInfo).port;
+  const base = `http://127.0.0.1:${port}`;
+  return { base, port, notedUploads, errors, handled };
 }
 
 describe("createThreadRoutes", () => {
@@ -402,5 +409,51 @@ describe("createThreadRoutes", () => {
     expect(scopedBody.hits.every((hit) => hit.threadId === scout.threadId && hit.botId === scout.id && hit.name === "Scout")).toBe(true);
     expect(scopedBody.hits.some((hit) => hit.messageId === branched!.id && hit.onActivePath === true)).toBe(true);
     expect(scopedBody.hits.some((hit) => hit.messageId === m1.id && hit.onActivePath === false)).toBe(true);
+  });
+
+  it("drains the request body on invalid MIME so keep-alive connections do not stall", async () => {
+    const { port } = await serve({ store: new Store(() => sonnet) });
+    const responses = await new Promise<string>((resolve, reject) => {
+      const body = "a".repeat(32 * 1024);
+      const socket = createConnection({ host: "127.0.0.1", port }, () => {
+        socket.write(
+          `POST /api/attachments HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: text/plain\r\nContent-Length: ${body.length}\r\nConnection: keep-alive\r\n\r\n${body}`
+          + `POST /api/attachments HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/octet-stream\r\nContent-Length: 4\r\nConnection: close\r\n\r\ntest`,
+        );
+      });
+      let received = "";
+      socket.setTimeout(2_000, () => {
+        socket.destroy();
+        reject(new Error("keep-alive connection stalled after invalid MIME response"));
+      });
+      socket.on("data", (chunk) => { received += chunk.toString("utf8"); });
+      socket.on("end", () => resolve(received));
+      socket.on("error", reject);
+    });
+    expect(responses.match(/HTTP\/1\.1 400 /g)).toHaveLength(2);
+    expect(responses).toContain("content-type must be an image type");
+  });
+
+  it("rejects and settles POST /api/attachments promptly when the client disconnects mid-upload", async () => {
+    const { port, errors, handled } = await serve({ store: new Store(() => sonnet) });
+    await new Promise<void>((resolve, reject) => {
+      const socket = createConnection({ host: "127.0.0.1", port }, () => {
+        socket.write(
+          "POST /api/attachments HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: image/png\r\nContent-Length: 10240\r\n\r\n"
+          + "x".repeat(64),
+          () => {
+            setTimeout(() => {
+              socket.destroy();
+              resolve();
+            }, 30);
+          },
+        );
+      });
+      socket.on("error", reject);
+    });
+
+    await expect.poll(() => handled.length, { timeout: 1_500 }).toBe(1);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]!.message).toMatch(/aborted/i);
   });
 });

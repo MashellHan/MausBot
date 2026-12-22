@@ -1,8 +1,10 @@
 import { createReadStream } from "node:fs";
+import { pipeline } from "node:stream/promises";
 import { z } from "zod";
 
 import { SKIN_IDS } from "../../shared/app-settings.ts";
 import { THEME_ID, THEME_LIMITS, themeExportSchema, themeFileSchema, type ThemeHistoryItem } from "../../shared/theme.ts";
+import { matchesIfNoneMatch } from "../http-etag.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
 import { isRefusal, type ThemeStore } from "./store.ts";
@@ -41,14 +43,18 @@ export function createThemeRoutes(deps: ThemeRoutesDeps): RouteHandler {
         "Content-Type": file.type, "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-cache", ETag: etag,
         "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; sandbox", "Cross-Origin-Resource-Policy": "same-origin",
       };
-      if (req.headers["if-none-match"] === etag) {
+      if (matchesIfNoneMatch(req.headers["if-none-match"], etag)) {
         res.writeHead(304, headers);
         res.end();
         return;
       }
       res.writeHead(200, { ...headers, "Content-Length": String(file.bytes) });
       if (method === "HEAD") return void res.end();
-      createReadStream(file.path).pipe(res);
+      try {
+        await pipeline(createReadStream(file.path), res);
+      } catch {
+        if (!res.destroyed) res.destroy();
+      }
       return;
     }
 

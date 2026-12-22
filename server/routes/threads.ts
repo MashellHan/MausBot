@@ -457,6 +457,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       const rawType = Array.isArray(req.headers["content-type"]) ? req.headers["content-type"][0] : req.headers["content-type"];
       const mime = rawType?.split(";")[0]?.trim().toLowerCase();
       if (!mime || !extensionForMime(mime)) {
+        req.resume();
         return json(res, 400, { error: "content-type must be an image type" });
       }
       const rawLength = Array.isArray(req.headers["content-length"])
@@ -475,27 +476,55 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
         const chunks: Buffer[] = [];
         let received = 0;
         let settled = false;
+        const cleanup = () => {
+          req.off("data", onData);
+          req.off("end", onEnd);
+          req.off("error", onError);
+          req.off("aborted", onAborted);
+          req.off("close", onClose);
+        };
         const fail = (status: number, msg: string) => {
           if (settled) return;
           settled = true;
+          chunks.length = 0;
+          cleanup();
           reject(Object.assign(new Error(msg), { status }));
         };
-        req.on("data", (chunk: Buffer) => {
+        const onData = (chunk: Buffer) => {
           if (settled) return;
           received += chunk.byteLength;
-          if (received > IMAGE_MAX_BYTES) return fail(413, `image exceeds ${IMAGE_MAX_BYTES} bytes`);
+          if (received > IMAGE_MAX_BYTES) {
+            req.resume();
+            return fail(413, `image exceeds ${IMAGE_MAX_BYTES} bytes`);
+          }
           chunks.push(chunk);
-        });
-        req.on("end", async () => {
+        };
+        const onEnd = async () => {
           if (settled) return;
           settled = true;
+          cleanup();
           try {
-            resolve(await saveImageUpload(Buffer.concat(chunks), mime, uploadId));
+            const body = Buffer.concat(chunks);
+            chunks.length = 0;
+            resolve(await saveImageUpload(body, mime, uploadId));
           } catch (e) {
+            chunks.length = 0;
             reject(e instanceof Error ? e : new Error(String(e)));
           }
-        });
-        req.on("error", (e) => fail(400, e instanceof Error ? e.message : String(e)));
+        };
+        const onError = (e: unknown) => fail(400, e instanceof Error ? e.message : String(e));
+        const onAborted = () => fail(499, "request aborted");
+        const onClose = () => {
+          if (!req.complete) fail(499, "request aborted");
+        };
+        if (req.aborted || (req.destroyed && !req.complete)) {
+          return fail(499, "request aborted");
+        }
+        req.on("data", onData);
+        req.on("end", onEnd);
+        req.on("error", onError);
+        req.on("aborted", onAborted);
+        req.on("close", onClose);
       });
       deps.uploads.note(auth, basename(saved.path));
       return json(res, 201, saved);
