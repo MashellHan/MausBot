@@ -336,6 +336,72 @@ describe("HTTP error response details", () => {
     expect(failure).toBeInstanceOf(McpHttpError);
     expect((failure as McpHttpError).responseDetail).toBe("Bad\n  secret  token");
   });
+
+  it("does not let a stale SSE stream failure reject requests on a reinitialized stream and aborts old controller", async () => {
+    let opens = 0, firstAborted = false;
+    let firstController!: ReadableStreamDefaultController<Uint8Array>, secondController!: ReadableStreamDefaultController<Uint8Array>;
+    const enc = new TextEncoder();
+    const fetchMock: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (init?.method === "GET") {
+        opens += 1;
+        if (opens === 1) {
+          init.signal?.addEventListener("abort", () => { firstAborted = true; });
+          const body = new ReadableStream<Uint8Array>({
+            start(c) { firstController = c; c.enqueue(enc.encode("event: endpoint\ndata: /messages?s=1\n\n")); },
+            cancel() {},
+          });
+          return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
+        }
+        const body = new ReadableStream<Uint8Array>({
+          start(c) { secondController = c; c.enqueue(enc.encode("event: endpoint\ndata: /messages?s=2\n\n")); },
+        });
+        return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
+      }
+      const frame = JSON.parse(String(init?.body ?? "{}")) as { id?: number; method?: string };
+      if (frame.method === "initialize") {
+        const target = url.includes("s=1") ? firstController : secondController;
+        queueMicrotask(() => target.enqueue(enc.encode(`event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id: frame.id, result: { protocolVersion: "2025-11-25" } })}\n\n`)));
+      } else if (frame.method === "tools/list" && url.includes("s=2")) {
+        queueMicrotask(() => {
+          try { firstController.error(new Error("late stale stream error")); } catch {}
+          setTimeout(() => secondController.enqueue(enc.encode(`event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id: frame.id, result: { tools: [] } })}\n\n`)), 10);
+        });
+      }
+      return new Response(null, { status: 202 });
+    };
+    client = new RemoteMcpClient({ type: "sse", url: "https://fixture.example/sse", headers: {} }, { fetch: fetchMock });
+    await client.initialize("test", AbortSignal.timeout(5_000));
+    firstController.close();
+    await new Promise((r) => setTimeout(r, 15));
+    await client.initialize("test", AbortSignal.timeout(5_000));
+    expect(firstAborted).toBe(true);
+    await expect(client.request("tools/list", {}, AbortSignal.timeout(5_000))).resolves.toEqual({ tools: [] });
+  });
+
+  it("does not open a zombie SSE stream for notifications/cancelled when aborted before endpoint resolves, and respects caller abort on shared open", async () => {
+    let getCalls = 0, postCalls = 0;
+    const fetchMock: typeof fetch = async (_input, init) => {
+      if (init?.method === "GET") {
+        getCalls += 1;
+        await new Promise<void>((_, reject) => init.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true }));
+        return new Response("", { status: 500 });
+      }
+      postCalls += 1;
+      return new Response(null, { status: 202 });
+    };
+    client = new RemoteMcpClient({ type: "sse", url: "https://fixture.example/sse", headers: {} }, { fetch: fetchMock });
+    const first = new AbortController(), second = new AbortController();
+    const req1 = client.request("tools/list", {}, first.signal);
+    const req2 = client.notify("notifications/ping", undefined, second.signal);
+    second.abort();
+    await expect(req2).rejects.toThrow("aborted");
+    first.abort();
+    await expect(req1).rejects.toThrow("aborted");
+    await new Promise((r) => setTimeout(r, 15));
+    expect(getCalls).toBe(1);
+    expect(postCalls).toBe(0);
+  });
 });
 
 describe("which plain http requests go through HTTP_PROXY", () => {
@@ -380,6 +446,28 @@ describe("which plain http requests go through HTTP_PROXY", () => {
       }
       const basic = (login: string) => `Basic ${Buffer.from(login).toString("base64")}`;
       expect(received).toEqual([basic("user:pa%ss"), basic("100%user:pa%ss"), basic("us@er:p")]);
+    } finally {
+      proxy.closeAllConnections();
+      await new Promise<void>((resolve) => proxy.close(() => resolve()));
+    }
+  });
+
+  it("strips RFC 9110 hop-by-hop and Connection-listed headers on proxied requests and responses", async () => {
+    let seenReq: Record<string, string | string[] | undefined> = {};
+    const proxy = createServer((req, res) => {
+      seenReq = req.headers;
+      res.writeHead(200, { "content-type": "application/json", connection: "keep-alive, x-hop-resp", "x-hop-resp": "strip", "x-keep": "ok", "transfer-encoding": "chunked" });
+      res.end('{"ok":true}');
+    });
+    await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+    try {
+      const at = `127.0.0.1:${(proxy.address() as AddressInfo).port}`;
+      const res = await plainHttpProxyFetch({ HTTP_PROXY: `http://${at}` })!("http://mcp.example.test/mcp", {
+        headers: { connection: "x-hop-req", "x-hop-req": "drop", "keep-alive": "timeout=5", "x-forward": "ok" },
+      });
+      expect([seenReq["x-hop-req"], seenReq["keep-alive"], seenReq["x-forward"]]).toEqual([undefined, undefined, "ok"]);
+      expect([res.headers.get("transfer-encoding"), res.headers.get("connection"), res.headers.get("x-hop-resp"), res.headers.get("x-keep")]).toEqual([null, null, null, "ok"]);
+      expect(await res.text()).toBe('{"ok":true}');
     } finally {
       proxy.closeAllConnections();
       await new Promise<void>((resolve) => proxy.close(() => resolve()));

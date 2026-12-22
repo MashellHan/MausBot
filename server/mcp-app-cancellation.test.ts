@@ -1,10 +1,13 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { getEventListeners, once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 
-import { AppConnections, type AppClient } from "./mcp-app-connections.ts";
+import { AppConnections, openAppClient, type AppClient } from "./mcp-app-connections.ts";
 import { McpHttpError, McpRpcError } from "./mcp-http.ts";
 
 const spec = { type: "http" as const, url: "http://127.0.0.1:1/mcp", headers: {} };
@@ -257,6 +260,49 @@ describe("MCP app tool-list cancellation", () => {
       fixture.releaseTools.resolve();
       await Promise.allSettled([first, second]);
       await fixture.close();
+    }
+  });
+});
+
+describe("StdioAppClient lifecycle hardening", () => {
+  it("handles immediate child exit (stdin EPIPE) cleanly and skips notifications/cancelled on initialize abort", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "omb-stdio-app-"));
+    const log = join(dir, "frames.log");
+    const slowInit = join(dir, "slow-init.mjs");
+    writeFileSync(slowInit, `
+import { appendFileSync } from "node:fs";
+import readline from "node:readline";
+readline.createInterface({ input: process.stdin }).on("line", (line) => {
+  appendFileSync(${JSON.stringify(log)}, line + "\\n");
+});
+`);
+    try {
+      const quickExit = openAppClient(
+        { command: process.execPath, args: ["-e", "process.exit(0)"], env: {} },
+        { onNotification: () => {} },
+        false,
+        AbortSignal.timeout(5_000),
+      );
+      await expect(quickExit).rejects.toBeInstanceOf(McpHttpError);
+
+      const abort = new AbortController();
+      const opening = openAppClient(
+        { command: process.execPath, args: [slowInit], env: {} },
+        { onNotification: () => {} },
+        false,
+        abort.signal,
+      );
+      const deadline = Date.now() + 5_000;
+      while (Date.now() < deadline) {
+        try { if (readFileSync(log, "utf8").includes('"initialize"')) break; } catch {}
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      abort.abort();
+      await expect(opening).rejects.toThrow("aborted");
+      await new Promise((r) => setTimeout(r, 50));
+      expect(readFileSync(log, "utf8")).not.toContain("notifications/cancelled");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });
