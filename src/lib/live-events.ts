@@ -5,7 +5,7 @@ import { cloudAsleep, markCloudAsleep, markCloudResumed, onCloudPower, sleepingF
 import { peerProxyBase } from "./active-peer";
 import { isJsonResponse, isRemotePwaMode, remoteFetch, remoteUrl } from "./pwa-config";
 import { recordBotTextMessage, recordRuntimeEvent } from "./voice-latency-probe";
-import { noteTurnEvent } from "@/state/turn-status";
+import { forgetTurnLive, noteTurnEvent } from "@/state/turn-status";
 import { forgetLiveReplies, noteLiveReplyEvent, noteLiveReplyMessage } from "@/state/live-reply";
 
 export const LIVE_EVENTS_PATH = "/api/events";
@@ -143,6 +143,7 @@ export function publishLiveFrame(frame: ServerFrame): void {
 
 export function publishMissedFrames(): void {
   forgetLiveReplies();
+  forgetTurnLive();
   for (const listener of liveFrameListeners) listener.onMissedFrames?.();
 }
 
