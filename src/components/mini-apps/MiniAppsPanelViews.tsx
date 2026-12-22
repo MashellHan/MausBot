@@ -150,6 +150,7 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
     onReorder,
   });
   const draggedApp = draggingId ? apps?.find((app) => app.id === draggingId) ?? null : null;
+  const focusableTabId = apps?.some((app) => app.id === selectedId) ? selectedId : apps?.[0]?.id ?? null;
 
   const onNavKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.ctrlKey || event.metaKey || !apps?.length) return;
@@ -278,7 +279,7 @@ export function MiniAppsHeader({ apps, selected, selectedId, selectedUpdate, bar
                 isDragging && "opacity-40 scale-[0.985] cursor-grabbing motion-reduce:scale-100",
               )}>
               <MiniAppDropLine place={drop} />
-              <button id={`mini-app-tab-${app.id}`} data-app-id={app.id} type="button" role="tab" aria-selected={app.id === selectedId} aria-controls="mini-app-content" tabIndex={app.id === selectedId ? 0 : -1}
+              <button id={`mini-app-tab-${app.id}`} data-app-id={app.id} type="button" role="tab" aria-selected={app.id === selectedId} aria-controls="mini-app-content" tabIndex={app.id === focusableTabId ? 0 : -1}
                 draggable={false}
                 onDragStart={(event) => event.preventDefault()}
                 onPointerDown={(event) => startPress(app.id, event)}

@@ -152,7 +152,9 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
     }
     const element = target === "selected"
       ? [...panelRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? []].find((tab) => tab.dataset.appId === selectedId)
-      : target === "add" ? panelRef.current?.querySelector<HTMLButtonElement>('[data-mini-app-add]') : null;
+      : target === "all"
+        ? panelRef.current?.querySelector<HTMLButtonElement>("[data-mini-app-all], [data-mini-apps-empty-open]")
+        : target === "add" ? panelRef.current?.querySelector<HTMLButtonElement>("[data-mini-app-add]") : null;
     if (!element) return;
     element.focus();
     if (target === "selected" && tabListRef.current) revealSelectedTab(tabListRef.current);
@@ -273,8 +275,16 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
         inventoryRef.current = mergedInventory;
         setInventory(mergedInventory);
         const activeApps = mergedInventory.filter((app) => app.status === "active");
+        const activeEl = window.document.activeElement;
+        const focusedTab = activeEl instanceof HTMLElement && tabListRef.current?.contains(activeEl)
+          ? activeEl.closest<HTMLElement>('[role="tab"]')
+          : null;
+        const focusedTabRemoved = Boolean(focusedTab) && !activeApps.some((app) => app.id === focusedTab?.dataset.appId);
         const target = selectedRef.current && activeApps.some((app) => app.id === selectedRef.current) ? selectedRef.current
           : activeApps[0]?.id ?? null;
+        if (focusedTabRemoved) {
+          focusAfter.current = target ? "selected" : "all";
+        }
         if (target !== selectedRef.current) {
           setApps(activeApps);
           if (selectedRef.current) forgetHongguoHome(storageKey, selectedRef.current);
@@ -548,12 +558,22 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
       finishPendingRecovery(app.id);
       setRollbackNotice((prev) => prev?.appId === app.id ? null : prev);
       setToast((prev) => prev?.appId === app.id ? null : prev);
+      const nextApps = apps?.filter((entry) => entry.id !== app.id) ?? null;
+      const focusedTabInBar = Boolean(window.document.activeElement && tabListRef.current?.contains(window.document.activeElement));
       setInventory((current) => current?.map((entry) => entry.id === app.id ? result.app : entry) ?? null);
       setApps((current) => current?.filter((entry) => entry.id !== app.id) ?? null);
       if (selectedRef.current === app.id) {
-        setSelectedId(null);
+        const nextSelectedId = nextApps?.[0]?.id ?? null;
+        if (focusedTabInBar) focusAfter.current = nextSelectedId ? "selected" : "all";
+        setSelectedId(nextSelectedId);
         setDocument(null);
         setAppState(null);
+      } else if (focusedTabInBar) {
+        const activeEl = window.document.activeElement;
+        const focusedTab = activeEl instanceof HTMLElement ? activeEl.closest<HTMLElement>('[role="tab"]') : null;
+        if (focusedTab?.dataset.appId === app.id) {
+          focusAfter.current = nextApps?.length ? "selected" : "all";
+        }
       }
       setRefreshKey((current) => current + 1);
     } catch (cause) {

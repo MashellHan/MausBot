@@ -240,4 +240,41 @@ describe("AttachmentPreviewDialog", () => {
     expect(shiftTabFromFirst.defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(last);
   });
+
+  it("preserves focus inside the dialog and restores the original opener when images change dynamically", async () => {
+    const opener = document.createElement("button");
+    document.body.append(opener);
+    opener.focus();
+
+    const first: PreviewImage = { src: "/api/files/1.png", name: "one.png" };
+    const second: PreviewImage = { src: "/api/files/2.png", name: "two.png" };
+    const third: PreviewImage = { src: "/api/files/3.png", name: "three.png" };
+
+    try {
+      await mount({ image: second, images: [first, second], initialIndex: 1 });
+      const nextBtn = dialog()!.querySelector<HTMLButtonElement>(`button[aria-label="${t("attach.next")}"]`)!;
+      nextBtn.focus();
+      expect(document.activeElement).toBe(nextBtn);
+      expect(previewImg()?.getAttribute("src")).toBe("/api/files/2.png");
+
+      // Appending a new image keeps focus on the Next button and stays on two.png.
+      await mount({ image: second, images: [first, second, third], initialIndex: 1 });
+      expect(document.activeElement).toBe(nextBtn);
+      expect(previewImg()?.getAttribute("src")).toBe("/api/files/2.png");
+      expect(dialog()!.textContent).toContain(t("attach.position", { index: 2, count: 3 }));
+
+      // Removing a preceding sibling image keeps focus on Next and tracks two.png at its new index.
+      await mount({ image: second, images: [second, third], initialIndex: 0 });
+      expect(document.activeElement).toBe(nextBtn);
+      expect(previewImg()?.getAttribute("src")).toBe("/api/files/2.png");
+      expect(dialog()!.textContent).toContain(t("attach.position", { index: 1, count: 2 }));
+
+      // Unmounting restores focus to the original opener rather than a detached element.
+      act(() => { root.unmount(); });
+      expect(document.activeElement).toBe(opener);
+      root = createRoot(host);
+    } finally {
+      opener.remove();
+    }
+  });
 });

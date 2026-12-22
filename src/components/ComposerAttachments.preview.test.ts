@@ -1,8 +1,14 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { setLocale, t } from "@/lib/i18n";
 import type { Attachment } from "@/lib/composer-attachments";
-import { composerImagePreviews, composerPreviewIndex } from "./ComposerAttachments";
+import { ComposerAttachments, composerImagePreviews, composerPreviewIndex } from "./ComposerAttachments";
 import { previewKeyAction, wrappedImageIndex } from "./AttachmentPreview";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 describe("composer image preview queue", () => {
   it("lists only image chips, keeps order, and skips files that have no preview yet", () => {
@@ -50,5 +56,74 @@ describe("composer image preview queue", () => {
     expect(previewKeyAction("ArrowLeft", 2)).toBe("previous");
     expect(wrappedImageIndex(0, 1, 2)).toBe(1);
     expect(wrappedImageIndex(1, 1, 2)).toBe(0);
+  });
+
+  describe("live preview dialog stability", () => {
+    let host: HTMLDivElement;
+    let root: Root;
+
+    beforeEach(() => {
+      setLocale("en");
+      vi.stubGlobal("ClipboardItem", undefined);
+      host = document.createElement("div");
+      document.body.append(host);
+      root = createRoot(host);
+    });
+
+    afterEach(() => {
+      act(() => { root.unmount(); });
+      host.remove();
+      vi.unstubAllGlobals();
+    });
+
+    it("keeps preview dialog mounted and preserves internal focus when sibling uploads finish or are removed", async () => {
+      const renderItems = async (items: Attachment[]) => {
+        await act(async () => {
+          root.render(createElement(ComposerAttachments, {
+            items,
+            onAdd: vi.fn(),
+            onRemove: vi.fn(),
+            onChangeCitation: vi.fn(),
+            onDisplayInChatBox: vi.fn(),
+            notice: null,
+            onNotice: vi.fn(),
+            uploadImage: vi.fn(async () => null),
+            listenDrop: false,
+          }));
+        });
+      };
+
+      const imgA: Attachment = { kind: "image", id: "a", name: "a.png", path: "/tmp/a.png", size: 10, mime: "image/png" };
+      const imgB: Attachment = { kind: "image", id: "b", name: "b.png", path: "/tmp/b.png", size: 10, mime: "image/png" };
+      const imgC: Attachment = { kind: "image", id: "c", name: "c.png", path: "/tmp/c.png", size: 10, mime: "image/png" };
+
+      await renderItems([imgA, imgB]);
+      const openButton = host.querySelector<HTMLButtonElement>(`button[aria-label="${t("attach.previewAria", { name: "b.png" })}"]`)!;
+      openButton.focus();
+      await act(async () => { openButton.click(); });
+      await vi.waitFor(() => expect(document.body.querySelector('[role="dialog"]')).not.toBeNull());
+
+      const dialogEl = document.body.querySelector<HTMLElement>('[role="dialog"]')!;
+      const closeBtn = dialogEl.querySelector<HTMLButtonElement>(`button[aria-label="${t("attach.close")}"]`)!;
+      closeBtn.focus();
+      expect(document.activeElement).toBe(closeBtn);
+
+      // Adding a third image updates the queue without remounting the dialog or stealing focus.
+      await renderItems([imgA, imgB, imgC]);
+      expect(document.body.querySelector('[role="dialog"]')).toBe(dialogEl);
+      expect(document.activeElement).toBe(closeBtn);
+      expect(dialogEl.querySelector("img")?.getAttribute("alt")).toBe("b.png");
+
+      // Removing preceding sibling imgA keeps the same dialog mounted, keeps focus, and stays on b.png.
+      await renderItems([imgB, imgC]);
+      expect(document.body.querySelector('[role="dialog"]')).toBe(dialogEl);
+      expect(document.activeElement).toBe(closeBtn);
+      expect(dialogEl.querySelector("img")?.getAttribute("alt")).toBe("b.png");
+
+      // Closing returns focus to the original opener chip button.
+      await act(async () => { closeBtn.click(); });
+      expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+      expect(document.activeElement).toBe(openButton);
+    });
   });
 });
