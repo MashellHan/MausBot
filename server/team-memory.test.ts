@@ -412,6 +412,62 @@ it("requires every query term in shared search, including signed numbers", () =>
   expect(memory.search("", "exposure 2")).toHaveLength(0);
 });
 
+it("keeps late words, keys and aliases searchable when a note grows past the query word limit", () => {
+  const detail = "Vendors submit invoices through finance before Tuesday noon using forms listing shipping costs.";
+  const note = memory.propose("", { kind: "decision", name: "Billing", detail, key: "quayside", aliases: ["harborlight"] }, source).entry;
+  memory.resolve("", note.id, "accept");
+  const ids = (query: string) => {
+    const hits = memory.search("", query);
+    expect(memory.scopedRecall("team", true, [], "", query).teamHits).toEqual(hits);
+    return hits.map(hit => hit.id);
+  };
+  expect(ids("billing harborlight")).toEqual([note.id]);
+  memory.update("", note.id, { detail: detail.replace("using forms", "using signed forms") });
+  expect(ids("billing harborlight")).toEqual([note.id]);
+
+  memory.update("", note.id, { detail: detail + " Include handling charges." });
+  expect(ids("billing charges")).toEqual([note.id]);
+  expect(ids("billing quayside")).toEqual([note.id]);
+  expect(ids("harborlight missing")).toEqual([]);
+  const other = memory.propose("", { kind: "term", name: "Harborlight", detail: "Lighthouse" }, source).entry;
+  memory.resolve("", other.id, "accept");
+  expect(ids("harborlight").sort()).toEqual([note.id, other.id].sort());
+});
+
+it("matches CJK aliases beyond the query bigram limit in both team search paths", () => {
+  const note = memory.propose("", {
+    kind: "term", name: "Billing", detail: "春夏秋冬东西南北风雨雷电山川湖海星辰日月天地玄黄宇宙洪荒", aliases: ["收据"],
+  }, source).entry;
+  memory.resolve("", note.id, "accept");
+  const hits = memory.search("", "billing 收据");
+  expect(hits.map(hit => hit.id)).toEqual([note.id]);
+  expect(memory.scopedRecall("team", true, [], "", "billing 收据").teamHits).toEqual(hits);
+});
+
+it("answers a memory-only or team-only recall, and gives a bot whose memory is off no team facts, unsearched", () => {
+  const entry = memory.propose("", { kind: "decision", name: "Grade", detail: "Amber exposure", key: "project/grade" }, source).entry;
+  memory.resolve("", entry.id, "accept");
+  const mine = [{ file: "notes.md" }];
+  const team = memory.scopedRecall("team", true, mine, "", "amber", 12);
+  expect(Object.keys(team)).toEqual(["hits", "memoryHits", "teamHits"]);
+  expect(team.hits).toEqual([]);
+  expect(team.memoryHits).toBe(mine);
+  expect(team.teamHits).toEqual(memory.search("", "amber", 12));
+  expect(team.teamHits).toHaveLength(1);
+  expect(memory.scopedRecall("team", true, [], "", "amber", 12, { since: Date.now() + 3_600_000 }).teamHits, "the range reaches the search").toEqual([]);
+  expect(memory.scopedRecall("memory", true, mine, "", "amber", 12)).toEqual({ hits: [], memoryHits: mine, teamHits: [] });
+  expect(memory.scopedRecall("memory", false, [], "", "amber", 12)).toEqual({ hits: [], memoryHits: [], teamHits: [] });
+  let searched = 0;
+  const search = memory.search.bind(memory);
+  memory.search = (...args) => { searched += 1; return search(...args); };
+  const off = memory.scopedRecall("team", false, [], "", "amber", 12);
+  expect(off).toEqual({ hits: [], memoryHits: [], teamHits: [], teamMemoryDisabled: true });
+  expect(Object.keys(off)).toEqual(["hits", "memoryHits", "teamHits", "teamMemoryDisabled"]);
+  memory.scopedRecall("memory", true, [], "", "amber", 12);
+  expect(searched).toBe(0);
+  memory.scopedRecall("team", true, [], "", "amber", 12);
+  expect(searched).toBe(1);
+});
 it("does not allocate section ownership during a read", () => {
   const before = readFileSync(SECTION_CONTEXTS_FILE, "utf8");
   expect(memory.systemPrompt("Read only fixture")).toBe("");
