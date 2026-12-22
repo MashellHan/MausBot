@@ -381,6 +381,20 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       }
       const retryScale = Number(process.env.FAKE_CODEX_RETRY_SCALE ?? "1"), ownScreen = new Set<string>();
       let announced = false;
+      let completed = false;
+      const failBeforeAttach = (error: unknown) => {
+        authBridge?.close();
+        if (completed) return;
+        completed = true;
+        if (active.get(threadId)?.turnId === turnId) active.delete(threadId);
+        if (!announced) {
+          announced = true;
+          emit({ ...base(threadId, turnId), type: "turn.started" });
+        }
+        const failure = error instanceof Error ? describeSpawnFailure(error, config.cli, turn.cwd ?? homedir()) : { message: String(error), setup: false };
+        emit({ ...base(threadId, turnId), type: "runtime.error", ...failure });
+        emit({ ...base(threadId, turnId), type: "turn.completed", ok: false, stopReason: "spawn_error", cost: null, ...(invalidatedSessionId ? { invalidatedSessionId } : {}) });
+      };
       const waitForLaunchSlot = async (attempt: number) => {
         const waiting: Turn = { stop: async () => { stopRequested = true; stopSignal.abort(); return true; }, turnId, asks: new Map() };
         active.set(threadId, waiting);
@@ -390,7 +404,8 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         const slot = await codexLaunchSlot(stopSignal.signal);
         if (slot && !stopRequested) return slot;
         slot?.(); authBridge?.close();
-        if (active.get(threadId) === waiting) {
+        if (!completed && active.get(threadId) === waiting) {
+          completed = true;
           active.delete(threadId);
           emit({ ...base(threadId, turnId), type: "turn.completed", ok: false, stopReason: "interrupted", cost: null, ...(invalidatedSessionId ? { invalidatedSessionId } : {}) });
         }
@@ -640,7 +655,8 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         for (const p of rpcPending.values()) p.reject(new Error("turn settled"));
         rpcPending.clear();
         const complete = () => {
-          if (active.get(threadId)?.stop !== stop) return;
+          if (completed || active.get(threadId)?.stop !== stop) return;
+          completed = true;
           active.delete(threadId);
           const invalidated = state.invalidatedSessionId ?? invalidatedSessionId;
           emit({ ...base(threadId, turnId), type: "turn.completed", ok, stopReason, cost: null, ...(state.usage ? { usage: state.usage } : {}), ...(!ok && invalidated ? { invalidatedSessionId: invalidated } : {}) });
@@ -667,7 +683,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
           return settle(false, failedStop);
         }
         await interruptibleDelay(Math.max(1, Math.round(delayMs * retryScale)), stopSignal.signal).promise;
-        if (!stopRequested) { try { turnConfigArgs = codexTurnConfigArgs(turn, childEnv()); } catch (error) { emit({ ...base(threadId, turnId), type: "runtime.error", message: error instanceof Error ? error.message : String(error) }); return settle(false, "rpc_error"); } void launchAttempt(attempt).catch(() => authBridge?.close()); }
+        if (!stopRequested) { try { turnConfigArgs = codexTurnConfigArgs(turn, childEnv()); } catch (error) { emit({ ...base(threadId, turnId), type: "runtime.error", message: error instanceof Error ? error.message : String(error) }); return settle(false, "rpc_error"); } void launchAttempt(attempt).catch(failBeforeAttach); }
         else await settle(false, "interrupted");
       };
 
@@ -1178,7 +1194,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       connection.attach({ message, error, close });
 
       active.set(threadId, { stop, turnId, asks, steer: steerActiveTurn, pid: child.pid });
-      if (attempt === 0 && !announced) emit({ ...base(threadId, turnId), type: "turn.started" });
+      if (attempt === 0 && !announced) { announced = true; emit({ ...base(threadId, turnId), type: "turn.started" }); }
 
       let configReadFailed = false;
       try {
@@ -1423,7 +1439,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       }
     };
 
-    void launchAttempt(0).catch(() => authBridge?.close());
+    void launchAttempt(0).catch(failBeforeAttach);
     return { turnId };
   };
 
