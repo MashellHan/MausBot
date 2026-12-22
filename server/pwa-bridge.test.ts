@@ -1985,10 +1985,12 @@ describe("PWA bridge real handleRequest integration", () => {
         setTimeout(() => res.destroy(), 15);
       },
     });
+    if (!bridge) throw new Error("bridge failed to start");
     try {
       bridge.applyConfig({
         enabled: true, relayUrl: relay.url, hostId: "mac-abort-test",
         bridgeSecret: "bridge-abort-secret-0123456789abcdef", pwaOrigin: "https://mausbot.mxhan.com",
+        defaultBotId: null,
       });
       await relay.waitForHost();
       const stream = relay.openStream({ method: "GET", path: "/api/bots", headers: { authorization: "Bearer omb_sess_1234567890" } });
