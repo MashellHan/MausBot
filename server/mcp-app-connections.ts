@@ -62,6 +62,8 @@ class StdioAppClient implements AppClient {
       if (this.stdoutBytes > MAX_REMOTE_MCP_BYTES) { this.fail(new McpHttpError("protocol", "message too large")); return; }
       splitter.push(chunk);
     });
+    // Child may exit before stdin drains: prevent unhandled EPIPE from crashing the server process.
+    this.child.stdin.on("error", () => this.fail(new McpHttpError("network", "the server stopped")));
     // Child stderr may carry secrets: drained, never kept.
     this.child.stderr.resume();
     this.child.once("error", () => this.fail(new McpHttpError("network", "could not start the server")));
@@ -109,7 +111,9 @@ class StdioAppClient implements AppClient {
     return new Promise((resolve, reject) => {
       const onAbort = () => {
         this.pending.delete(id);
-        try { this.write({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: id, reason: "Request cancelled" } }); } catch { /* gone */ }
+        if (method !== "initialize") {
+          try { this.write({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: id, reason: "Request cancelled" } }); } catch { /* gone */ }
+        }
         reject(new McpHttpError("network", "aborted"));
       };
       signal.addEventListener("abort", onAbort, { once: true });

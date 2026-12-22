@@ -302,6 +302,18 @@ async function readHttpErrorDetail(response: Response, signal?: AbortSignal): Pr
   }
 }
 
+function raceAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(new McpHttpError("network", "aborted"));
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new McpHttpError("network", "aborted"));
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => { signal.removeEventListener("abort", onAbort); resolve(value); },
+      (error: unknown) => { signal.removeEventListener("abort", onAbort); reject(error); },
+    );
+  });
+}
+
 export class RemoteMcpClient {
   private readonly target: RemoteMcpSpec;
   private readonly fetchImpl: typeof fetch;
@@ -329,6 +341,7 @@ export class RemoteMcpClient {
    * refused handshake with `extensions` is sent once more without them. */
   async initialize(clientName: string, signal: AbortSignal, options: { extensions?: Record<string, unknown> } = {}): Promise<unknown> {
     if (!this.closed && this.target.type === "sse" && this.sseFailure) {
+      this.sseAbort.abort();
       this.sseFailure = undefined;
       this.sseEndpoint = null;
       this.sseAbort = new AbortController();
@@ -368,11 +381,15 @@ export class RemoteMcpClient {
     if (signal.aborted) return Promise.reject(new McpHttpError("network", "aborted"));
     const id = this.nextId++;
     const frame = { jsonrpc: "2.0", id, method, ...(params === undefined ? {} : { params }) };
+    let posted = this.target.type !== "sse";
     const onAbort = () => {
+      if (!posted || this.closed) return;
       void this.notify("notifications/cancelled", { requestId: id, reason: "Request cancelled" }, AbortSignal.timeout(2_000)).catch(() => {});
     };
     if (method !== "initialize") signal.addEventListener("abort", onAbort, { once: true });
-    const reply = this.target.type === "sse" ? this.sseRequest(id, frame, signal) : this.streamableRequest(id, frame, signal);
+    const reply = this.target.type === "sse"
+      ? this.sseRequest(id, frame, signal, () => { posted = true; })
+      : this.streamableRequest(id, frame, signal);
     return reply.finally(() => signal.removeEventListener("abort", onAbort));
   }
 
@@ -463,7 +480,7 @@ export class RemoteMcpClient {
   }
 
   private openSseStream(signal: AbortSignal): Promise<string> {
-    if (this.sseEndpoint) return this.sseEndpoint;
+    if (this.sseEndpoint) return raceAbort(this.sseEndpoint, signal);
     this.sseFailure = undefined;
     const streamAbort = this.sseAbort;
     const endpointPromise = new Promise<string>((resolveEndpoint, rejectEndpoint) => {
@@ -480,16 +497,17 @@ export class RemoteMcpClient {
         }
         if (this.sseEndpoint === endpointPromise) {
           if (!established && !this.closed) {
+            streamAbort.abort();
             this.sseEndpoint = null;
             this.sseFailure = undefined;
             this.sseAbort = new AbortController();
           } else {
             this.sseFailure = error;
           }
+          const inFlight = [...this.pending.values()];
+          this.pending.clear();
+          for (const entry of inFlight) entry.reject(error);
         }
-        const inFlight = [...this.pending.values()];
-        this.pending.clear();
-        for (const entry of inFlight) entry.reject(error);
       };
       const headers = this.headers();
       headers.set("accept", "text/event-stream");
@@ -529,6 +547,7 @@ export class RemoteMcpClient {
               }
               return undefined;
             }
+            if (this.sseEndpoint !== endpointPromise) return "stop";
             if (event.event !== "message") return undefined;
             const parsed = parseMessage(event.data);
             this.deliverNotifications(parsed);
@@ -556,14 +575,16 @@ export class RemoteMcpClient {
     return endpointPromise;
   }
 
-  private async ssePost(frame: unknown, signal: AbortSignal): Promise<void> {
+  private async ssePost(frame: unknown, signal: AbortSignal, onSent?: () => void): Promise<void> {
     const endpoint = await this.openSseStream(signal);
     if (this.closed || this.sseFailure) throw this.sseFailure ?? new McpHttpError("protocol", "client closed");
+    if (signal.aborted) throw new McpHttpError("network", "aborted");
+    onSent?.();
     const response = await this.post(endpoint, frame, signal);
     drain(response);
   }
 
-  private sseRequest(id: number, frame: unknown, signal: AbortSignal): Promise<unknown> {
+  private sseRequest(id: number, frame: unknown, signal: AbortSignal, onSent?: () => void): Promise<unknown> {
     return new Promise<unknown>((resolve, reject) => {
       const onAbort = () => {
         this.pending.delete(id);
@@ -580,7 +601,7 @@ export class RemoteMcpClient {
           reject(error);
         },
       });
-      this.ssePost(frame, signal).catch((error: unknown) => {
+      this.ssePost(frame, signal, onSent).catch((error: unknown) => {
         this.pending.delete(id);
         signal.removeEventListener("abort", onAbort);
         reject(error instanceof Error ? error : new McpHttpError("network", String(error)));
@@ -649,6 +670,23 @@ export function bypassesProxy(target: URL, noProxy: string): boolean {
 
 const decoded = (value: string): string => { try { return decodeURIComponent(value); } catch { return value; } };
 
+const HOP_BY_HOP_HEADERS = new Set([
+  "connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "proxy-connection",
+  "te", "trailer", "trailers", "transfer-encoding", "upgrade",
+]);
+
+function connectionHopHeaders(raw: string | string[] | undefined): Set<string> {
+  const extra = new Set<string>();
+  if (!raw) return extra;
+  for (const value of Array.isArray(raw) ? raw : [raw]) {
+    for (const token of value.split(",")) {
+      const name = token.trim().toLowerCase();
+      if (name) extra.add(name);
+    }
+  }
+  return extra;
+}
+
 export function plainHttpProxyFetch(env: Record<string, string | undefined>, fallback: typeof fetch = fetch): typeof fetch | undefined {
   const configured = env.http_proxy || env.HTTP_PROXY;
   if (!configured) return undefined;
@@ -667,8 +705,14 @@ export function plainHttpProxyFetch(env: Record<string, string | undefined>, fal
     if (input instanceof Request || target.protocol !== "http:" || bypassesProxy(target, noProxy) || (body != null && typeof body !== "string")) {
       return fallback(input, init);
     }
+    const incoming = new Headers(init.headers);
+    const requestHop = connectionHopHeaders(incoming.get("connection") ?? undefined);
     const headers: Record<string, string> = {};
-    new Headers(init.headers).forEach((value, name) => { headers[name] = value; });
+    incoming.forEach((value, name) => {
+      const lower = name.toLowerCase();
+      if (HOP_BY_HOP_HEADERS.has(lower) || requestHop.has(lower)) return;
+      headers[lower] = value;
+    });
     headers.host = target.host;
     if (authorization) headers["proxy-authorization"] = authorization;
     if (typeof body === "string") headers["content-length"] = String(Buffer.byteLength(body));
@@ -684,8 +728,11 @@ export function plainHttpProxyFetch(env: Record<string, string | undefined>, fal
       });
       request.on("response", (response: IncomingMessage) => {
         const status = response.statusCode ?? 502;
+        const responseHop = connectionHopHeaders(response.headers.connection);
         const received = new Headers();
         for (const [name, value] of Object.entries(response.headers)) {
+          const lower = name.toLowerCase();
+          if (HOP_BY_HOP_HEADERS.has(lower) || responseHop.has(lower)) continue;
           for (const entry of Array.isArray(value) ? value : value === undefined ? [] : [value]) received.append(name, entry);
         }
         const empty = status === 204 || status === 205 || status === 304;

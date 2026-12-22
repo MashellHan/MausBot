@@ -739,4 +739,15 @@ describe("remote MCP probe", () => {
       await new Promise((resolve) => server.close(resolve));
     }
   });
+
+  it("handles immediate stdio child exit (stdin EPIPE) without an unhandled stream error", async () => {
+    const result = await probeMcpServer(
+      { command: process.execPath, args: ["-e", "process.exit(0)"], env: {}, enabled: false },
+      5_000,
+    );
+    expect(result).toEqual({
+      ok: false,
+      error: "The server stopped before the MCP handshake finished.",
+    });
+  });
 });

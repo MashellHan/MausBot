@@ -147,6 +147,45 @@ describe("the bridge survives a helper that dies", () => {
     await expect(Promise.race([closed, new Promise((settle) => setTimeout(() => settle("timeout"), 15_000))])).resolves.not.toBe("timeout");
     expect(existsSync(home)).toBe(true);
   }, 30_000);
+
+  it("refuses a JSON-RPC error during respawn initialize and retries until a healthy helper comes up", async () => {
+    const { helper, log, entry } = bridgeHome(CRASHES);
+    const { bridge, call, reply, initialize } = startBridge(entry);
+    await initialize(1);
+    call(2, "crash");
+    await reply(2);
+    const flag = join(log, "..", "first-refused");
+    writeFileSync(helper, `import { appendFileSync, existsSync, writeFileSync } from "node:fs";\nimport readline from "node:readline";\nconst send = (f) => process.stdout.write(JSON.stringify(f) + "\\n");\nappendFileSync(${JSON.stringify(log)}, "respawn-start\\n");\nreadline.createInterface({ input: process.stdin }).on("line", (line) => {\n  const f = JSON.parse(line);\n  if (f.method === "initialize") { if (!existsSync(${JSON.stringify(flag)})) { writeFileSync(${JSON.stringify(flag)}, "1"); send({ jsonrpc: "2.0", id: f.id, error: { code: -32000, message: "not ready" } }); return; } send({ jsonrpc: "2.0", id: f.id, result: { protocolVersion: "2025-06-18", capabilities: {}, serverInfo: { name: "fake", version: "9.9.9" } } }); return; }\n  if (f.method === "notifications/initialized") { appendFileSync(${JSON.stringify(log)}, "respawn-initialized\\n"); return; }\n  if (f.method === "tools/call") send({ jsonrpc: "2.0", id: f.id, result: { content: [{ type: "text", text: "recovered" }] } });\n});\n`);
+    call(3, "echo");
+    expect((await reply(3)).result.content[0].text).toBe("recovered");
+    const content = readFileSync(log, "utf8");
+    expect(content.match(/^respawn-start$/gm)).toHaveLength(2);
+    expect(content.match(/^respawn-initialized$/gm)).toHaveLength(1);
+    bridge.stdin.end();
+    await new Promise((settle) => bridge.once("close", settle));
+  }, 30_000);
+
+  it("kills an in-flight spawning helper on SIGTERM instead of leaking an orphan", async () => {
+    const { helper, log, entry } = bridgeHome(CRASHES);
+    const { bridge, call, reply, initialize } = startBridge(entry);
+    await initialize(1);
+    call(2, "crash");
+    await reply(2);
+    const pidFile = join(log, "..", "spawning.pid");
+    writeFileSync(helper, `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(pidFile)}, String(process.pid));\nsetInterval(() => {}, 10_000);\n`);
+    call(3, "echo");
+    const deadline = Date.now() + 5_000;
+    while (!existsSync(pidFile) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
+    const childPid = Number(readFileSync(pidFile, "utf8").trim());
+    expect(childPid).toBeGreaterThan(0);
+    const closed = new Promise<void>((settle) => bridge.once("close", () => settle()));
+    bridge.kill("SIGTERM");
+    await closed;
+    await new Promise((r) => setTimeout(r, 150));
+    let alive = true;
+    try { process.kill(childPid, 0); } catch { alive = false; }
+    expect(alive).toBe(false);
+  }, 30_000);
 });
 
 describe("the local computer proxy", () => {

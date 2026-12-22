@@ -385,8 +385,28 @@ export function runMcpBridge(options: BridgeOptions): void {
   let childGone = false;
   let stopping = false;
   let revival: Promise<boolean> | null = null;
+  let spawningChild: ChildProcessWithoutNullStreams | null = null;
+  let reviveCancel: (() => void) | null = null;
   let initializeParams: unknown;
   const waitingOnChild = new Map<string, { id: unknown; method: unknown; meta: unknown }>();
+  const cancelRevive = () => {
+    reviveCancel?.();
+    reviveCancel = null;
+  };
+  const waitForRevive = (ms: number) => new Promise<void>((resolve) => {
+    if (stopping || ms <= 0) {
+      resolve();
+      return;
+    }
+    const done = () => {
+      clearTimeout(timer);
+      if (reviveCancel === done) reviveCancel = null;
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    timer.unref?.();
+    reviveCancel = done;
+  });
 
   const answerStopped = (id: unknown, method: unknown, meta: unknown, text: string) => {
     if (id === undefined || id === null) return;
@@ -417,29 +437,52 @@ export function runMcpBridge(options: BridgeOptions): void {
 
   /** A new child, past its initialize handshake (the proxy refuses calls before it), or false when it did not come up. */
   const startChild = () => new Promise<boolean>((resolve) => {
+    if (stopping) {
+      resolve(false);
+      return;
+    }
     const proc = spawnChild();
+    spawningChild = proc;
     const handshake = `${OWN_ID}init-${Date.now()}`;
     let settled = false;
     const finish = (up: boolean) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      if (spawningChild === proc) spawningChild = null;
       if (!up) proc.kill("SIGKILL");
       resolve(up);
     };
     const timer = setTimeout(() => finish(false), RESPAWN_INITIALIZE_MS);
     timer.unref?.();
     const adopt = () => {
+      if (settled || stopping) {
+        finish(false);
+        return;
+      }
       child = proc;
       children = newChildCalls();
       childGone = false;
+      attachWatchdog(proc);
       watchChild(proc);
       finish(true);
     };
     proc.once("error", () => finish(false));
     proc.once("close", () => finish(false));
     wireChildOutput(proc, (line) => {
+      if (settled || stopping) return false;
       if (!line.includes(handshake)) return false;
+      let frame: unknown;
+      try {
+        frame = JSON.parse(line);
+      } catch {
+        return false;
+      }
+      if (!isObject(frame) || frame.id !== handshake) return false;
+      if (frame.error !== undefined || frame.result === undefined) {
+        finish(false);
+        return true;
+      }
       proc.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
       adopt();
       children.take(line);
@@ -454,7 +497,9 @@ export function runMcpBridge(options: BridgeOptions): void {
 
   const reviveChild = async () => {
     for (const wait of RESPAWN_WAITS_MS) {
-      await new Promise((settle) => setTimeout(settle, wait));
+      if (stopping) return false;
+      await waitForRevive(wait);
+      if (stopping) return false;
       if (await startChild()) return true;
     }
     return false;
@@ -510,13 +555,24 @@ export function runMcpBridge(options: BridgeOptions): void {
   process.stdin.on("data", onStdin);
   process.stdin.on("end", () => {
     inbound.flush();
-    // A final tools/call may still await the gate: close the far end only after it is forwarded.
-    void pendingInput.finally(() => child.stdin.end());
+    // A final tools/call may still await the gate: close the far end only after it is forwarded,
+    // unless a respawn is already underway (avoid waiting up to ~25 s for revival retries on EOF).
+    if (childGone) {
+      stopping = true;
+      cancelRevive();
+      spawningChild?.kill("SIGTERM");
+    }
+    void pendingInput.finally(() => {
+      stopping = true;
+      cancelRevive();
+      spawningChild?.kill("SIGTERM");
+      child.stdin.end();
+    });
   });
 
   const wireChildOutput = (proc: typeof child, take: (line: string) => boolean) => {
     const outbound = createLineSplitter((line) => {
-      if (take(line) || children.take(line)) return;
+      if (take(line) || proc !== child || children.take(line)) return;
       if (respawn) noteResponse(line);
       respond(line);
     });
@@ -531,6 +587,12 @@ export function runMcpBridge(options: BridgeOptions): void {
   };
 
   let watchdog: WatchdogHandle | null = null;
+  const touchWatchdog = () => watchdog?.touch();
+  const attachWatchdog = (proc: typeof child) => {
+    if (!watchdog) return;
+    proc.stdout.on("data", touchWatchdog);
+    proc.stderr.on("data", touchWatchdog);
+  };
   if (options.liveness) {
     const liveness = options.liveness;
     watchdog = createInactivityWatchdog({
@@ -542,16 +604,15 @@ export function runMcpBridge(options: BridgeOptions): void {
         );
         process.exitCode = 1;
         detach();
+        spawningChild?.kill("SIGKILL");
         child.kill("SIGKILL");
         // A docker wedged on a dead ssh link may never deliver close; after 45 quiet seconds nothing is buffered to truncate.
         const failsafe = setTimeout(() => process.exit(1), 2_000);
         failsafe.unref?.();
       },
     });
-    const touch = () => watchdog?.touch();
-    process.stdin.on("data", touch);
-    child.stdout.on("data", touch);
-    child.stderr.on("data", touch);
+    process.stdin.on("data", touchWatchdog);
+    attachWatchdog(child);
   }
 
   const childLost = (proc: typeof child) => {
@@ -594,8 +655,19 @@ export function runMcpBridge(options: BridgeOptions): void {
   for (const signal of ["SIGTERM", "SIGINT"] as const) {
     process.on(signal, () => {
       stopping = true;
-      if (childGone) process.exit(0);
-      child.kill(signal);
+      cancelRevive();
+      watchdog?.stop();
+      detach();
+      const inFlight = spawningChild;
+      if (inFlight) inFlight.kill(signal);
+      if (!childGone) child.kill(signal);
+      if (childGone && !inFlight) process.exit(0);
+      const failsafe = setTimeout(() => {
+        inFlight?.kill("SIGKILL");
+        if (!childGone) child.kill("SIGKILL");
+        process.exit(0);
+      }, 2_000);
+      failsafe.unref?.();
     });
   }
 }

@@ -369,6 +369,8 @@ function probeStdioMcpServer(
       }
       splitter.push(chunk);
     });
+    // Child may exit before stdin drains: prevent unhandled EPIPE from crashing the server process.
+    child.stdin.on("error", () => finish({ ok: false, error: publicProbeError("closed") }));
     // Drain without retaining: child stderr often contains secrets.
     child.stderr.resume();
     child.once("error", () => finish({ ok: false, error: publicProbeError("spawn") }));
