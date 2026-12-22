@@ -58,8 +58,8 @@ const delta = (text: string, turnId = "turn-1"): RuntimeEvent =>
   ({ ...base, eventId: `${turnId}-d`, type: "content.delta", streamKind: "assistant_text", delta: text });
 const turnDone = (ok: boolean, turnId = "turn-1"): RuntimeEvent => ({ ...base, eventId: `${turnId}-c`, type: "turn.completed", ok });
 const turnStart = (turnId: string): RuntimeEvent => ({ ...base, eventId: `${turnId}-s`, type: "turn.started" });
-const deltaIn = (threadId: string, text: string): RuntimeEvent =>
-  ({ ...base, eventId: `${threadId}-d`, type: "content.delta", streamKind: "assistant_text", delta: text, threadId });
+const deltaIn = (threadId: string, text: string, turnId = "turn-1"): RuntimeEvent =>
+  ({ ...base, eventId: `${threadId}-${turnId}-d`, type: "content.delta", streamKind: "assistant_text", delta: text, threadId, turnId });
 const toolStart = (turnId = "turn-1"): RuntimeEvent => ({ ...base, eventId: `${turnId}-i`, type: "item.started", itemType: "tool" });
 const settle = async (): Promise<void> => {
   for (let i = 0; i < 6; i += 1) await Promise.resolve();
