@@ -4,6 +4,7 @@ import ts from "@typescript/typescript6";
 import { expect, it } from "vitest";
 import { changedInstanceIds, engineLaunches } from "./config.ts";
 import { createToolTurnMessages } from "./host/tool-turn-messages.ts";
+import { TurnAllowStore } from "./turn-allow.ts";
 
 // Runs the real cleanup functions sliced from index.ts: importing index.ts would start a server.
 const source = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
@@ -57,11 +58,15 @@ function fixture(kind: "direct" | "group", threadIds = ["first"]) {
   const stopAwaiting: string[] = [], patched: Array<[string, string, object]> = [];
   const stoppedCards: string[] = [];
   const toolTurnMessages = createToolTurnMessages();
+  const liveTurnByThread = new Map<string, string>();
+  const turnAllows = new TurnAllowStore();
   for (const threadId of threadIds) {
     const bot = { id: threadId, busy: true, modelSelection: { instanceId: "company" } };
     bots.set(threadId, bot); tasks.set(threadId, { threadId, busy: true });
     owners.set(threadId, { threadId, generation: `company-${threadId}` });
     generations.set(threadId, `company-${threadId}`);
+    liveTurnByThread.set(threadId, `company-${threadId}`);
+    turnAllows.grant(threadId, `company-${threadId}`, "tool:company:read");
     if (kind === "direct") directBots.set(threadId, bot);
     else { speakers.set(threadId, { botId: threadId, name: "Company turn" }); groups.set(threadId, { id: threadId, busyBotId: threadId }); }
     vmLeases.set(threadId, {}); approvals.add(threadId); screens.add(threadId); watched.add(threadId);
@@ -75,7 +80,7 @@ function fixture(kind: "direct" | "group", threadIds = ["first"]) {
     toolTurnMessages,
     publicRoomThreadId: (threadId: string) => threadId,
     parallelRoomSlots: { release() {}, execThreadIds: (threadId: string) => [threadId] },
-    liveTurnByThread: new Map(), stoppedTurnText: (_threadId: string, _turnId: string | undefined, cause: string) => cause,
+    liveTurnByThread, turnAllows, stoppedTurnText: (_threadId: string, _turnId: string | undefined, cause: string) => cause,
     turnStops: { stopping: (threadId: string, _turnId: string | undefined, cause: string) => causes.push({ threadId, cause, interrupted: interruptCalls.includes(threadId) }) },
     stoppedTurnOutcome: ({ reason }: { reason: string }) => reason,
     store: {
@@ -123,7 +128,7 @@ function fixture(kind: "direct" | "group", threadIds = ["first"]) {
     bots, tasks, groups, owners, directBots, speakers, vmLeases, approvals, screens, watched,
     autoVmClaims, yourComputerAsks,
     interruptCalls, cancelled, revoked, messages, settled, detached, roomStops, causes,
-    directRequestOwners, stopAwaiting, patched, toolTurnMessages,
+    directRequestOwners, stopAwaiting, patched, toolTurnMessages, turnAllows, liveTurnByThread,
     context,
     stop: () => context.stopCompanyInstances(["company"]) as Promise<void>,
     interrupt: (threadId: string) => context.interruptDirectThread(threadId, threadId) as Promise<void>,
@@ -135,6 +140,8 @@ function fixture(kind: "direct" | "group", threadIds = ["first"]) {
       bots.set(threadId, bot); tasks.get(threadId)!.busy = true;
       owners.set(threadId, { threadId, generation: `personal-${threadId}` });
       generations.set(threadId, `personal-${threadId}`);
+      liveTurnByThread.set(threadId, `personal-${threadId}`);
+      turnAllows.grant(threadId, `personal-${threadId}`, "tool:personal:read");
       if (kind === "direct") directBots.set(threadId, bot);
       else if (replaceSpeaker) speakers.set(threadId, { botId: threadId, name: "Personal turn" });
       vmLeases.set(threadId, {}); approvals.add(threadId); screens.add(threadId); watched.add(threadId);
@@ -150,6 +157,7 @@ function expectPersonalResources(f: ReturnType<typeof fixture>, threadId: string
   expect(f.approvals.has(threadId)).toBe(true);
   expect(f.screens.has(threadId)).toBe(true);
   expect(f.watched.has(threadId)).toBe(true);
+  expect(f.turnAllows.allows(threadId, `personal-${threadId}`, "tool:personal:read")).toBe(true);
   expect(f.messages).not.toContain(threadId);
 }
 
@@ -174,6 +182,7 @@ it("preserves a personal direct turn started while a slower Company sibling is s
 it("interruptDirectThread cannot close a replacement generation's approval after awaiting its adapter", async () => {
   const f = fixture("direct"), interrupted = f.interrupt("first");
   await f.started("first"); f.replace("first"); f.finish("first"); await interrupted;
+  expect(f.turnAllows.allows("first", "company-first", "tool:company:read")).toBe(false);
   expectPersonalResources(f, "first");
 });
 
@@ -229,6 +238,7 @@ for (const kind of ["direct", "group"] as const) {
     expect(f.approvals.has("first")).toBe(false);
     expect(f.watched.has("first")).toBe(false);
     if (kind === "direct") {
+      expect(f.turnAllows.allows("first", "company-first", "tool:company:read")).toBe(false);
       expect(f.directBots.has("first")).toBe(false);
       expect(f.tasks.get("first")?.busy).toBe(false);
       expect(f.messages).toEqual(["first"]);
@@ -250,6 +260,7 @@ it("interruptParkedTurn ends the engine's turn without stopping the request or i
   expect(f.cancelled).toEqual(["first"]);
   expect(f.revoked).toEqual(["first"]);
   expect(f.approvals.has("first")).toBe(false);
+  expect(f.turnAllows.allows("first", "company-first", "tool:company:read")).toBe(false);
   expect(f.directRequestOwners.get("first")).toMatchObject({ stopped: false });
   expect(f.stopAwaiting).toEqual([]);
   expect(f.patched).toEqual([]);
@@ -266,6 +277,7 @@ it("interruptParkedTurn ends the engine's turn without stopping the request or i
 it("interruptParkedTurn cannot close a replacement generation's approval after awaiting its adapter", async () => {
   const f = fixture("direct"), parked = f.park("first");
   await f.started("first"); f.replace("first"); f.finish("first"); await parked;
+  expect(f.turnAllows.allows("first", "company-first", "tool:company:read")).toBe(false);
   expectPersonalResources(f, "first");
 });
 
