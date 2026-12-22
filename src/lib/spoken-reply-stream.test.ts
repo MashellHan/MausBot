@@ -324,6 +324,39 @@ describe("SpokenReplyStream", () => {
     expect(handles[1].pushes).toEqual([]);
   });
 
+  it("cancels all active speech streams on forgetAll and starts post-gap replies with a clean buffer", async () => {
+    const { sink, handles } = fakeSpeech();
+    const stream = new SpokenReplyStream(sink);
+    stream.onRuntimeEvent(deltaIn("t1", "Stale part one. Unfinished tail "), owner);
+    stream.onRuntimeEvent(deltaIn("t2", "Another thread. Still going "), { botId: "other", voiceId: "vo" });
+    await settle();
+    expect(handles).toHaveLength(2);
+    expect(handles[0]!.pushes).toEqual(["Stale part one."]);
+    expect(handles[1]!.pushes).toEqual(["Another thread."]);
+
+    stream.forgetAll();
+    await settle();
+    expect(handles[0]!.cancels).toBe(1);
+    expect(handles[1]!.cancels).toBe(1);
+    expect(handles[0]!.ends).toBe(0);
+    expect(handles[1]!.ends).toBe(0);
+
+    // Post-gap delta on the same thread starts a fresh stream without concatenating pre-gap buffer.
+    stream.onRuntimeEvent(deltaIn("t1", "Fresh start. Next sentence. ", "turn-2"), owner);
+    await settle();
+    expect(handles).toHaveLength(3);
+    expect(handles[2]!.inputs).toEqual(["Fresh start. Next sentence. "]);
+    expect(handles[2]!.pushes).toEqual(["Fresh start."]);
+    expect(handles[2]!.inputs.join("")).not.toContain("Unfinished tail");
+
+    // Post-gap authoritative completion on t2 also speaks cleanly without referencing pre-gap spoken blocks.
+    stream.completeBotText("t2", "turn-2", "Another thread. Fresh finish.", { botId: "other", voiceId: "vo" }, "m-gap");
+    await settle();
+    expect(handles).toHaveLength(4);
+    expect(handles[3]!.pushes).toEqual(["Another thread.", "Fresh finish."]);
+    expect(handles[3]!.ends).toBe(1);
+  });
+
   describe("on a verbatim Live call this page holds", () => {
     const callOwner: SpokenReplyOwner = { botId: "bot", voiceId: "vo", call: true };
 

@@ -213,7 +213,7 @@ export function silentSince(threadId: string): number {
   return now;
 }
 
-function subscribe(threadId: string | null | undefined, listener: () => void): () => void {
+export function subscribeTurnLive(threadId: string | null | undefined, listener: () => void): () => void {
   if (!threadId) return () => {};
   let set = listeners.get(threadId);
   if (!set) listeners.set(threadId, (set = new Set()));
@@ -226,10 +226,22 @@ function subscribe(threadId: string | null | undefined, listener: () => void): (
 
 export function useTurnLive(threadId: string | null | undefined): TurnLive {
   return useSyncExternalStore(
-    (listener) => subscribe(threadId, listener),
+    (listener) => subscribeTurnLive(threadId, listener),
     () => turnLive(threadId),
     () => turnLive(threadId),
   );
+}
+
+/** The live stream restarted without missed frames: drop stale turn state and notify subscribed threads. */
+export function forgetTurnLive(): void {
+  const affected = new Set<string>([...threads.keys(), ...lastFrames.keys()]);
+  threads.clear();
+  lastFrames.clear();
+  toolTurnSeen.clear();
+  lastStartedTurn.clear();
+  for (const threadId of affected) {
+    for (const listener of Array.from(listeners.get(threadId) ?? [])) listener();
+  }
 }
 
 /** Tests only. */

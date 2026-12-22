@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { RuntimeEvent } from "../../shared/runtime-events";
-import { noteTurnEvent, resetTurnLive, silentSince, turnLive } from "./turn-status";
+import { forgetTurnLive, noteTurnEvent, resetTurnLive, silentSince, subscribeTurnLive, turnLive } from "./turn-status";
 
 let seq = 0;
 const note = (event: Partial<RuntimeEvent>, threadId = "t") =>
@@ -192,5 +192,56 @@ describe("an engine's start with no turn shown", () => {
   it("says nothing of thinking for a thread whose turn it never saw start", () => {
     note({ type: "session.started", sessionId: "s" } as Partial<RuntimeEvent>, "quiet");
     expect(turnLive("quiet").status).toBeNull();
+  });
+});
+
+describe("forgetting live turn state after a stream gap", () => {
+  it("clears active turn fields, notifies subscribers, and accepts subsequent mid-turn frames without turn.started", () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1_000);
+    const onT1 = vi.fn();
+    const onT2 = vi.fn();
+    const onIdle = vi.fn();
+    const unsub1 = subscribeTurnLive("t1", onT1);
+    const unsub2 = subscribeTurnLive("t2", onT2);
+    const unsubIdle = subscribeTurnLive("idle", onIdle);
+    try {
+      // t1 has an active turn with plan, tools, waiting and status; t2 has an ended turn.
+      note({ type: "turn.started", turnId: "turn-1" }, "t1");
+      note({ type: "turn.progress", activity: "tool", plan: [{ label: "step 1", status: "in_progress" }], turnId: "turn-1" } as Partial<RuntimeEvent>, "t1");
+      note({ type: "item.started", itemType: "tool", itemId: "tool-1", title: "Bash", turnId: "turn-1" } as Partial<RuntimeEvent>, "t1");
+      note({ type: "turn.wait_started", turnId: "turn-1" } as Partial<RuntimeEvent>, "t1");
+      note({ type: "turn.started", turnId: "turn-a" }, "t2");
+      note({ type: "turn.completed", ok: true, turnId: "turn-a" } as Partial<RuntimeEvent>, "t2");
+      expect(turnLive("t1")).toMatchObject({ turnId: "turn-1", ended: false, waiting: "resource", toolSteps: 1 });
+      expect(turnLive("t1").plan).toHaveLength(1);
+      expect(turnLive("t1").startedTools).toHaveLength(1);
+      expect(turnLive("t2")).toMatchObject({ turnId: "turn-a", ended: true, status: null });
+
+      onT1.mockClear();
+      onT2.mockClear();
+      onIdle.mockClear();
+      forgetTurnLive();
+
+      expect(onT1).toHaveBeenCalledTimes(1);
+      expect(onT2).toHaveBeenCalledTimes(1);
+      expect(onIdle).not.toHaveBeenCalled();
+      expect(turnLive("t1")).toEqual({ ended: false, status: null });
+      expect(turnLive("t2")).toEqual({ ended: false, status: null });
+
+      // Silence clock resets cleanly after the gap.
+      clock.mockReturnValue(9_000);
+      expect(silentSince("t1")).toBe(9_000);
+
+      // Frames for new in-flight turns (without turn.started) are accepted rather than dropped.
+      note({ type: "turn.progress", activity: "command", itemId: "c2", target: "ls", turnId: "turn-2" } as Partial<RuntimeEvent>, "t1");
+      expect(turnLive("t1")).toMatchObject({ turnId: "turn-2", ended: false, status: { activity: "command", itemId: "c2", target: "ls" }, toolSteps: 0 });
+
+      note({ type: "content.delta", streamKind: "assistant_text", delta: "Resumed", turnId: "turn-b" } as Partial<RuntimeEvent>, "t2");
+      expect(turnLive("t2")).toMatchObject({ turnId: "turn-b", ended: false, status: { activity: "reply" } });
+    } finally {
+      unsub1();
+      unsub2();
+      unsubIdle();
+    }
   });
 });

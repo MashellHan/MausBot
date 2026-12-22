@@ -9,13 +9,15 @@ import {
   liveEventsUrl,
   livePhase,
   openLiveEvents,
+  publishMissedFrames,
   retryLiveEvents,
   shouldReconnectLiveEvents,
   type LiveEventSourceLike,
   type LiveEventsPlatform,
 } from "./live-events";
 import { cloudAsleep, markCloudAwake, resetCloudPowerForTests } from "./cloud-power";
-import { resetTurnLive, turnLive } from "@/state/turn-status";
+import { liveReplies, noteLiveReplyEvent, resetLiveReplies } from "@/state/live-reply";
+import { noteTurnEvent, resetTurnLive, turnLive } from "@/state/turn-status";
 
 class FakeTarget {
   private readonly listeners = new Map<string, Set<() => void>>();
@@ -123,6 +125,31 @@ describe("the chat's status line", () => {
     expect(onFrame).toHaveBeenCalledTimes(2);
     stop();
     resetTurnLive();
+  });
+
+  it("clears both liveReplies and turnLive when publishMissedFrames runs", () => {
+    resetLiveReplies();
+    resetTurnLive();
+    const missed = vi.fn();
+    const unlisten = listenLiveFrames({ onFrame: () => {}, onMissedFrames: missed });
+    try {
+      const base = { eventId: "e1", provider: "claudeAgent" as const, threadId: "t-gap", createdAt: "2026-10-23T12:00:00.000Z", turnId: "turn-1" };
+      const delta = { ...base, type: "content.delta" as const, streamKind: "assistant_text" as const, delta: "Half reply" };
+      noteLiveReplyEvent(delta);
+      noteTurnEvent({ ...base, eventId: "e2", type: "turn.progress", activity: "command", itemId: "c1" });
+      expect(liveReplies("t-gap")).toHaveLength(1);
+      expect(turnLive("t-gap")).toMatchObject({ turnId: "turn-1", status: { activity: "command", itemId: "c1" } });
+
+      publishMissedFrames();
+
+      expect(liveReplies("t-gap")).toEqual([]);
+      expect(turnLive("t-gap")).toEqual({ ended: false, status: null });
+      expect(missed).toHaveBeenCalledTimes(1);
+    } finally {
+      unlisten();
+      resetLiveReplies();
+      resetTurnLive();
+    }
   });
 });
 

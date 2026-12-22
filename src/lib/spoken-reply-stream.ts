@@ -120,6 +120,17 @@ export class SpokenReplyStream {
     }
   }
 
+  /** The live stream restarted without missed frames: cancel any open speech streams and drop buffered turn state. */
+  forgetAll(): void {
+    for (const turn of this.turns.values()) {
+      turn.ended = true;
+      turn.authoritative = null;
+      turn.dirty = false;
+      turn.stream.cancel();
+    }
+    this.turns.clear();
+  }
+
   /** A live call takes the bot's speaker: its queued and playing reply speech stops. */
   onLiveCall(call: LiveCallState | null): void {
     if (!call || call.status === "ended") return;
