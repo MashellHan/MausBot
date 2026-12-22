@@ -42,8 +42,8 @@ export function decodeBase64Chunk(text: unknown, maxDecodedBytes: number): Buffe
 }
 
 function appendHeaderValue(out: HeaderMap, key: string, next: string | string[]): void {
-  if (Object.hasOwn(out, key)) {
-    const existing = out[key];
+  const existing = out[key];
+  if (existing !== undefined) {
     out[key] = Array.isArray(existing)
       ? Array.isArray(next)
         ? [...existing, ...next]
