@@ -299,6 +299,37 @@ describe("MiniAppsPanelViews", () => {
       expect(document.body.textContent).toContain(t("computer.miniApps.update.incompatible"));
     });
 
+    it("keeps a single tabIndex=0 entry in the tablist when selectedId is null or missing", async () => {
+      const appA = makeSummary({ id: "app_a", title: "Alpha App" });
+      const appB = makeSummary({ id: "app_b", title: "Beta App" });
+      const tabListRef = createRef<HTMLDivElement>();
+      const baseProps = {
+        apps: [appA, appB],
+        selected: null,
+        selectedUpdate: null,
+        barCollapsed: false,
+        archivedKind: null,
+        actionsBusy: false,
+        checking: false,
+        canRestore: false,
+        libraryPopover: createElement("div"),
+        tabListRef,
+        choose: vi.fn(),
+        toggleBar: vi.fn(),
+        onAddArchived: vi.fn(),
+        onRefresh: vi.fn(),
+        onRestorePrevious: vi.fn(),
+      };
+
+      await render(createElement(MiniAppsHeader, { ...baseProps, selectedId: null }));
+      let tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+      expect(tabs.map((tab) => tab.tabIndex)).toEqual([0, -1]);
+
+      await render(createElement(MiniAppsHeader, { ...baseProps, selectedId: "removed_id" }));
+      tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+      expect(tabs.map((tab) => tab.tabIndex)).toEqual([0, -1]);
+    });
+
     it("supports keyboard navigation (Arrow/Home/End) and Alt+Arrow reordering in LTR and RTL", async () => {
       const appA = makeSummary({ id: "app_a", title: "A" });
       const appB = makeSummary({ id: "app_b", title: "B" });

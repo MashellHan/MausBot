@@ -2415,4 +2415,64 @@ describe("Mini App independent release updates", () => {
     expect(selected()?.dataset.appId).toBe("app-a");
     expect(backBtn().disabled).toBe(true);
   });
+
+  it("moves focus to the replacement tab or All Apps when a focused tab is archived remotely", async () => {
+    const appA = app("app-a", "App A");
+    const appB = app("app-b", "App B");
+    fixture.apps = [appA, appB];
+
+    await render();
+    await vi.waitFor(() => expect(selected()?.dataset.appId).toBe("app-a"));
+
+    const tabA = host.querySelector<HTMLButtonElement>('[role="tab"][data-app-id="app-a"]')!;
+    tabA.focus();
+    expect(document.activeElement).toBe(tabA);
+
+    fixture.apps = [{ ...appA, status: "archived", revision: 4 }, appB];
+    await act(async () => { refresh().click(); });
+    await vi.waitFor(() => expect(selected()?.dataset.appId).toBe("app-b"));
+    const tabB = host.querySelector<HTMLButtonElement>('[role="tab"][data-app-id="app-b"]')!;
+    expect(document.activeElement).toBe(tabB);
+    expect(tabB.tabIndex).toBe(0);
+
+    fixture.apps = [
+      { ...appA, status: "archived", revision: 4 },
+      { ...appB, status: "archived", revision: 4 },
+    ];
+    await act(async () => { refresh().click(); });
+    await vi.waitFor(() => expect(host.querySelectorAll('[role="tab"]')).toHaveLength(0));
+    const fallback = host.querySelector<HTMLButtonElement>("[data-mini-app-all], [data-mini-apps-empty-open]")!;
+    expect(document.activeElement).toBe(fallback);
+  });
+
+  it("immediately selects the next active tab when removeDefault archives the selected default app", async () => {
+    fixture.apps = shippedDefaults().slice(0, 2);
+    await render();
+    await vi.waitFor(() => expect(selected()?.dataset.appId).toBe("bookkeeping"));
+
+    const firstTab = host.querySelector<HTMLButtonElement>('[role="tab"][data-app-id="bookkeeping"]')!;
+    await act(async () => { host.querySelector<HTMLButtonElement>("[data-mini-app-all]")!.click(); });
+    const removeBtn = host.querySelector<HTMLButtonElement>('[data-mini-app-remove="bookkeeping"]')!;
+
+    let resolveArchive!: (value: { app: MiniAppSummary }) => void;
+    const baseApi = fixture.api.getMockImplementation()!;
+    fixture.api.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === "/api/mini-apps/bookkeeping/archive" && init?.method === "POST") {
+        return new Promise((resolve) => { resolveArchive = resolve; });
+      }
+      return baseApi(path, init);
+    });
+
+    await act(async () => { removeBtn.click(); });
+    firstTab.focus();
+    expect(document.activeElement).toBe(firstTab);
+
+    const archivedApp: MiniAppSummary = { ...fixture.apps[0]!, status: "archived", revision: 4 };
+    fixture.apps = [archivedApp, fixture.apps[1]!];
+    await act(async () => { resolveArchive({ app: archivedApp }); });
+    await vi.waitFor(() => expect(selected()?.dataset.appId).toBe("x_digest"));
+    const nextTab = host.querySelector<HTMLButtonElement>('[role="tab"][data-app-id="x_digest"]')!;
+    expect(nextTab.tabIndex).toBe(0);
+    expect(document.activeElement).toBe(nextTab);
+  });
 });

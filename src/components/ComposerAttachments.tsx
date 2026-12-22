@@ -419,7 +419,7 @@ export function ComposerAttachments({
       )}
       {preview && (
         <LazyAttachmentPreviewDialog
-          key={`${previewId}:${previewQueue.map((image) => image.id).join(",")}`}
+          key={previewId}
           image={preview}
           images={previewQueue.length > 1 ? previewQueue : undefined}
           initialIndex={previewIndex}

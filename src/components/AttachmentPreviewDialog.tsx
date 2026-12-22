@@ -22,6 +22,32 @@ import {
 import { CopyImageButton } from "./CopyImageButton";
 import { usePreviewZoom } from "./preview-zoom";
 
+function previewItemId(item: PreviewImage | undefined): string | undefined {
+  if (!item || !("id" in item)) return undefined;
+  const id = (item as PreviewImage & { id?: unknown }).id;
+  return typeof id === "string" ? id : undefined;
+}
+
+function matchesPreviewItem(
+  item: PreviewImage | undefined,
+  target: { id?: string; src: string; name: string },
+): boolean {
+  if (!item) return false;
+  const itemId = previewItemId(item);
+  if (target.id !== undefined && itemId !== undefined) return itemId === target.id;
+  return item.src === target.src && item.name === target.name;
+}
+
+function resolveActiveIndex(
+  items: readonly PreviewImage[],
+  selection: { index: number; id?: string; src: string; name: string },
+): number {
+  const clamped = Math.min(Math.max(selection.index, 0), items.length - 1);
+  if (matchesPreviewItem(items[clamped], selection)) return clamped;
+  const matched = items.findIndex((entry) => matchesPreviewItem(entry, selection));
+  return matched >= 0 ? matched : clamped;
+}
+
 export function AttachmentPreviewDialog({
   image,
   images,
@@ -34,11 +60,19 @@ export function AttachmentPreviewDialog({
   onClose: () => void;
 }) {
   const items = images?.length ? images : [image];
-  const [index, setIndex] = useState(() => Math.min(Math.max(initialIndex, 0), items.length - 1));
-  const activeIndex = Math.min(Math.max(index, 0), items.length - 1);
+  const [selection, setSelection] = useState(() => {
+    const start = Math.min(Math.max(initialIndex, 0), items.length - 1);
+    const startItem = items[start] ?? image;
+    return { index: start, id: previewItemId(startItem), src: startItem.src, name: startItem.name };
+  });
+  const activeIndex = resolveActiveIndex(items, selection);
   const current = items[activeIndex] ?? image;
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
+  const itemsRef = useRef(items);
+  const activeIndexRef = useRef(activeIndex);
+  itemsRef.current = items;
+  activeIndexRef.current = activeIndex;
   const [loadedSources, setLoadedSources] = useState<Set<string>>(() => new Set());
   const [failedSource, setFailedSource] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -50,15 +84,36 @@ export function AttachmentPreviewDialog({
   }, [onClose]);
 
   const navigate = useCallback((step: -1 | 1) => {
-    setIndex((value) => wrappedImageIndex(Math.min(Math.max(value, 0), items.length - 1), step, items.length));
+    const list = itemsRef.current;
+    const nextIndex = wrappedImageIndex(activeIndexRef.current, step, list.length);
+    const nextItem = list[nextIndex];
+    setSelection({
+      index: nextIndex,
+      id: previewItemId(nextItem),
+      src: nextItem?.src ?? "",
+      name: nextItem?.name ?? "",
+    });
     setFailedSource(null);
-  }, [items.length]);
+  }, []);
 
   useEffect(() => {
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     dialogRef.current?.focus();
+    return () => {
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, []);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.contains(document.activeElement)) {
+      dialog.focus();
+    }
+  }, [items.length]);
+
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const action = previewKeyAction(event.key, items.length);
+      const action = previewKeyAction(event.key, itemsRef.current.length);
       if (action) {
         event.preventDefault();
         event.stopPropagation();
@@ -90,9 +145,8 @@ export function AttachmentPreviewDialog({
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
-      previousFocus?.focus();
     };
-  }, [items.length, navigate]);
+  }, [navigate]);
 
   const loaded = loadedSources.has(current.src);
   const failed = failedSource === current.src;
