@@ -7225,7 +7225,7 @@ async function acceptDirectSend(
         let delivered: Awaited<ReturnType<typeof sendDirectSteer>> = null;
         const humanTrigger = trigger.kind === "user" || trigger.kind === "owner";
         const steerInput = extractTurnImages(text), carriesVideos = steerInput.videos.length > 0, carriesImages = steerInput.images.length > 0 || carriesVideos, steerTarget = handoffs.current(threadId), delegatedTargets = !app ? coordinator.outstandingDirect(threadId) : [];
-        const intakeClass = classifyBusyIntake({ text, carriesImages, engineCanSteerImages: !carriesVideos && engineSteersImages(instance), pendingComputerSelection: pendingComputerSelection(threadId), engineCanSteer: Boolean(instance?.adapter.capabilities.queueing && instance.adapter.steer), followUp, hasActiveDelegation: delegatedTargets.length > 0, fromApp: Boolean(app), allowSoftRedirect: humanTrigger });
+        const intakeClass = classifyBusyIntake({ text, carriesImages, engineCanSteerImages: !carriesVideos && engineSteersImages(instance), pendingComputerSelection: pendingComputerSelection(threadId), engineCanSteer: Boolean(instance?.adapter.capabilities.queueing && instance.adapter.steer), followUp, hasActiveDelegation: delegatedTargets.length > 0, activeDelegationCount: delegatedTargets.length, fromApp: Boolean(app), allowSoftRedirect: humanTrigger });
         const activeTurnId = liveTurnByThread.get(threadId);
         if (intakeClass.allowDelegationForward && delegatedTargets.length > 0 && followUp !== "restart") {
           const sourceLevel = cloudGuestDriven(threadId) || botApiThread(threadId) ? "ask" : liveApprovalMode(currentAtStart, threadId, false);

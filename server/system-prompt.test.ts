@@ -25,6 +25,7 @@ import {
   LEARN_PROMPT,
   PROFILE_PROMPT,
   TRIGGER_PROMPT,
+  THREADS_PROMPT,
   WIDGET_PROMPT,
   JUST_DO_IT_PROMPT,
   ROUTINE_EXECUTION_PROMPT,
@@ -585,6 +586,11 @@ describe("longCommandsPrompt", () => {
       expect(longCommandsPrompt(kind)).toContain("may start detached inside it (`nohup <command> > /tmp/<job>.log 2>&1 &`)");
     }
   });
+});
+
+it("guides bots to split independent mid-turn follow-ups into report_back threads instead of folding them into one plan", () => {
+  expect(THREADS_PROMPT).toContain("start_thread with report_back: true");
+  expect(THREADS_PROMPT).toContain("independent multi-step task");
 });
 
 it("tells Cloud bots which folders the person shares, that the copies are read-only, and where their own work goes", () => {
