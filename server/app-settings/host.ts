@@ -87,6 +87,7 @@ export interface AppSettingsDeps {
   holdMs?: number;
   /** Non-null when the turn is the owner's own (phones.turnOwner). */
   turnOwner(turn: Turn): string | null;
+  ownerAfterPeer?(turn: Turn): boolean;
   /** Why turnOwner is null (phones.turnOwnerRefusalWords), for the refusal's words only; turnOwner stays the guard. */
   ownerRefusal?(turn: Turn): TurnOwnerRefusal | "chat-only-device" | null;
   guestDriven(threadId: string): boolean;
@@ -256,7 +257,9 @@ export function createAppSettings(deps: AppSettingsDeps) {
         : `${entry.label} is changed only by the owner, in ${entry.where}. Tell the user where to find it; do not try another way.`);
     }
     const notOwner = notOwners(turn);
-    if (notOwner) {
+    const returnedOwner = notOwner === "someone-else" && entry.tier === "safe" && entry.where !== "about-you" && entry.id !== "engines"
+      && !deps.automated?.(turn) && !deps.connectorThread(bot.id, turn.threadId)?.group && deps.ownerAfterPeer?.(turn);
+    if (notOwner && !returnedOwner) {
       const refused = notOwner === "shared" ? "Bots can't change settings on this server." : "Settings change only in the owner's own conversation.";
       return refuse(403, `${refused} Nothing changed; you may still read settings. ${whyNotOwners(notOwner, settingLocation(entry.where), entry.where === "bot-settings")}`);
     }
@@ -356,7 +359,8 @@ export function createAppSettings(deps: AppSettingsDeps) {
   return {
     async handle(body: Record<string, unknown>, turn: Turn, ended?: AbortSignal): Promise<{ status: number; body: Record<string, unknown> }> {
       if (typeof body.action === "string" && THEME_ACTIONS.includes(body.action)) return theme(turn, body);
-      if (deps.guestDriven(turn.threadId) || deps.turnOwner(turn) === null) return refuse(403, "Settings are available only in the owner's own conversation.");
+      const ownerReturnedForSet = body.action === "set" && notOwners(turn) === "someone-else" && !deps.automated?.(turn) && Boolean(deps.ownerAfterPeer?.(turn));
+      if (!ownerReturnedForSet && (deps.guestDriven(turn.threadId) || deps.turnOwner(turn) === null)) return refuse(403, "Settings are available only in the owner's own conversation.");
       if (body.action === "set") return set(turn, body, ended);
       if (body.action === "show_card") return showCard(turn, body);
       if (body.action === "find") {
