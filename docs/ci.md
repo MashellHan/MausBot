@@ -95,7 +95,10 @@ Broker tests have one owner in the control-plane job. A cheap deterministic
 failure therefore appears before the full shard's Vitest work.
 
 `scripts/testing/duration-sequencer.ts` assigns files by recorded duration,
-slowest first, to the least-loaded shard. The weights in
+slowest first, to the least-loaded shard, and starts each shard's slowest
+files first so none is left running alone at the end. Shard 1 reserves
+`NODE_TESTS_SECONDS` (`linux`: 110s, `darwin`/`win32`: 120s) scaled by
+`OMB_VITEST_WORKERS` (`nodeTestsLoad`). The weights in
 `scripts/testing/vitest-shard-weights.json` retain their platform keys for
 historical reproduction; current full runs use `darwin`. An unlisted unit
 file costs one second in the estimate, and an unlisted E2E file uses the

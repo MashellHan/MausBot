@@ -2,9 +2,9 @@ import { botShowsUnread } from "@/lib/bot-unread";
 import { remoteFetch } from "@/lib/pwa-config";
 import type { AppState, BotAnnouncement, Group } from "./store";
 
-type SendRead = (path: string, threadId: string, updatedAt: number) => void;
-const sendRead: SendRead = (path, threadId) => {
-  void remoteFetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ threadId }) }).catch(() => {});
+type SendRead = (path: string, threadId: string, updatedAt: number, reason?: "seen") => void;
+const sendRead: SendRead = (path, threadId, _updatedAt, reason) => {
+  void remoteFetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(reason ? { threadId, reason } : { threadId }) }).catch(() => {});
 };
 
 function visibleThreadIds(state: AppState, kind: "bot" | "group", ownerId: string, shown?: string): string[] {
@@ -36,9 +36,10 @@ export function markVisibleGroupThreadsRead(state: AppState, group: Partial<Grou
   const visibleThreads = visibleThreadIds(state, "group", group.id, shown);
   for (const threadId of visibleThreads) {
     const task = group.tasks?.find((candidate) => candidate.threadId === threadId);
+    if (task?.manualUnread) continue;
     if (!task?.unread && (group.tasks || !group.unread)) continue;
     if (task) task.unread = false;
-    post(`/api/groups/${group.id}/read`, threadId, task?.updatedAt ?? 0);
+    post(`/api/groups/${group.id}/read`, threadId, task?.updatedAt ?? 0, "seen");
   }
   group.unread = group.tasks ? group.tasks.some((task) => task.unread) : false;
 }

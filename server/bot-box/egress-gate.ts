@@ -102,6 +102,7 @@ export function openBoxEgressGate(options: EgressGateOptions): Promise<BoxEgress
       lookup: pinnedLookup(verdict.addresses) as never,
     }, (answer) => {
       res.writeHead(answer.statusCode ?? 502, answer.headers);
+      answer.on("error", () => res.destroy());
       answer.pipe(res);
     }));
     res.on("close", () => { if (!res.writableFinished) upstream.destroy(); });

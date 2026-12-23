@@ -208,15 +208,16 @@ jobs:
             "$(command -v pnpm)" exec vitest run server/browser/memory-cgroup.linux.test.ts --reporter=verbose --silent=false
 
   vitest:
-    # Admit the expensive runner fan-out only after the quick checks pass.
-    # A failing preflight still fails the required gates; nothing is waived.
-    needs: static
-    if: contains(needs.static.outputs.jobs, '"vitest"')
+    # Admit the expensive runner fan-out only after the quick checks pass, and
+    # wait for electron-smokes with max-parallel: 2 so macOS runner waves stay
+    # within the 2-runner pool without 15-minute queue cancellations.
+    needs: [static, electron-smokes]
+    if: ${{ !cancelled() && needs.static.result == 'success' && contains(needs.static.outputs.jobs, '"vitest"') }}
     # Full validation runs every portable and host E2E file on macOS. An ordinary PR's
     # bounded Ubuntu core and affected files run in static without adding this job.
     name: vitest (${{ matrix.os }}, ${{ matrix.part }})
     strategy:
-      max-parallel: 5
+      max-parallel: 2
       fail-fast: false
       matrix: ${{ fromJSON(needs.static.outputs.vitest_matrix) }}
     runs-on: ${{ matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.os }}
@@ -734,7 +735,7 @@ jobs:
           retention-days: 7
 
   browser-driver:
-    needs: [static, vitest]
+    needs: [static, vitest, ui-smoke]
     if: ${{ !cancelled() && needs.static.result == 'success' && contains(needs.static.outputs.jobs, '"browser-driver"') }}
     # Advisory, outside the CI gate until it has run green for a while: the
     # omb-cdp S4 conformance suites and the new browser's checklist and viewer
