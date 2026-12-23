@@ -9,6 +9,7 @@ import "./extensions/bridge-builtin";
 import { isEligibleGithubActivityDocument } from "./github-activity-host";
 import { HONGGUO_FRAME_SDK_SOURCE } from "./hongguo-frame-sdk";
 import { normalizeManagedMiniAppSites, type MiniAppSite } from "./mini-app-site";
+import { isEligibleSignpostMiniApp } from "./signpost-frame-bridge";
 
 export const MINI_APP_CSP = [
   "default-src 'none'",
@@ -52,6 +53,7 @@ function buildMiniAppSdkSource(
   roleEditor: boolean,
   actionsMeta: MiniAppSdkActionsMeta = DEFAULT_ACTIONS_META,
   vault = false,
+  signpost = false,
 ): string {
   return `(function () {
   "use strict";
@@ -250,6 +252,11 @@ function buildMiniAppSdkSource(
       pending.delete(message.id);
       if (message.error) actionAnswer.reject(makeAppError(message.error, message.code, message.status));
       else actionAnswer.resolve(message.result);
+    } else if (message.type === "signpost-result" && pending.has(message.id)) {
+      var signpostAnswer = pending.get(message.id);
+      pending.delete(message.id);
+      if (message.error) signpostAnswer.reject(makeAppError(message.error, message.code, message.status));
+      else signpostAnswer.resolve(message.result);
     } else if ((message.type === "query-result" || message.type === "query-batch-result" || message.type === "dashboard-result" || message.type === "site-result" || message.type === "kv-result" || message.type === "vault-result") && pending.has(message.id)) {
       var answer = pending.get(message.id);
       pending.delete(message.id);
@@ -478,6 +485,19 @@ function buildMiniAppSdkSource(
       }
     });
   }
+  if (${signpost ? "true" : "false"}) {
+    base.signpost = Object.freeze({
+      snapshot: function () {
+        return ready.then(function () { return request({ mausMiniApp: 1, type: "signpost-snapshot" }); });
+      },
+      run: function (payload) {
+        if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+          return Promise.reject(makeAppError("Signpost request payload must be an object.", "signpost_invalid_request", 400));
+        }
+        return ready.then(function () { return request({ mausMiniApp: 1, type: "signpost-run", payload: payload }); });
+      }
+    });
+  }
   if (${githubActivity ? "true" : "false"}) {
     base.setSelection = function (selection) {
       return ready.then(function () {
@@ -670,8 +690,9 @@ export function miniAppFrameDocument(document: MiniAppDocument, desktopOpenerAva
     })),
   };
   const vaultEnabled = document.app.status === "active" && document.app.slug === "knowledge-base";
+  const signpostEnabled = isEligibleSignpostMiniApp(document.app);
   const allowedSites = normalizeManagedMiniAppSites(scope);
-  const sdk = buildMiniAppSdkSource(isEligibleGithubActivityDocument(document), managedRelease, allowedSites, scope.hongguo === true, scope.roleEditor === true, actionsMeta, vaultEnabled);
+  const sdk = buildMiniAppSdkSource(isEligibleGithubActivityDocument(document), managedRelease, allowedSites, scope.hongguo === true, scope.roleEditor === true, actionsMeta, vaultEnabled, signpostEnabled);
   const bridgeScripts = miniAppExtensionRegistry.documentScripts({ document })
     .map((script) => `<script>${script}</script>`)
     .join("");

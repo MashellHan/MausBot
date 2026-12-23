@@ -12,7 +12,7 @@ import { createMiniAppRoutes, createMiniAppsInternalRoutes } from "./mini-apps.t
 import { PWA_BRIDGE_SUBPROTOCOL, startPwaBridge } from "../pwa-bridge.ts";
 import { savePwaBridgeConfig } from "../pwa-bridge-config.ts";
 import { ensureMiniApps, MINI_APPS_OWNER } from "../mini-apps/registry.ts";
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { removeTempDir } from "../testing/cleanup.ts";
@@ -1174,6 +1174,109 @@ describe("paired PWA bridge access on Mini App routes", () => {
     } finally {
       db.prepare("DELETE FROM mini_apps WHERE id = ?").run(id);
       removeTempDir(vaultDir);
+    }
+  });
+
+  it("enforces owner-only access on /signpost GET and POST routes and runs whitelisted bridge ops", async () => {
+    const id = "33333333-3333-4333-8333-333333333333";
+    const cliDir = mkdtempSync(join(tmpdir(), "omb-route-signpost-"));
+    mkdirSync(join(cliDir, "src"), { recursive: true });
+    writeFileSync(join(cliDir, "src", "cli.mjs"), "// mock\n", "utf8");
+    const { applicationDatabase } = await import("../message-db.ts");
+    const db = applicationDatabase();
+    ensureMiniApps(db);
+    db.prepare(`
+      INSERT OR REPLACE INTO mini_apps (id, owner_id, slug, title, description, status, revision, template_version, publishers, created_at, updated_at)
+      VALUES (?, ?, 'signpost', 'Signpost', 'Local Signpost', 'active', 1, 1, '[]', 1, 1)
+    `).run(id, MINI_APPS_OWNER);
+    db.prepare(`
+      INSERT OR REPLACE INTO mini_app_versions (app_id, version, doc, title, description, bindings, created_at)
+      VALUES (?, 1, 'doc-sp', 'Signpost', 'Local Signpost', '[]', 1)
+    `).run(id);
+
+    const header = "row_key\tplatform\taccount_no\tconnection\thealth\trenewal\tchecked_at\tsuccess_at\tpending\twaiting\trunning\tunknown_result\tcompleted\talerts\tnext_expiry\tsource_state\tsnapshot_at";
+    const row = "github:catalog\tgithub\t\tcatalog\tunchecked\tunsupported\t\t\t0\t0\t0\t0\t0\t0\t\toffline\t2026-12-23T10:00:00.000Z";
+    const route = createMiniAppRoutes({
+      localEnabled: () => true,
+      tailnetSharingEnabled: () => true,
+      tailnetServedOrigin: () => "https://mac.tailnet.ts.net",
+      signpostLocalDir: cliDir,
+      signpostRunner: {
+        execFile: async (command: string, args: string[]) => {
+          if (command === "gh" && args[0] === "auth") return { ok: true, code: 0, stdout: "ok", stderr: "" };
+          if (command === "gh" && args[0] === "api") return { ok: true, code: 0, stdout: "MashellHan\n", stderr: "" };
+          if (args[1] === "status") return { ok: true, code: 0, stdout: JSON.stringify({ source: "offline", mode: "local", updatedAt: "2026-12-23T10:00:00.000Z", connectionCount: 0, taskCount: 0, openAlertCount: 0 }), stderr: "" };
+          if (args[1] === "dashboard") return { ok: true, code: 0, stdout: `${header}\n${row}\n`, stderr: "" };
+          if (args[1] === "task") return { ok: true, code: 0, stdout: JSON.stringify({ tasks: [] }), stderr: "" };
+          if (args[1] === "notifications") return { ok: true, code: 0, stdout: JSON.stringify({ notifications: [] }), stderr: "" };
+          return { ok: true, code: 0, stdout: JSON.stringify({ connections: [] }), stderr: "" };
+        },
+        spawnDetachedServe: () => {},
+        probeConsoleOverview: async () => ({ online: false }),
+        openBrowserUrl: async () => ({ opened: false }),
+        sleep: async () => {},
+      },
+      apps: {} as never,
+    } as unknown as Parameters<typeof createMiniAppRoutes>[0]);
+
+    const call = async (method: string, path: string, auth: RequestAuth, body?: unknown, remoteAddress = "127.0.0.1") => {
+      let status = 200;
+      let payload: Record<string, unknown> | undefined;
+      const req = {
+        headers: remoteAddress.startsWith("100.") ? { host: "mac.tailnet.ts.net" } : { "x-omb-pwa-bridge": "1" },
+        socket: { remoteAddress },
+      } as unknown as IncomingMessage;
+      const res = { setHeader() {} } as unknown as ServerResponse;
+      await route({
+        req,
+        res,
+        url: new URL(`http://127.0.0.1${path}`),
+        path,
+        method,
+        auth,
+        json: (_r, code, data) => { status = code; payload = data as Record<string, unknown>; },
+        readBody: async () => body,
+      });
+      return { status, body: payload };
+    };
+
+    try {
+      const ownerAuth: RequestAuth = { kind: "loopback", scopes: ["admin"] };
+      const pwaAuth: RequestAuth = {
+        kind: "session",
+        via: "cookie",
+        scopes: ["client"],
+        session: {
+          id: "pwa-sp",
+          tokenHash: "hash-sp",
+          label: "PWA",
+          pwa: true,
+          scopes: ["client"],
+          createdAt: 1,
+          lastSeenAt: 1,
+          expiresAt: Date.now() + 60_000,
+        },
+      };
+
+      expect((await call("GET", `/api/mini-apps/${id}/signpost`, pwaAuth)).status).toBe(403);
+      expect((await call("POST", `/api/mini-apps/${id}/signpost`, pwaAuth, { op: "sync" })).status).toBe(403);
+      expect((await call("DELETE", `/api/mini-apps/${id}/signpost`, ownerAuth)).status).toBe(405);
+
+      const snap = await call("GET", `/api/mini-apps/${id}/signpost`, ownerAuth);
+      expect(snap.status).toBe(200);
+      expect(snap.body?.rows).toHaveLength(1);
+
+      const probed = await call("POST", `/api/mini-apps/${id}/signpost`, ownerAuth, { op: "probe-local-cli", platform: "github" });
+      expect(probed.status).toBe(200);
+      expect(probed.body?.probes).toMatchObject([{ platform: "github", installed: true, authenticated: true }]);
+
+      const rejected = await call("POST", `/api/mini-apps/${id}/signpost`, ownerAuth, { op: "connect", platform: "github", adapter: "github-gh", token: "bad" });
+      expect(rejected.status).toBe(400);
+      expect(rejected.body?.code).toBe("signpost_secret_forbidden");
+    } finally {
+      db.prepare("DELETE FROM mini_app_versions WHERE app_id = ?").run(id);
+      db.prepare("DELETE FROM mini_apps WHERE id = ?").run(id);
+      await removeTempDir(cliDir);
     }
   });
 });
