@@ -9,7 +9,7 @@ import "./extensions/bridge-builtin";
 import { isEligibleGithubActivityDocument } from "./github-activity-host";
 import { HONGGUO_FRAME_SDK_SOURCE } from "./hongguo-frame-sdk";
 import { normalizeManagedMiniAppSites, type MiniAppSite } from "./mini-app-site";
-import { isEligibleSignpostMiniApp } from "./signpost-frame-bridge";
+import { isEligibleSignpostMiniApp } from "./signpost-host";
 
 export const MINI_APP_CSP = [
   "default-src 'none'",
