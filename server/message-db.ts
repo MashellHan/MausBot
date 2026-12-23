@@ -166,7 +166,7 @@ function db(): DatabaseSync {
 
 /** One prepared statement per SQL text for the life of the open database. A connection db() has since replaced (its file
  * went, or the data folder moved) prepares its own, uncached: a cached one would run on the other database. */
-function preparedOn(database: DatabaseSync, sql: string): StatementSync {
+export function preparedOn(database: DatabaseSync, sql: string): StatementSync {
   if (database !== handle) return database.prepare(sql);
   let statement = statements.get(sql);
   if (!statement) statements.set(sql, statement = database.prepare(sql));
@@ -237,7 +237,7 @@ export interface ChatFollowup {
   status: FollowupStatus;
   payload: FollowupPayload;
 }
-export { db as applicationDatabase };
+export { db as applicationDatabase, withApplicationWrite as writeFollowups };
 export function withApplicationWrite<T>(write: (connection: DatabaseSync) => T): T {
   const connection = db();
   if (connection.isTransaction) throw new Error("An application write cannot join another transaction");

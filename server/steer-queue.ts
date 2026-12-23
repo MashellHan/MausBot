@@ -2,6 +2,7 @@
 
 import { newId } from "./contracts.ts";
 import { chatFollowups, saveChatFollowup, settleChatFollowups, type FollowupPayload } from "./message-db.ts";
+import { reorderChatFollowups } from "./followup-reorder.ts";
 import { drainCoalesceHead } from "./admission.ts";
 import { spokenLineFields } from "./live-call-record.ts";
 import { workOriginSchema, type WorkOrigin } from "./peer-provenance.ts";
@@ -120,13 +121,16 @@ const changed = () => {
   }
 };
 
+const isVisibleInSnapshot = (item: QueueEntry["items"][number]): boolean =>
+  item.showInSnapshot === true || (item.showInSnapshot !== false && !item.rowId);
+
 /** Public pending chips only: never expose provider prompts or reply context. `shownSender`: where several people write,
  * whose each chip is. */
 export function queuedSteerSnapshot(ownsThread: (botId: string, threadId: string) => boolean, whyHeld: (threadId: string, reason: SteerQueueReason | undefined) => string | undefined = () => undefined,
   shownSender: (threadId: string, sender: ResolvedSender) => ResolvedSender | undefined = () => undefined): BotQueuedMessages {
   return Object.fromEntries([...queues]
     .filter(([threadId, entry]) => ownsThread(entry.botId, threadId))
-    .map(([threadId, entry]) => [threadId, entry.items.filter((item) => item.showInSnapshot === true || (item.showInSnapshot !== false && !item.rowId)).map((item) => ({
+    .map(([threadId, entry]) => [threadId, entry.items.filter(isVisibleInSnapshot).map((item) => ({
       queueId: item.messageId, text: item.text, ...(item.reason ? { reason: item.reason, why: whyHeld(threadId, item.reason) } : {}),
       ...(item.sender && shownSender(threadId, item.sender) ? { sender: shownSender(threadId, item.sender) } : {}),
     }))]));
@@ -358,6 +362,37 @@ export function queuedSteerSender(botId: string, threadId: string, queueId: stri
   const item = queues.get(threadId)?.botId === botId ? queues.get(threadId)!.items.find((candidate) => candidate.messageId === queueId) : undefined;
   if (!item) return null;
   return item.sender ? { sender: item.sender } : {};
+}
+
+export function queuedSteerSenders(botId: string, threadId: string): Array<{ queueId: string; sender?: ResolvedSender }> | null {
+  const entry = queues.get(threadId);
+  if (!entry || entry.botId !== botId) return null;
+  const visible = entry.items.filter(isVisibleInSnapshot);
+  if (!visible.length) return null;
+  return visible.map((item) => (item.sender ? { queueId: item.messageId, sender: item.sender } : { queueId: item.messageId }));
+}
+
+export function reorderSteeredMessages(botId: string, threadId: string, orderedIds: readonly string[]): boolean {
+  const entry = queues.get(threadId);
+  if (!entry || entry.botId !== botId || !orderedIds.length) return false;
+  const hidden = entry.items.filter((item) => !isVisibleInSnapshot(item));
+  const visible = entry.items.filter(isVisibleInSnapshot);
+  const byId = new Map(visible.map((item) => [item.messageId, item]));
+  const seen = new Set<string>();
+  const front: QueueEntry["items"] = [];
+  for (const id of orderedIds) {
+    if (seen.has(id)) return false;
+    const item = byId.get(id);
+    if (!item) return false;
+    seen.add(id);
+    front.push(item);
+  }
+  const rest = visible.filter((item) => !seen.has(item.messageId));
+  const items = [...hidden, ...front, ...rest];
+  reorderChatFollowups("bot", botId, threadId, items.map((item) => item.messageId));
+  queues.set(threadId, { botId: entry.botId, items });
+  changed();
+  return true;
 }
 
 export function cancelSteeredMessage(botId: string, messageId: string, expectedThreadId?: string): boolean {
