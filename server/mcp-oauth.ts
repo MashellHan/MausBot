@@ -1,6 +1,8 @@
 // Engines never see this, only an Authorization header. Callbacks: one pending sign-in per server, state
 // compared in constant time, single-valued parameters, and a listener that lives only until its last sign-in settles.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { subscribe } from "node:diagnostics_channel";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { isDeepStrictEqual } from "node:util";
 
@@ -151,9 +153,9 @@ export function mcpOAuthRedirectUri(url: string): string {
   return `http://127.0.0.1:${preferredPort(url)}${CALLBACK_PATH}`;
 }
 
-type TokenAuthMethod = "none" | "client_secret_post" | "client_secret_basic";
+export type TokenAuthMethod = "none" | "client_secret_post" | "client_secret_basic";
 
-interface ClientAuth {
+export interface ClientAuth {
   id: string;
   secret?: string;
   method: TokenAuthMethod;
@@ -205,11 +207,25 @@ function resourceField(issuer: string | undefined, resource: string): { resource
   return isMicrosoftIdentityIssuer(issuer) ? {} : { resource };
 }
 
-async function postForm(
+/** Whether a token request reached the wire. Node's fetch (undici) announces each request it creates and the moment its
+ * headers are written; a request created but never written was never seen by the server, whatever ended it (a timeout
+ * while a stalled host was still connecting, say). A fetch that announces nothing is treated as maybe sent. */
+interface Attempt { requests: Set<object>; written: boolean }
+const attempts = new AsyncLocalStorage<Attempt>();
+const open = new Set<Attempt>();
+const unsent = new WeakSet<object>();
+subscribe("undici:request:create", (message) => { attempts.getStore()?.requests.add((message as { request: object }).request); });
+subscribe("undici:client:sendHeaders", (message) => {
+  const { request } = message as { request: object };
+  for (const attempt of open) if (attempt.requests.has(request)) attempt.written = true;
+});
+
+export async function postForm(
   url: string,
   form: Record<string, string>,
   client?: ClientAuth,
   timeoutMs = REQUEST_TIMEOUT_MS,
+  fetchImpl: typeof fetch = fetch,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
   const headers: Record<string, string> = { "content-type": "application/x-www-form-urlencoded", accept: "application/json" };
   const fields = { ...form };
@@ -219,13 +235,23 @@ async function postForm(
     fields.client_id = client.id;
     if (client.method === "client_secret_post" && client.secret) fields.client_secret = client.secret;
   }
-  const response = await fetch(url, {
-    method: "POST",
-    signal: AbortSignal.timeout(timeoutMs),
-    headers,
-    body: new URLSearchParams(fields).toString(),
-    redirect: "error",
-  });
+  const attempt: Attempt = { requests: new Set(), written: false };
+  open.add(attempt);
+  let response: Response;
+  try {
+    response = await attempts.run(attempt, () => fetchImpl(url, {
+      method: "POST",
+      signal: AbortSignal.timeout(timeoutMs),
+      headers,
+      body: new URLSearchParams(fields).toString(),
+      redirect: "error",
+    }));
+  } catch (error) {
+    if (attempt.requests.size > 0 && !attempt.written && typeof error === "object" && error !== null) unsent.add(error);
+    throw error;
+  } finally {
+    open.delete(attempt);
+  }
   let body: Record<string, unknown> = {};
   try {
     const parsed: unknown = await response.json();
@@ -237,7 +263,8 @@ async function postForm(
 
 /** Failures before the connection opened: the request never left, so nothing was presented. */
 const NOT_CONNECTED = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "EHOSTUNREACH", "ENETDOWN", "UND_ERR_CONNECT_TIMEOUT"]);
-function neverSent(error: unknown): boolean {
+export function neverSent(error: unknown): boolean {
+  if (typeof error === "object" && error !== null && unsent.has(error)) return true;
   const code = (error as { cause?: { code?: unknown } } | null)?.cause?.code;
   return typeof code === "string" && NOT_CONNECTED.has(code);
 }
