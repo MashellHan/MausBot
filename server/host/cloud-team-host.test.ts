@@ -46,3 +46,20 @@ describe("whose browser a person's live view shows", () => {
     expect(team.viewerBrowserAudience({ threadId: null, sees: () => true, person: null })).toBe("team");
   });
 });
+describe("room browser previews", () => {
+  const team = host({ id: "team-acme-1", name: "Acme" });
+  const sees = (id: string) => id === "room-chat";
+
+  it("only accepts a matching room and a currently visible thread", () => {
+    expect(team.roomBrowserAudience("launch", "room-chat", sees)).toBe("room:launch");
+    expect(team.roomBrowserAudience("elsewhere", "room-chat", sees)).toBeNull();
+    expect(team.roomBrowserAudience("launch", "room-chat", () => false)).toBeNull();
+  });
+
+  it("never substitutes a private, unknown or shared browser", () => {
+    for (const id of ["ada-chat", "main-chat", "unknown"]) {
+      expect(team.roomBrowserAudience("launch", id, () => true)).toBeNull();
+    }
+    expect(host(null).roomBrowserAudience("launch", "room-chat", sees)).toBeNull();
+  });
+});
