@@ -1,19 +1,12 @@
 import { api, ApiError } from "@/state/store";
 import type { MiniAppDocument, MiniAppState } from "../../../shared/mini-apps";
+import { isEligibleSignpostMiniApp, SIGNPOST_MINI_APP_SLUG } from "./signpost-host";
 
-export const SIGNPOST_MINI_APP_SLUG = "signpost";
+export { isEligibleSignpostMiniApp, SIGNPOST_MINI_APP_SLUG };
 export const SIGNPOST_BRIDGE_TIMEOUT_MS = 30_000;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-export function isEligibleSignpostMiniApp(app: MiniAppDocument["app"]): boolean {
-  return app.status === "active"
-    && app.slug === SIGNPOST_MINI_APP_SLUG
-    && !app.dashboardIdentity
-    && !app.nativeIdentity
-    && !app.shippedTemplateKind;
 }
 
 export function handleVaultFrameMessage(options: {
