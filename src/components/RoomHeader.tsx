@@ -1,3 +1,4 @@
+import { RoomBrowsers } from "./RoomBrowsers";
 import { groupDisplayName } from "@/lib/group-name";
 import type { ReactNode, RefObject } from "react";
 import { ChevronRight, Monitor, Pause, Plus, Search } from "lucide-react";
@@ -183,6 +184,9 @@ export function RoomHeader({
   const remotePwa = isRemotePwaMode();
   const remote = remoteClient || isRemoteClientSession();
   const { dragProps: headerDragProps, noDragStyle: headerNoDragStyle } = useCaptionChrome();
+  const team = useStoreSelector(state => Boolean(state.config?.team));
+  const browsers = team && !remote && !group.dm && roomSpeakerIds(group).length > 0
+    ? <span style={headerNoDragStyle}><RoomBrowsers key={group.id} groupId={group.id} members={members} /></span> : null;
   const faces = memberMauses(group, members, busyPlaceOf(state.groups, state.bots));
   const pinned = (!remotePwa && (
     <PinnedMessagesMenu
@@ -250,7 +254,7 @@ export function RoomHeader({
           </div>
           <div data-roomhead-controls className="flex shrink-0 items-center gap-1.5">
             <ThreadPresenceFaces threadId={group.threadId} />
-            {pinned}
+            {browsers}{pinned}
             {!remotePwa && <button
               ref={membersTriggerRef}
               type="button"
@@ -303,7 +307,7 @@ export function RoomHeader({
           className={cn("flex shrink-0 items-center gap-1.5", !remotePwa && "@max-3xl/roomhead:ml-auto @max-3xl/roomhead:flex-wrap @max-3xl/roomhead:justify-end")}
         >
           <ThreadPresenceFaces threadId={group.threadId} />
-          {pinned}
+          {browsers}{pinned}
           {!remotePwa && <button
             type="button"
             onClick={onToggleFind}
