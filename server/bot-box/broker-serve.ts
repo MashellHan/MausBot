@@ -5,7 +5,7 @@ import { request as httpsRequest } from "node:https";
 import { unsendableHeader, unusableCredentialBody } from "./broker-headers.ts";
 import { MAX_REFUSABLE_CALL_BYTES, refusedCallAnswer } from "./broker-mcp-refusal.ts";
 import { MCP_SSE_POST_PREFIX, McpSseEndpointError, rewriteMcpSseEndpoint } from "./broker-mcp-sse.ts";
-import { forwardableHeaders, relayableHeaders, sameOrigin, upstreamUrl } from "./broker-shared.ts";
+import { destroyUpstreamOnClose, forwardableHeaders, pipeUpstreamAnswer, relayableHeaders, sameOrigin, upstreamUrl } from "./broker-shared.ts";
 import type { BrokerGrant } from "./broker.ts";
 
 export interface ServeBrokerGrantInput {
@@ -82,11 +82,10 @@ export function serveBrokerGrant(input: ServeBrokerGrantInput): void {
         res.writeHead(502, { "content-type": "application/json", "cache-control": "no-store" })
           .end(JSON.stringify({ error: "mcp_sse_endpoint_refused", message: error.message }));
       });
-      answer.once("error", () => { rewritten.destroy(); res.destroy(); });
-      answer.pipe(rewritten).pipe(res);
+      pipeUpstreamAnswer(answer, res, rewritten);
       return;
     }
-    answer.pipe(res);
+    pipeUpstreamAnswer(answer, res);
   };
   // Legacy SSE clients read RPC replies on the GET stream and discard successful POST response bodies.
   const mcpServer = req.method === "POST" && !ssePost ? grant.mcpServer : undefined;
@@ -112,5 +111,5 @@ export function serveBrokerGrant(input: ServeBrokerGrantInput): void {
   input.onForwarded?.();
   forwarded.on("error", () => { if (!res.headersSent) res.writeHead(502, { "content-type": "application/json" }).end(JSON.stringify({ error: "upstream_unreachable" })); else res.destroy(); });
   req.pipe(forwarded);
-  res.on("close", () => forwarded.destroy());
+  destroyUpstreamOnClose(res, forwarded);
 }

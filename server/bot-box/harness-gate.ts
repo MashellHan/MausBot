@@ -5,6 +5,7 @@
 import { createServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 import { guardedHandler } from "./broker-headers.ts";
+import { destroyUpstreamOnClose, pipeUpstreamAnswer } from "./broker-shared.ts";
 
 export const HARNESS_GATE_PREFIX = "/api/internal/";
 
@@ -57,14 +58,14 @@ export function openHarnessGate(options: HarnessGateOptions): Promise<HarnessGat
       const out: Record<string, string | string[]> = {};
       for (const [name, value] of Object.entries(answer.headers)) if (value !== undefined && !HOP_BY_HOP.has(name)) out[name] = value;
       res.writeHead(answer.statusCode ?? 502, out);
-      answer.pipe(res);
+      pipeUpstreamAnswer(answer, res);
     });
     upstream.on("error", () => {
       if (!res.headersSent) res.writeHead(502, { "content-type": "application/json" }).end(JSON.stringify({ error: "harness_unreachable" }));
       else res.destroy();
     });
     req.pipe(upstream);
-    res.on("close", () => upstream.destroy());
+    destroyUpstreamOnClose(res, upstream);
   }));
   server.on("connection", (socket) => {
     sockets.add(socket);

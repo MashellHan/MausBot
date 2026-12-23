@@ -1,7 +1,7 @@
 import { createServer, request, type Server } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { createConnection } from "node:net";
+import { createConnection, createServer as createNetServer, type AddressInfo } from "node:net";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -181,6 +181,41 @@ linuxBox("the credential broker", () => {
       grants: { "mcp-notion": { upstream: "http://127.0.0.1:9", headers: { authorization: "Bearer wrong-bot" } } },
     })).toBe(false);
     expect(broker.lookup(second.token, "mcp-notion")).toMatchObject({ ok: true, grant: { headers: { authorization: "Bearer rotated-2" } } });
+  });
+
+  it("closes the downstream response when an upstream chunked SSE stream ends with a truncated FIN", async () => {
+    await start();
+    const raw = createNetServer((sock) => {
+      sock.once("data", () => {
+        const chunk = "event: message_start\ndata: {}\n\n";
+        sock.write(
+          "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n" +
+            `${Buffer.byteLength(chunk).toString(16)}\r\n${chunk}\r\n`,
+          () => sock.end(),
+        );
+      });
+    });
+    await new Promise<void>((resolve) => raw.listen(0, "127.0.0.1", resolve));
+    try {
+      const port = (raw.address() as AddressInfo).port;
+      const minted = broker.mintForProcess({ grants: { anthropic: { upstream: `http://127.0.0.1:${port}`, headers: { "x-api-key": REAL_KEY } } } });
+      const outcome = await new Promise<{ status: number; complete: boolean; body: string }>((resolve, reject) => {
+        const req = request({ socketPath: broker.socketPath, path: `/b/${minted.token}/anthropic/stream`, method: "GET" }, (res) => {
+          let body = "";
+          res.on("data", (c) => { body += c; });
+          res.on("error", () => {});
+          res.once("close", () => resolve({ status: res.statusCode ?? 0, complete: res.complete, body }));
+        });
+        req.on("error", () => {});
+        req.setTimeout(3_000, () => reject(new Error("downstream hung on truncated upstream FIN")));
+        req.end();
+      });
+      expect(outcome.status).toBe(200);
+      expect(outcome.body).toContain("event: message_start");
+      expect(outcome.complete).toBe(false);
+    } finally {
+      await new Promise<void>((resolve) => raw.close(() => resolve()));
+    }
   });
 });
 

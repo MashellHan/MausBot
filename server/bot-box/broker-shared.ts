@@ -1,4 +1,5 @@
-import type { IncomingMessage } from "node:http";
+import type { ClientRequest, IncomingMessage, ServerResponse } from "node:http";
+import type { Duplex } from "node:stream";
 
 /** The header a client sends its token in at `/g/<grant>`, where the token is kept out of the address (git writes the
  * address it fetched from into its own records: merge messages, FETCH_HEAD, error text). */
@@ -41,4 +42,26 @@ export function upstreamUrl(upstream: string, path: string, query: string): URL 
 /** Same scheme, host and port as the grant's configured upstream. */
 export function sameOrigin(url: URL, upstream: string): boolean {
   try { const configured = new URL(upstream); return url.protocol === configured.protocol && url.origin === configured.origin; } catch { return false; }
+}
+
+/** Propagates upstream errors and premature FIN (`!answer.complete`) to `res`, avoiding a hung downstream response. */
+export function pipeUpstreamAnswer(answer: IncomingMessage, res: ServerResponse, extra?: Duplex): void {
+  const abort = () => {
+    extra?.destroy();
+    if (!res.writableEnded) res.destroy();
+  };
+  answer.once("error", abort);
+  answer.once("aborted", abort);
+  answer.once("close", () => {
+    if (!answer.complete) abort();
+  });
+  if (extra) answer.pipe(extra).pipe(res);
+  else answer.pipe(res);
+}
+
+/** Tears down an in-flight upstream request when the client disconnects before the response finishes. */
+export function destroyUpstreamOnClose(res: ServerResponse, upstream: ClientRequest): void {
+  res.once("close", () => {
+    if (!res.writableFinished) upstream.destroy();
+  });
 }
