@@ -161,6 +161,10 @@ export default async function afterPack(context) {
     await verifyBrowserBundle(browserRoot, `${context.electronPlatformName}-${arch}`);
   }
   await validateDuckdb(resources, context.electronPlatformName, arch, Boolean(context.packager));
+  if (context.electronPlatformName === "win32") {
+    const { buildWindowsLauncher, windowsLauncherPath } = await import("../server/browser/chrome/wrapper.ts");
+    await buildWindowsLauncher(windowsLauncherPath(resources));
+  }
   if (context.electronPlatformName === "darwin") await thinMacPlatformTools(resources, arch);
   if (context.electronPlatformName === "win32") await validateWindowsCua(resources, Boolean(context.packager));
 

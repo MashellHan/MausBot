@@ -25,6 +25,7 @@ import type { Tab } from "../tabs.ts";
 import { ACCEPT_OF, chooseOption, cursorAt, editableAt, selectAt, type SelectPopup } from "./popups.ts";
 import { DrawnView, type FrameMetadata } from "./drawn-view.ts"; import { answerPick, type PagePick } from "./pick.ts";
 import { ViewerHold } from "./hold.ts";
+import { configureScreencast } from "./screencast.ts";
 import { fitsScreen, MIN_WINDOW_WIDTH, requestedSize, VIEWPORT_PRESETS, viewportFor, ZOOM_LIMITS, zoomedLayout, type ViewportSetting } from "./viewport.ts";
 
 /** Chromium keeps three frames unacknowledged, so acking 100 ms after arrival caps a viewer near 30 fps. */
@@ -33,7 +34,6 @@ export const SETTLE_MS = 200;
 /** Only scrolling sends reduced frames; an animation stays sharp. */
 const MOTION_FRAMES = 4;
 const MOTION_WINDOW_MS = 300;
-const MOTION_QUALITY = 50;
 /** The largest frame a viewer may ask for, in device pixels. */
 export const FRAME_CAP_LIMITS = { maxWidth: 7680, maxHeight: 4320 } as const;
 const AGENT_CURSOR_MOVE_MS = 160;
@@ -141,6 +141,7 @@ export class Viewer {
   #recent: number[] = [];
   #settle: ReturnType<typeof setTimeout> | null = null;
   #frameSeen = false;
+  #casting = false;
   #paused = 0;
   #hidden = false;
   scrolledAt = 0;
@@ -220,6 +221,7 @@ export class Viewer {
     this.#settle = null;
     this.#motion = false;
     this.#recent = [];
+    this.#casting = false;
     if (!session || session.detached) return;
     await session.send("Page.stopScreencast").catch(() => {});
     await this.#hub.host.browser()?.detachSession(session);
@@ -230,13 +232,8 @@ export class Viewer {
     const session = this.#session;
     this.#params = this.#params.then(async () => {
       if (!session || session !== this.#session || session.detached || this.#paused > 0 || this.#hidden || this.closed) return;
-      await session.send("Page.stopScreencast").catch(() => {});
-      await session.send("Page.startScreencast", {
-        format: "jpeg",
-        quality: scale < 1 ? Math.min(this.options.quality, MOTION_QUALITY) : this.options.quality,
-        maxWidth: Math.max(1, Math.round(this.options.maxWidth * scale)),
-        maxHeight: Math.max(1, Math.round(this.options.maxHeight * scale)),
-      }).catch(() => {});
+      const started = await configureScreencast(session, this.#casting, this.options, scale);
+      if (session === this.#session && !this.#paused && !this.#hidden && !this.closed) this.#casting = started;
     });
     return this.#params;
   }
@@ -244,6 +241,7 @@ export class Viewer {
   /** Stops the screencast while a scaled capture renders: it would show up in it. */
   pause(): Promise<void> {
     this.#paused++;
+    this.#casting = false;
     const session = this.#session;
     this.#params = this.#params.then(() => session?.send("Page.stopScreencast").then(() => undefined, () => undefined));
     return this.#params;
@@ -259,6 +257,7 @@ export class Viewer {
     if (hidden === this.#hidden) return;
     this.#hidden = hidden;
     if (hidden) {
+      this.#casting = false;
       const session = this.#session;
       this.#params = this.#params.then(() => session?.send("Page.stopScreencast").then(() => undefined, () => undefined));
       await this.#params;
@@ -269,7 +268,9 @@ export class Viewer {
   }
 
   #frame(session: CdpSession, params: Params): void {
-    if (session !== this.#session) {
+    // A held-away viewer must not see new page pictures even while a pending reconfiguration or in-flight Chromium
+    // frames keep arriving: acknowledge them without pushing instead of relying on the stop to land first.
+    if (session !== this.#session || this.#hidden) {
       void session.send("Page.screencastFrameAck", { sessionId: params.sessionId }).catch(() => {});
       return;
     }
