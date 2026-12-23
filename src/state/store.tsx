@@ -424,7 +424,7 @@ export interface InstanceInfo extends InstanceEndpointInfo {
   aiTest?: import("../../shared/ai-ranking").AiTestState;
   /** Why it didn't answer, in plain words, when it said (signed out, a used-up limit…). */
   aiTestError?: string;
-  models: { default: string; options: Array<{ id: string; label: string; custom?: boolean; loaded?: boolean; provider?: string; providerRoute?: import("../../shared/model-provider-route").ModelProviderRoute; effortLevels?: readonly EffortLevel[]; protocolUnsupported?: true; variants?: ModelVariantOption[]; contextWindow?: number; orgBlocked?: true; needsCliUpdate?: string; older?: true; local?: import("../../shared/local-model").LocalModelFacts }> };
+  models: { default: string; options: Array<{ id: string; label: string; custom?: boolean; loaded?: boolean; provider?: string; providerRoute?: import("../../shared/model-provider-route").ModelProviderRoute; effortLevels?: readonly EffortLevel[]; protocolUnsupported?: true; variants?: ModelVariantOption[]; contextWindow?: number; orgBlocked?: true; needsCliUpdate?: string; older?: true; imageInput?: false; local?: import("../../shared/local-model").LocalModelFacts }> };
   capabilities?: {
     computerMcp?: boolean;
     agentsMcp?: boolean;

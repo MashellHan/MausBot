@@ -14,7 +14,9 @@ const fixture = vi.hoisted(() => {
     find: vi.fn(),
     copy: vi.fn(async (_markdown: string) => true),
     download: vi.fn(),
+    downloadJson: vi.fn(),
     format: vi.fn((input: { title: string; isGroup?: boolean }) => `# ${input.title}${input.isGroup ? " (room)" : ""}`),
+    formatJson: vi.fn((input: { title: string; isGroup?: boolean }) => JSON.stringify({ title: input.title, isGroup: Boolean(input.isGroup) })),
   };
 });
 vi.mock("@/state/store", async (importOriginal) => {
@@ -29,8 +31,10 @@ vi.mock("@/lib/chat-find", () => ({ requestChatFind: fixture.find, useChatFindOp
 vi.mock("@/lib/export-transcript", () => ({
   copyTranscriptToClipboard: fixture.copy,
   downloadMarkdownTranscript: fixture.download,
+  downloadJsonTranscript: fixture.downloadJson,
   formatTranscriptMarkdown: fixture.format,
-  slugifyTranscriptFilename: (title: string) => title.toLowerCase().replace(/\s+/g, "-"),
+  formatTranscriptJson: fixture.formatJson,
+  slugifyTranscriptFilename: (title: string, _date?: Date, ext = "md") => `${title.toLowerCase().replace(/\s+/g, "-")}${ext === "json" ? ".json" : ""}`,
 }));
 vi.mock("./SidebarPopoverMenu", async (importOriginal) => ({
   ...await importOriginal<typeof import("./SidebarPopoverMenu")>(),
@@ -66,7 +70,9 @@ beforeEach(() => {
   fixture.find.mockClear();
   fixture.copy.mockClear();
   fixture.download.mockClear();
+  fixture.downloadJson.mockClear();
   fixture.format.mockClear();
+  fixture.formatJson.mockClear();
 });
 
 describe("RoomMoreMenu, the Room panel's round ⋯", () => {
@@ -82,9 +88,9 @@ describe("RoomMoreMenu, the Room panel's round ⋯", () => {
   });
 
   it("offers find, threads, share and the time per turn, and usage once the room has some", () => {
-    expect(menuOf(room()).items.map((entry) => entry.key)).toEqual(["find", "new-thread", "threads", "copy", "download", "turn-limit"]);
+    expect(menuOf(room()).items.map((entry) => entry.key)).toEqual(["find", "new-thread", "threads", "copy", "download", "download-json", "turn-limit"]);
     const used = room({ usage: { input: 1200, output: 300, costUsd: 0.42, turns: 2 } });
-    expect(menuOf(used).items.map((entry) => entry.key)).toEqual(["find", "new-thread", "threads", "copy", "download", "turn-limit", "usage"]);
+    expect(menuOf(used).items.map((entry) => entry.key)).toEqual(["find", "new-thread", "threads", "copy", "download", "download-json", "turn-limit", "usage"]);
     expect(menuOf(room()).items.find((entry) => entry.key === "new-thread")).toMatchObject({ label: "New thread", heading: "Threads", separatorBefore: true });
     expect(menuOf(room()).items.find((entry) => entry.key === "copy")).toMatchObject({ label: "Copy as Markdown", heading: "Share", separatorBefore: true });
   });
@@ -113,7 +119,7 @@ describe("RoomMoreMenu, the Room panel's round ⋯", () => {
 
   it("leaves the thread items to the sidebar when it shows threads, and All threads out with one thread", () => {
     fixture.threadsShown = true;
-    expect(menuOf(room()).items.map((entry) => entry.key)).toEqual(["find", "copy", "download", "turn-limit"]);
+    expect(menuOf(room()).items.map((entry) => entry.key)).toEqual(["find", "copy", "download", "download-json", "turn-limit"]);
     fixture.threadsShown = false;
     expect(menuOf(room({ tasks: [task("launch", "Launch plan", 3)] })).items.map((entry) => entry.key)).not.toContain("threads");
   });
@@ -125,8 +131,11 @@ describe("RoomMoreMenu, the Room panel's round ⋯", () => {
     expect(fixture.copy).toHaveBeenCalledWith("# Desk HQ (room)");
     item(room(), "download").onSelect();
     expect(fixture.download).toHaveBeenCalledWith("desk-hq", "# Desk HQ (room)");
+    item(room(), "download-json").onSelect();
+    expect(fixture.downloadJson).toHaveBeenCalledWith("desk-hq.json", '{"title":"Desk HQ","isGroup":true}');
     expect(item(room({ messages: [] }), "copy").disabled).toBe(true);
     expect(item(room({ messages: [] }), "download").disabled).toBe(true);
+    expect(item(room({ messages: [] }), "download-json").disabled).toBe(true);
   });
 
   it("sets the conversation's time per turn from a submenu, as the header's turn limit does", () => {
