@@ -131,11 +131,12 @@ export function replyAttachmentGroup(text: string, attachments: readonly Message
   return { images: attached.images, files, delivered, originals: attached.originals };
 }
 
-export function MessageAttachmentGallery({ text, attachments = NO_GENERATED_ATTACHMENTS, message, eager, className }: {
+export function MessageAttachmentGallery({ text, attachments = NO_GENERATED_ATTACHMENTS, message, eager, beneath, className }: {
   text: string;
   attachments?: readonly MessageAttachmentEntry[];
   message: MessageAttachmentContext;
   eager?: boolean;
+  beneath?: boolean;
   className?: string;
 }) {
   const attached = useMemo(() => splitMessageAttachments(attachments), [attachments]);
@@ -143,7 +144,7 @@ export function MessageAttachmentGallery({ text, attachments = NO_GENERATED_ATTA
     () => [...attached.files, ...collectMessageFiles(text, [...attached.images, ...attached.files.map((file) => file.path)])],
     [text, attached],
   );
-  return <AttachmentGallery images={attached.images} files={files} originals={attached.originals} message={message} eager={eager} className={className} />;
+  return <AttachmentGallery images={attached.images} files={files} originals={attached.originals} message={message} eager={eager} beneath={beneath} className={className} />;
 }
 
 const MEDIA_STALL_MS = 15_000;

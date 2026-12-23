@@ -1,5 +1,5 @@
-import { ChevronRight } from "lucide-react";
-import type { ReactNode } from "react";
+import { ChevronRight, Paperclip } from "lucide-react";
+import { useId, useState, type ReactNode } from "react";
 import type { Bot, Message } from "@/state/store";
 import { handoffResult } from "@/lib/handoff-result";
 import { t } from "@/lib/i18n";
@@ -7,28 +7,80 @@ import { cn } from "@/lib/cn";
 import { BotAvatar } from "./Avatar";
 import { MessageAttachmentGallery } from "./AttachmentGallery";
 
-/** The files a hand-off passed to a teammate, or a teammate returned with its result, under the row that says so. */
+function nonAudioAttachments(message: Message) {
+  return (message.attachments ?? []).filter((attachment) => attachment.kind !== "audio");
+}
+
+/** The files a hand-off passed to a teammate, or a teammate returned with its result. */
 function HandoffFiles({ message, threadId }: { message: Message; threadId?: string }) {
-  if (!threadId || !message.attachments?.some((attachment) => attachment.kind !== "audio")) return null;
-  return <div data-handoff-files className="max-w-[min(38rem,100%)] px-1"><MessageAttachmentGallery text="" attachments={message.attachments} message={{ threadId, messageId: message.id }} className="mb-0" /></div>;
+  if (!threadId || !nonAudioAttachments(message).length) return null;
+  return (
+    <div data-handoff-files className="max-w-[min(38rem,100%)]">
+      <MessageAttachmentGallery text="" attachments={message.attachments} message={{ threadId, messageId: message.id }} beneath className="mt-0" />
+    </div>
+  );
+}
+
+/** Compact single-line request strip: keeps the hand-off pill, status, file badge and done-when on one line.
+ * Expanding the badge/done-when reveals the full file chips and criteria without vertically bloating the transcript. */
+function HandoffRequestRow({ message, threadId, children }: { message: Message; threadId?: string; children: ReactNode }) {
+  const attached = threadId ? nonAudioAttachments(message) : [];
+  const doneWhen = message.doneWhen?.trim();
+  const [expanded, setExpanded] = useState(false);
+  const detailsId = useId();
+  if (!attached.length && !doneWhen) return <div className="flex justify-start">{children}</div>;
+  const fileLabel = attached.length === 1
+    ? (attached[0]!.name || t("attach.gallerySingle"))
+    : t("attach.galleryCount", { count: attached.length });
+  const doneWhenText = doneWhen ? t("chat.handoffDoneWhen", { criteria: doneWhen }) : null;
+  return (
+    <div data-handoff-compact className="flex max-w-full flex-col items-start gap-1">
+      <div className="flex min-w-0 max-w-full items-center gap-2">
+        <span className="shrink-0">{children}</span>
+        {attached.length > 0 && (
+          <button
+            type="button"
+            data-handoff-files-badge
+            aria-expanded={expanded}
+            aria-controls={detailsId}
+            onClick={() => setExpanded((open) => !open)}
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-hairline/40 bg-panel px-2 py-0.5 text-[11px] text-ink-secondary transition-colors motion-reduce:transition-none hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
+          >
+            <Paperclip size={11} aria-hidden="true" />
+            <span className="max-w-[160px] truncate">{fileLabel}</span>
+            <ChevronRight size={11} className={cn("shrink-0 transition-transform motion-reduce:transition-none", expanded && "rotate-90")} aria-hidden="true" />
+          </button>
+        )}
+        {doneWhenText && (
+          <button
+            type="button"
+            data-handoff-done-when
+            title={doneWhen}
+            aria-expanded={expanded}
+            aria-controls={detailsId}
+            onClick={() => setExpanded((open) => !open)}
+            className="min-w-0 max-w-[min(24rem,42vw)] truncate rounded text-left text-[12px] text-ink-tertiary hover:text-ink-secondary focus-visible:outline-2 focus-visible:outline-focus"
+          >
+            {doneWhenText}
+          </button>
+        )}
+      </div>
+      <div id={detailsId} hidden={!expanded} className="flex max-w-full flex-col items-start gap-1 pl-1">
+        {attached.length > 0 && <HandoffFiles message={message} threadId={threadId} />}
+        {doneWhenText && expanded && (
+          <p className="max-w-[min(38rem,100%)] text-[12px] leading-5 text-ink-secondary break-words">
+            {doneWhenText}
+          </p>
+        )}
+      </div>
+    </div>
+  );
 }
 
 export function HandoffReply({ message, threadId, children }: { message: Message; threadId?: string; children: ReactNode }) {
-  const files = <HandoffFiles message={message} threadId={threadId} />;
   const result = handoffResult(message);
-  const doneWhen = message.doneWhen?.trim();
-  if (doneWhen) {
-    return (
-      <div className="flex flex-col items-start gap-1">
-        {children}
-        {files}
-        <p data-handoff-done-when className="max-w-[min(38rem,100%)] truncate px-3 text-[12px] text-ink-secondary" title={doneWhen}>
-          {t("chat.handoffDoneWhen", { criteria: doneWhen })}
-        </p>
-      </div>
-    );
-  }
-  if (!result) return message.attachments?.length ? <div className="flex flex-col items-start gap-1">{children}{files}</div> : <div className="flex justify-start">{children}</div>;
+  if (!result) return <HandoffRequestRow message={message} threadId={threadId}>{children}</HandoffRequestRow>;
+  const files = <HandoffFiles message={message} threadId={threadId} />;
   return (
     <div className="flex flex-col items-start gap-1" data-handoff-reply={message.roomRequest?.id}>
       {children}
