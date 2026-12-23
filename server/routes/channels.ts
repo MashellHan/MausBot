@@ -340,14 +340,28 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
     }
     m = path.match(/^\/api\/groups\/([\w-]+)\/read$/);
     if (m && method === "POST") {
+      const body = await readBody(req);
       const room = store.group(m[1]);
       if (!room) return json(res, 404, { error: "no such room" });
-      const body = await readBody(req);
+      if (body?.unread === true) {
+        const { threadId } = body;
+        if (room.dm || typeof threadId !== "string" || body.threadIds !== undefined) return json(res, 400, { error: "expected one room thread" });
+        if (!store.groupTaskByThread(room.id, threadId)) return json(res, 404, { error: "no such channel task" });
+        const personal = deps.personMarkRoom?.(auth, room, true, threadId);
+        if (personal) return json(res, 200, { group: personal });
+        const group = store.markGroupThreadUnread(room.id, threadId, true, undefined, true)!;
+        broadcast({ kind: "group", group: publicGroupState(group) });
+        return json(res, 200, { group: own(publicGroupState(group)) });
+      }
       const threadId = body?.threadId ?? room.threadId;
       if (typeof threadId !== "string" || (room.dm
         ? threadId !== room.threadId
         : !store.groupTaskByThread(room.id, threadId))) {
         return json(res, 404, { error: "no such channel task" });
+      }
+      if (!room.dm && body?.reason === "seen") {
+        const group = own(publicGroupState(room));
+        if (group.tasks?.some((task) => task.threadId === threadId && task.manualUnread)) return json(res, 200, { group });
       }
       sawThread(threadId);
       deps.threadRead?.(auth, threadId);

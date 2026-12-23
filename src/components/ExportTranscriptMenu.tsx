@@ -7,10 +7,13 @@ import { useMenuPress } from "./menu-press";
 import { t } from "@/lib/i18n";
 import {
   copyTranscriptToClipboard,
+  downloadJsonTranscript,
   downloadMarkdownTranscript,
+  formatTranscriptJson,
   formatTranscriptMarkdown,
   slugifyTranscriptFilename,
 } from "@/lib/export-transcript";
+import { conversationTranscript, type TranscriptFormat } from "@/lib/conversation-transcript";
 import type { Message } from "@/state/store";
 import { MENU_HEADING, MENU_SHEET } from "./menu-recipe";
 
@@ -19,6 +22,9 @@ export interface ExportTranscriptMenuProps {
   messages: readonly Message[];
   botName?: string;
   isGroup?: boolean;
+  threadId?: string;
+  hasMore?: boolean;
+  activeLeafId?: string | null;
   className?: string;
 }
 
@@ -27,6 +33,9 @@ export function ExportTranscriptMenu({
   messages,
   botName,
   isGroup = false,
+  threadId,
+  hasMore,
+  activeLeafId,
   className,
 }: ExportTranscriptMenuProps) {
   const [open, setOpen] = useState(false);
@@ -66,15 +75,22 @@ export function ExportTranscriptMenu({
 
   const hasMessages = messages && messages.length > 0;
 
+  const buildTranscript = (format: TranscriptFormat = "markdown"): string | Promise<string> => {
+    const base = { title, messages, botName, isGroup };
+    if (threadId && hasMore) {
+      return conversationTranscript({ ...base, threadId, hasMore, activeLeafId, format });
+    }
+    return format === "json" ? formatTranscriptJson(base) : formatTranscriptMarkdown(base);
+  };
+
   const handleCopy = async () => {
     if (!hasMessages) return;
-    const markdown = formatTranscriptMarkdown({
-      title,
-      messages,
-      botName,
-      isGroup,
-    });
-    const success = await copyTranscriptToClipboard(markdown);
+    let success = false;
+    try {
+      success = await copyTranscriptToClipboard(buildTranscript("markdown"));
+    } catch {
+      success = false;
+    }
     setCopyFailed(!success);
     if (success) {
       setCopied(true);
@@ -83,17 +99,18 @@ export function ExportTranscriptMenu({
     }
   };
 
-  const handleDownload = () => {
+  const handleDownload = (format: TranscriptFormat) => {
     if (!hasMessages) return;
-    const markdown = formatTranscriptMarkdown({
-      title,
-      messages,
-      botName,
-      isGroup,
-    });
-    const filename = slugifyTranscriptFilename(title);
-    downloadMarkdownTranscript(filename, markdown);
-    setOpen(false);
+    const content = buildTranscript(format);
+    const save = (text: string) => {
+      const ext = format === "json" ? "json" : "md";
+      const filename = slugifyTranscriptFilename(title, new Date(), ext);
+      if (format === "json") downloadJsonTranscript(filename, text);
+      else downloadMarkdownTranscript(filename, text);
+      setOpen(false);
+    };
+    if (typeof content === "string") save(content);
+    else void content.then(save).catch(() => setOpen(false));
   };
 
   return (
@@ -155,11 +172,21 @@ export function ExportTranscriptMenu({
               <button
                 type="button"
                 role="menuitem"
-                onClick={handleDownload}
+                onClick={() => handleDownload("markdown")}
                 className="ui-menu-row text-ink"
               >
                 <Download size={16} className="shrink-0 text-ink-secondary" />
                 <span className="flex-1 truncate">{t("chat.export.download")}</span>
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => handleDownload("json")}
+                className="ui-menu-row text-ink"
+              >
+                <Download size={16} className="shrink-0 text-ink-secondary" />
+                <span className="flex-1 truncate">{t("chat.export.downloadJson")}</span>
               </button>
             </>
           )}
