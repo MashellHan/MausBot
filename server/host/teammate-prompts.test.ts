@@ -117,3 +117,33 @@ describe("what a Chief is told about its teammates' questions", () => {
     expect(told.slice(told.indexOf("]. "))).not.toContain("Keep the old page?");
   });
 });
+
+describe("outstanding work prompt", () => {
+  it("includes live worker title, botId and step-plan summary for running assignments", () => {
+    const prompts = createTeammatePrompts({
+      store: { bots: [chief, teammate], bot: (id: string) => (id === teammate.id ? teammate : chief) },
+      outstandingDirect: () => [
+        { id: "req-1", rootId: "req-1", parentId: "root", botId: teammate.id, threadId: "t-worker-1", text: "Build dashboard", status: "running" },
+        { id: "req-2", rootId: "req-2", parentId: "root", botId: chief.id, threadId: "t-worker-2", text: "Re-pick Guangxi photos", status: "queued" },
+      ] as never,
+      openPersonCard: () => undefined,
+      queuedStatus: () => "queued behind 1 active thread",
+      planSummary: (threadId) => (threadId === "t-worker-1" ? "2/4 · Building dashboard" : "1/3 · Stale"),
+      threadTitle: (_botId, threadId) => (threadId === "t-worker-1" ? "Auth Dashboard" : "Guangxi Photos"),
+      isUnattended: () => false,
+      fullAccess: () => false,
+      startedOutside: () => false,
+      asksActingPerson: () => () => true,
+      guestDriven: () => false,
+      confined: () => false,
+      readableFrom: () => () => true,
+      waitingForPerson: () => [],
+    });
+    const text = prompts.outstanding("t-main");
+    expect(text).toContain('"title":"Auth Dashboard"');
+    expect(text).toContain('"botId":"mira"');
+    expect(text).toContain('"plan":"2/4 · Building dashboard"');
+    expect(text).toContain('"title":"Guangxi Photos"');
+    expect(text).not.toContain("Stale");
+  });
+});

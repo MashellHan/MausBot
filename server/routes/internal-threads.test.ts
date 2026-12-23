@@ -46,6 +46,24 @@ describe("list_threads on a queued handoff", () => {
     expect(running).not.toHaveProperty("waiting");
   });
 
+  it("includes live planSummary only for running or waiting-on-you threads", async () => {
+    const route = createInternalThreadRoutes({
+      store: { bot: (id: string) => [lead, ops].find((bot) => bot.id === id), bots: [lead, ops], tasks: (id: string) => tasks[id] ?? [] } as never,
+      coordinator: { requestedFrom: () => [], awaitingAnswer: () => false, activeDirect: () => false, active: () => [], releaseParkedIn: () => {},
+        threadActivity: () => ({ awaitingAnswer: new Set(), activeDirect: new Set(), queued: new Map() }) },
+      from: ops, fromThreadId: "t-own", ownsThread: () => true, shown: () => true,
+      threadBusy: (_bot, threadId) => threadId === "t-ops-busy", queuedThreadPosition: () => null,
+      queuedReason: () => "",
+      planSummary: (threadId) => `1/3 · ${threadId}`,
+      personRequestedWithdrawal: () => true, samePerson: () => true, waitingForPerson: () => false, stopWaiting: async () => {},
+      readBody: async () => ({}),
+    });
+    let body: { threads: Array<Record<string, unknown>> } | undefined;
+    await route({ res: {}, path: "/api/internal/threads", method: "GET", json: (_res: unknown, _status: number, value: never) => { body = value; } } as never);
+    expect(body!.threads.find((row) => row.threadId === "t-ops-busy")).toMatchObject({ state: "running", planSummary: "1/3 · t-ops-busy" });
+    expect(body!.threads.find((row) => row.threadId === "t-ops-new")).not.toHaveProperty("planSummary");
+  });
+
   it("only looks up live state for the 100 threads returned", async () => {
     const many = Array.from({ length: 130 }, (_, index) => ({ ...task(`t-${index}`, `Event ${index}`), createdAt: index }));
     const lookedUp = new Set<string>();

@@ -15,6 +15,8 @@ interface ThreadRow {
   unread: boolean; openedAt: number; delegationId?: string; own: boolean;
   /** Why a queued handoff hasn't started (host/queued-reason.ts). */
   waiting?: string;
+  /** Live step-plan progress summary while the thread is running (e.g. "2/5 · Review photos"). */
+  planSummary?: string;
   openedBy?: string;
 }
 
@@ -38,6 +40,7 @@ export function createInternalThreadRoutes(deps: {
   queuedThreadPosition(botId: string, threadId: string): number | null;
   /** `showTitle`: the caller is the receiver, so its own busy threads it may see can be named. */
   queuedReason(node: HandoffView, showTitle?: (threadId: string) => boolean): string;
+  planSummary?(threadId: string): string | undefined;
   personRequestedWithdrawal(): boolean;
   samePerson(threadId: string): boolean;
   waitingForPerson(threadId: string): boolean;
@@ -89,10 +92,12 @@ export function createInternalThreadRoutes(deps: {
           : deps.queuedThreadPosition(bot.id, task.threadId) !== null || activity.activeDirect.has(task.threadId) ? "queued"
           : task.closedBy ? "closed" : "idle";
         const node = state === "queued" ? activity.queued.get(task.threadId)?.get(bot.id) : undefined;
+        const planSummary = state === "running" || state === "waiting-on-you" ? deps.planSummary?.(task.threadId) : undefined;
         return {
           threadId: task.threadId, botId: bot.id, botName: bot.name, title: task.title,
           state, unread: task.unread === true, openedAt, delegationId: task.openedBy?.delegationId,
           own: bot.id === from.id, ...(node ? { waiting: deps.queuedReason(node, bot.id === from.id ? shown : undefined), delegationId: node.id } : {}),
+          ...(planSummary ? { planSummary } : {}),
           ...(openedBy !== undefined ? { openedBy } : {}),
         };
       });

@@ -450,7 +450,8 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
       const unread = thread.unread === true ? ", unread for the person" : "";
       const handoff = typeof thread.delegationId === "string" && thread.delegationId ? ` [delegation id: ${thread.delegationId}]` : "";
       const waiting = typeof thread.waiting === "string" && thread.waiting ? `: ${thread.waiting}` : "";
-      return `- #${String(thread.title)} (${where}, ${state}${waiting}${unread}) [thread id: ${String(thread.threadId)}]${handoff}`;
+      const plan = typeof thread.planSummary === "string" && thread.planSummary ? `, plan: ${thread.planSummary}` : "";
+      return `- #${String(thread.title)} (${where}, ${state}${waiting}${plan}${unread}) [thread id: ${String(thread.threadId)}]${handoff}`;
     });
     return { text: `Threads, newest first:\n${lines.join("\n")}${settled}` };
   }

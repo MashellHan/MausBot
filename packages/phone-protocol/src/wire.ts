@@ -308,6 +308,8 @@ export interface WireBot extends DefaultBotFields, BotAccessFields {
   toolsOff?: ToolGroup[];
   /** Queue direct-chat messages behind outstanding delegated work. */
   parkDirectMessages?: boolean;
+  /** Fast-path Router + Worker mode: keep the main chat responsive by dispatching multi-step tasks to worker threads. */
+  routerMode?: boolean;
   /** Its own limit on threads running at once, 1 to 16. Absent: the number in Settings. */ maxThreads?: number;
   /** true after an edit/branch-switch rewound the visible conversation. */
   rewound?: boolean;
