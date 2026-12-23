@@ -1,4 +1,4 @@
-import { attachesToChrome } from "../browser-runtime.ts";
+import { attachesToChrome, type BrowserSpawnSpec } from "../browser-runtime.ts";
 import { audienceBrowserSuffix } from "../browser/audience.ts";
 import { RoomPreviews, sameBrowser } from "../browser/room-previews.ts";
 import { builtInBrowserEnabled, type AppConfig } from "../config.ts";
@@ -25,13 +25,15 @@ interface BrowserViewsDeps {
   activeInternalGenerationByThread: ReadonlyMap<string, string>;
   turnResources: Pick<TurnResources, "owns">;
   teamHost: Pick<ReturnType<typeof createCloudTeamHost>, "roomBrowserAudience">;
-  browser: Pick<Browser, "browserIntegration" | "currentBrowserSession" | "browserRuntime" | "browserFrame" |
-    "temporaryBrowserSessions" | "usedBrowserSessions" | "usesMyChrome" | "usesMausBot">;
+  browser: Pick<Browser, "browserIntegration" | "currentBrowserSession" | "browserRuntime" |
+    "temporaryBrowserSessions" | "usedBrowserSessions" | "usesMyChrome"> & {
+    browserFrame(spec: Pick<BrowserSpawnSpec, "command" | "env">, session: string): Promise<{ png: string; format: "jpeg" }>;
+  };
 }
 
 export function createBrowserViews(deps: BrowserViewsDeps) {
   const { team, store, cfg, sessions, groupSpeakers, turnResourceOwners, activeInternalGenerationByThread, turnResources, teamHost } = deps;
-  const { browserIntegration, currentBrowserSession, browserRuntime, browserFrame, temporaryBrowserSessions, usedBrowserSessions, usesMyChrome, usesMausBot } = deps.browser;
+  const { browserIntegration, currentBrowserSession, browserRuntime, browserFrame, temporaryBrowserSessions, usedBrowserSessions, usesMyChrome } = deps.browser;
   const roomPreviews = new RoomPreviews();
   const routes = [];
   if (team) routes.push(roomPreviewRoutes({
@@ -44,7 +46,7 @@ export function createBrowserViews(deps: BrowserViewsDeps) {
       if (!visible.group(groupId) || !visible.bot(botId)) return;
       const audience = teamHost.roomBrowserAudience(groupId, threadId, id => visible.thread(id));
       const bot = store.bot(botId);
-      if (!audience || !bot || bot.browser === false || bot.computer === "off" || !builtInBrowserEnabled(cfg) || usesMyChrome(bot.browserProfile) || usesMausBot(bot.browserProfile)) return;
+      if (!audience || !bot || bot.browser === false || bot.computer === "off" || !builtInBrowserEnabled(cfg) || usesMyChrome(bot.browserProfile)) return;
       const session = bot.browserProfile === "guest" ? temporaryBrowserSessions.get(botId + audienceBrowserSuffix(audience)) : currentBrowserSession(botId, bot.browserProfile, audience);
       if (bot.browserProfile !== "guest" && !session?.endsWith(audienceBrowserSuffix(audience))) return;
       if (!session || browserRuntime.heldBy(session) || !turnResources.owns(`browser:${session}`, owner)) return;
@@ -68,7 +70,7 @@ export function createBrowserViews(deps: BrowserViewsDeps) {
   }));
 
   function record(internalCapability: TurnOwner, botId: string, turnProfile: string | undefined, browser: Integration, result: unknown) {
-    if (team && result && typeof result === "object" && !("isError" in result && result.isError) && !usesMyChrome(turnProfile) && !usesMausBot(turnProfile)) {
+    if (team && result && typeof result === "object" && !("isError" in result && result.isError) && !usesMyChrome(turnProfile)) {
       const { session, spec } = browser, { threadId, generation } = internalCapability;
       const owner = turnResourceOwners.get(threadId), group = store.groupByThread(threadId);
       const audience = group && teamHost.roomBrowserAudience(group.id, threadId, () => true);

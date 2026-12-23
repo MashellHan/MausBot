@@ -29,7 +29,7 @@ function usePreview<T>(path: string, interval: number) {
 function Picture({ path, name }: { path: string; name: string }) {
   const frame = usePreview<{ png: string }>(path, 1500);
   return typeof frame?.png === "string" && frame.png ? <img alt={name} className="max-h-[70vh] w-full object-contain" src={`data:image/jpeg;base64,${frame.png}`} />
-    : <p role="status">{frame === undefined ? t("home.loading") : t("model.simple.unavailable")}</p>;
+    : <p role="status">{frame === undefined ? t("botOverview.loading") : t("model.simple.unavailable")}</p>;
 }
 
 function Picker({ groupId, members, close }: { groupId: string; members: Bot[]; close(): void }) {
@@ -54,14 +54,14 @@ function Picker({ groupId, members, close }: { groupId: string; members: Bot[]; 
     <dialog ref={dialog} onCancel={close} aria-label={t("computer.tab.browser")}
       className="m-auto w-[min(90vw,60rem)] rounded-2xl bg-raised p-5 text-ink shadow-xl backdrop:bg-black/40">
       <div className="mb-4 flex items-center justify-between gap-3">
-        <h2>{t("computer.tab.browser")} · {t("botAccess.view")}</h2>
+        <h2>{t("computer.tab.browser")} · {t("native.role.view")}</h2>
         <button type="button" onClick={close} aria-label={t("common.close")} className="rounded-full p-2 hover:bg-ink/10"><X size={18} /></button>
       </div>
       <div className="mb-3 flex flex-wrap gap-2">
         {choices.map(({ value, name }) => <button key={value} type="button" aria-pressed={value === selected}
           className="rounded-lg border border-ink/15 px-3 py-1 hover:bg-ink/5 aria-pressed:bg-ink/10" onClick={() => select(value)}>{name}</button>)}
       </div>
-      {!choices.length && <p role="status">{list === undefined ? t("home.loading") : t("model.simple.unavailable")}</p>}
+      {!choices.length && <p role="status">{list === undefined ? t("botOverview.loading") : t("model.simple.unavailable")}</p>}
       {active && <Picture key={active.value} path={`${path}/${active.value}`} name={active.name} />}
     </dialog>, document.body);
 }

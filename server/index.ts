@@ -12626,7 +12626,7 @@ ROUTES.push(desktopViewer.route, phoneScreen.route);
 const browserViews = createBrowserViews({
   team: Boolean(CLOUD_TEAM), store, cfg, sessions, teamHost, groupSpeakers, turnResourceOwners, activeInternalGenerationByThread, turnResources,
   visible: auth => visibleTo(viewerFor(auth)),
-  browser: { browserIntegration, currentBrowserSession, browserRuntime, browserFrame, temporaryBrowserSessions, usedBrowserSessions, usesMyChrome, usesMausBot },
+  browser: { browserIntegration, currentBrowserSession, browserRuntime, browserFrame: relayFrame, temporaryBrowserSessions, usedBrowserSessions, usesMyChrome },
   viewer: {
     upgrades, viewers: browserLive, dataDir: DATA_DIR, person: (auth) => (auth.kind === "session" ? actorKey(auth) : "local-owner"),
     audience: (auth, threadId) => teamHost.viewerBrowserAudience({ threadId, sees: (id) => visibleTo(viewerFor(auth)).thread(id), person: auth.kind === "session" ? actorKey(auth) : null }),
@@ -13070,7 +13070,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           }
         }, stepContext(bot, internalCapability, () => liveTurnByThread.get(internalCapability.threadId) ?? null));
         requireActiveInternalCapability(); if (body.method === "tools/call") browserSeats.used(internalCapability, browser.session);
-        if (body.method === "tools/call") browserViews.record(internalCapability, bot.id, turnProfile, browser, result);
+        if (body.method === "tools/call") browserViews.record(internalCapability, bot.id, bot.browserProfile, browser, result);
         return json(res, 200, { result });
       }
       // The turn's capability names its Boat; the Boat credential stays here.
