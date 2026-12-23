@@ -13,6 +13,7 @@ const fixture = vi.hoisted(() => {
     api: vi.fn(),
     writeText: vi.fn(async (_text: string) => {}),
     download: vi.fn(),
+    downloadJson: vi.fn(),
     dispatch: vi.fn(),
   };
 });
@@ -28,7 +29,9 @@ vi.mock("@/lib/thread-preferences", () => ({ useShowThreads: () => false }));
 vi.mock("@/lib/chat-find", () => ({ requestChatFind: vi.fn(), useChatFindOpen: () => false }));
 vi.mock("./ContextWarning", () => ({ useContextAction: () => ({ pending: false, run: vi.fn() }) }));
 vi.mock("@/lib/export-transcript", async (importOriginal) => ({
-  ...await importOriginal<typeof import("@/lib/export-transcript")>(), downloadMarkdownTranscript: fixture.download,
+  ...await importOriginal<typeof import("@/lib/export-transcript")>(),
+  downloadMarkdownTranscript: fixture.download,
+  downloadJsonTranscript: fixture.downloadJson,
 }));
 vi.mock("./SidebarPopoverMenu", () => ({ SidebarPopoverMenu: ({ items }: { items: SidebarMenuItem[] }) => {
   fixture.items = items;
@@ -53,7 +56,7 @@ function owners(messages: Message[], hasMore: boolean, identity?: { threadId: st
   return { bot, room };
 }
 
-function actionForState(kind: "bot" | "room", key: "copy" | "download", state: AppState) {
+function actionForState(kind: "bot" | "room", key: "copy" | "download" | "download-json", state: AppState) {
   renderToStaticMarkup(kind === "bot" ? createElement(ChatMoreMenu, { bot: state.bots[0]! }) : createElement(RoomMoreMenu, { group: state.groups[0]! }));
   return fixture.items.find((item) => item.key === key)!;
 }
@@ -63,7 +66,7 @@ function heldState(kind: "bot" | "room", messages = fixture.messages.slice(-80),
   return { ...initialState, bots: kind === "bot" ? [bot] : [], groups: kind === "room" ? [room] : [], selectedId: kind };
 }
 
-function action(kind: "bot" | "room", key: "copy" | "download", messages: Message[], hasMore: boolean, identity?: { threadId: string; name: string }) {
+function action(kind: "bot" | "room", key: "copy" | "download" | "download-json", messages: Message[], hasMore: boolean, identity?: { threadId: string; name: string }) {
   return actionForState(kind, key, heldState(kind, messages, hasMore, identity));
 }
 
@@ -72,8 +75,8 @@ function send(state: AppState, kind: "bot" | "room", text: string, sendId: strin
     : { type: "sendGroup", groupId: "room", text, sendId });
 }
 
-async function selectedOutput(operation: "copy" | "download"): Promise<string> {
-  const output = operation === "copy" ? fixture.writeText : fixture.download;
+async function selectedOutput(operation: "copy" | "download" | "download-json"): Promise<string> {
+  const output = operation === "copy" ? fixture.writeText : operation === "download-json" ? fixture.downloadJson : fixture.download;
   await vi.waitFor(() => expect(output).toHaveBeenCalledOnce());
   return output.mock.calls[0]![operation === "copy" ? 0 : 1] as string;
 }
@@ -93,6 +96,7 @@ beforeEach(() => {
   });
   fixture.writeText.mockClear();
   fixture.download.mockClear();
+  fixture.downloadJson.mockClear();
   fixture.dispatch.mockClear();
   vi.stubGlobal("navigator", { clipboard: { writeText: fixture.writeText } });
 });
@@ -301,5 +305,20 @@ describe("exporting the conversation state visible when the menu was clicked", (
     actionForState("bot", "download", state).onSelect();
     await vi.waitFor(() => expect(fixture.dispatch).toHaveBeenCalledWith({ type: "error", message: "The selected conversation branch is no longer available" }));
     expect(fixture.download).not.toHaveBeenCalled();
+  });
+
+  it("loads all earlier pages and aligns optimistic sends when downloading JSON", async () => {
+    const state = send(heldState("bot"), "bot", "JSON pending question", "json-send");
+    fixture.messages.push({ id: "server-json", sendId: "json-send", parentId: "m-269", role: "user", kind: "text", text: "JSON pending question", at: 1_790_000_001_000 });
+    fixture.leaf = "server-json";
+    vi.stubGlobal("window", {});
+    actionForState("bot", "download-json", state).onSelect();
+    const raw = await selectedOutput("download-json");
+    expect(fixture.downloadJson.mock.calls[0]![0]).toMatch(/^export-bot-transcript-\d{4}-\d{2}-\d{2}\.json$/);
+    const parsed = JSON.parse(raw) as { version: number; messages: Array<{ id: string; text?: string }> };
+    expect(parsed.version).toBe(1);
+    expect(parsed.messages).toHaveLength(271);
+    expect(parsed.messages[0]?.text).toBe("Conversation message 000");
+    expect(parsed.messages.filter((m) => m.text === "JSON pending question")).toHaveLength(1);
   });
 });

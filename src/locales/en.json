@@ -2503,6 +2503,8 @@
   "chat.export.copyFailed": "Couldn't copy. Use Download instead.",
   "chat.export.download": "Download as .md",
   "chat.export.downloadConversation": "Download conversation",
+  "chat.export.downloadJson": "Download as .json",
+  "chat.export.downloadJsonConversation": "Download as JSON",
   "chat.export.empty": "No messages to export yet.",
   "chat.export.heading": "Share",
   "chat.export.label": "Export conversation",

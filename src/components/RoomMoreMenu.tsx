@@ -7,10 +7,11 @@ import { requestChatFind, useChatFindOpen } from "@/lib/chat-find";
 import { cn } from "@/lib/cn";
 import {
   copyTranscriptToClipboard,
+  downloadJsonTranscript,
   downloadMarkdownTranscript,
   slugifyTranscriptFilename,
 } from "@/lib/export-transcript";
-import { conversationTranscript } from "@/lib/conversation-transcript";
+import { conversationTranscript, type TranscriptFormat } from "@/lib/conversation-transcript";
 import { t } from "@/lib/i18n";
 import { localizedTaskTitle } from "@/lib/task-title";
 import { useShowThreads } from "@/lib/thread-preferences";
@@ -35,7 +36,16 @@ function useRoomMoreItems(group: Group): { items: SidebarMenuItem[]; on: boolean
   const [copyStatus, setCopyStatus] = useState<"copied" | "failed" | null>(null);
   const messages = group.messages;
   const hasMessages = messages.length > 0;
-  const transcript = () => conversationTranscript({ threadId: group.threadId, hasMore: group.hasMore, title: groupDisplayName(group), messages, isGroup: true });
+  const transcript = (format: TranscriptFormat = "markdown") => conversationTranscript({ threadId: group.threadId, hasMore: group.hasMore, title: groupDisplayName(group), messages, isGroup: true, format });
+  const downloadTranscript = (format: TranscriptFormat) => {
+    const content = transcript(format);
+    const save = (text: string) => (format === "json" ? downloadJsonTranscript : downloadMarkdownTranscript)(
+      slugifyTranscriptFilename(groupDisplayName(group), new Date(), format === "json" ? "json" : "md"),
+      text,
+    );
+    if (typeof content === "string") save(content);
+    else void content.then(save).catch((cause) => dispatch({ type: "error", message: cause instanceof Error ? cause.message : String(cause) }));
+  };
   const threads = showThreads ? [] : orderedThreadList(group.tasks ?? []);
   const usage = groupUsageSummary(group.usage);
   const items: SidebarMenuItem[] = [
@@ -84,12 +94,14 @@ function useRoomMoreItems(group: Group): { items: SidebarMenuItem[]; on: boolean
       label: t("chat.export.download"),
       icon: <Download size={16} />,
       disabled: !hasMessages,
-      onSelect: () => {
-        const content = transcript();
-        const save = (markdown: string) => downloadMarkdownTranscript(slugifyTranscriptFilename(groupDisplayName(group)), markdown);
-        if (typeof content === "string") save(content);
-        else void content.then(save).catch((cause) => dispatch({ type: "error", message: cause instanceof Error ? cause.message : String(cause) }));
-      },
+      onSelect: () => downloadTranscript("markdown"),
+    },
+    {
+      key: "download-json",
+      label: t("chat.export.downloadJson"),
+      icon: <Download size={16} />,
+      disabled: !hasMessages,
+      onSelect: () => downloadTranscript("json"),
     },
     {
       key: "turn-limit",

@@ -642,6 +642,7 @@ describe("the stall handler", () => {
       ...extra,
     });
     vm.runInContext(code, context, { filename: "index.ts (stall handler fixture)" });
+    context.turnMountedMcp = { release: vi.fn() };
     return { context, settled, delegations };
   }
 
