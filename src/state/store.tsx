@@ -690,7 +690,7 @@ export type Action =
   | ({
       type: "decideRequest";
       threadId: string;
-      requestId: string;
+      requestId: string; notificationMessageId?: string;
       behavior: "allow" | "deny" | "answer";
       message?: string;
       reviewedSha256?: string;
@@ -2353,7 +2353,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             api(`/api/threads/${action.threadId}/respond`, {
               method: "POST",
               body: JSON.stringify({
-                requestId: action.requestId,
+                requestId: action.requestId, notificationMessageId: action.notificationMessageId,
                 behavior: action.behavior,
                 message: action.message,
                 reviewedSha256: action.reviewedSha256,
