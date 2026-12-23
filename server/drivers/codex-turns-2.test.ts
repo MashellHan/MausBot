@@ -656,6 +656,14 @@ describe("CodexDriver turns (fake app-server, part 2)", () => {
       await fx.instance.adapter.sendTurn({ threadId: "t-box-no-env", text: "go", integrations: { custom: { plain } } });
       await fx.recorder.until((event) => event.type === "turn.completed" && event.threadId === "t-box-no-env");
       expect(appServer()?.box).toEqual({ engine: "codex" });
+
+      spawns.length = 0;
+      const roots = [join(fx.scratch, "skills-library", "skills", "standup")];
+      await fx.instance.adapter.sendTurn({ threadId: "t-box-skills", text: "go", integrations: { custom: { woo } }, skillReadRoots: roots });
+      await fx.recorder.until((event) => event.type === "turn.completed" && event.threadId === "t-box-skills");
+      const skillBox = appServer()?.box as { allowEnv: string[]; ro?: string[]; engine?: string };
+      expect(skillBox).toMatchObject({ engine: "codex", ro: roots });
+      expect([...skillBox.allowEnv].sort()).toEqual(["TRC_ONLY", "WOO_KEY"]);
     } finally {
       spawnSpy.mockRestore();
     }
