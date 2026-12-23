@@ -12,10 +12,11 @@ import type { ModelPicker } from "./ModelPicker";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const dispatch = vi.hoisted(() => vi.fn());
+const storeBots = vi.hoisted(() => ({ current: [] as Bot[] }));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, useStore: () => ({
-    state: { ...original.initialState, config: null, instances: [{ instanceId: "test", driverKind: "claudeAgent", displayName: "Test" } as InstanceInfo] },
+    state: { ...original.initialState, bots: storeBots.current, config: null, instances: [{ instanceId: "test", driverKind: "claudeAgent", displayName: "Test" } as InstanceInfo] },
     dispatch,
   }) };
 });
@@ -75,6 +76,7 @@ const statusLine = () => {
 };
 
 beforeEach(() => {
+  storeBots.current = [];
   vi.useFakeTimers({ now: started + 72_000 });
   resetTurnLive();
   vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200, headers: { "content-type": "application/json" } })));
@@ -164,6 +166,31 @@ describe("Simple mode's working line", () => {
     const waiting = busyBot([ask, intro], false);
     render({ ...waiting, waitingForTeammates: true, tasks: waiting.tasks!.map((task) => ({ ...task, waitingForTeammates: true })) });
     expect(statusLine()).toBe("Teammates working");
+  });
+
+  it("hides duplicate Teammates working line when ActiveWorkersStrip already shows active child workers", () => {
+    mode.advanced = false;
+    const waiting = busyBot([ask, intro], false);
+    const parentThreadId = waiting.threadId;
+    const withChild: Bot = {
+      ...waiting,
+      waitingForTeammates: true,
+      tasks: [
+        ...waiting.tasks!.map((task) => ({ ...task, waitingForTeammates: true })),
+        {
+          threadId: "child-worker-1",
+          title: "Background job",
+          createdAt: 10,
+          busy: true,
+          activity: "working",
+          openedBy: { botId: waiting.id, name: waiting.name, threadId: parentThreadId, at: 10 },
+        },
+      ],
+    };
+    storeBots.current = [withChild];
+    render(withChild);
+    expect(mascot()).toBeNull();
+    expect(host.querySelector(`[data-active-workers-strip="${parentThreadId}"]`)).not.toBeNull();
   });
 });
 

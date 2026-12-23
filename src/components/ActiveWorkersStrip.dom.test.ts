@@ -35,7 +35,7 @@ vi.mock("@/state/store", async (importOriginal) => {
   };
 });
 
-const { ActiveWorkersStrip, sameActiveWorkers, selectActiveWorkers } = await import("./ActiveWorkersStrip");
+const { ActiveWorkersStrip, sameActiveWorkers, selectActiveWorkers, workersHeading } = await import("./ActiveWorkersStrip");
 const { noteTurnEvent, resetTurnLive } = await import("@/state/turn-status");
 
 let host: HTMLDivElement;
@@ -150,7 +150,7 @@ describe("ActiveWorkersStrip", () => {
 
     act(() => root.render(createElement(ActiveWorkersStrip, { botId: "b1", threadId: "main" })));
 
-    expect(host.textContent).toContain("3 tasks running in parallel");
+    expect(host.textContent).toContain("2 running · 1 queued");
     expect(host.querySelector('[data-active-worker-status="w-1"]')?.textContent).toBe("Building dashboard (2/3)");
     expect(host.querySelector('[data-active-worker-status="w-2"]')?.textContent).toBe("Search Xiaohongshu (1/2)");
     expect(host.querySelector('[data-active-worker="w-3"]')?.textContent).toContain("Designer · Poster layout");
@@ -186,6 +186,24 @@ describe("ActiveWorkersStrip", () => {
       { path: "/api/threads/main/job/assign-1/stop", init: { method: "POST" } },
       { path: "/api/bots/b1/interrupt", init: { method: "POST", body: JSON.stringify({ threadId: "w-2" }) } },
     ]);
+  });
+
+  it("uses accurate headings for parallel, mixed running/waiting, and single waiting/queued workers", () => {
+    const item = (state: "working" | "waiting" | "queued", idx: number) => ({
+      botId: "b1",
+      botName: "Goutui",
+      own: true,
+      threadId: `w-${idx}`,
+      title: `Task ${idx}`,
+      state,
+      openedAt: idx,
+    });
+    expect(workersHeading([item("working", 1)])).toBe("1 task running in background");
+    expect(workersHeading([item("waiting", 1)])).toBe("1 task waiting in background");
+    expect(workersHeading([item("queued", 1)])).toBe("1 task queued in background");
+    expect(workersHeading([item("working", 1), item("working", 2)])).toBe("2 tasks running in parallel");
+    expect(workersHeading([item("working", 1), item("waiting", 2)])).toBe("1 running · 1 waiting");
+    expect(workersHeading([item("waiting", 1), item("waiting", 2)])).toBe("2 waiting");
   });
 
   it("renders nothing when no active child workers belong to this thread", () => {
