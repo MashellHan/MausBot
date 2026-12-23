@@ -5415,7 +5415,14 @@
       "voice.microphone.showNames": "6b368d69a93b2d1dc805d78c1a91a0d94bcaae6549b36b6cf7e80c67cf87d693",
       "voice.microphone.missing": "2bc69764f84f16d412bf14814e53b30a160d1b0364de3e1381c62802abb64fb2",
       "voice.microphone.fishUnsupported": "a5172930959972027985d7473104049724b51d01620efc57c842e7b14b8e7a58",
-      "voice.microphone.helperUnsupported": "eef49f8a9241d93414cb0aca822fdc0ee92cbe0b1d65bc390623a5c742365647"
+      "voice.microphone.helperUnsupported": "eef49f8a9241d93414cb0aca822fdc0ee92cbe0b1d65bc390623a5c742365647",
+      "chat.export.downloadJson": "ad5c51cc923bc721c444822efd9d09ab228fc975ef8004f9625cea7a42f1688f",
+      "chat.export.downloadJsonConversation": "359f1158464e1070cf367401223596d563a79e8abd0a15a087273aa6905b9c6f",
+      "native.location.once": "5e36788f37cd723bac10864daac1be3eedea782122b25fae662bda48b373500b",
+      "native.location.title": "465a2aedb7bd70d7dc4ad822af9cb4f74b0865edd0b354ebdf75038b198c3062",
+      "native.location.detail": "fb1a93854191f0a45d964c1ff2aa179524ffce0aad3f8161e65ba4405a13335b",
+      "systemPermissions.item.automation.pendingDescription": "0a601c2ac1b599c3fb68b7d1b40139009406af615be5e542d1b461e65e1cfc9a",
+      "systemPermissions.status.pending": "70279f12d5432b1be571f471fde6f866e67d4c299a4edbc9a897ac641c02a7ce"
     },
     "es": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -13131,7 +13138,14 @@
       "voice.microphone.showNames": "6b368d69a93b2d1dc805d78c1a91a0d94bcaae6549b36b6cf7e80c67cf87d693",
       "voice.microphone.missing": "2bc69764f84f16d412bf14814e53b30a160d1b0364de3e1381c62802abb64fb2",
       "voice.microphone.fishUnsupported": "a5172930959972027985d7473104049724b51d01620efc57c842e7b14b8e7a58",
-      "voice.microphone.helperUnsupported": "eef49f8a9241d93414cb0aca822fdc0ee92cbe0b1d65bc390623a5c742365647"
+      "voice.microphone.helperUnsupported": "eef49f8a9241d93414cb0aca822fdc0ee92cbe0b1d65bc390623a5c742365647",
+      "chat.export.downloadJson": "ad5c51cc923bc721c444822efd9d09ab228fc975ef8004f9625cea7a42f1688f",
+      "chat.export.downloadJsonConversation": "359f1158464e1070cf367401223596d563a79e8abd0a15a087273aa6905b9c6f",
+      "native.location.once": "5e36788f37cd723bac10864daac1be3eedea782122b25fae662bda48b373500b",
+      "native.location.title": "465a2aedb7bd70d7dc4ad822af9cb4f74b0865edd0b354ebdf75038b198c3062",
+      "native.location.detail": "fb1a93854191f0a45d964c1ff2aa179524ffce0aad3f8161e65ba4405a13335b",
+      "systemPermissions.item.automation.pendingDescription": "0a601c2ac1b599c3fb68b7d1b40139009406af615be5e542d1b461e65e1cfc9a",
+      "systemPermissions.status.pending": "70279f12d5432b1be571f471fde6f866e67d4c299a4edbc9a897ac641c02a7ce"
     },
     "fr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -18249,7 +18263,14 @@
       "voice.microphone.showNames": "6b368d69a93b2d1dc805d78c1a91a0d94bcaae6549b36b6cf7e80c67cf87d693",
       "voice.microphone.missing": "2bc69764f84f16d412bf14814e53b30a160d1b0364de3e1381c62802abb64fb2",
       "voice.microphone.fishUnsupported": "a5172930959972027985d7473104049724b51d01620efc57c842e7b14b8e7a58",
-      "voice.microphone.helperUnsupported": "eef49f8a9241d93414cb0aca822fdc0ee92cbe0b1d65bc390623a5c742365647"
+      "voice.microphone.helperUnsupported": "eef49f8a9241d93414cb0aca822fdc0ee92cbe0b1d65bc390623a5c742365647",
+      "chat.export.downloadJson": "ad5c51cc923bc721c444822efd9d09ab228fc975ef8004f9625cea7a42f1688f",
+      "chat.export.downloadJsonConversation": "359f1158464e1070cf367401223596d563a79e8abd0a15a087273aa6905b9c6f",
+      "native.location.once": "5e36788f37cd723bac10864daac1be3eedea782122b25fae662bda48b373500b",
+      "native.location.title": "465a2aedb7bd70d7dc4ad822af9cb4f74b0865edd0b354ebdf75038b198c3062",
+      "native.location.detail": "fb1a93854191f0a45d964c1ff2aa179524ffce0aad3f8161e65ba4405a13335b",
+      "systemPermissions.item.automation.pendingDescription": "0a601c2ac1b599c3fb68b7d1b40139009406af615be5e542d1b461e65e1cfc9a",
+      "systemPermissions.status.pending": "70279f12d5432b1be571f471fde6f866e67d4c299a4edbc9a897ac641c02a7ce"
     },
     "hi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -23226,7 +23247,14 @@
       "voice.microphone.showNames": "6b368d69a93b2d1dc805d78c1a91a0d94bcaae6549b36b6cf7e80c67cf87d693",
       "voice.microphone.missing": "2bc69764f84f16d412bf14814e53b30a160d1b0364de3e1381c62802abb64fb2",
       "voice.microphone.fishUnsupported": "a5172930959972027985d7473104049724b51d01620efc57c842e7b14b8e7a58",
-      "voice.microphone.helperUnsupported": "eef49f8a9241d93414cb0aca822fdc0ee92cbe0b1d65bc390623a5c742365647"
+      "voice.microphone.helperUnsupported": "eef49f8a9241d93414cb0aca822fdc0ee92cbe0b1d65bc390623a5c742365647",
+      "chat.export.downloadJson": "ad5c51cc923bc721c444822efd9d09ab228fc975ef8004f9625cea7a42f1688f",
+      "chat.export.downloadJsonConversation": "359f1158464e1070cf367401223596d563a79e8abd0a15a087273aa6905b9c6f",
+      "native.location.once": "5e36788f37cd723bac10864daac1be3eedea782122b25fae662bda48b373500b",
+      "native.location.title": "465a2aedb7bd70d7dc4ad822af9cb4f74b0865edd0b354ebdf75038b198c3062",
+      "native.location.detail": "fb1a93854191f0a45d964c1ff2aa179524ffce0aad3f8161e65ba4405a13335b",
+      "systemPermissions.item.automation.pendingDescription": "0a601c2ac1b599c3fb68b7d1b40139009406af615be5e542d1b461e65e1cfc9a",
+      "systemPermissions.status.pending": "70279f12d5432b1be571f471fde6f866e67d4c299a4edbc9a897ac641c02a7ce"
     },
     "it": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -35961,7 +35989,14 @@
       "voice.microphone.showNames": "6b368d69a93b2d1dc805d78c1a91a0d94bcaae6549b36b6cf7e80c67cf87d693",
       "voice.microphone.missing": "2bc69764f84f16d412bf14814e53b30a160d1b0364de3e1381c62802abb64fb2",
       "voice.microphone.fishUnsupported": "a5172930959972027985d7473104049724b51d01620efc57c842e7b14b8e7a58",
-      "voice.microphone.helperUnsupported": "eef49f8a9241d93414cb0aca822fdc0ee92cbe0b1d65bc390623a5c742365647"
+      "voice.microphone.helperUnsupported": "eef49f8a9241d93414cb0aca822fdc0ee92cbe0b1d65bc390623a5c742365647",
+      "chat.export.downloadJson": "ad5c51cc923bc721c444822efd9d09ab228fc975ef8004f9625cea7a42f1688f",
+      "chat.export.downloadJsonConversation": "359f1158464e1070cf367401223596d563a79e8abd0a15a087273aa6905b9c6f",
+      "native.location.once": "5e36788f37cd723bac10864daac1be3eedea782122b25fae662bda48b373500b",
+      "native.location.title": "465a2aedb7bd70d7dc4ad822af9cb4f74b0865edd0b354ebdf75038b198c3062",
+      "native.location.detail": "fb1a93854191f0a45d964c1ff2aa179524ffce0aad3f8161e65ba4405a13335b",
+      "systemPermissions.item.automation.pendingDescription": "0a601c2ac1b599c3fb68b7d1b40139009406af615be5e542d1b461e65e1cfc9a",
+      "systemPermissions.status.pending": "70279f12d5432b1be571f471fde6f866e67d4c299a4edbc9a897ac641c02a7ce"
     },
     "ja": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -48672,7 +48707,14 @@
       "voice.microphone.showNames": "6b368d69a93b2d1dc805d78c1a91a0d94bcaae6549b36b6cf7e80c67cf87d693",
       "voice.microphone.missing": "2bc69764f84f16d412bf14814e53b30a160d1b0364de3e1381c62802abb64fb2",
       "voice.microphone.fishUnsupported": "a5172930959972027985d7473104049724b51d01620efc57c842e7b14b8e7a58",
-      "voice.microphone.helperUnsupported": "eef49f8a9241d93414cb0aca822fdc0ee92cbe0b1d65bc390623a5c742365647"
+      "voice.microphone.helperUnsupported": "eef49f8a9241d93414cb0aca822fdc0ee92cbe0b1d65bc390623a5c742365647",
+      "chat.export.downloadJson": "ad5c51cc923bc721c444822efd9d09ab228fc975ef8004f9625cea7a42f1688f",
+      "chat.export.downloadJsonConversation": "359f1158464e1070cf367401223596d563a79e8abd0a15a087273aa6905b9c6f",
+      "native.location.once": "5e36788f37cd723bac10864daac1be3eedea782122b25fae662bda48b373500b",
+      "native.location.title": "465a2aedb7bd70d7dc4ad822af9cb4f74b0865edd0b354ebdf75038b198c3062",
+      "native.location.detail": "fb1a93854191f0a45d964c1ff2aa179524ffce0aad3f8161e65ba4405a13335b",
+      "systemPermissions.item.automation.pendingDescription": "0a601c2ac1b599c3fb68b7d1b40139009406af615be5e542d1b461e65e1cfc9a",
+      "systemPermissions.status.pending": "70279f12d5432b1be571f471fde6f866e67d4c299a4edbc9a897ac641c02a7ce"
     },
     "ko": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -57611,7 +57653,14 @@
       "voice.microphone.showNames": "6b368d69a93b2d1dc805d78c1a91a0d94bcaae6549b36b6cf7e80c67cf87d693",
       "voice.microphone.missing": "2bc69764f84f16d412bf14814e53b30a160d1b0364de3e1381c62802abb64fb2",
       "voice.microphone.fishUnsupported": "a5172930959972027985d7473104049724b51d01620efc57c842e7b14b8e7a58",
-      "voice.microphone.helperUnsupported": "eef49f8a9241d93414cb0aca822fdc0ee92cbe0b1d65bc390623a5c742365647"
+      "voice.microphone.helperUnsupported": "eef49f8a9241d93414cb0aca822fdc0ee92cbe0b1d65bc390623a5c742365647",
+      "chat.export.downloadJson": "ad5c51cc923bc721c444822efd9d09ab228fc975ef8004f9625cea7a42f1688f",
+      "chat.export.downloadJsonConversation": "359f1158464e1070cf367401223596d563a79e8abd0a15a087273aa6905b9c6f",
+      "native.location.once": "5e36788f37cd723bac10864daac1be3eedea782122b25fae662bda48b373500b",
+      "native.location.title": "465a2aedb7bd70d7dc4ad822af9cb4f74b0865edd0b354ebdf75038b198c3062",
+      "native.location.detail": "fb1a93854191f0a45d964c1ff2aa179524ffce0aad3f8161e65ba4405a13335b",
+      "systemPermissions.item.automation.pendingDescription": "0a601c2ac1b599c3fb68b7d1b40139009406af615be5e542d1b461e65e1cfc9a",
+      "systemPermissions.status.pending": "70279f12d5432b1be571f471fde6f866e67d4c299a4edbc9a897ac641c02a7ce"
     },
     "pl": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -66020,7 +66069,14 @@
       "voice.microphone.showNames": "6b368d69a93b2d1dc805d78c1a91a0d94bcaae6549b36b6cf7e80c67cf87d693",
       "voice.microphone.missing": "2bc69764f84f16d412bf14814e53b30a160d1b0364de3e1381c62802abb64fb2",
       "voice.microphone.fishUnsupported": "a5172930959972027985d7473104049724b51d01620efc57c842e7b14b8e7a58",
-      "voice.microphone.helperUnsupported": "eef49f8a9241d93414cb0aca822fdc0ee92cbe0b1d65bc390623a5c742365647"
+      "voice.microphone.helperUnsupported": "eef49f8a9241d93414cb0aca822fdc0ee92cbe0b1d65bc390623a5c742365647",
+      "chat.export.downloadJson": "ad5c51cc923bc721c444822efd9d09ab228fc975ef8004f9625cea7a42f1688f",
+      "chat.export.downloadJsonConversation": "359f1158464e1070cf367401223596d563a79e8abd0a15a087273aa6905b9c6f",
+      "native.location.once": "5e36788f37cd723bac10864daac1be3eedea782122b25fae662bda48b373500b",
+      "native.location.title": "465a2aedb7bd70d7dc4ad822af9cb4f74b0865edd0b354ebdf75038b198c3062",
+      "native.location.detail": "fb1a93854191f0a45d964c1ff2aa179524ffce0aad3f8161e65ba4405a13335b",
+      "systemPermissions.item.automation.pendingDescription": "0a601c2ac1b599c3fb68b7d1b40139009406af615be5e542d1b461e65e1cfc9a",
+      "systemPermissions.status.pending": "70279f12d5432b1be571f471fde6f866e67d4c299a4edbc9a897ac641c02a7ce"
     },
     "pt-br": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -78756,7 +78812,14 @@
       "voice.microphone.showNames": "6b368d69a93b2d1dc805d78c1a91a0d94bcaae6549b36b6cf7e80c67cf87d693",
       "voice.microphone.missing": "2bc69764f84f16d412bf14814e53b30a160d1b0364de3e1381c62802abb64fb2",
       "voice.microphone.fishUnsupported": "a5172930959972027985d7473104049724b51d01620efc57c842e7b14b8e7a58",
-      "voice.microphone.helperUnsupported": "eef49f8a9241d93414cb0aca822fdc0ee92cbe0b1d65bc390623a5c742365647"
+      "voice.microphone.helperUnsupported": "eef49f8a9241d93414cb0aca822fdc0ee92cbe0b1d65bc390623a5c742365647",
+      "chat.export.downloadJson": "ad5c51cc923bc721c444822efd9d09ab228fc975ef8004f9625cea7a42f1688f",
+      "chat.export.downloadJsonConversation": "359f1158464e1070cf367401223596d563a79e8abd0a15a087273aa6905b9c6f",
+      "native.location.once": "5e36788f37cd723bac10864daac1be3eedea782122b25fae662bda48b373500b",
+      "native.location.title": "465a2aedb7bd70d7dc4ad822af9cb4f74b0865edd0b354ebdf75038b198c3062",
+      "native.location.detail": "fb1a93854191f0a45d964c1ff2aa179524ffce0aad3f8161e65ba4405a13335b",
+      "systemPermissions.item.automation.pendingDescription": "0a601c2ac1b599c3fb68b7d1b40139009406af615be5e542d1b461e65e1cfc9a",
+      "systemPermissions.status.pending": "70279f12d5432b1be571f471fde6f866e67d4c299a4edbc9a897ac641c02a7ce"
     },
     "ru": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -87219,7 +87282,14 @@
       "voice.microphone.showNames": "6b368d69a93b2d1dc805d78c1a91a0d94bcaae6549b36b6cf7e80c67cf87d693",
       "voice.microphone.missing": "2bc69764f84f16d412bf14814e53b30a160d1b0364de3e1381c62802abb64fb2",
       "voice.microphone.fishUnsupported": "a5172930959972027985d7473104049724b51d01620efc57c842e7b14b8e7a58",
-      "voice.microphone.helperUnsupported": "eef49f8a9241d93414cb0aca822fdc0ee92cbe0b1d65bc390623a5c742365647"
+      "voice.microphone.helperUnsupported": "eef49f8a9241d93414cb0aca822fdc0ee92cbe0b1d65bc390623a5c742365647",
+      "chat.export.downloadJson": "ad5c51cc923bc721c444822efd9d09ab228fc975ef8004f9625cea7a42f1688f",
+      "chat.export.downloadJsonConversation": "359f1158464e1070cf367401223596d563a79e8abd0a15a087273aa6905b9c6f",
+      "native.location.once": "5e36788f37cd723bac10864daac1be3eedea782122b25fae662bda48b373500b",
+      "native.location.title": "465a2aedb7bd70d7dc4ad822af9cb4f74b0865edd0b354ebdf75038b198c3062",
+      "native.location.detail": "fb1a93854191f0a45d964c1ff2aa179524ffce0aad3f8161e65ba4405a13335b",
+      "systemPermissions.item.automation.pendingDescription": "0a601c2ac1b599c3fb68b7d1b40139009406af615be5e542d1b461e65e1cfc9a",
+      "systemPermissions.status.pending": "70279f12d5432b1be571f471fde6f866e67d4c299a4edbc9a897ac641c02a7ce"
     },
     "tr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -99878,7 +99948,14 @@
       "voice.microphone.showNames": "6b368d69a93b2d1dc805d78c1a91a0d94bcaae6549b36b6cf7e80c67cf87d693",
       "voice.microphone.missing": "2bc69764f84f16d412bf14814e53b30a160d1b0364de3e1381c62802abb64fb2",
       "voice.microphone.fishUnsupported": "a5172930959972027985d7473104049724b51d01620efc57c842e7b14b8e7a58",
-      "voice.microphone.helperUnsupported": "eef49f8a9241d93414cb0aca822fdc0ee92cbe0b1d65bc390623a5c742365647"
+      "voice.microphone.helperUnsupported": "eef49f8a9241d93414cb0aca822fdc0ee92cbe0b1d65bc390623a5c742365647",
+      "chat.export.downloadJson": "ad5c51cc923bc721c444822efd9d09ab228fc975ef8004f9625cea7a42f1688f",
+      "chat.export.downloadJsonConversation": "359f1158464e1070cf367401223596d563a79e8abd0a15a087273aa6905b9c6f",
+      "native.location.once": "5e36788f37cd723bac10864daac1be3eedea782122b25fae662bda48b373500b",
+      "native.location.title": "465a2aedb7bd70d7dc4ad822af9cb4f74b0865edd0b354ebdf75038b198c3062",
+      "native.location.detail": "fb1a93854191f0a45d964c1ff2aa179524ffce0aad3f8161e65ba4405a13335b",
+      "systemPermissions.item.automation.pendingDescription": "0a601c2ac1b599c3fb68b7d1b40139009406af615be5e542d1b461e65e1cfc9a",
+      "systemPermissions.status.pending": "70279f12d5432b1be571f471fde6f866e67d4c299a4edbc9a897ac641c02a7ce"
     },
     "uk": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -105274,7 +105351,14 @@
       "voice.microphone.showNames": "6b368d69a93b2d1dc805d78c1a91a0d94bcaae6549b36b6cf7e80c67cf87d693",
       "voice.microphone.missing": "2bc69764f84f16d412bf14814e53b30a160d1b0364de3e1381c62802abb64fb2",
       "voice.microphone.fishUnsupported": "a5172930959972027985d7473104049724b51d01620efc57c842e7b14b8e7a58",
-      "voice.microphone.helperUnsupported": "eef49f8a9241d93414cb0aca822fdc0ee92cbe0b1d65bc390623a5c742365647"
+      "voice.microphone.helperUnsupported": "eef49f8a9241d93414cb0aca822fdc0ee92cbe0b1d65bc390623a5c742365647",
+      "chat.export.downloadJson": "ad5c51cc923bc721c444822efd9d09ab228fc975ef8004f9625cea7a42f1688f",
+      "chat.export.downloadJsonConversation": "359f1158464e1070cf367401223596d563a79e8abd0a15a087273aa6905b9c6f",
+      "native.location.once": "5e36788f37cd723bac10864daac1be3eedea782122b25fae662bda48b373500b",
+      "native.location.title": "465a2aedb7bd70d7dc4ad822af9cb4f74b0865edd0b354ebdf75038b198c3062",
+      "native.location.detail": "fb1a93854191f0a45d964c1ff2aa179524ffce0aad3f8161e65ba4405a13335b",
+      "systemPermissions.item.automation.pendingDescription": "0a601c2ac1b599c3fb68b7d1b40139009406af615be5e542d1b461e65e1cfc9a",
+      "systemPermissions.status.pending": "70279f12d5432b1be571f471fde6f866e67d4c299a4edbc9a897ac641c02a7ce"
     },
     "vi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -112645,7 +112729,14 @@
       "voice.microphone.showNames": "6b368d69a93b2d1dc805d78c1a91a0d94bcaae6549b36b6cf7e80c67cf87d693",
       "voice.microphone.missing": "2bc69764f84f16d412bf14814e53b30a160d1b0364de3e1381c62802abb64fb2",
       "voice.microphone.fishUnsupported": "a5172930959972027985d7473104049724b51d01620efc57c842e7b14b8e7a58",
-      "voice.microphone.helperUnsupported": "eef49f8a9241d93414cb0aca822fdc0ee92cbe0b1d65bc390623a5c742365647"
+      "voice.microphone.helperUnsupported": "eef49f8a9241d93414cb0aca822fdc0ee92cbe0b1d65bc390623a5c742365647",
+      "chat.export.downloadJson": "ad5c51cc923bc721c444822efd9d09ab228fc975ef8004f9625cea7a42f1688f",
+      "chat.export.downloadJsonConversation": "359f1158464e1070cf367401223596d563a79e8abd0a15a087273aa6905b9c6f",
+      "native.location.once": "5e36788f37cd723bac10864daac1be3eedea782122b25fae662bda48b373500b",
+      "native.location.title": "465a2aedb7bd70d7dc4ad822af9cb4f74b0865edd0b354ebdf75038b198c3062",
+      "native.location.detail": "fb1a93854191f0a45d964c1ff2aa179524ffce0aad3f8161e65ba4405a13335b",
+      "systemPermissions.item.automation.pendingDescription": "0a601c2ac1b599c3fb68b7d1b40139009406af615be5e542d1b461e65e1cfc9a",
+      "systemPermissions.status.pending": "70279f12d5432b1be571f471fde6f866e67d4c299a4edbc9a897ac641c02a7ce"
     },
     "zh": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -126085,7 +126176,14 @@
       "voice.microphone.showNames": "6b368d69a93b2d1dc805d78c1a91a0d94bcaae6549b36b6cf7e80c67cf87d693",
       "voice.microphone.missing": "2bc69764f84f16d412bf14814e53b30a160d1b0364de3e1381c62802abb64fb2",
       "voice.microphone.fishUnsupported": "a5172930959972027985d7473104049724b51d01620efc57c842e7b14b8e7a58",
-      "voice.microphone.helperUnsupported": "eef49f8a9241d93414cb0aca822fdc0ee92cbe0b1d65bc390623a5c742365647"
+      "voice.microphone.helperUnsupported": "eef49f8a9241d93414cb0aca822fdc0ee92cbe0b1d65bc390623a5c742365647",
+      "chat.export.downloadJson": "ad5c51cc923bc721c444822efd9d09ab228fc975ef8004f9625cea7a42f1688f",
+      "chat.export.downloadJsonConversation": "359f1158464e1070cf367401223596d563a79e8abd0a15a087273aa6905b9c6f",
+      "native.location.once": "5e36788f37cd723bac10864daac1be3eedea782122b25fae662bda48b373500b",
+      "native.location.title": "465a2aedb7bd70d7dc4ad822af9cb4f74b0865edd0b354ebdf75038b198c3062",
+      "native.location.detail": "fb1a93854191f0a45d964c1ff2aa179524ffce0aad3f8161e65ba4405a13335b",
+      "systemPermissions.item.automation.pendingDescription": "0a601c2ac1b599c3fb68b7d1b40139009406af615be5e542d1b461e65e1cfc9a",
+      "systemPermissions.status.pending": "70279f12d5432b1be571f471fde6f866e67d4c299a4edbc9a897ac641c02a7ce"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -138848,7 +138946,14 @@
       "voice.microphone.showNames": "6b368d69a93b2d1dc805d78c1a91a0d94bcaae6549b36b6cf7e80c67cf87d693",
       "voice.microphone.missing": "2bc69764f84f16d412bf14814e53b30a160d1b0364de3e1381c62802abb64fb2",
       "voice.microphone.fishUnsupported": "a5172930959972027985d7473104049724b51d01620efc57c842e7b14b8e7a58",
-      "voice.microphone.helperUnsupported": "eef49f8a9241d93414cb0aca822fdc0ee92cbe0b1d65bc390623a5c742365647"
+      "voice.microphone.helperUnsupported": "eef49f8a9241d93414cb0aca822fdc0ee92cbe0b1d65bc390623a5c742365647",
+      "chat.export.downloadJson": "ad5c51cc923bc721c444822efd9d09ab228fc975ef8004f9625cea7a42f1688f",
+      "chat.export.downloadJsonConversation": "359f1158464e1070cf367401223596d563a79e8abd0a15a087273aa6905b9c6f",
+      "native.location.once": "5e36788f37cd723bac10864daac1be3eedea782122b25fae662bda48b373500b",
+      "native.location.title": "465a2aedb7bd70d7dc4ad822af9cb4f74b0865edd0b354ebdf75038b198c3062",
+      "native.location.detail": "fb1a93854191f0a45d964c1ff2aa179524ffce0aad3f8161e65ba4405a13335b",
+      "systemPermissions.item.automation.pendingDescription": "0a601c2ac1b599c3fb68b7d1b40139009406af615be5e542d1b461e65e1cfc9a",
+      "systemPermissions.status.pending": "70279f12d5432b1be571f471fde6f866e67d4c299a4edbc9a897ac641c02a7ce"
     }
   }
 }

@@ -8935,5 +8935,12 @@
   "voice.microphone.showNames": "마이크 이름 보기",
   "voice.microphone.missing": "선택한 마이크가 연결되어 있지 않습니다. 연결하거나 설정에서 다른 마이크를 고른 뒤 다시 시도하세요.",
   "voice.microphone.fishUnsupported": "Fish Audio 통화는 아직 선택한 마이크를 사용할 수 없습니다. 설정에서 마이크를 시스템 기본값으로 바꾼 뒤 다시 시도하세요.",
-  "voice.microphone.helperUnsupported": "이 컴퓨터의 음성 인식은 기본 마이크만 듣습니다. 설정에서 마이크를 시스템 기본값으로 바꾼 뒤 다시 시도하세요."
+  "voice.microphone.helperUnsupported": "이 컴퓨터의 음성 인식은 기본 마이크만 듣습니다. 설정에서 마이크를 시스템 기본값으로 바꾼 뒤 다시 시도하세요.",
+  "chat.export.downloadJson": ".json으로 다운로드",
+  "chat.export.downloadJsonConversation": "JSON으로 다운로드",
+  "native.location.once": "한 번만 공유",
+  "native.location.title": "이 컴퓨터의 위치를 “{name}”와(과) 공유할까요?",
+  "native.location.detail": "이 요청을 위해 봇에 현재 좌표와 정확도가 전달됩니다.",
+  "systemPermissions.item.automation.pendingDescription": "손쉬운 사용과 화면 기록 권한이 허용되면 자동으로 다시 확인되며, 필요 시 시스템 설정에서 직접 구성할 수 있습니다.",
+  "systemPermissions.status.pending": "확인 대기 중"
 }
