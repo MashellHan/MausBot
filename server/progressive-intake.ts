@@ -88,6 +88,8 @@ export interface BusyIntakeClassificationInput {
   pendingComputerSelection?: boolean;
   engineCanSteer?: boolean;
   followUp?: FollowUp;
+  /** How many live delegated child assignments exist for this parent thread. Multiple children are never blindly broadcast to. */
+  activeDelegationCount?: number;
   hasActiveDelegation?: boolean;
   fromApp?: boolean;
   /** False when the request originates from an automated/webhook/bot trigger rather than a human user or owner. */
@@ -149,7 +151,12 @@ export function classifyBusyIntake(input: BusyIntakeClassificationInput): BusyIn
   }
 
   const redirect = !input.fromApp && input.allowSoftRedirect !== false && (input.followUp === "restart" || isSoftRedirectIntent(input.text));
-  const allowDelegationForward = Boolean(input.hasActiveDelegation && !input.fromApp && !input.carriesImages);
+  const delegationCount = input.activeDelegationCount ?? (input.hasActiveDelegation ? 1 : 0);
+  const allowDelegationForward = Boolean(
+    delegationCount === 1
+    && !input.fromApp
+    && !input.carriesImages,
+  );
 
   if (redirect) {
     return {

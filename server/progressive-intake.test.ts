@@ -89,7 +89,7 @@ describe("progressive-intake classification", () => {
     ).toMatchObject({ mode: "progressive-continue", initialState: "received", shouldInterrupt: false, redirect: false });
   });
 
-  it("allows delegation-forward eligibility only when delegated work is active and message carries no images", () => {
+  it("allows delegation-forward eligibility only when exactly one delegated worker is active and message carries no images", () => {
     expect(
       classifyBusyIntake({
         text: "Also verify error paths",
@@ -97,6 +97,24 @@ describe("progressive-intake classification", () => {
         hasActiveDelegation: true,
       }),
     ).toMatchObject({ allowDelegationForward: true });
+
+    expect(
+      classifyBusyIntake({
+        text: "Also verify error paths",
+        engineCanSteer: true,
+        hasActiveDelegation: true,
+        activeDelegationCount: 1,
+      }),
+    ).toMatchObject({ allowDelegationForward: true });
+
+    expect(
+      classifyBusyIntake({
+        text: "Also verify error paths",
+        engineCanSteer: true,
+        hasActiveDelegation: true,
+        activeDelegationCount: 2,
+      }),
+    ).toMatchObject({ allowDelegationForward: false, mode: "live-steer" });
 
     expect(
       classifyBusyIntake({
