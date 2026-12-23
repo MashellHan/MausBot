@@ -149,6 +149,30 @@ linuxBox("the box's egress gate", () => {
     await expect.poll(() => requests[1]!.closed).toBe(true);
   });
 
+  /** Whether a client of the gate got a whole answer; `onData` runs once its first bytes are in. */
+  function downloadIsWhole(socketPath: string, url: string, onData: () => void): Promise<boolean> {
+    return new Promise((resolve, reject) => {
+      const req = request({ socketPath, path: url, headers: { host: new URL(url).host } }, (res) => {
+        res.once("data", onData).on("error", () => {}).on("close", () => resolve(res.complete));
+      });
+      req.on("error", reject);
+      req.end();
+    });
+  }
+
+  it("breaks off a plain HTTP download that a public site stops short", async () => {
+    let stop = () => {};
+    const site = createServer((req) => {
+      req.socket.write("HTTP/1.1 200 OK\r\ncontent-length: 100\r\n\r\npart");
+      stop = () => req.socket.end();
+    });
+    await new Promise<void>((resolve) => site.listen(0, "127.0.0.1", resolve));
+    cleanup.push(() => new Promise<void>((resolve) => { site.closeAllConnections(); site.close(() => resolve()); }));
+    const { port } = site.address() as { port: number };
+    const opened = await gate({ resolve: async () => [{ address: "127.0.0.1", family: 4 }], decide: async () => null });
+    expect(await downloadIsWhole(opened.socketPath, `http://files.example:${port}/big`, () => stop())).toBe(false);
+  });
+
   it("with the real policy a public address passes the decision and a loopback one does not", async () => {
     expect(await boxRefusal({ host: "example.com", port: 443 }, [PUBLIC])).toBeNull();
     expect(await boxRefusal({ host: "localhost", port: 8799 }, [{ address: "127.0.0.1", family: 4 }])).toBe("omb");

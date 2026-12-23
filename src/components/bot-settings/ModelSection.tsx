@@ -12,6 +12,7 @@ import { Select } from "../Select";
 import { BackupReasoning } from "../BackupReasoning";
 import { backupNote } from "@/lib/engine-rail";
 import { MAX_CONCURRENT_BOT_THREADS } from "../../../shared/bot-threads";
+import { allowsImageInput } from "../../../shared/image-input";
 
 export function ModelSection({ bot, defaultsMode = false }: { bot: Bot; defaultsMode?: boolean }) {
   const { state, dispatch } = useStore();
@@ -75,10 +76,13 @@ export function ModelSection({ bot, defaultsMode = false }: { bot: Bot; defaults
 
 export function ImageModelRow({ bot }: { bot: Bot }) {
   const { state: { instances }, dispatch } = useStore();
-  const usable = instances.filter((instance) => instance.capabilities?.images === true && instance.capabilities?.nativeImageInput === true);
+  const usable = instances
+    .filter((instance) => instance.capabilities?.images === true && instance.capabilities?.nativeImageInput === true)
+    .map((instance) => ({ instance, options: instance.models.options.filter(allowsImageInput) }))
+    .filter(({ options }) => options.length > 0);
   const saved = bot.imageModelSelection;
   const value = saved ? `${saved.instanceId}\u0000${saved.model}` : "";
-  const savedUsable = !saved || usable.some((instance) => instance.instanceId === saved.instanceId && instance.models.options.some((model) => model.id === saved.model));
+  const savedUsable = !saved || usable.some(({ instance, options }) => instance.instanceId === saved.instanceId && options.some((model) => model.id === saved.model));
   const choose = (next: string) => {
     if (!next) return void dispatch({ type: "updateBot", botId: bot.id, patch: { imageModelSelection: null } });
     const [instanceId, model] = next.split("\u0000");
@@ -95,9 +99,9 @@ export function ImageModelRow({ bot }: { bot: Bot }) {
             {t("model.imageRoute.unavailable", { model: modelName(instances.find((instance) => instance.instanceId === saved.instanceId), saved.model, saved.variant) })}
           </option>
         )}
-        {usable.map((instance) => (
+        {usable.map(({ instance, options }) => (
           <optgroup key={instance.instanceId} label={instance.displayName || instance.driverKind}>
-            {instance.models.options.map((option) => (
+            {options.map((option) => (
               <option key={option.id} value={`${instance.instanceId}\u0000${option.id}`}>{option.label || option.id}</option>
             ))}
           </optgroup>

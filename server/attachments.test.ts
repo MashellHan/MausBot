@@ -257,10 +257,10 @@ describe("saveAudio", () => {
 });
 
 describe("attachmentsMaxBytes", () => {
-  it("keeps 2 GB unless OMB_ATTACHMENTS_MAX_BYTES is a positive whole number of bytes", () => {
+  it("keeps 4 GB unless OMB_ATTACHMENTS_MAX_BYTES is a positive whole number of bytes", () => {
     expect(ATTACHMENTS_MAX_BYTES).toBe(DEFAULT_ATTACHMENTS_MAX_BYTES);
-    expect(attachmentsMaxBytes({})).toBe(2 * 1024 * 1024 * 1024);
-    expect(attachmentsMaxBytes({ OMB_ATTACHMENTS_MAX_BYTES: " 4294967296 " })).toBe(4 * 1024 * 1024 * 1024);
+    expect(attachmentsMaxBytes({})).toBe(4 * 1024 * 1024 * 1024);
+    expect(attachmentsMaxBytes({ OMB_ATTACHMENTS_MAX_BYTES: " 1073741824 " })).toBe(1 * 1024 * 1024 * 1024);
     for (const bad of ["", "0", "-1", "2GB", "1.5", "NaN"]) {
       expect(attachmentsMaxBytes({ OMB_ATTACHMENTS_MAX_BYTES: bad })).toBe(DEFAULT_ATTACHMENTS_MAX_BYTES);
     }
@@ -275,6 +275,15 @@ describe("aggregate attachment storage", () => {
     resetDir();
   });
 
+  it("accepts new attachments when a local store reaches 512 MB", () => {
+    const existing = saveImage(Buffer.from("x"), "image/png");
+    truncateSync(existing.path, 512 * 1024 * 1024);
+    __resetAttachmentAccountingForTests();
+
+    saveImage(Buffer.from("y"), "image/png");
+    expect(attachmentStorageUsage().usedBytes).toBe(512 * 1024 * 1024 + 1);
+  });
+
   it("rejects new data at the aggregate ceiling without pruning committed attachments", () => {
     const referenced = saveImage(Buffer.from("x"), "image/png");
     truncateSync(referenced.path, ATTACHMENTS_MAX_BYTES);
@@ -285,8 +294,8 @@ describe("aggregate attachment storage", () => {
       throw new Error("expected quota rejection");
     } catch (error) {
       expect(error).toMatchObject({ status: 507 });
-      expect(error).toHaveProperty("message", "attachments storage is full (2 GB limit). Clear old attachments in Settings → Data → Storage (shown in Advanced mode; the switch is at the bottom of Settings).");
-      expect(error).toMatchObject({ errorKey: "serverError.attachment.storageFullClear", errorParams: { limit: "2 GB" } });
+      expect(error).toHaveProperty("message", "attachments storage is full (4 GB limit). Clear old attachments in Settings → Data → Storage (shown in Advanced mode; the switch is at the bottom of Settings).");
+      expect(error).toMatchObject({ errorKey: "serverError.attachment.storageFullClear", errorParams: { limit: "4 GB" } });
       expect((error as Error).message).toContain(placePath("storage"));
     }
     expect(existsSync(referenced.path)).toBe(true);
@@ -987,7 +996,7 @@ describe("clearing attachments from Settings", () => {
     __resetAttachmentAccountingForTests();
     offerAttachmentClear(false);
     try {
-      expect(() => saveImage(Buffer.from("y"), "image/png")).toThrow(/^attachments storage is full \(2 GB limit\)$/);
+      expect(() => saveImage(Buffer.from("y"), "image/png")).toThrow(/^attachments storage is full \(4 GB limit\)$/);
     } finally {
       offerAttachmentClear(true);
     }

@@ -235,7 +235,7 @@ describe("the panel's top", () => {
     const keys = menuKeys();
     expect(keys[0]).toBe("find");
     expect(keys).not.toContain("bot-settings");
-    expect(keys.slice(-3)).toEqual(["as-template", "copy", "download"]);
+    expect(keys.slice(-4)).toEqual(["as-template", "copy", "download", "download-json"]);
     press(moreButton(), "Escape");
     click(top[2]!);
     expect(onClose).toHaveBeenCalledOnce();

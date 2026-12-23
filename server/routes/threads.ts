@@ -5,6 +5,7 @@ import { pipeline } from "node:stream/promises";
 import type { BotsResponse, SearchResponse, WireBot, WireGroup } from "../../shared/wire.ts";
 import { NO_SUCH_BOT } from "../../shared/bot-read.ts";
 import { closeUnfinishedCodeFence } from "../../shared/markdown-code-fence.ts";
+import { isSecretName, mask, redactSecretsInText } from "../redact.ts";
 import { KEPT_ORIGINALS_DIR, keptOriginal } from "../attachment-originals.ts";
 import {
   ATTACHMENTS_DIR, attachmentStorageUsage, clearAttachments, deleteAttachment, extensionForMime, FILE_MAX_BYTES, IMAGE_MAX_BYTES,
@@ -37,6 +38,124 @@ import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
 const UPLOADED_NAME = /^[A-Za-z0-9-]+\.[A-Za-z0-9]{1,10}$/;
 const INLINE_SAFE_IMAGE_MIMES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+const EXPORT_INLINE_ATTACHMENT_TAG = /<attached-(image|file)[\t ]+path="([^"\r\n]*)"(?:[\t ]+name="([^"\r\n]*)")?[\t ]*\/>/g;
+
+function decodeExportAttr(value: string): string {
+  return value.replace(/&(quot|lt|gt|amp);|&#(9|10|13);/g, (entity, named?: string, numeric?: string) => {
+    if (numeric === "9") return "\t";
+    if (numeric === "10") return "\n";
+    if (numeric === "13") return "\r";
+    if (named === "quot") return '"';
+    if (named === "lt") return "<";
+    if (named === "gt") return ">";
+    if (named === "amp") return "&";
+    return entity;
+  });
+}
+
+function safeExportName(pathOrName: string | undefined, fallback = "attachment"): string {
+  if (!pathOrName) return fallback;
+  const leaf = decodeExportAttr(pathOrName).split(/[\\/]/).filter(Boolean).pop() ?? "";
+  const cleaned = leaf.replace(/[\r\n\t]+/g, " ").trim();
+  return cleaned || fallback;
+}
+
+function stripExportInlineAttachments(text: string): { display: string; names: string[] } {
+  const names: string[] = [];
+  const display = text
+    .replace(EXPORT_INLINE_ATTACHMENT_TAG, (_tag, kind: "image" | "file", rawPath: string, rawName?: string) => {
+      names.push(safeExportName(rawName || rawPath, kind === "image" ? "image" : "file"));
+      return "";
+    })
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return { display, names };
+}
+
+function exportInlineCode(value: string): string {
+  let delimiter = "`";
+  for (const match of value.matchAll(/`+/g)) {
+    if (match[0].length >= delimiter.length) delimiter = "`".repeat(match[0].length + 1);
+  }
+  const text = value.replace(/[\r\n]+/g, " ");
+  const padding = /^[` ]|[` ]$/.test(text) ? " " : "";
+  return `${delimiter}${padding}${text}${padding}${delimiter}`;
+}
+
+function sanitizeExportAttachments(
+  attachments: NonNullable<Message["attachments"]>,
+  clean: (text: string) => string,
+): Array<Record<string, unknown>> {
+  return attachments.map((att) => {
+    if (att.kind === "audio") {
+      return {
+        kind: "audio",
+        name: clean(safeExportName(att.path, "voice-note")),
+        mime: att.mime,
+        ...(att.durationMs !== undefined ? { durationMs: att.durationMs } : {}),
+        ...(typeof att.text === "string" ? { text: clean(att.text) } : {}),
+      };
+    }
+    return {
+      kind: att.kind,
+      name: clean(safeExportName(att.name || att.path, att.kind === "image" ? "image" : "file")),
+      mime: att.mime,
+      ...(att.kind === "image" && att.fromTool ? { fromTool: true } : {}),
+    };
+  });
+}
+
+function redactExportValue(input: unknown, botId?: string, depth = 0): unknown {
+  if (typeof input === "string") return redactSecretsInText(input, botId);
+  if (depth > 12 || input === null || typeof input !== "object") return input;
+  if (Array.isArray(input)) return input.map((item) => redactExportValue(item, botId, depth + 1));
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
+    if (typeof value === "string" && isSecretName(key)) {
+      out[key] = mask(value);
+    } else {
+      out[key] = redactExportValue(value, botId, depth + 1);
+    }
+  }
+  return out;
+}
+
+function sanitizeMessageForJsonExport(message: Message, botId?: string): Record<string, unknown> {
+  const clean = (value: string) => redactSecretsInText(value, botId);
+  const { png: _png, mime: _mime, ...rest } = message;
+  const out = redactExportValue(rest, botId) as Record<string, unknown>;
+  if (typeof rest.text === "string") {
+    const stripped = rest.role === "user" ? stripExportInlineAttachments(rest.text) : null;
+    const baseText = stripped
+      ? [stripped.display, ...stripped.names.map((name) => `[attachment: ${name}]`)].filter(Boolean).join("\n\n")
+      : rest.text;
+    out.text = clean(baseText);
+  }
+  if (rest.attachments) {
+    out.attachments = sanitizeExportAttachments(rest.attachments, clean);
+  }
+  if (rest.media) {
+    const media = redactExportValue(rest.media, botId) as Record<string, unknown>;
+    if ("attachments" in rest.media && rest.media.attachments) {
+      media.attachments = sanitizeExportAttachments(rest.media.attachments, clean);
+    }
+    if (typeof rest.media.savedAs === "string") {
+      media.savedAs = clean(safeExportName(rest.media.savedAs, "media"));
+    }
+    out.media = media;
+  }
+  if (rest.secret) {
+    out.secret = {
+      target: rest.secret.target,
+      label: clean(rest.secret.label),
+      ...(rest.secret.provided ? { provided: true } : {}),
+      ...(rest.secret.dismissed ? { dismissed: true } : {}),
+      ...(rest.secret.superseded ? { superseded: true } : {}),
+      ...(rest.secret.stopped ? { stopped: true } : {}),
+    };
+  }
+  return out;
+}
 
 export type MessagePage = { messages: Array<Message | Record<string, unknown>>; hasMore?: boolean; activeLeafId: string | null };
 
@@ -689,15 +808,18 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       if (format !== "markdown" && format !== "json") {
         return json(res, 400, { error: "format must be markdown or json" });
       }
-      const title = bot
+      const exportBotId = bot?.id;
+      const clean = (value: string) => redactSecretsInText(value, exportBotId);
+      const rawTitle = bot
         ? (store.taskByThread(bot.id, threadId)?.title || bot.name)
         : (store.groupTaskByThread(group!.id, threadId)?.title || group!.name);
+      const title = clean(rawTitle);
       const filename = (title.replace(/[^\w\- ]+/g, "").trim() || "conversation").slice(0, 60);
       const messages = store.activePath(threadId)
         .filter((message) => msgVisible(visible, message))
         .map((message) => waitContinuationPlaceholder(message, (id) => readMessage(threadId, id)) ?? message);
       if (format === "json") {
-        const slim = messages.map(({ png: _png, mime: _mime, ...rest }) => rest);
+        const slim = messages.map((message) => sanitizeMessageForJsonExport(message, exportBotId));
         res.writeHead(200, {
           "content-type": "application/json",
           "content-disposition": `attachment; filename="${filename}.json"`,
@@ -709,15 +831,39 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       const userName = userNameFor(threadId);
       const lines: string[] = [`# ${title}`, ""];
       for (const msg of messages) {
-        const sentBy = speakerOf(userName, msg);
+        const sentBy = speakerOf(userName, msg) || msg.sender?.name || "User";
         const who = msg.role === "user"
           ? msg.via === "api" ? `${sentBy} (via the local API)` : sentBy
           : (msg.from?.name ?? bot?.name ?? "Bot");
-        if ((msg.kind === "text" || msg.kind === "widget" || msg.kind === "app") && msg.text) lines.push(`**${who}:**`, "", closeUnfinishedCodeFence(msg.text), "");
-        else if (msg.kind === "activity" && msg.tool) lines.push(`> ${msg.tool.name}`, "");
-        else if (msg.kind === "screen") lines.push("> [screen capture]", "");
-        else if (msg.kind === "options" && msg.card) {
-          lines.push(`> ${msg.card.title}${msg.card.answered ? ` — answered: ${msg.card.answered}` : ""}`, "");
+        if (msg.kind === "text" || msg.kind === "widget" || msg.kind === "app") {
+          const inline = msg.role === "user" && msg.text ? stripExportInlineAttachments(msg.text) : null;
+          const bodyText = inline ? inline.display : (msg.text ?? "");
+          const blocks: string[] = [];
+          if (bodyText) blocks.push(closeUnfinishedCodeFence(clean(bodyText)));
+          for (const name of inline?.names ?? []) {
+            blocks.push(`Attachment: ${exportInlineCode(clean(name))}`);
+          }
+          for (const att of msg.attachments ?? []) {
+            const label = safeExportName(att.kind === "audio" ? att.path : (att.name || att.path), att.kind);
+            if (att.kind === "audio" && att.text?.trim()) {
+              blocks.push(`Attachment: ${exportInlineCode(clean(label))} — ${clean(att.text.trim())}`);
+            } else {
+              blocks.push(`Attachment: ${exportInlineCode(clean(label))}`);
+            }
+          }
+          if (blocks.length > 0) lines.push(`**${clean(who)}:**`, "", blocks.join("\n\n"), "");
+        } else if (msg.kind === "activity" && msg.tool) {
+          const label = msg.tool.label || msg.tool.spoken || msg.tool.name;
+          const summary = msg.tool.summary ? ` — ${clean(msg.tool.summary)}` : "";
+          lines.push(`> ${clean(label)}${summary}`, "");
+        } else if (msg.kind === "screen") {
+          lines.push("> [screen capture]", "");
+        } else if (msg.kind === "secret" && msg.secret) {
+          lines.push(`> [secret request: ${clean(msg.secret.label)}]`, "");
+        } else if (msg.kind === "options" && msg.card) {
+          const answered = msg.card.answered ? ` — answered: ${clean(msg.card.answered)}` : "";
+          const answeredText = msg.card.answeredText ? ` (${clean(msg.card.answeredText)})` : "";
+          lines.push(`> ${clean(msg.card.title)}${answered}${answeredText}`, "");
         }
       }
       res.writeHead(200, {

@@ -382,7 +382,7 @@ MausBot builds directly on upstream [OpenMausBot](https://github.com/milind-soni
 
 ## License
 
-[Apache License 2.0](LICENSE) © 2026 Milind Soni and OpenMausBot contributors, except `enterprise/`, which is source-available under its [own license](enterprise/LICENSE); delete that folder and what remains is the open-source edition. See [docs/LICENSING.md](docs/LICENSING.md).
+[Apache License 2.0](LICENSE) © 2026 Supamaus Software Private Limited and OpenMausBot contributors, except `enterprise/`, which is source-available under its [own license](enterprise/LICENSE); delete that folder and what remains is the open-source edition. See [docs/LICENSING.md](docs/LICENSING.md).
 
 Packaged Cua Driver components retain their upstream MIT, SIL OFL 1.1, MPL-2.0, and other dependency terms; notices and SBOMs live in [`third_party/cua-driver/`](third_party/cua-driver/).
 

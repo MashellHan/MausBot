@@ -110,4 +110,134 @@ describe("GET /api/threads/:id/export", () => {
     expect(svgRes.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
     expect(svgRes.headers.get("cross-origin-resource-policy")).toBe("same-origin");
   });
+
+  it("redacts secrets and strips private storage paths in both markdown and json exports", async () => {
+    const store = new Store(() => sonnet);
+    const bot = store.createBot({ name: "Scout" }, { seedMessages: false });
+    const apiKey = "sk-proj-ExportSecretKey1234567890abcd";
+    const bearer = "Bearer ExportBearerToken9876543210xyz";
+    const jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyXzEyMyJ9.SignaturePart1234567890";
+    const audioSecret = "ghp_VoiceTranscriptSecret1234567890";
+    const cardSecret = "sk-ant-CardSecret1234567890abcdef";
+    const toolSecret = "xoxb-ToolSummarySecret1234567890";
+    const secretCardVal = "sk-live-SecretCardField1234567890";
+
+    store.appendMessage(bot.threadId, {
+      role: "user",
+      kind: "text",
+      sender: { id: "ada", name: "Ada" },
+      text: [
+        `Use ${apiKey}, ${bearer}, and ${jwt}.`,
+        "```ts",
+        "const ok = true;",
+        '<attached-file path="/private/var/folders/xx/attachments/report-secret.pdf" name="Q4 Report.pdf" />',
+        '<attached-image path="/tmp/mausbot-uploads/1234-shot.png" />',
+      ].join("\n"),
+      attachments: [
+        { kind: "file", path: "/private/data/attachments/uuid-1.csv", name: "budget.csv", mime: "text/csv", source: "/Users/owner/Private/budget.csv" },
+        { kind: "image", path: "/private/data/attachments/uuid-2.png", mime: "image/png", source: "/tmp/original-shot.png" },
+        { kind: "audio", path: "/private/data/attachments/voice-1.m4a", mime: "audio/mp4", durationMs: 4200, text: `Spoken token ${audioSecret}` },
+      ],
+    });
+    store.appendMessage(bot.threadId, {
+      role: "bot",
+      kind: "activity",
+      tool: { name: "Bash", label: `Run curl with ${toolSecret}`, summary: `Used ${apiKey}` },
+    });
+    store.appendMessage(bot.threadId, {
+      role: "bot",
+      kind: "options",
+      card: {
+        title: `Approve ${cardSecret}`,
+        subtitle: "Sub",
+        options: ["Allow", "Deny"],
+        answered: "Allow",
+        answeredText: `token=${cardSecret}`,
+      },
+    });
+    store.appendMessage(bot.threadId, {
+      role: "bot",
+      kind: "secret",
+      secret: {
+        target: "customSecret",
+        label: `API Key (${secretCardVal})`,
+        description: `Enter ${secretCardVal}`,
+        placeholder: secretCardVal,
+        helpUrl: "",
+        requestKey: "rk-1",
+        provided: true,
+      },
+    });
+    store.appendMessage(bot.threadId, {
+      role: "bot",
+      kind: "text",
+      text: "Rendered image",
+      media: {
+        tool: "generate_image",
+        prompt: `Draw logo with ${cardSecret}`,
+        status: "done",
+        model: "nano-banana",
+        savedAs: "/private/workspace/output/poster.png",
+        attachments: [
+          { kind: "image", path: "/private/media/gen-1.png", mime: "image/png", source: "/Users/owner/Secret/gen-1.png" },
+        ],
+      },
+    });
+
+    const base = await serve(store);
+    const mdRes = await fetch(`${base}/api/threads/${bot.threadId}/export?format=markdown`);
+    expect(mdRes.status).toBe(200);
+    expect(mdRes.headers.get("content-disposition")).toMatch(/^attachment; filename="[^"]+\.md"$/);
+    expect(mdRes.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(mdRes.headers.get("cache-control")).toBe("private, no-store");
+    const md = await mdRes.text();
+
+    for (const leaked of [apiKey, "ExportBearerToken9876543210xyz", jwt, audioSecret, cardSecret, toolSecret, secretCardVal]) {
+      expect(md).not.toContain(leaked);
+    }
+    for (const privatePath of ["/private/var/folders", "/tmp/mausbot-uploads", "/private/data/attachments", "/Users/owner/Private", "/tmp/original-shot.png"]) {
+      expect(md).not.toContain(privatePath);
+    }
+    expect(md).toContain("**Ada:**");
+    expect(md).toContain("Attachment: `Q4 Report.pdf`");
+    expect(md).toContain("Attachment: `1234-shot.png`");
+    expect(md).toContain("Attachment: `budget.csv`");
+    expect(md).toContain("Attachment: `uuid-2.png`");
+    expect(md).toContain("Attachment: `voice-1.m4a` — Spoken token «redacted");
+    expect(md).toContain("```ts\nconst ok = true;\n```");
+    expect(md).toContain("> [secret request: API Key («redacted");
+
+    const jsonRes = await fetch(`${base}/api/threads/${bot.threadId}/export?format=json`);
+    expect(jsonRes.status).toBe(200);
+    expect(jsonRes.headers.get("content-disposition")).toMatch(/^attachment; filename="[^"]+\.json"$/);
+    expect(jsonRes.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(jsonRes.headers.get("cache-control")).toBe("private, no-store");
+    const rawJson = await jsonRes.text();
+
+    for (const leaked of [apiKey, "ExportBearerToken9876543210xyz", jwt, audioSecret, cardSecret, toolSecret, secretCardVal]) {
+      expect(rawJson).not.toContain(leaked);
+    }
+    for (const privatePath of ["/private/var/folders", "/tmp/mausbot-uploads", "/private/data/attachments", "/Users/owner/Private", "/tmp/original-shot.png", "/private/workspace/output", "/private/media/gen-1.png", "/Users/owner/Secret"]) {
+      expect(rawJson).not.toContain(privatePath);
+    }
+
+    const exported = JSON.parse(rawJson) as { messages: Array<Record<string, any>> };
+    expect(exported.messages[0].attachments).toEqual([
+      { kind: "file", name: "budget.csv", mime: "text/csv" },
+      { kind: "image", name: "uuid-2.png", mime: "image/png" },
+      { kind: "audio", name: "voice-1.m4a", mime: "audio/mp4", durationMs: 4200, text: expect.stringMatching(/^Spoken token «redacted \d+ chars»$/) },
+    ]);
+    expect(exported.messages[0].text).toContain("[attachment: Q4 Report.pdf]");
+    expect(exported.messages[0].text).toContain("[attachment: 1234-shot.png]");
+    expect(exported.messages[3].secret).toEqual({
+      target: "customSecret",
+      label: expect.stringMatching(/^API Key \(«redacted \d+ chars»\)$/),
+      provided: true,
+    });
+    expect(exported.messages[4].media).toMatchObject({
+      savedAs: "poster.png",
+      attachments: [{ kind: "image", name: "gen-1.png", mime: "image/png" }],
+    });
+    expect(exported.messages[4].media.prompt).not.toContain(cardSecret);
+  });
 });
