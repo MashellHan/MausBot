@@ -204,6 +204,17 @@ export async function exportJob(client: HeadlessClient, options: ExportOptions, 
     if (listing.truncated === true) skipped.push({ ...about, reason: "the folder has more files than the server lists" });
   };
 
+  const saveAttachment = async (threadId: string, folder: string, messageId: string, attachmentIndex: number, attachment: Rec) => {
+    const label = typeof attachment.name === "string" && attachment.name.trim()
+      ? attachment.name.trim()
+      : `attachment-${attachmentIndex + 1}`;
+    const about = { threadId, messageId, link: label };
+    if (files.length >= maxFiles) return void skipped.push({ ...about, reason: `more than --max-files ${maxFiles}` });
+    const response = await fileRoute(threadId, messageId, { attachmentIndex });
+    if (!response?.ok) return void skipped.push({ ...about, reason: await refusal(response) });
+    return keep(response, join(out, "files", folder), fileName(response.headers.get("content-disposition"), label), about, files);
+  };
+
   for (const [threadId, label] of threads) {
     const name = `${slug(label)}-${threadId.slice(0, 8)}`;
     let transcript: Rec;
@@ -225,11 +236,20 @@ export async function exportJob(client: HeadlessClient, options: ExportOptions, 
     const seen = new Set<string>();
     for (const message of kept) {
       if (message.role !== "bot" || message.kind !== "text") continue;
-      const links = [...messageFileTargets(String(message.text ?? "")), ...(message.attachments ?? []).map((attachment: Rec) => String(attachment.path))];
-      for (const link of links) {
+      for (const link of messageFileTargets(String(message.text ?? ""))) {
         if (seen.has(link)) continue;
         seen.add(link);
         await saveLinked(threadId, name, message.id, link);
+      }
+      const attachments: Rec[] = Array.isArray(message.attachments) ? message.attachments : [];
+      for (const [index, attachment] of attachments.entries()) {
+        if (!attachment || typeof attachment !== "object" || attachment.kind === "audio") continue;
+        const legacyPath = typeof attachment.path === "string" && attachment.path.trim() ? attachment.path.trim() : undefined;
+        const key = legacyPath ?? `attachment:${String(message.id)}:${index}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (legacyPath) await saveLinked(threadId, name, message.id, legacyPath);
+        else await saveAttachment(threadId, name, message.id, index, attachment);
       }
     }
 

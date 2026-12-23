@@ -1,9 +1,11 @@
-import { rmSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { WIDGET_SAMPLES } from "../../shared/widget-samples.ts";
+import { ATTACHMENTS_DIR } from "../attachments.ts";
 import { createAgentCard, prepareWidgetPress } from "../chat-widgets.ts";
 import { DATA_DIR } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
@@ -239,5 +241,87 @@ describe("GET /api/threads/:id/export", () => {
       attachments: [{ kind: "image", name: "gen-1.png", mime: "image/png" }],
     });
     expect(exported.messages[4].media.prompt).not.toContain(cardSecret);
+  });
+
+  it("downloads bot attachments via attachmentIndex without exposing private paths in JSON exports", async () => {
+    const store = new Store(() => sonnet);
+    const bot = store.createBot({ name: "Scout" }, { seedMessages: false });
+    mkdirSync(ATTACHMENTS_DIR, { recursive: true });
+    const filePath = join(ATTACHMENTS_DIR, "export-summary.csv");
+    const imagePath = join(ATTACHMENTS_DIR, "export-chart.png");
+    const audioPath = join(ATTACHMENTS_DIR, "export-voice.m4a");
+    writeFileSync(filePath, "col,val\nok,1\n");
+    writeFileSync(imagePath, "PNG-DATA");
+    writeFileSync(audioPath, "AUDIO-DATA");
+
+    const botMsg = store.appendMessage(bot.threadId, {
+      role: "bot",
+      kind: "text",
+      text: "Attached deliverables.",
+      attachments: [
+        { kind: "file", path: filePath, name: "summary.csv", mime: "text/csv" },
+        { kind: "image", path: imagePath, mime: "image/png", fromTool: true },
+        { kind: "audio", path: audioPath, mime: "audio/mp4", durationMs: 1200 },
+      ],
+    });
+    const userMsg = store.appendMessage(bot.threadId, {
+      role: "user",
+      kind: "text",
+      text: "Here is my file",
+      attachments: [{ kind: "file", path: filePath, name: "summary.csv", mime: "text/csv" }],
+    });
+    const base = await serve(store);
+
+    const exported = await (await fetch(`${base}/api/threads/${bot.threadId}/export?format=json`)).json() as { messages: Array<Record<string, any>> };
+    expect(exported.messages[0].attachments).toEqual([
+      { kind: "file", name: "summary.csv", mime: "text/csv" },
+      { kind: "image", name: "export-chart.png", mime: "image/png", fromTool: true },
+      { kind: "audio", name: "export-voice.m4a", mime: "audio/mp4", durationMs: 1200 },
+    ]);
+
+    const fileRes = await fetch(`${base}/api/threads/${bot.threadId}/messages/${botMsg.id}/file`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ attachmentIndex: 0 }),
+    });
+    expect(fileRes.status).toBe(200);
+    expect(fileRes.headers.get("content-disposition")).toContain("summary.csv");
+    expect(await fileRes.text()).toBe("col,val\nok,1\n");
+
+    const imgRes = await fetch(`${base}/api/threads/${bot.threadId}/messages/${botMsg.id}/file`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ attachmentIndex: 1 }),
+    });
+    expect(imgRes.status).toBe(200);
+    expect(await imgRes.text()).toBe("PNG-DATA");
+
+    const audioRes = await fetch(`${base}/api/threads/${bot.threadId}/messages/${botMsg.id}/file`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ attachmentIndex: 2 }),
+    });
+    expect(audioRes.status).toBe(404);
+
+    const oobRes = await fetch(`${base}/api/threads/${bot.threadId}/messages/${botMsg.id}/file`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ attachmentIndex: 9 }),
+    });
+    expect(oobRes.status).toBe(404);
+
+    const badRes = await fetch(`${base}/api/threads/${bot.threadId}/messages/${botMsg.id}/file`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ attachmentIndex: -1 }),
+    });
+    expect(badRes.status).toBe(400);
+
+    const userRes = await fetch(`${base}/api/threads/${bot.threadId}/messages/${userMsg.id}/file`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ attachmentIndex: 0 }),
+    });
+    expect(userRes.status).toBe(403);
   });
 });

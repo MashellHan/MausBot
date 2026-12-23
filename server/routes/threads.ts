@@ -424,18 +424,35 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       if (streamsMessageImage && (!rawReference || !/^\d+$/.test(rawReference))) {
         return json(res, 400, { error: "ref must identify a rendered image" });
       }
+      const rawAttachmentIndex = method === "POST" && !mediaGrant ? body?.attachmentIndex : undefined;
+      let indexedBotAttachment: NonNullable<Message["attachments"]>[number] | undefined;
+      if (rawAttachmentIndex !== undefined) {
+        if (typeof rawAttachmentIndex !== "number" || !Number.isInteger(rawAttachmentIndex) || rawAttachmentIndex < 0) {
+          return json(res, 400, { error: "attachmentIndex must be a non-negative integer" });
+        }
+        if (message.role !== "bot") {
+          return json(res, 403, { error: "that message does not share this file" });
+        }
+        const candidate = message.attachments?.[rawAttachmentIndex];
+        if (!candidate || candidate.kind === "audio") {
+          return json(res, 404, { error: "that message has no such attachment" });
+        }
+        indexedBotAttachment = candidate;
+      }
       const href = mediaGrant
         ? mediaGrant.path
-        : method === "POST"
-          ? (typeof body.path === "string" ? body.path : "")
-          : messageImageTargetAt(messageText, Number(rawReference));
+        : indexedBotAttachment
+          ? indexedBotAttachment.path
+          : method === "POST"
+            ? (typeof body.path === "string" ? body.path : "")
+            : messageImageTargetAt(messageText, Number(rawReference));
       if (!href) return json(res, 400, { error: "path is required" });
 
       let roots: string[];
       let downloadName: string | undefined;
-      const botAttachment = message.role === "bot"
+      const botAttachment = indexedBotAttachment ?? (message.role === "bot"
         ? message.attachments?.find((attachment) => attachment.path === href)
-        : undefined;
+        : undefined);
       if (message.role === "user") {
         downloadName = messageAttachmentName(messageText, href) ?? undefined;
         if (!downloadName) {

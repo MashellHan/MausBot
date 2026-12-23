@@ -62,12 +62,23 @@ function answer(req: IncomingMessage, res: ServerResponse, raw: string) {
   }
   const file = /^\/api\/threads\/([\w-]+)\/messages\/([\w-]+)\/file$/.exec(url.pathname);
   if (file && req.method === "POST") {
-    const body = JSON.parse(raw) as { path: string; entry?: string; listFolder?: boolean };
+    const body = JSON.parse(raw) as { path?: string; attachmentIndex?: number; entry?: string; listFolder?: boolean };
+    if (body.attachmentIndex !== undefined) {
+      if (file[2] === "att1" && body.attachmentIndex === 0) {
+        res.writeHead(200, { "content-type": "text/csv", "content-disposition": 'attachment; filename="deliverable.csv"' });
+        return res.end("a,b\n1,2\n");
+      }
+      if (file[2] === "att1" && body.attachmentIndex === 1) {
+        res.writeHead(200, { "content-type": "image/png" });
+        return res.end("IMG!");
+      }
+      return send(404, { error: "that message has no such attachment" });
+    }
     if (body.path === "plain/report") {
       res.writeHead(200, { "content-type": "text/plain", "content-disposition": 'attachment; filename="report"' });
       return res.end("A standalone report");
     }
-    const report = REPORTS[body.path];
+    const report = body.path ? REPORTS[body.path] : undefined;
     if (report && body.entry && report[body.entry] !== undefined) {
       const text = report[body.entry]!;
       res.writeHead(200, { "content-type": "text/plain", "content-length": String(Buffer.byteLength(text)) });
@@ -352,5 +363,38 @@ describe("export", () => {
   it("keeps one job of the conversation with --root, and says so when there is none", async () => {
     const missing = await run(["export", "--thread", LEAD, "--out", join(dir, "none"), "--root", "nope", "--json"]);
     expect(missing).toMatchObject({ code: 2, result: { error: "no job with root nope in this conversation" } });
+  });
+
+  it("exports path-stripped bot attachments by attachmentIndex and skips audio without sending path 'undefined'", async () => {
+    const out = join(dir, "bot-attachments");
+    const lead = messages[LEAD]!;
+    messages[LEAD] = [
+      {
+        id: "att1",
+        role: "bot",
+        kind: "text",
+        text: "Deliverables attached.",
+        attachments: [
+          { kind: "file", name: "deliverable.csv", mime: "text/csv" },
+          { kind: "image", name: "chart.png", mime: "image/png", fromTool: true },
+          { kind: "audio", name: "note.m4a", mime: "audio/mp4", durationMs: 900 },
+        ],
+      },
+    ];
+    try {
+      const done = await run(["export", "--thread", LEAD, "--out", out, "--json"]);
+      expect(done.code).toBe(0);
+    } finally {
+      messages[LEAD] = lead;
+    }
+    const manifest = JSON.parse(readFileSync(join(out, "manifest.json"), "utf8"));
+    expect(manifest.skipped).toEqual([]);
+    expect(manifest.files.map((entry: { file: string; link: string }) => ({ file: entry.file, link: entry.link }))).toEqual([
+      { file: "files/conversation-lead-thr/deliverable.csv", link: "deliverable.csv" },
+      { file: "files/conversation-lead-thr/chart.png", link: "chart.png" },
+      { file: "files/priya-visit-priya-th/priya-1.png", link: "priya-1.png" },
+    ]);
+    expect(readFileSync(join(out, "files/conversation-lead-thr/deliverable.csv"), "utf8")).toBe("a,b\n1,2\n");
+    expect(readFileSync(join(out, "files/conversation-lead-thr/chart.png"), "utf8")).toBe("IMG!");
   });
 });
