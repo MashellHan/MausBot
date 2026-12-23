@@ -1,5 +1,6 @@
 import type { Notification } from "../../shared/notification";
 import { plainPreviewText } from "../../shared/plain-preview";
+import { t } from "./i18n";
 import { finishedNotificationsEnabled, notificationSoundsEnabled } from "./notification-preferences";
 import { getWebPushClientSnapshot, isStandalonePwa } from "./web-push";
 
@@ -147,5 +148,8 @@ export function showNotification(
   void desktop.show({
     title, body, tag: options.tag, silent: options.silent === true, picture: options.icon, botId: frame.botId, threadId: frame.threadId,
     ...(suppressIfFocused ? { suppressIfFocused: true } : {}),
+    ...(frame.kind === "approval" && frame.denial?.threadId === frame.threadId && desktop.onDeny
+      ? { denial: { ...frame.denial, label: t("approval.action.deny") } }
+      : {}),
   }).then((shown) => { if (!shown) shownByPage(); }, shownByPage);
 }

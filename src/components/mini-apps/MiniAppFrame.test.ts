@@ -865,6 +865,85 @@ describe("persistent Mini App frame", () => {
     } finally { mount.retire(); }
   });
 
+  it("supports dual report sites, media-read, and bidirectional selection sync for ai-daily while denying other custom slugs", async () => {
+    const aiDailyDoc: MiniAppDocument = {
+      ...document,
+      app: { ...app, id: "app_ai_daily", slug: "ai-daily", title: "AI 日报" },
+    };
+    const aiDailyState: MiniAppState = { ...state, appId: aiDailyDoc.app.id };
+    Object.defineProperties(container, { clientWidth: { value: 400 }, clientHeight: { value: 500 } });
+    vi.spyOn(window.document, "visibilityState", "get").mockReturnValue("visible");
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { "content-type": "image/png" } }),
+    );
+    const onSiteView = vi.fn();
+    const onGithubSelectionChange = vi.fn();
+    const mount = mountMiniAppFrame({
+      container,
+      document: aiDailyDoc,
+      state: aiDailyState,
+      onRevoked: vi.fn(),
+      sites: ["daily-x", "github-activity"],
+      onSiteView,
+      onGithubSelectionChange,
+    });
+    try {
+      Object.defineProperties(mount.iframe, { clientWidth: { value: 400 }, clientHeight: { value: 500 } });
+      const source = mount.iframe.contentWindow!;
+      const posted = vi.spyOn(source, "postMessage");
+      const post = (data: unknown) => window.dispatchEvent(new MessageEvent("message", { source, origin: "null", data }));
+      const viewport = { x: 0, y: 40, width: 400, height: 420 };
+      post({ jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} });
+
+      // Switch daily-x -> github-activity after selection update
+      post({ mausMiniApp: 1, type: "site-show", id: "s1", site: "daily-x", viewport, opening: 1 });
+      expect(onSiteView).toHaveBeenLastCalledWith(expect.objectContaining({ site: "daily-x", opening: 1 }));
+      post({ mausMiniApp: 1, type: "selection", editionKey: "2026-12-23", repo: "example/repo" });
+      expect(onGithubSelectionChange).toHaveBeenLastCalledWith({ editionKey: "2026-12-23", repo: "example/repo" });
+      post({ mausMiniApp: 1, type: "site-show", id: "s2", site: "github-activity", viewport, opening: 1 });
+      expect(onSiteView).toHaveBeenLastCalledWith(expect.objectContaining({
+        site: "github-activity",
+        opening: 1,
+        url: "https://mxhan.com/github/20261223/example/repo/",
+      }));
+
+      // Host selection pushes back to ai-daily frame
+      mount.setGithubSelection({ editionKey: "2026-12-22", repo: "example/other" });
+      expect(posted).toHaveBeenCalledWith(
+        { mausMiniApp: 1, type: "host-selection", editionKey: "2026-12-22", repo: "example/other" },
+        "*",
+      );
+
+      // media-read bridges through /github-activity/media
+      post({ mausMiniApp: 1, type: "media-read", id: "m1", url: "https://mxhan.com/github/media/20261223/demo.png", sha256: "d".repeat(64) });
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+      expect(fetchMock.mock.calls[0]![0]).toBe(
+        `/api/mini-apps/${aiDailyDoc.app.id}/github-activity/media?expectedRevision=3&url=https%3A%2F%2Fmxhan.com%2Fgithub%2Fmedia%2F20261223%2Fdemo.png&sha256=${"d".repeat(64)}`,
+      );
+    } finally { mount.retire(); }
+
+    // Arbitrary custom slug must not receive managed sites or media-read
+    const otherOnSiteView = vi.fn();
+    const otherMount = mountMiniAppFrame({
+      container,
+      document,
+      state,
+      onRevoked: vi.fn(),
+      sites: ["daily-x", "github-activity"],
+      onSiteView: otherOnSiteView,
+    });
+    try {
+      Object.defineProperties(otherMount.iframe, { clientWidth: { value: 400 }, clientHeight: { value: 500 } });
+      const otherWin = otherMount.iframe.contentWindow!;
+      const otherPosted = vi.spyOn(otherWin, "postMessage");
+      window.dispatchEvent(new MessageEvent("message", { source: otherWin, origin: "null", data: { jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} } }));
+      window.dispatchEvent(new MessageEvent("message", { source: otherWin, origin: "null", data: { mausMiniApp: 1, type: "site-show", id: "bad-site", site: "daily-x", viewport: { x: 0, y: 0, width: 200, height: 200 }, opening: 1 } }));
+      window.dispatchEvent(new MessageEvent("message", { source: otherWin, origin: "null", data: { mausMiniApp: 1, type: "media-read", id: "bad-media", url: "https://mxhan.com/github/media/20261223/demo.png", sha256: "d".repeat(64) } }));
+      expect(otherOnSiteView).not.toHaveBeenCalled();
+      expect(otherPosted).toHaveBeenCalledWith(expect.objectContaining({ type: "media-result", id: "bad-media", error: "GitHub Activity media is unavailable." }), "*");
+    } finally { otherMount.retire(); }
+  });
+
   it("exposes window.mausApp.markReady only for active managed releases and validates runtime-ready messages", async () => {
     const release = {
       packageId: "mashellhan.demo",

@@ -19,6 +19,7 @@ const mocked = vi.hoisted(() => ({
   canRunFrame: false,
   isManagedHongguo: false,
   managedSite: undefined as string | undefined,
+  managedSites: undefined as string[] | undefined,
   reorderState: {
     draggingId: null as string | null,
     dropTarget: null as { id: string; place: "before" | "after" } | null,
@@ -39,6 +40,7 @@ vi.mock("./MiniAppFrame", () => ({
     return createElement("div", {
       "data-testid": "mock-mini-app-frame",
       "data-site": String(props.site ?? ""),
+      "data-sites": Array.isArray(props.sites) ? props.sites.join(",") : "",
       "data-hongguo": String(Boolean(props.hongguo)),
     });
   },
@@ -93,6 +95,7 @@ vi.mock("./hongguo-frame-host", () => ({
 
 vi.mock("./mini-app-site", () => ({
   managedMiniAppSite: () => mocked.managedSite,
+  managedMiniAppSites: () => mocked.managedSites ?? (mocked.managedSite ? [mocked.managedSite] : []),
 }));
 
 vi.mock("./mini-app-reorder", async (importOriginal) => {
@@ -569,11 +572,20 @@ describe("MiniAppsPanelViews", () => {
     it("routes managed sites and managed Hongguo through MiniAppFrame when local ownPage scope is active", async () => {
       (window as { ogb?: unknown }).ogb = { app: { ownPage: true }, remoteClient: { active: false } };
       mocked.managedSite = "daily-x";
+      mocked.managedSites = undefined;
       await render(createElement(MiniAppContent, baseContentProps()));
       const frame = host.querySelector('[data-testid="mock-mini-app-frame"]');
       expect(frame?.getAttribute("data-site")).toBe("daily-x");
+      expect(frame?.getAttribute("data-sites")).toBe("daily-x");
 
       mocked.managedSite = undefined;
+      mocked.managedSites = ["daily-x", "github-activity"];
+      await render(createElement(MiniAppContent, baseContentProps()));
+      const dualFrame = host.querySelector('[data-testid="mock-mini-app-frame"]');
+      expect(dualFrame?.getAttribute("data-site")).toBe("");
+      expect(dualFrame?.getAttribute("data-sites")).toBe("daily-x,github-activity");
+
+      mocked.managedSites = undefined;
       mocked.isManagedHongguo = true;
       const hongguoApp = makeSummary({ id: "hongguo_1", nativeIdentity: "hongguo", nativeKind: "hongguo" });
       await render(createElement(MiniAppContent, baseContentProps({

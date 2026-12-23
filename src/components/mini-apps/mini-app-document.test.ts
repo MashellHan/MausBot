@@ -711,4 +711,39 @@ describe("injected mausApp runtime SDK", () => {
     sendFromHost({ mausMiniApp: 1, type: "nav-back" });
     expect(warn).toHaveBeenCalledWith("[mausApp] Back navigation handler failed:", expect.objectContaining({ message: "back handler boom" }));
   });
+
+  it("exposes dual-site SDK and GitHub media/selection helpers for active ai-daily apps", async () => {
+    const aiDailyDoc = makeDocument({ id: "app-ai-daily", slug: "ai-daily", title: "AI 日报" });
+    const { mausApp, posted, sendFromHost, completeInit } = bootSdkFromDocument(
+      aiDailyDoc,
+      true,
+      { sites: ["daily-x", "github-activity"] },
+    );
+    await completeInit();
+
+    expect(typeof mausApp.readMedia).toBe("function");
+    expect(typeof mausApp.setSelection).toBe("function");
+    expect(typeof mausApp.onSelectionChanged).toBe("function");
+    expect(typeof mausApp.site?.show).toBe("function");
+
+    const statuses: Array<{ site: string; opening: unknown; phase: unknown }> = [];
+    mausApp.site!.onStatusChanged((status) => statuses.push(status));
+
+    await expect(mausApp.site!.show("mojo-poetry", null)).rejects.toThrow("This site is unavailable.");
+
+    for (const target of ["daily-x", "github-activity"] as const) {
+      const p = mausApp.site!.show(target, { x: 0, y: 0, width: 300, height: 200 }, { opening: 1 });
+      await Promise.resolve();
+      const msg = posted.at(-1)!.message;
+      expect(msg).toMatchObject({ mausMiniApp: 1, type: "site-show", site: target, opening: 1 });
+      sendFromHost({ mausMiniApp: 1, type: "site-result", id: msg.id, result: { ok: true } });
+      expect(await p).toEqual({ ok: true });
+      sendFromHost({ mausMiniApp: 1, type: "site-status", site: target, opening: 1, phase: "ready" });
+    }
+    sendFromHost({ mausMiniApp: 1, type: "site-status", site: "mojo-poetry", opening: 1, phase: "ready" });
+    expect(statuses).toEqual([
+      { site: "daily-x", opening: 1, phase: "ready" },
+      { site: "github-activity", opening: 1, phase: "ready" },
+    ]);
+  });
 });
