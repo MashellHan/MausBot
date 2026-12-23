@@ -2572,6 +2572,7 @@
   "chat.handoffExchange.label": "Bot exchange between {asker} and {helper}",
   "chat.handoffExchange.loading": "Loading the conversation…",
   "chat.handoffExchange.open": "Open exchange with {name}",
+  "chat.handoffGroup.more": "+{count} earlier",
   "chat.helperSuggestion.about": "A helper key lets a small model sort your mail without using your main AI. Jev (typesafe.ai) and Cloudflare Workers AI both offer one.",
   "chat.helperSuggestion.addKey": "Add key",
   "chat.helperSuggestion.declined": "Okay, I won't ask again.",

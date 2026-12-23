@@ -1,4 +1,4 @@
-import { memo, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type MouseEvent, type ReactNode } from "react";
+import { memo, use, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type MouseEvent, type ReactNode } from "react";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { rawUserBubbleStyle, useRawPresentation } from "@/lib/raw-presentation";
 import { PHONE_LAYOUT, useMediaQuery } from "@/lib/use-media-query";
@@ -107,7 +107,7 @@ import { LiveCallChip } from "./LiveCallPill";
 import { effectivePlace, toolPlace, type EffectivePlace } from "@/lib/place";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
-import { groupTranscript, isStatusActivity, turnDurations } from "@/lib/activity-runs";
+import { compactRawHandoffItems, groupTranscript, isStatusActivity, turnDurations } from "@/lib/activity-runs";
 import { StatusActivityRow } from "@/components/StatusActivityRow";
 import { CancelledTurnRow } from "./CancelledTurnRow";
 import { ActivityRun } from "./ActivityRun";
@@ -282,6 +282,45 @@ const ActivityChip = memo(function ActivityChip({ message, place = "auto", subag
 });
 
 const RoomHandoffChip = ({ message, comm, bots, dispatch, threadId }: { message: Message; comm: NonNullable<Message["comm"]>; bots: readonly Bot[]; dispatch: Dispatch<Action>; threadId: string }) => { const store = useStoreRef(); return <HandoffChip message={message} bots={bots} threadId={threadId} title={t("chat.openConversationWith", { name: comm.withName })} onClick={() => openRoomThread(dispatch, comm, store.state().groups)} />; };
+const RawHandoffGroup = memo(function RawHandoffGroup({
+  messages,
+  forceOpen,
+  renderRow,
+}: {
+  messages: readonly Message[];
+  forceOpen: boolean;
+  renderRow: (message: Message) => ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(forceOpen);
+  const olderId = useId();
+  useEffect(() => {
+    if (forceOpen) setExpanded(true);
+  }, [forceOpen]);
+  const latest = messages.at(-1)!;
+  const older = messages.slice(0, -1);
+  return (
+    <div data-raw-handoff-group={latest.id} className="flex max-w-full flex-col items-start gap-1">
+      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1">
+        {renderRow(latest)}
+        <button
+          type="button"
+          data-raw-handoff-group-toggle
+          aria-expanded={expanded}
+          aria-controls={olderId}
+          onClick={() => setExpanded((open) => !open)}
+          className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-ink-tertiary transition-colors motion-reduce:transition-none hover:bg-ink/[0.05] hover:text-ink-secondary focus-visible:outline-2 focus-visible:outline-focus"
+        >
+          <span>{t("chat.handoffGroup.more", { count: older.length })}</span>
+          <ChevronRight size={11} className={cn("shrink-0 transition-transform motion-reduce:transition-none", expanded && "rotate-90")} aria-hidden="true" />
+        </button>
+      </div>
+      <div id={olderId} hidden={!expanded} className="flex max-w-full flex-col items-start gap-1 pl-2">
+        {expanded && older.map((step) => renderRow(step))}
+      </div>
+    </div>
+  );
+});
+
 const MessagesList = memo(function MessagesList({
   messages: saved, drawFrom,
   transcript,
@@ -321,10 +360,12 @@ const MessagesList = memo(function MessagesList({
   onRegenerate: () => void;
   onReply: (message: Message) => void;
 }) {
-  const { botId, threadId, botName, botColor, bots, hasMore, focus, showToolCalls, locale, dispatch, canReact, simple = false } = useChatRows(), busy = use(ChatBusyContext);
+  const { botId, threadId, botName, botColor, bots, hasMore, focus, showToolCalls, locale, dispatch, canReact, simple = false, raw = false } = useChatRows(), busy = use(ChatBusyContext);
   const messages = useLiveTranscriptLayout(threadId, saved, transcript), forked = useForkedMessages("bot", botId, threadId), subagentsFor = useSubagentsFor(transcript);
   // A finished turn keeps the bot's progress lines and folds only its tool steps under "Worked for", in both modes.
-  const items = useMemo(() => groupTranscript(messages), [messages, locale]), earlier = useMemo(() => earlierAnswers(messages), [messages]), fixes = useMemo(() => fixLines(messages), [messages]), drawnFrom = useMemo(() => drawFrom ? Math.max(0, items.findIndex((item) => item.kind === "message" ? item.message.id === drawFrom : item.messages.some((row) => row.id === drawFrom))) : 0, [items, drawFrom]);
+  const baseItems = useMemo(() => groupTranscript(messages), [messages, locale]);
+  const items = useMemo(() => (raw ? compactRawHandoffItems(baseItems, showToolCalls) : baseItems), [baseItems, raw, showToolCalls]);
+  const earlier = useMemo(() => earlierAnswers(messages), [messages]), fixes = useMemo(() => fixLines(messages), [messages]), drawnFrom = useMemo(() => drawFrom ? Math.max(0, items.findIndex((item) => item.kind === "message" ? item.message.id === drawFrom : item.messages.some((row) => row.id === drawFrom))) : 0, [items, drawFrom]);
   const newestMessageId = messages.at(-1)?.id, rowKeys = useMemo(() => transcriptRowKeys(messages), [messages]), strips = useMemo(() => workingFileStrips(messages), [messages]);
   let newestUserMessageId: string | undefined;
   for (let i = messages.length - 1; i >= 0 && !newestUserMessageId; i--) {
@@ -358,6 +399,16 @@ const MessagesList = memo(function MessagesList({
               {item.kind === "turn"
                 ? <TurnNarrationRun label={item.label} title={t("chat.run.showSteps")} forceOpen={forceOpen} steps={item.messages} step={stepChip} />
                 : <ActivityRun messages={item.messages} forceOpen={forceOpen}>{item.messages.map(stepChip)}</ActivityRun>}
+            </div>
+          );
+        }
+        if (item.kind === "handoffs") {
+          const forceOpen = item.messages.some((step) => step.id === focusedId);
+          return (
+            <div key={item.id} className={cn("contents", layout?.tucks[i] && "-mt-1")}>
+              {newDay && <DaySeparator at={first.at} today={today} simple={simple} />}
+              {divider}
+              <RawHandoffGroup messages={item.messages} forceOpen={forceOpen} renderRow={stepChip} />
             </div>
           );
         }

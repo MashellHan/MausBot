@@ -4,13 +4,14 @@ import { Gauge } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { CONTEXT_WARNING_PERCENT, roomContextWarnings, threadContextWarning } from "@/lib/context-warning";
 import { t } from "@/lib/i18n";
+import { useRawPresentation } from "@/lib/raw-presentation";
 import { formatTokens } from "@/lib/usage";
 import { api, type Bot, type Group, type Message } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-select";
 
-const pill = "flex items-center gap-1.5 rounded-full border border-warning/40 bg-warning/10 px-2.5 py-1 text-[13px] text-ink";
-const calmPill = "flex items-center gap-1.5 rounded-full border border-hairline/40 bg-raised/50 px-2.5 py-1 text-[13px] text-ink-secondary";
-const action = "rounded-full px-1.5 font-medium text-accent hover:underline disabled:cursor-not-allowed disabled:opacity-50 disabled:no-underline";
+const pill = "flex items-center gap-1.5 rounded-full border border-warning/40 bg-composer px-2.5 py-1 text-[13px] text-ink shadow-(--shadow-float) [background-image:linear-gradient(color-mix(in_srgb,var(--color-warning)_12%,transparent),color-mix(in_srgb,var(--color-warning)_12%,transparent))]";
+const calmPill = "flex items-center gap-1.5 rounded-full border border-hairline/40 bg-composer px-2.5 py-1 text-[13px] text-ink-secondary shadow-(--shadow-float)";
+const action = "shrink-0 whitespace-nowrap rounded-full px-1.5 font-medium text-accent hover:underline disabled:cursor-not-allowed disabled:opacity-50 disabled:no-underline";
 
 export function useContextAction() {
   const dispatch = useStoreDispatch();
@@ -28,15 +29,18 @@ export function useContextAction() {
 export function ThreadContextWarningView({ name, tokens, window, percent, busy, pending, onCompact }: {
   name: string; tokens: number; window?: number; percent?: number; busy: boolean; pending: boolean; onCompact: () => void;
 }) {
+  const raw = useRawPresentation();
   const danger = percent !== undefined && percent >= CONTEXT_WARNING_PERCENT;
-  const reading = window !== undefined && percent !== undefined
-    ? t("chat.usage.contextOfWindow", { tokens: formatTokens(tokens), percent: String(percent), window: formatTokens(window) })
-    : t("chat.usage.context", { tokens: formatTokens(tokens) });
+  const reading = raw && percent !== undefined
+    ? `${percent}%`
+    : window !== undefined && percent !== undefined
+      ? t("chat.usage.contextOfWindow", { tokens: formatTokens(tokens), percent: String(percent), window: formatTokens(window) })
+      : t("chat.usage.context", { tokens: formatTokens(tokens) });
   return (
-    <span role="status" data-testid="context-warning" className={danger ? pill : calmPill}
+    <span role="status" data-testid="context-warning" data-context-warning-tone={danger ? "danger" : "calm"} className={cn(danger ? pill : calmPill, raw && "h-9 py-0 text-[12px]")}
       title={percent === undefined ? undefined : t("contextWarning.threadHint", { name, percent })}>
       <Gauge size={13} className={cn("shrink-0", danger ? "text-warning" : "text-ink-tertiary")} aria-hidden="true" />
-      <span className="tabular-nums">{reading}</span>
+      <span className="whitespace-nowrap tabular-nums">{reading}</span>
       <button type="button" className={action} disabled={busy || pending} onClick={onCompact}
         title={busy ? t("contextWarning.busy") : undefined}>
         {pending ? t("contextWarning.compacting") : t("contextWarning.compactNow")}

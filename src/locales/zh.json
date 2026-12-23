@@ -2430,6 +2430,7 @@
   "chat.handoffExchange.label": "{asker} 与 {helper} 的对话",
   "chat.handoffExchange.loading": "正在加载对话…",
   "chat.handoffExchange.open": "打开与 {name} 的对话",
+  "chat.handoffGroup.more": "+{count} 条较早更新",
   "chat.helperSuggestion.about": "辅助密钥让一个小模型整理你的邮件，而不占用你的主 AI。Jev（typesafe.ai）和 Cloudflare Workers AI 都提供这种密钥。",
   "chat.helperSuggestion.addKey": "添加密钥",
   "chat.helperSuggestion.declined": "好的，我不会再问了。",
