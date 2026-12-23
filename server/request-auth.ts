@@ -655,7 +655,7 @@ export function clientBotPatchViolation(body: unknown, ownMausBot = false, teamM
 const PAIRED_DEVICE_BOT_PATCH_FIELDS: ReadonlySet<string> = new Set([
   ...CLIENT_BOT_PATCH_FIELDS, "hidden", "approvalMode", "acknowledgeLocalAuto", "fallback", "mcpServers",
   "cwd", "browser", "recordBrowserSteps", "xResearch", "composio", "connectorScopes", "computer", "cloudBackend",
-  "visibility", "checkWork", "cacheKeepWarm", "maxThreads",
+  "visibility", "checkWork", "cacheKeepWarm", "maxThreads", "routerMode",
 ]);
 export function pairedDeviceBotPatchViolation(body: unknown): string | null {
   if (!body || typeof body !== "object" || Array.isArray(body)) return "body";
