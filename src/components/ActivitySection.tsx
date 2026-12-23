@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ChevronRight, Download, Loader2, RefreshCw } from "lucide-react";
 
 import { api } from "@/state/store";
@@ -60,19 +60,28 @@ export function ActivitySection() {
   const [error, setError] = useState<string | null>(null);
   const query = activityQuery(filters);
   const settings = useContext(SettingsLook);
+  const requestIdRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
 
   const load = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const req = ++requestIdRef.current;
     setLoading(true);
     setError(null);
     try {
-      const body = await api(`/api/admin-activity${query}`) as { entries: ActivityEntry[]; total: number; retentionDays: number };
+      const body = await api(`/api/admin-activity${query}`, { signal: controller.signal }) as { entries: ActivityEntry[]; total: number; retentionDays: number };
+      if (req !== requestIdRef.current || controller.signal.aborted) return;
       setEntries(body.entries);
       setTotal(body.total);
       setDays(body.retentionDays);
     } catch (cause) {
+      if (req !== requestIdRef.current || controller.signal.aborted) return;
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      setLoading(false);
+      if (abortRef.current === controller) abortRef.current = null;
+      if (req === requestIdRef.current && !controller.signal.aborted) setLoading(false);
     }
   }, [query]);
 
@@ -80,6 +89,12 @@ export function ActivitySection() {
     const timer = window.setTimeout(() => void load(), 250);
     return () => window.clearTimeout(timer);
   }, [load]);
+
+  useEffect(() => () => {
+    requestIdRef.current += 1;
+    abortRef.current?.abort();
+    abortRef.current = null;
+  }, []);
 
   const set = (patch: Partial<ActivityFilters>) => setFilters((current) => ({ ...current, ...patch }));
   if (settings) {

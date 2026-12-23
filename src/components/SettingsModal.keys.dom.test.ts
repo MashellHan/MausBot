@@ -146,4 +146,46 @@ describe("Escape with a question open over Settings", () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     expect(closesSettings()).toBe(true);
   });
+
+  it("clears the search query on first Escape before closing Settings, and ignores IME composing Escape", () => {
+    flushSync(() => root.render(createElement(SettingsModal)));
+    const closesSettings = () => fx.dispatch.mock.calls.some(([action]) => action.type === "toggleAppSettings" && action.open === false);
+    const dispatchKey = (target: EventTarget, init: KeyboardEventInit & { keyCode?: number }) => {
+      const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+      if (init.keyCode !== undefined) {
+        Object.defineProperty(event, "keyCode", { value: init.keyCode });
+      }
+      flushSync(() => { target.dispatchEvent(event); });
+      return event;
+    };
+
+    type("openai");
+    expect(search().value).toBe("openai");
+
+    // IME composing Escape (both isComposing and WebKit keyCode 229) must not clear query or close Settings.
+    dispatchKey(search(), { key: "Escape", isComposing: true });
+    dispatchKey(search(), { key: "Escape", keyCode: 229 });
+    expect(search().value).toBe("openai");
+    expect(closesSettings()).toBe(false);
+
+    // First real Escape clears search query and prevents the window listener from closing Settings.
+    const firstEscape = dispatchKey(search(), { key: "Escape" });
+    expect(firstEscape.defaultPrevented).toBe(true);
+    expect(search().value).toBe("");
+    expect(closesSettings()).toBe(false);
+
+    // IME composing Escape on empty search input or another Settings input must still not close Settings.
+    dispatchKey(search(), { key: "Escape", isComposing: true });
+    dispatchKey(search(), { key: "Escape", keyCode: 229 });
+    const otherInput = document.createElement("input");
+    document.querySelector('[role="dialog"]')!.append(otherInput);
+    otherInput.focus();
+    dispatchKey(otherInput, { key: "Escape", isComposing: true });
+    dispatchKey(otherInput, { key: "Escape", keyCode: 229 });
+    expect(closesSettings()).toBe(false);
+
+    // Second real Escape with empty search closes Settings.
+    dispatchKey(search(), { key: "Escape" });
+    expect(closesSettings()).toBe(true);
+  });
 });

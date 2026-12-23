@@ -120,11 +120,26 @@ describe("SettingsSearchField", () => {
 
     onClose.mockClear();
     onQuery.mockClear();
+    let escEvent!: KeyboardEvent;
     await act(async () => {
-      container.querySelector<HTMLInputElement>("input[data-settings-search]")!
-        .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      escEvent = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+      container.querySelector<HTMLInputElement>("input[data-settings-search]")!.dispatchEvent(escEvent);
     });
+    expect(escEvent.defaultPrevented).toBe(true);
     expect(onQuery).toHaveBeenCalledWith("");
+    expect(onClose).not.toHaveBeenCalled();
+
+    onClose.mockClear();
+    onQuery.mockClear();
+    await act(async () => {
+      const composing = new KeyboardEvent("keydown", { key: "Escape", isComposing: true, bubbles: true, cancelable: true });
+      const webkitIme = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+      Object.defineProperty(webkitIme, "keyCode", { value: 229 });
+      const field = container.querySelector<HTMLInputElement>("input[data-settings-search]")!;
+      field.dispatchEvent(composing);
+      field.dispatchEvent(webkitIme);
+    });
+    expect(onQuery).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
   });
 });

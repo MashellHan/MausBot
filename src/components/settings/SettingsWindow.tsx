@@ -4,6 +4,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { glassPopupFrameStyle, glassPopupTopInset, GLASS_POPUP_GUTTER } from "@/lib/glass-popup";
 import { scrollWithin } from "@/lib/scroll-within";
+import { imeComposing } from "@/lib/send-key";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { setAdvancedMode, setInterfaceMode, useInterfaceMode, type InterfaceMode } from "@/lib/interface-mode";
 import { api, useStore, type ConfigStatus } from "@/state/store";
@@ -117,7 +118,7 @@ export function SettingsWindow() {
     else dialog?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (!isTop() || !dialog) return;
-      if (event.defaultPrevented || [...dialog.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"]')].some((child) => child.getClientRects().length)) return;
+      if (imeComposing(event) || event.defaultPrevented || [...dialog.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"]')].some((child) => child.getClientRects().length)) return;
       const field = dialog.querySelector<HTMLInputElement>("[data-settings-search]");
       const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement
         || (document.activeElement as HTMLElement | null)?.isContentEditable;
