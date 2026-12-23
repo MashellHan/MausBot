@@ -385,11 +385,10 @@ describe("DeepSeek thinking choices before a conversation starts", () => {
     const selected = { ...scout(), modelSelection: { instanceId: "deepseek", model } };
     render(selected);
     await openWith("click");
-    const select = document.querySelector<HTMLSelectElement>('select[aria-label="Reasoning variant"]')!;
-    expect(select).not.toBeNull();
-    expect([...select.options].map(option => option.textContent)).toEqual(["Use session setting", "off", "low", "high", "max"]);
-    select.value = "1";
-    flushSync(() => select.dispatchEvent(new Event("change", { bubbles: true })));
+    const pills = [...document.querySelectorAll<HTMLButtonElement>("[data-variant-pill]")];
+    expect(pills.map(pill => pill.textContent)).toEqual(["off", "low", "high", "max"]);
+    expect(document.querySelector('[data-effort-auto="true"]')?.textContent).toBe("Use session setting");
+    flushSync(() => pills.find(pill => pill.dataset.variantPill === "low")!.click());
     const saved = fixture.dispatch.mock.lastCall![0];
     expect(saved).toMatchObject({ type: "setModel", botId: selected.id, threadId: selected.threadId,
       selection: { instanceId: "deepseek", model, variant: "low" } });
@@ -397,8 +396,13 @@ describe("DeepSeek thinking choices before a conversation starts", () => {
     root = createRoot(host);
     render({ ...selected, modelSelection: saved.selection });
     await openWith("click");
-    const restored = document.querySelector<HTMLSelectElement>('select[aria-label="Reasoning variant"]')!;
-    expect(restored.selectedOptions[0].textContent).toBe("low");
+    const restored = [...document.querySelectorAll<HTMLButtonElement>("[data-variant-pill]")]
+      .find(pill => pill.getAttribute("aria-pressed") === "true")!;
+    expect(restored.dataset.variantPill).toBe("low");
+    // Roving focus moves across variant pills with ArrowRight and returns to the active pill after picking.
+    restored.focus();
+    press("ArrowRight");
+    expect(focused()?.getAttribute("data-variant-pill")).toBe("high");
   });
 });
 
