@@ -151,7 +151,7 @@ describe("CI concurrency", () => {
     expect(workflow.jobs.gate.strategy).toBeUndefined();
     expect(workflow.permissions).toEqual({ contents: "read" });
     expect(workflow.jobs.vitest.strategy.matrix).toBe("${{ fromJSON(needs.static.outputs.vitest_matrix) }}");
-    expect(workflow.jobs.vitest.strategy["max-parallel"]).toBe(5);
+    expect(workflow.jobs.vitest.strategy["max-parallel"]).toBe(2);
     const timeout = workflow.jobs.vitest["timeout-minutes"];
     const fullMac = { os: "macos-latest", files: "" };
     const pr = { event_name: "pull_request" };
@@ -367,7 +367,7 @@ describe("CI concurrency", () => {
     expect(named).toContain("scripts/testing/file-size-ratchet.test.ts");
     expect(steps.some((step) => step.run === "pnpm typecheck")).toBe(true);
     // Every test the guards run stays in the suite: vitest's include has them, so the shards still deal them out.
-    expect(workflow.jobs.vitest.needs).toBe("static");
+    expect(workflow.jobs.vitest.needs).toContain("static");
   });
 
   it("checks all FOSS projects fresh and sequentially within one bounded Linux heap", () => {
@@ -474,7 +474,12 @@ describe("CI concurrency", () => {
     expect(cgroupTest.run).toMatch(/sudo setpriv .*--bounding-set=-sys_admin.*OMB_CGROUP_TEST=require .*vitest run server\/browser\/memory-cgroup\.linux\.test\.ts/s);
     expect(steps.indexOf(cgroupTest)).toBeGreaterThan(steps.findIndex((step) => step.name === "production UI build"));
     expect(workflow.jobs.gate.steps.at(-1).env.OMB_CI_EXECUTION_BINDING).toBe("1");
-    const staggeredAdvisoryMacosJobs = new Set(["ui-smoke", "browser-identity", "browser-driver"]);
+    const staggeredMacosWaves: Record<string, string[]> = {
+      vitest: ["static", "electron-smokes"],
+      "ui-smoke": ["static", "vitest"],
+      "browser-identity": ["static", "vitest"],
+      "browser-driver": ["static", "vitest", "ui-smoke"],
+    };
     for (const [name, job] of Object.entries(workflow.jobs) as [string, { needs?: string | string[]; if?: string }][]) {
       if (["static", "gate", "shadow"].includes(name)) continue;
       // The one deploy job: after the control-plane checks, on main pushes only. It is
@@ -500,23 +505,50 @@ describe("CI concurrency", () => {
         expect(checked.indexOf("pnpm broker:check")).toBeLessThan(checked.indexOf("pnpm broker:test"));
         continue;
       }
-      if (staggeredAdvisoryMacosJobs.has(name)) {
-        expect(job.needs, name).toEqual(["static", "vitest"]);
+      if (name in staggeredMacosWaves) {
+        const expectedNeeds = staggeredMacosWaves[name]!;
+        expect(job.needs, name).toEqual(expectedNeeds);
         expect(job.if, name).toBe(`\${{ !cancelled() && needs.static.result == 'success' && contains(needs.static.outputs.jobs, '"${name}"') }}`);
-        const evalIf = (staticResult: string, vitestResult: string, jobs: string[], cancelled = false) =>
+        const evalIf = (staticResult: string, depResults: Record<string, string>, jobs: string[], cancelled = false) =>
           interpolate(job.if!.replace(/!cancelled\(\)/, cancelled ? "false" : "true"), {
-            needs: { static: { result: staticResult, outputs: { jobs: JSON.stringify(jobs) } }, vitest: { result: vitestResult } },
+            needs: {
+              static: { result: staticResult, outputs: { jobs: JSON.stringify(jobs) } },
+              ...Object.fromEntries(Object.entries(depResults).map(([dep, result]) => [dep, { result }])),
+            },
           });
-        for (const vitestResult of ["success", "failure", "skipped"]) {
-          expect(evalIf("success", vitestResult, [name]), `${name} with vitest=${vitestResult}`).toBe(true);
+        for (const dep of expectedNeeds.filter((entry) => entry !== "static")) {
+          for (const depResult of ["success", "failure", "skipped"]) {
+            expect(evalIf("success", { [dep]: depResult }, [name]), `${name} with ${dep}=${depResult}`).toBe(true);
+          }
         }
-        expect(evalIf("failure", "skipped", [name]), `${name} with static=failure`).toBe(false);
-        expect(evalIf("success", "success", ["vitest"]), `${name} unselected`).toBe(false);
-        expect(evalIf("success", "success", [name], true), `${name} cancelled`).toBe(false);
+        expect(evalIf("failure", {}, [name]), `${name} with static=failure`).toBe(false);
+        expect(evalIf("success", {}, [name === "vitest" ? "electron-smokes" : "vitest"]), `${name} unselected`).toBe(false);
+        expect(evalIf("success", {}, [name], true), `${name} cancelled`).toBe(false);
         continue;
       }
       expect(job.needs).toBe("static");
       expect(job.if).toBe(`contains(needs.static.outputs.jobs, '"${name}"')`);
+    }
+    const macosJobParallelism: Record<string, number> = {
+      "electron-smokes": 1,
+      vitest: workflow.jobs.vitest.strategy["max-parallel"],
+      "ui-smoke": 1,
+      "browser-identity": 1,
+      "browser-driver": 1,
+    };
+    const macosJobs = Object.keys(macosJobParallelism);
+    const waveDepth = (id: string): number => {
+      const deps = Array.isArray(workflow.jobs[id].needs) ? workflow.jobs[id].needs : [workflow.jobs[id].needs];
+      const macosDeps = deps.filter((dep: string) => macosJobs.includes(dep));
+      return macosDeps.length === 0 ? 1 : 1 + Math.max(...macosDeps.map(waveDepth));
+    };
+    const byWave = new Map<number, number>();
+    for (const id of macosJobs) {
+      const wave = waveDepth(id);
+      byWave.set(wave, (byWave.get(wave) ?? 0) + macosJobParallelism[id]!);
+    }
+    for (const [wave, concurrency] of byWave.entries()) {
+      expect(concurrency, `macOS wave ${wave} concurrency`).toBeLessThanOrEqual(2);
     }
     // ci-scope selects exactly the jobs the workflow has.
     expect(Object.keys(workflow.jobs).filter((name) => !["static", "gate", "shadow", "deploy-composio-broker"].includes(name)).sort())

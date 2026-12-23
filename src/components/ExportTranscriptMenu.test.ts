@@ -6,9 +6,10 @@ import { setLocale } from "@/lib/i18n";
 import type { Message } from "@/state/store";
 import { ExportTranscriptMenu } from "./ExportTranscriptMenu";
 
-const { copyTranscriptToClipboardMock, downloadMarkdownTranscriptMock } = vi.hoisted(() => ({
+const { copyTranscriptToClipboardMock, downloadMarkdownTranscriptMock, downloadJsonTranscriptMock } = vi.hoisted(() => ({
   copyTranscriptToClipboardMock: vi.fn<(content: string | Promise<string>) => Promise<boolean>>(),
   downloadMarkdownTranscriptMock: vi.fn<(filename: string, content: string) => void>(),
+  downloadJsonTranscriptMock: vi.fn<(filename: string, content: string) => void>(),
 }));
 
 vi.mock("@/lib/export-transcript", async (importOriginal) => {
@@ -17,6 +18,7 @@ vi.mock("@/lib/export-transcript", async (importOriginal) => {
     ...actual,
     copyTranscriptToClipboard: copyTranscriptToClipboardMock,
     downloadMarkdownTranscript: downloadMarkdownTranscriptMock,
+    downloadJsonTranscript: downloadJsonTranscriptMock,
   };
 });
 
@@ -71,6 +73,7 @@ beforeEach(() => {
   copyTranscriptToClipboardMock.mockReset();
   copyTranscriptToClipboardMock.mockResolvedValue(true);
   downloadMarkdownTranscriptMock.mockReset();
+  downloadJsonTranscriptMock.mockReset();
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
@@ -224,5 +227,30 @@ describe("ExportTranscriptMenu", () => {
     // Menu closes automatically after download.
     expect(getTrigger().getAttribute("aria-expanded")).toBe("false");
     expect(host.querySelector('[role="menu"]')).toBeNull();
+  });
+
+  it("downloads JSON transcript with .json filename and closes the menu", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-04-12T12:00:00Z"));
+
+    await renderMenu({
+      title: "Q2 Roadmap",
+      messages: [makeMessage({ text: "JSON export check" })],
+    });
+    await clickTrigger();
+
+    const items = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+    const jsonItem = items[2];
+    expect(jsonItem?.textContent).toContain("Download as .json");
+
+    await act(async () => {
+      jsonItem.click();
+    });
+
+    expect(downloadJsonTranscriptMock).toHaveBeenCalledTimes(1);
+    const [filename, content] = downloadJsonTranscriptMock.mock.calls[0] ?? [];
+    expect(filename).toBe("q2-roadmap-transcript-2026-04-12.json");
+    expect(JSON.parse(content)).toMatchObject({ version: 1, title: "Q2 Roadmap" });
+    expect(getTrigger().getAttribute("aria-expanded")).toBe("false");
   });
 });
