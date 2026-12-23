@@ -212,7 +212,10 @@ it("coordinates a lead and its specialist from ordinary chat, returns to Clive, 
   expect((await f.api("/api/bots")).groups).toEqual([]);
   expect(await f.messages(f.lead.activeTaskId)).toEqual(originalLead);
   expect(await f.messages(f.specialist.activeTaskId)).toEqual(originalSpecialist);
-  const receipt = (await f.messages(f.chief.activeTaskId)).find((message: any) => message.tool?.name === "Sent to Engineering lead");
+  const transcript = await f.messages(f.chief.activeTaskId);
+  const request = transcript.find((message: any) => message.role === "user" && message.text?.startsWith("Please have Engineering build"));
+  const receipt = transcript.find((message: any) => message.tool?.name === "Sent to Engineering lead");
+  expect(receipt.requestMessageId).toBe(request.id);
   expect(receipt.threadRef).toMatchObject({ botId: f.lead.id, threadId: f.nodes().find((node: any) => node.botId === f.lead.id).threadId });
   expect(receipt.threadRef.threadId).not.toBe(f.lead.activeTaskId);
   expect((await f.messages(f.chief.activeTaskId)).some((message: any) => message.text === "The requested CSV export is implemented and verified")).toBe(true);
