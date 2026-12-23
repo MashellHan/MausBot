@@ -47,6 +47,7 @@ export type BotUpdatePatch = Partial<
     | "memoryLearnAboutMe"
     | "cacheKeepWarm"
     | "maxThreads"
+    | "routerMode"
     | "checkWork"
     | "mcpServers"
     | "modelSelection"

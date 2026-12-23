@@ -52,6 +52,7 @@ import { stopNoticeDue, useStoppedAt } from "@/lib/stop-turn";
 import { THIS_COMPUTER_NOT_READY } from "../../shared/your-computer";
 import { BotAvatar } from "./Avatar";
 import { TurnPresence } from "./TurnPresence";
+import { ActiveWorkersStrip } from "./ActiveWorkersStrip";
 import { showToolCallsEnabled, skillAuthoringEnabled } from "@/lib/feature-flags";
 import { stateForBot } from "@/lib/mascot";
 import { peerLine, peerRequest } from "@/lib/peer-message"; import { PeerMessagesContext } from "./PeerExchange"; import { earlierAnswers, fixLines } from "@/lib/check-rounds";
@@ -904,6 +905,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
         </div>
       )}
       <WaitingJumpBar target={waitingTarget} fallbackWaiting={waitingFallback} drawn={waitingTargetDrawn} scrollRef={scrollRef} transcriptRef={transcriptRef} onJump={jumpToWaiting} />
+      <ActiveWorkersStrip botId={bot.id} threadId={bot.threadId} canStop={canWrite !== false} />
       <LiveCallBar bot={bot} /><CallOverlay bot={bot} />
       {canWrite === false ? (
         <NewConversationInstead bot={bot} onNew={() => dispatch({ type: "newTask", botId: bot.id })} />
