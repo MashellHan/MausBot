@@ -277,4 +277,29 @@ describe("AttachmentPreviewDialog", () => {
       opener.remove();
     }
   });
+
+  it("advances multiple steps when ArrowRight or ArrowLeft fires repeatedly within one React batch", async () => {
+    const images: PreviewImage[] = [
+      { src: "/api/files/1.png", name: "one.png" },
+      { src: "/api/files/2.png", name: "two.png" },
+      { src: "/api/files/3.png", name: "three.png" },
+      { src: "/api/files/4.png", name: "four.png" },
+    ];
+    await mount({ image: images[0]!, images, initialIndex: 0 });
+    expect(previewImg()?.getAttribute("src")).toBe("/api/files/1.png");
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", cancelable: true }));
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", cancelable: true }));
+    });
+    expect(previewImg()?.getAttribute("src")).toBe("/api/files/3.png");
+    expect(dialog()!.textContent).toContain(t("attach.position", { index: 3, count: 4 }));
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", cancelable: true }));
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", cancelable: true }));
+    });
+    expect(previewImg()?.getAttribute("src")).toBe("/api/files/1.png");
+    expect(dialog()!.textContent).toContain(t("attach.position", { index: 1, count: 4 }));
+  });
 });

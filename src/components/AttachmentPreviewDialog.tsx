@@ -70,9 +70,7 @@ export function AttachmentPreviewDialog({
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   const itemsRef = useRef(items);
-  const activeIndexRef = useRef(activeIndex);
   itemsRef.current = items;
-  activeIndexRef.current = activeIndex;
   const [loadedSources, setLoadedSources] = useState<Set<string>>(() => new Set());
   const [failedSource, setFailedSource] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -84,14 +82,17 @@ export function AttachmentPreviewDialog({
   }, [onClose]);
 
   const navigate = useCallback((step: -1 | 1) => {
-    const list = itemsRef.current;
-    const nextIndex = wrappedImageIndex(activeIndexRef.current, step, list.length);
-    const nextItem = list[nextIndex];
-    setSelection({
-      index: nextIndex,
-      id: previewItemId(nextItem),
-      src: nextItem?.src ?? "",
-      name: nextItem?.name ?? "",
+    setSelection((current) => {
+      const list = itemsRef.current;
+      const curIdx = resolveActiveIndex(list, current);
+      const nextIndex = wrappedImageIndex(curIdx, step, list.length);
+      const nextItem = list[nextIndex];
+      return {
+        index: nextIndex,
+        id: previewItemId(nextItem),
+        src: nextItem?.src ?? "",
+        name: nextItem?.name ?? "",
+      };
     });
     setFailedSource(null);
   }, []);
