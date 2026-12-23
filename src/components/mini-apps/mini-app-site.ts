@@ -1,4 +1,4 @@
-import { matchesMiniAppReleasePackage } from "../../../shared/mini-app-release-packages";
+import { isAiDailyMiniApp, matchesMiniAppReleasePackage } from "../../../shared/mini-app-release-packages";
 import type { MiniAppDocument } from "../../../shared/mini-apps";
 import { DAILY_X_FRAME_NAME, DAILY_X_URL } from "./daily-x-host";
 import { GITHUB_ACTIVITY_FRAME_NAME, GITHUB_ACTIVITY_URL, githubWebUrlForSelection, type GithubActivitySelection } from "./github-activity-host";
@@ -10,6 +10,9 @@ export const MINI_APP_REPORT_SITES = {
 } as const;
 export type MiniAppReportSite = keyof typeof MINI_APP_REPORT_SITES;
 export type MiniAppSite = typeof MOJO_POETRY_SITE | MiniAppReportSite;
+
+const AI_DAILY_SITES: readonly MiniAppSite[] = ["daily-x", "github-activity"];
+const EMPTY_SITES: readonly MiniAppSite[] = [];
 
 export function miniAppReleaseSite(release: { packageId: string; requires: readonly string[] } | null | undefined): MiniAppSite | undefined {
   if (matchesMiniAppReleasePackage("mojo", release)) return MOJO_POETRY_SITE;
@@ -26,6 +29,43 @@ export function managedMiniAppSite(document: MiniAppDocument | null): MiniAppSit
   if (site === "daily-x" && app.shippedTemplateKind === "x_ai_digest" && document.bindings.length) return site;
   if (site === "github-activity" && app.shippedTemplateKind === "github_activity" && document.bindings.length) return site;
   return undefined;
+}
+
+export function managedMiniAppSites(document: MiniAppDocument | null): readonly MiniAppSite[] {
+  if (!document) return EMPTY_SITES;
+  if (isAiDailyMiniApp(document.app)) return AI_DAILY_SITES;
+  const site = managedMiniAppSite(document);
+  return site ? [site] : EMPTY_SITES;
+}
+
+export function normalizeManagedMiniAppSites(
+  input: { site?: MiniAppSite; sites?: readonly MiniAppSite[] },
+): readonly MiniAppSite[] {
+  const list = input.sites?.length ? input.sites : input.site ? [input.site] : EMPTY_SITES;
+  if (list.length <= 1) return list;
+  const seen = new Set<MiniAppSite>();
+  const unique: MiniAppSite[] = [];
+  for (const entry of list) {
+    if (!seen.has(entry)) {
+      seen.add(entry);
+      unique.push(entry);
+    }
+  }
+  return unique;
+}
+
+export function sameManagedMiniAppSites(a: readonly MiniAppSite[], b: readonly MiniAppSite[]): boolean {
+  return a.length === b.length && a.every((site, index) => site === b[index]);
+}
+
+export function resolveAllowedMiniAppSites(
+  trusted: boolean,
+  document: MiniAppDocument | null,
+  input: { site?: MiniAppSite; sites?: readonly MiniAppSite[] },
+): readonly MiniAppSite[] {
+  if (!trusted) return EMPTY_SITES;
+  const requested = normalizeManagedMiniAppSites(input);
+  return requested.length > 0 && sameManagedMiniAppSites(requested, managedMiniAppSites(document)) ? requested : EMPTY_SITES;
 }
 
 export type MiniAppSiteViewport = { x: number; y: number; width: number; height: number };
@@ -68,14 +108,19 @@ export function clipMiniAppSiteViewport(viewport: MiniAppSiteViewport, frame: { 
   return width > 0 && height > 0 ? { left, top, width, height } : null;
 }
 
+type SiteHistory = { opening: number; attempt: number };
+
 export function createMiniAppSitePresentation(options: {
-  site: MiniAppSite;
+  site?: MiniAppSite;
+  sites?: readonly MiniAppSite[];
   isCurrent(): boolean;
   onView(view: MiniAppSiteView): void;
   onGithubSelection?(selection: GithubActivitySelection): void;
 }) {
+  const allowedSites = normalizeManagedMiniAppSites(options);
   let retired = false;
   let view: MiniAppSiteView;
+  const history = new Map<MiniAppReportSite, SiteHistory>();
   let githubSelection: GithubActivitySelection | null = null;
   let webGithubSelection: GithubActivitySelection | null = null;
   const setView = (next: MiniAppSiteView) => { view = next; options.onView(next); };
@@ -91,7 +136,8 @@ export function createMiniAppSitePresentation(options: {
     checkCurrent,
     retire,
     setGithubSelection(selection: GithubActivitySelection) {
-      if (options.site !== "github-activity" || !checkCurrent() || view?.viewport) return false;
+      if (!allowedSites.includes("github-activity") || !checkCurrent()
+        || (view?.site === "github-activity" && view.viewport)) return false;
       githubSelection = selection;
       return true;
     },
@@ -104,9 +150,11 @@ export function createMiniAppSitePresentation(options: {
       const { id } = data;
       if (typeof id !== "string" || !id || id.length > 100) return true;
       const viewport = parseViewport(data.viewport);
-      const { site } = options;
+      const targetSite = typeof data.site === "string" && allowedSites.includes(data.site as MiniAppSite)
+        ? data.site as MiniAppSite
+        : undefined;
       const keys = ["mausMiniApp", "type", "id", "site", "viewport"];
-      if (site !== MOJO_POETRY_SITE) {
+      if (targetSite && targetSite !== MOJO_POETRY_SITE) {
         keys.push("opening");
         if (data.retry === true) keys.push("retry");
       }
@@ -114,50 +162,54 @@ export function createMiniAppSitePresentation(options: {
         frame.postMessage({ mausMiniApp: 1, type: "site-result", id, error: "This site is unavailable." }, "*");
         return true;
       };
-      if (!current || !initialized || data.site !== site
+      if (!current || !initialized || !targetSite
         || Object.keys(data).length !== keys.length || !keys.every((key) => Object.hasOwn(data, key))
         || viewport === undefined) {
         return deny();
       }
       const { clientWidth: width, clientHeight: height } = iframe;
       if (viewport && (iframe.ownerDocument.visibilityState === "hidden" || width <= 0 || height <= 0)) {
-        if (!view?.viewport || (view.site !== MOJO_POETRY_SITE && (data.opening !== view.opening || data.retry))) return deny();
+        if (!view?.viewport || view.site !== targetSite
+          || (view.site !== MOJO_POETRY_SITE && (data.opening !== view.opening || data.retry))) return deny();
         setView({ ...view, viewport });
         frame.postMessage({ mausMiniApp: 1, type: "site-result", id }, "*");
         return true;
       }
       if (viewport && !clipMiniAppSiteViewport(viewport, { width, height })) return deny();
-      if (site === MOJO_POETRY_SITE) {
-        if (viewport || view) setView({ site, viewport });
+      if (targetSite === MOJO_POETRY_SITE) {
+        if (viewport || view?.site === targetSite) setView({ site: targetSite, viewport });
       } else {
         const { opening, retry } = data;
         if (typeof opening !== "number" || !Number.isSafeInteger(opening) || opening <= 0) return deny();
-        const previous = view?.site === site ? view : undefined;
+        const previous = view?.site === targetSite ? view : undefined;
+        const remembered = history.get(targetSite);
         if (previous?.opening === opening) {
           if (retry || (viewport && !previous.viewport)) return deny();
           setView({ ...previous, viewport });
         } else {
-          if (!viewport || opening < (previous?.opening ?? 0)) return deny();
-          const selectionChanged = site === "github-activity" && !sameSelection(githubSelection, webGithubSelection);
+          const minOpening = Math.max(previous?.opening ?? 0, remembered?.opening ?? 0);
+          if (!viewport || opening <= minOpening) return deny();
+          const selectionChanged = targetSite === "github-activity" && !sameSelection(githubSelection, webGithubSelection);
           const reload = !previous || retry === true || previous.phase === "failed" || selectionChanged;
-          const attempt = (previous?.attempt ?? 0) + Number(reload);
+          const attempt = Math.max(previous?.attempt ?? 0, remembered?.attempt ?? 0) + Number(reload);
           const url = reload
-            ? site === "github-activity" ? githubWebUrlForSelection(githubSelection) : DAILY_X_URL
+            ? targetSite === "github-activity" ? githubWebUrlForSelection(githubSelection) : DAILY_X_URL
             : previous.url;
           const signal: MiniAppReportSiteView["signal"] = (phase, selection) => {
-            if (iframe.contentWindow !== frame || !checkCurrent() || view?.site !== site || view.opening !== opening
+            if (iframe.contentWindow !== frame || !checkCurrent() || view?.site !== targetSite || view.opening !== opening
               || !view.viewport || view.phase === "failed") return;
             if (view.phase !== phase) {
               setView({ ...view, phase });
-              frame.postMessage({ mausMiniApp: 1, type: "site-status", site, opening, phase }, "*");
+              frame.postMessage({ mausMiniApp: 1, type: "site-status", site: targetSite, opening, phase }, "*");
             }
-            if (site === "github-activity" && phase === "ready" && selection) {
+            if (targetSite === "github-activity" && phase === "ready" && selection) {
               const changed = !sameSelection(githubSelection, selection);
               githubSelection = webGithubSelection = selection;
               if (changed) options.onGithubSelection?.(selection);
             }
           };
-          setView({ site, opening, attempt, url, viewport, phase: "loading", signal });
+          history.set(targetSite, { opening, attempt });
+          setView({ site: targetSite, opening, attempt, url, viewport, phase: "loading", signal });
         }
       }
       frame.postMessage({ mausMiniApp: 1, type: "site-result", id }, "*");
