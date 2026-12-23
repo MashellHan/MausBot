@@ -168,6 +168,21 @@ describe("GET /api/threads/:id/export", () => {
         provided: true,
       },
     });
+    store.appendMessage(bot.threadId, {
+      role: "bot",
+      kind: "text",
+      text: "Rendered image",
+      media: {
+        tool: "generate_image",
+        prompt: `Draw logo with ${cardSecret}`,
+        status: "done",
+        model: "nano-banana",
+        savedAs: "/private/workspace/output/poster.png",
+        attachments: [
+          { kind: "image", path: "/private/media/gen-1.png", mime: "image/png", source: "/Users/owner/Secret/gen-1.png" },
+        ],
+      },
+    });
 
     const base = await serve(store);
     const mdRes = await fetch(`${base}/api/threads/${bot.threadId}/export?format=markdown`);
@@ -202,7 +217,7 @@ describe("GET /api/threads/:id/export", () => {
     for (const leaked of [apiKey, "ExportBearerToken9876543210xyz", jwt, audioSecret, cardSecret, toolSecret, secretCardVal]) {
       expect(rawJson).not.toContain(leaked);
     }
-    for (const privatePath of ["/private/var/folders", "/tmp/mausbot-uploads", "/private/data/attachments", "/Users/owner/Private", "/tmp/original-shot.png"]) {
+    for (const privatePath of ["/private/var/folders", "/tmp/mausbot-uploads", "/private/data/attachments", "/Users/owner/Private", "/tmp/original-shot.png", "/private/workspace/output", "/private/media/gen-1.png", "/Users/owner/Secret"]) {
       expect(rawJson).not.toContain(privatePath);
     }
 
@@ -215,9 +230,14 @@ describe("GET /api/threads/:id/export", () => {
     expect(exported.messages[0].text).toContain("[attachment: Q4 Report.pdf]");
     expect(exported.messages[0].text).toContain("[attachment: 1234-shot.png]");
     expect(exported.messages[3].secret).toEqual({
-      target: "custom",
+      target: "customSecret",
       label: expect.stringMatching(/^API Key \(«redacted \d+ chars»\)$/),
       provided: true,
     });
+    expect(exported.messages[4].media).toMatchObject({
+      savedAs: "poster.png",
+      attachments: [{ kind: "image", name: "gen-1.png", mime: "image/png" }],
+    });
+    expect(exported.messages[4].media.prompt).not.toContain(cardSecret);
   });
 });

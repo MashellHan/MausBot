@@ -122,9 +122,8 @@ function redactExportValue(input: unknown, botId?: string, depth = 0): unknown {
 
 function sanitizeMessageForJsonExport(message: Message, botId?: string): Record<string, unknown> {
   const clean = (value: string) => redactSecretsInText(value, botId);
-  const cleanNested = (value: unknown) => redactExportValue(value, botId);
   const { png: _png, mime: _mime, ...rest } = message;
-  const out: Record<string, unknown> = { ...rest };
+  const out = redactExportValue(rest, botId) as Record<string, unknown>;
   if (typeof rest.text === "string") {
     const stripped = rest.role === "user" ? stripExportInlineAttachments(rest.text) : null;
     const baseText = stripped
@@ -135,11 +134,15 @@ function sanitizeMessageForJsonExport(message: Message, botId?: string): Record<
   if (rest.attachments) {
     out.attachments = sanitizeExportAttachments(rest.attachments, clean);
   }
-  if (rest.card) {
-    out.card = cleanNested(rest.card);
-  }
-  if (rest.tool) {
-    out.tool = cleanNested(rest.tool);
+  if (rest.media) {
+    const media = redactExportValue(rest.media, botId) as Record<string, unknown>;
+    if ("attachments" in rest.media && rest.media.attachments) {
+      media.attachments = sanitizeExportAttachments(rest.media.attachments, clean);
+    }
+    if (typeof rest.media.savedAs === "string") {
+      media.savedAs = clean(safeExportName(rest.media.savedAs, "media"));
+    }
+    out.media = media;
   }
   if (rest.secret) {
     out.secret = {
@@ -151,19 +154,6 @@ function sanitizeMessageForJsonExport(message: Message, botId?: string): Record<
       ...(rest.secret.stopped ? { stopped: true } : {}),
     };
   }
-  if (rest.connector) out.connector = cleanNested(rest.connector);
-  if (rest.signIn) out.signIn = cleanNested(rest.signIn);
-  if (rest.dataResult) out.dataResult = cleanNested(rest.dataResult);
-  if (rest.dataContext) out.dataContext = cleanNested(rest.dataContext);
-  if (rest.compaction) out.compaction = cleanNested(rest.compaction);
-  if (rest.routineRun) out.routineRun = cleanNested(rest.routineRun);
-  if (rest.goalRun) out.goalRun = cleanNested(rest.goalRun);
-  if (rest.call) out.call = cleanNested(rest.call);
-  if (rest.subagent) out.subagent = cleanNested(rest.subagent);
-  if (rest.widget) out.widget = cleanNested(rest.widget);
-  if (rest.app) out.app = cleanNested(rest.app);
-  if (rest.doneWhen) out.doneWhen = clean(rest.doneWhen);
-  if (rest.checkChanges) out.checkChanges = clean(rest.checkChanges);
   return out;
 }
 
@@ -841,7 +831,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       const userName = userNameFor(threadId);
       const lines: string[] = [`# ${title}`, ""];
       for (const msg of messages) {
-        const sentBy = msg.sender?.name || speakerOf(userName, msg) || "User";
+        const sentBy = speakerOf(userName, msg) || msg.sender?.name || "User";
         const who = msg.role === "user"
           ? msg.via === "api" ? `${sentBy} (via the local API)` : sentBy
           : (msg.from?.name ?? bot?.name ?? "Bot");
