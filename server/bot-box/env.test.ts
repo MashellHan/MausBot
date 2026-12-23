@@ -14,6 +14,8 @@ const SERVER_ONLY_OMB: ReadonlySet<string> = new Set([
   "OMB_MAX_WORKSPACE_BOTS",
   // The Slack worker's relay token, read once by the server at start and removed from its environment (server/index.ts).
   "OMB_SLACK_RELAY_TOKEN",
+  // The Windows workers a stopped Codex turn left, handed only to the server's own PowerShell check (server/windows-cli-tree.ts).
+  "OMB_CAPTURED_WORKERS",
   "OMB_ACP_LIMIT_QUIET_MS", "OMB_ACP_NO_SIGNS_STOP_MS", "OMB_ACP_PLAN_LINES", "OMB_ACP_QUIET_NOTICE_MS",
   "OMB_ACP_QUIET_TICK_MS", "OMB_CLOUD_TURN_CAP", "OMB_ACP_SESSION_IDLE_", "OMB_ACP_SHARED_RECYCLE_MS", "OMB_ADMIN_", "OMB_ADMIN_MEMBERSHIP",
   "OMB_ADMIN_URL", "OMB_ADMIN_WORKSPACE", "OMB_AGENT_BROWSER_PATH", "OMB_AGY_RUNTIMES", "OMB_AGY_STOP", "OMB_AI_CHECKS", "OMB_ANTHROPIC_API_KEY",
