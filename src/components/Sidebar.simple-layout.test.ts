@@ -52,6 +52,7 @@ import { initialState } from "@/state/store";
 import { BOTS_SECTION_ID, CHANNELS_SECTION_ID, PINNED_SECTION_ID, userSectionId } from "@/lib/sidebar-layout";
 import { SIDEBAR_COLLAPSED_SECTIONS_KEY, SIDEBAR_DENSITY_KEY, SIDEBAR_SECTION_ORDER_KEY, SIDEBAR_WIDTH_KEY, SIMPLE_SIDEBAR_SECTION_ORDER_KEY, SIMPLE_SIDEBAR_WIDTH_KEY, setSidebarDensity } from "@/lib/sidebar-preferences";
 import { Sidebar, TeamMenuItems } from "./Sidebar";
+import { TeamContextMenu, type TeamMenuState } from "./SidebarTeamMenu";
 const drawSidebar = (Sidebar as unknown as { type: (props: import("react").ComponentProps<typeof Sidebar>) => import("react").ReactNode }).type;
 import { PinnedBotRoster } from "./PinnedCircleThreads";
 import { SidebarFooter } from "./SidebarFooter";
@@ -234,10 +235,10 @@ describe("Simple-mode sidebar layout", () => {
     work().props.onMenu!(button);
     const { tree } = render();
     expect(work().props.menuOpen).toBe(true);
-    const menu = tree.find((node) => node.props.role === "menu")!;
-    expect(menu.props["aria-label"]).toBe("Work");
-    expect(menu.props.style).toEqual({ left: 24, top: 304 });
-    const items = tree.find((node) => node.type === TeamMenuItems)!.props as Parameters<typeof TeamMenuItems>[0];
+    const host = tree.find((node) => node.type === TeamContextMenu)!;
+    const menu = host.props.menu as TeamMenuState;
+    expect(menu).toEqual({ name: "Work", x: 24, y: 304 });
+    const items = (host.props.children as unknown as (shown: TeamMenuState) => { props: Parameters<typeof TeamMenuItems>[0] })(menu).props;
     for (const action of ["onAddBots", "onRename", "onShare", "onDelete"] as const) expect(items[action]).toBeTypeOf("function");
   });
 
