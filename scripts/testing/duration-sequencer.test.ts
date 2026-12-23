@@ -111,7 +111,7 @@ describe("vitest shard balance", () => {
     expect(Math.max(...planned.loads) - Math.min(...planned.loads)).toBeLessThanOrEqual(1);
     vi.stubEnv("OMB_VITEST_FIRST_SHARD_SECONDS", "");
     const unseeded = await split(DurationSequencer, FILES, MACOS_SHARDS);
-    const defaultPlan = planShards(FILES, WEIGHTS, MACOS_SHARDS, nodeTestsLoad());
+    const defaultPlan = planShards(FILES, WEIGHTS, MACOS_SHARDS, process.env.OMB_VITEST_SUBSET ? 0 : nodeTestsLoad());
     expect(unseeded[0]).toEqual(FILES.filter((_, i) => defaultPlan.shardOf[i] === 0));
   });
 
