@@ -454,6 +454,10 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         if (typeof body.parkDirectMessages !== "boolean") return json(res, 400, { error: "parkDirectMessages must be true or false" });
         patch.parkDirectMessages = body.parkDirectMessages;
       }
+      if (body.routerMode !== undefined) {
+        if (typeof body.routerMode !== "boolean") return json(res, 400, { error: "routerMode must be true or false" });
+        patch.routerMode = body.routerMode;
+      }
       if (body.maxThreads !== undefined) {
         const own = body.maxThreads;
         if (own !== null && !(Number.isInteger(own) && own >= 1 && own <= MAX_CONCURRENT_BOT_THREADS)) {

@@ -1,5 +1,6 @@
 import { newId, type RuntimeEvent } from "../contracts.ts";
 import { normalizeTurnPlan } from "../turn-plan.ts";
+import type { TurnPlanStep } from "../../shared/turn-progress.ts";
 import type { HelperToolContext } from "./helper-tools.ts";
 import { PASS } from "./table.ts";
 
@@ -8,6 +9,7 @@ export const TURN_PLAN_PATH = "/api/internal/turn-plan";
 export interface TurnPlanDeps {
   activeTurn: (threadId: string) => string | null | undefined;
   broadcast: (frame: { kind: "runtime"; event: RuntimeEvent }) => void;
+  notePlan?: (threadId: string, plan: readonly TurnPlanStep[]) => void;
 }
 
 type Context = Pick<HelperToolContext, "method" | "path" | "res" | "json" | "readBody"> & { threadId: string };
@@ -25,6 +27,7 @@ export function createTurnPlanRoutes(deps: TurnPlanDeps) {
     }
     const turnId = deps.activeTurn(ctx.threadId);
     if (turnId) {
+      deps.notePlan?.(ctx.threadId, plan);
       deps.broadcast({
         kind: "runtime",
         event: {

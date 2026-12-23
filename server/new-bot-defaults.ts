@@ -54,6 +54,7 @@ export const botDefaultsProfileSchema = profilePatchSchema.extend({
     .transform((value) => normalizePhoneApps(value) ?? value)
     .nullable().transform((value) => value ?? undefined).optional(),
   parkDirectMessages: z.boolean().optional(),
+  routerMode: z.boolean().optional(),
   voiceNotes: z.boolean({ error: "voiceNotes must be true or false" }).optional(),
   voiceNoteEveryReply: z.boolean({ error: "voiceNoteEveryReply must be true, false or null" }).nullable().optional(),
   /** At creation, so a copy of a bot kept off the helper model is off it from its first moment. */
