@@ -1566,8 +1566,6 @@
   "botSettings.checkWork.help": "每条完成的回答在算作完成之前，由另一个机器人或 AI 对照你的请求检查：每条回答最多 {checks} 次检查和 {fixes} 次修正，每次都是完整的一轮 AI。",
   "botSettings.checkWork.ownThread": "另一个 AI 上的独立对话",
   "botSettings.checkWork.title": "完成前先检查",
-  "botSettings.routerMode.help": "简单问答直接在主对话快速回复，复杂多步任务自动派发到独立并行子线程执行，让你可以连续发任务而不用干等。",
-  "botSettings.routerMode.title": "并行任务路由",
   "botSettings.historyFailed": "无法载入历史记录。",
   "botSettings.identity.blurb": "简介",
   "botSettings.identity.blurbHelp": "会显示在成员列表、手机上以及其他机器人面前。长期有效的指示请写进 SOUL，那里可以放完整文档。",

@@ -27,7 +27,6 @@ import { offersReasoning } from "../model-picker-reasoning";
 import { SoulField } from "../SoulField";
 import { BotApiCard } from "../bot-settings/BotApiCard";
 import { CheckWorkSetting } from "../bot-settings/CheckWorkSetting";
-import { RouterModeSetting } from "../bot-settings/RouterModeSetting";
 import { PackageProvenance } from "../bot-settings/PackageProvenance";
 import { REPLY_STYLE_LABELS } from "../bot-settings/ReplyStyleField";
 import { useChoosesVisibility, VisibilitySection } from "../bot-settings/VisibilitySection";
@@ -185,7 +184,6 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
             <Card><ModelRows bot={bot} show="model" /></Card>
             {reasoningShown && <PopupSection data-popup-section="reasoning" title={t("model.simple.reasoning")}><ModelRows bot={bot} show="reasoning" /></PopupSection>}
             <PopupSection data-popup-section="backups" title={t("botPanel.backups.title")}><BackupAis bot={bot} onChange={(fallback) => patch({ fallback })} /></PopupSection>
-            <RouterModeSetting bot={bot} />
           </>,
         };
       case "voice":

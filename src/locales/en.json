@@ -1675,8 +1675,6 @@
   "botSettings.checkWork.help": "Another bot or AI checks each finished answer against your request before it counts as done: up to {checks} checks and {fixes} fixes per answer, each a full AI turn.",
   "botSettings.checkWork.ownThread": "Its own thread on another AI",
   "botSettings.checkWork.title": "Check before done",
-  "botSettings.routerMode.help": "Answer quick messages directly in the main chat and run multi-step tasks in parallel worker threads so you can keep sending requests without waiting.",
-  "botSettings.routerMode.title": "Parallel task routing",
   "botSettings.historyFailed": "Couldn’t load history.",
   "botSettings.identity.blurb": "Blurb",
   "botSettings.identity.blurbHelp": "Shown in rosters, on the phone, and to other bots. Standing instructions belong in Soul, which has room for a full document.",
