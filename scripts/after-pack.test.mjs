@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import afterPack from "./after-pack.mjs";
 import { LICENSE_FILES } from "./cua-linux-release.mjs";
 
@@ -77,6 +77,18 @@ describe.skipIf(process.platform === "win32")("Linux afterPack permissions", () 
 });
 
 describe("desktop browser package gate", () => {
+  it("builds the Windows launcher in resources and fails packaging if it cannot be built", async () => {
+    const { appOutDir, resources } = fixture();
+    const wrapper = await import("../server/browser/chrome/wrapper.ts");
+    const build = vi.spyOn(wrapper, "buildWindowsLauncher").mockRejectedValue(new Error("compiler failed"));
+    try {
+      await expect(afterPack({ electronPlatformName: "win32", arch: 1, appOutDir })).rejects.toThrow("compiler failed");
+      expect(build).toHaveBeenCalledExactlyOnceWith(wrapper.windowsLauncherPath(resources));
+    } finally {
+      build.mockRestore();
+    }
+  });
+
   it("rejects a missing browser manifest instead of accepting partial resources", async () => {
     const { appOutDir, resources } = fixture();
     fs.mkdirSync(path.join(resources, "browser-engine"));
@@ -93,6 +105,17 @@ describe("desktop browser package gate", () => {
 });
 
 describe("Windows afterPack CUA gate", () => {
+  let buildLauncher;
+
+  beforeEach(async () => {
+    const wrapper = await import("../server/browser/chrome/wrapper.ts");
+    buildLauncher = vi.spyOn(wrapper, "buildWindowsLauncher").mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    buildLauncher?.mockRestore();
+  });
+
   function winCuaFixture() {
     const appOutDir = fs.mkdtempSync(path.join(os.tmpdir(), "omb-after-pack-win-"));
     temporaryDirectories.push(appOutDir);
