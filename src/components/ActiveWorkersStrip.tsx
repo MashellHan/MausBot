@@ -1,6 +1,6 @@
 // Live parallel worker progress strip shown inside a parent chat whenever child worker threads
 // opened from this conversation are actively running, queued, or waiting on input.
-import { useState } from "react";
+import { useId, useState } from "react";
 import { ChevronDown, Square } from "lucide-react";
 
 import { cn } from "@/lib/cn";
@@ -65,10 +65,28 @@ export function selectActiveWorkers(bots: readonly Bot[], parentBotId: string, p
 }
 
 const DOT_TONE: Record<ActiveWorkerItem["state"], string> = {
-  working: "bg-accent animate-pulse",
+  working: "bg-accent animate-pulse motion-reduce:animate-none",
   waiting: "bg-warning",
   queued: "bg-ink-tertiary",
 };
+
+function sameHandoff(a: Task["handoff"], b: Task["handoff"]): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.id === b.id && a.state === b.state && a.why === b.why && a.at === b.at
+    && a.waitingOn?.kind === b.waitingOn?.kind && a.waitingOn?.name === b.waitingOn?.name
+    && a.forPerson?.name === b.forPerson?.name && a.forPerson?.private === b.forPerson?.private;
+}
+
+export function sameActiveWorkers(a: readonly ActiveWorkerItem[], b: readonly ActiveWorkerItem[]): boolean {
+  if (a.length !== b.length) return false;
+  return a.every((item, index) => {
+    const other = b[index]!;
+    return item.botId === other.botId && item.botName === other.botName && item.own === other.own
+      && item.threadId === other.threadId && item.title === other.title && item.state === other.state
+      && item.openedAt === other.openedAt && sameHandoff(item.handoff, other.handoff);
+  });
+}
 
 function WorkerRow({
   worker,
@@ -83,6 +101,7 @@ function WorkerRow({
   const storeRef = useStoreRef();
   const showThreads = useShowThreads();
   const live = useTurnLive(worker.threadId);
+  const planId = useId();
   const [expanded, setExpanded] = useState(false);
   const [stopping, setStopping] = useState(false);
 
@@ -113,7 +132,7 @@ function WorkerRow({
   };
 
   return (
-    <li data-active-worker={worker.threadId} className="flex flex-col rounded-lg px-2 py-1.5 transition-colors hover:bg-ink/[0.03]">
+    <li data-active-worker={worker.threadId} className="flex flex-col rounded-lg px-2 py-1.5 transition-colors motion-reduce:transition-none hover:bg-ink/[0.03]">
       <div className="flex min-w-0 items-center gap-2">
         <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", DOT_TONE[worker.state])} />
         <button
@@ -121,7 +140,7 @@ function WorkerRow({
           data-active-worker-open={worker.threadId}
           aria-label={t("chat.workers.open", { title: worker.title })}
           onClick={handleOpen}
-          className="flex min-w-0 flex-1 items-baseline gap-2 text-left"
+          className="flex min-w-0 flex-1 items-baseline gap-2 rounded-md text-left focus-visible:outline-2 focus-visible:outline-focus"
         >
           <span dir="auto" className="max-w-[42%] shrink-0 truncate text-[13px] font-medium text-ink">
             {worker.own ? worker.title : `${worker.botName} · ${worker.title}`}
@@ -135,11 +154,12 @@ function WorkerRow({
             type="button"
             data-active-worker-toggle={worker.threadId}
             aria-expanded={expanded}
+            aria-controls={planId}
             aria-label={t(expanded ? "chat.workers.collapse" : "chat.workers.expand", { title: worker.title })}
             onClick={() => setExpanded((open) => !open)}
-            className="flex size-6 shrink-0 items-center justify-center rounded-md text-ink-tertiary hover:bg-ink/[0.06] hover:text-ink"
+            className="flex size-6 shrink-0 items-center justify-center rounded-md text-ink-tertiary hover:bg-ink/[0.06] hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
           >
-            <ChevronDown size={13} className={cn("transition-transform", expanded && "rotate-180")} aria-hidden="true" />
+            <ChevronDown size={13} className={cn("transition-transform motion-reduce:transition-none", expanded && "rotate-180")} aria-hidden="true" />
           </button>
         )}
         {canStop && (
@@ -150,14 +170,14 @@ function WorkerRow({
             title={t("chat.workers.stop", { title: worker.title })}
             disabled={stopping}
             onClick={handleStop}
-            className="flex size-6 shrink-0 items-center justify-center rounded-md text-ink-tertiary hover:bg-danger/10 hover:text-danger disabled:opacity-40"
+            className="flex size-6 shrink-0 items-center justify-center rounded-md text-ink-tertiary hover:bg-danger/10 hover:text-danger focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-40"
           >
             <Square size={11} className="fill-current" aria-hidden="true" />
           </button>
         )}
       </div>
       {expanded && hasPlan && (
-        <div className="mt-1.5 pl-3.5" data-active-worker-plan={worker.threadId}>
+        <div id={planId} className="mt-1.5 pl-3.5" data-active-worker-plan={worker.threadId}>
           <NowCard plan={plan} steps={[]} />
         </div>
       )}
@@ -174,8 +194,10 @@ export function ActiveWorkersStrip({
   threadId: string;
   canStop?: boolean;
 }) {
-  const bots = useStoreSelector((state) => state.bots);
-  const workers = selectActiveWorkers(bots, botId, threadId);
+  const workers = useStoreSelector(
+    (state) => selectActiveWorkers(state.bots, botId, threadId),
+    sameActiveWorkers,
+  );
   if (workers.length === 0) return null;
   const heading = workers.length === 1
     ? t("chat.workers.headingOne")

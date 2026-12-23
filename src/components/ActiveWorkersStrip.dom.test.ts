@@ -35,7 +35,7 @@ vi.mock("@/state/store", async (importOriginal) => {
   };
 });
 
-const { ActiveWorkersStrip, selectActiveWorkers } = await import("./ActiveWorkersStrip");
+const { ActiveWorkersStrip, sameActiveWorkers, selectActiveWorkers } = await import("./ActiveWorkersStrip");
 const { noteTurnEvent, resetTurnLive } = await import("@/state/turn-status");
 
 let host: HTMLDivElement;
@@ -155,10 +155,22 @@ describe("ActiveWorkersStrip", () => {
     expect(host.querySelector('[data-active-worker-status="w-2"]')?.textContent).toBe("Search Xiaohongshu (1/2)");
     expect(host.querySelector('[data-active-worker="w-3"]')?.textContent).toContain("Designer · Poster layout");
 
-    // Expand worker 1's full plan checklist.
-    act(() => host.querySelector<HTMLButtonElement>('[data-active-worker-toggle="w-1"]')?.click());
-    expect(host.querySelector('[data-active-worker-plan="w-1"]')?.textContent).toContain("Create GitHub repo");
-    expect(host.querySelector('[data-active-worker-plan="w-1"]')?.textContent).toContain("Verify mobile auth");
+    // Expand worker 1's full plan checklist and check aria-controls + reduced-motion/focus-visible classes.
+    const toggleBtn = host.querySelector<HTMLButtonElement>('[data-active-worker-toggle="w-1"]');
+    expect(toggleBtn?.getAttribute("aria-controls")).toBeTruthy();
+    expect(toggleBtn?.className).toContain("focus-visible:outline-2");
+    act(() => toggleBtn?.click());
+    const planBox = host.querySelector<HTMLElement>('[data-active-worker-plan="w-1"]');
+    expect(planBox?.id).toBe(toggleBtn?.getAttribute("aria-controls"));
+    expect(planBox?.textContent).toContain("Create GitHub repo");
+    expect(planBox?.textContent).toContain("Verify mobile auth");
+    expect(host.querySelector('[data-active-worker="w-1"]')?.className).toContain("motion-reduce:transition-none");
+
+    // Selector equality keeps stable references when active worker fields have not changed.
+    const first = selectActiveWorkers(fixture.bots, "b1", "main");
+    const second = selectActiveWorkers(fixture.bots, "b1", "main");
+    expect(sameActiveWorkers(first, second)).toBe(true);
+    expect(sameActiveWorkers(first, [{ ...second[0]!, state: "waiting" }, ...second.slice(1)])).toBe(false);
 
     // Click worker 2 opens its thread.
     act(() => host.querySelector<HTMLButtonElement>('[data-active-worker-open="w-2"]')?.click());

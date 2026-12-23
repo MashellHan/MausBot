@@ -420,7 +420,7 @@ describe("scopes", () => {
   it("lets the owner's paired phone change a bot's access and settings, never This computer, its tools or chain of command", () => {
     expect(pairedDeviceBotPatchViolation({
       cwd: "/tmp", browser: true, recordBrowserSteps: true, xResearch: true, composio: true, connectorScopes: null,
-      computer: "cloud", cloudBackend: "box", visibility: "admins", checkWork: null, cacheKeepWarm: null, maxThreads: 2,
+      computer: "cloud", cloudBackend: "box", visibility: "admins", checkWork: null, cacheKeepWarm: null, maxThreads: 2, routerMode: true,
     })).toBeNull();
     expect(pairedDeviceBotPatchViolation({ computer: null })).toBe("computer");
     expect(pairedDeviceBotPatchViolation({ cloudBackend: ["vps"] })).toBe("cloudBackend");
