@@ -59,8 +59,9 @@ describe("HandoffChip", () => {
     expect(render(row("result", "Done."))).not.toContain("text-danger");
   });
 
-  it("shows the files a hand-off passed, and the ones a result returned, as chips under the row", () => {
+  it("shows the files a hand-off passed as a compact single-line badge with expandable chips, and result files inline under the reply", () => {
     const report = { kind: "file" as const, path: "/data/attachments/1f0c.pdf", mime: "application/pdf", name: "report.pdf" };
+    const spec = { kind: "file" as const, path: "/data/attachments/2a1b.md", mime: "text/markdown", name: "spec.md" };
     const sent: Message = { ...row("request"), roomRequest: undefined, tool: { name: "Sent to Mira", ok: true }, attachments: [report] };
     const withFiles = (message: Message, threadId?: string) =>
       renderToStaticMarkup(createElement(HandoffChip, { message, bots: [], title: "Open Mira", onClick: () => {}, threadId }));
@@ -70,6 +71,12 @@ describe("HandoffChip", () => {
       expect(markup).toContain("report.pdf");
       expect(markup).not.toContain("/data/attachments");
     }
+    const multi = withFiles({ ...sent, attachments: [report, spec], doneWhen: "all checks pass" }, "chief-main");
+    expect(multi).toContain("data-handoff-compact");
+    expect(multi).toContain("data-handoff-files-badge");
+    expect(multi).toContain("2 attachments");
+    expect(multi).toContain('aria-expanded="false"');
+    expect(multi).toContain("hidden");
     expect(withFiles(sent)).not.toContain("data-handoff-files");
     expect(render({ ...sent, attachments: undefined })).not.toContain("data-handoff-files");
   });
