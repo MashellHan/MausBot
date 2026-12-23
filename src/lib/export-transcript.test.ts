@@ -7,10 +7,12 @@ import { WIDGET_SAMPLES } from "../../shared/widget-samples";
 import { parseWidgetInput, widgetToText } from "../../shared/widget";
 import {
   copyTranscriptToClipboard,
+  downloadJsonTranscript,
   downloadMarkdownTranscript,
   formatExportDate,
   formatMessageTime,
   formatReplyMarkdown,
+  formatTranscriptJson,
   formatTranscriptMarkdown,
   replyFilename,
   slugifyTranscriptFilename,
@@ -152,7 +154,118 @@ describe("export-transcript", () => {
     expect(markdown).toContain("📋 **Select framework**");
     expect(markdown).toContain("Options: `React`, `Vue`, `Svelte`");
     expect(markdown).toContain("Selected: **React**");
-    expect(markdown).toContain("📎 _Attachment:_ `/tmp/screenshot.png`");
+    expect(markdown).toContain("📎 _Attachment:_ `screenshot.png`");
+    expect(markdown).not.toContain("/tmp/");
+  });
+
+  it("redacts secrets, closes unfinished fences, uses sender names, and exports voice notes without private paths", () => {
+    const token = "sk-ant-1234567890abcdef123456";
+    const jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijk123456";
+    const messages: Message[] = [
+      {
+        id: "u1",
+        role: "user",
+        kind: "text",
+        sender: { name: "Alice" },
+        text: `Here is my key ${token}\n\n\`\`\`ts\nconst jwt = "${jwt}";`,
+        attachments: [
+          { kind: "audio", path: "/private/audio/voice-1.mp3", mime: "audio/mpeg", durationMs: 3200, text: `Call with ${token}` },
+        ],
+        at: new Date("2026-09-08T12:01:00Z").getTime(),
+      },
+      {
+        id: "b1",
+        role: "bot",
+        kind: "activity",
+        tool: { name: "bash", spoken: `ran curl --token ${token}`, ok: true },
+        at: new Date("2026-09-08T12:02:00Z").getTime(),
+      },
+      {
+        id: "b2",
+        role: "bot",
+        kind: "options",
+        card: { title: `Use ${token}`, subtitle: `JWT ${jwt}`, options: [token], answered: token },
+        at: new Date("2026-09-08T12:03:00Z").getTime(),
+      },
+    ];
+    const markdown = formatTranscriptMarkdown({ title: `Key ${token}`, messages, botName: "Coder", exportedAt: fixedDate });
+    expect(markdown).not.toContain(token);
+    expect(markdown).not.toContain(jwt);
+    expect(markdown).not.toContain("/private/audio");
+    expect(markdown).toContain("### **Alice**");
+    expect(markdown).toContain("🎤 _Voice note:_ Call with «redacted");
+    expect(fromMarkdown(markdown).children.filter((node) => node.type === "heading")).toHaveLength(4);
+  });
+
+  it("formats structured JSON transcript with safe fields only and supports .json filenames and downloads", async () => {
+    const token = "ghp_1234567890abcdefghijklmnop";
+    const messages: Message[] = [
+      {
+        id: "m1",
+        role: "user",
+        kind: "text",
+        sender: { name: "Alice" },
+        text: `Token ${token}`,
+        attachments: [
+          { kind: "image", path: "/private/img/a.png", name: "photo.png", mime: "image/png", source: "/Users/me/photo.png" },
+          { kind: "audio", path: "/private/audio/v.mp3", mime: "audio/mpeg", durationMs: 1500, text: `Say ${token}` },
+        ],
+        parentId: null,
+        at: 1000,
+      },
+      {
+        id: "m2",
+        role: "bot",
+        kind: "secret",
+        secret: { requestKey: "PRIVATE_KEY" } as Message["secret"],
+        at: 2000,
+      },
+      {
+        id: "m3",
+        role: "bot",
+        kind: "screen",
+        png: "BASE64_PIXELS",
+        hasImage: true,
+        replyToId: "m1",
+        parentId: "m1",
+        at: 3000,
+      },
+    ];
+    const raw = formatTranscriptJson({ title: "Ops", messages, botName: "Bot", isGroup: true, exportedAt: fixedDate });
+    expect(raw).not.toContain(token);
+    expect(raw).not.toContain("/private/");
+    expect(raw).not.toContain("/Users/me/");
+    expect(raw).not.toContain("PRIVATE_KEY");
+    expect(raw).not.toContain("BASE64_PIXELS");
+    const parsed = JSON.parse(raw) as { version: number; title: string; isGroup: boolean; exportedAt: string; messages: Array<Record<string, unknown>> };
+    expect(parsed).toMatchObject({ version: 1, title: "Ops", isGroup: true, exportedAt: fixedDate.toISOString() });
+    expect(parsed.messages).toHaveLength(2);
+    expect(parsed.messages[0]).toMatchObject({
+      id: "m1",
+      role: "user",
+      author: "Alice",
+      kind: "text",
+      at: 1000,
+      parentId: null,
+      attachments: [
+        { kind: "image", name: "photo.png", mime: "image/png" },
+        { kind: "audio", name: "Voice note", mime: "audio/mpeg", durationMs: 1500 },
+      ],
+    });
+    expect(parsed.messages[1]).toMatchObject({ id: "m3", kind: "screen", hasScreenCapture: true, replyToId: "m1", parentId: "m1" });
+    expect(slugifyTranscriptFilename("Coder Bot", new Date(2026, 8, 8), "json")).toBe("coder-bot-transcript-2026-09-08.json");
+
+    vi.useFakeTimers();
+    const link = { href: "", download: "", click: vi.fn(), remove: vi.fn() };
+    vi.stubGlobal("document", { createElement: vi.fn(() => link), body: { appendChild: vi.fn() } });
+    vi.stubGlobal("window", { setTimeout });
+    const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:json-transcript");
+    const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    downloadJsonTranscript("transcript.json", raw);
+    expect(link).toMatchObject({ href: "blob:json-transcript", download: "transcript.json" });
+    expect((create.mock.calls[0]![0] as Blob).type).toBe("application/json;charset=utf-8");
+    vi.runAllTimers();
+    expect(revoke).toHaveBeenCalledWith("blob:json-transcript");
   });
 
   it("exports a widget row as its readable text, never as its tree", () => {
