@@ -16,7 +16,7 @@ export function pageSize(raw: string | null): number | null | undefined {
   return Math.min(size, MESSAGE_PAGE_MAX);
 }
 
-function slimMessage(message: Message, lookup?: MessageLookup): Message | Record<string, unknown> {
+export function slimMessage(message: Message, lookup?: MessageLookup): Message | Record<string, unknown> {
   const wait = waitContinuationPlaceholder(message, lookup);
   if (wait) return wait;
   if (message.kind !== "screen" || !message.png) return message;
