@@ -10,7 +10,7 @@ import { BaseSequencer, type TestSequencerConstructor, type TestSpecification, t
 import { parse } from "yaml";
 import viteConfig from "../../vite.config.ts";
 import { VITEST_SHARDS, VITEST_WORKERS } from "../ci-scope.mjs";
-import { DurationSequencer, SHARD_WEIGHTS_FILE, loadPlatformShardWeights, loadShardWeights, planShards, weightKey } from "./duration-sequencer.ts";
+import { DurationSequencer, NODE_TESTS_SECONDS, SHARD_WEIGHTS_FILE, loadPlatformShardWeights, loadShardWeights, nodeTestsLoad, planShards, weightKey } from "./duration-sequencer.ts";
 import { interpolate } from "./github-expression.ts";
 import { isPortableE2e } from "./host-e2e.ts";
 import { buildWeights, mergePlatformWeights, parseVitestLog, RUNNER_PLATFORMS, VITEST_JOB } from "./update-shard-weights.mjs";
@@ -111,7 +111,8 @@ describe("vitest shard balance", () => {
     expect(Math.max(...planned.loads) - Math.min(...planned.loads)).toBeLessThanOrEqual(1);
     vi.stubEnv("OMB_VITEST_FIRST_SHARD_SECONDS", "");
     const unseeded = await split(DurationSequencer, FILES, MACOS_SHARDS);
-    expect(unseeded[0]).toEqual(FILES.filter((_, i) => baseline.shardOf[i] === 0));
+    const defaultPlan = planShards(FILES, WEIGHTS, MACOS_SHARDS, nodeTestsLoad());
+    expect(unseeded[0]).toEqual(FILES.filter((_, i) => defaultPlan.shardOf[i] === 0));
   });
 
   it.each(["-1", "NaN", "Infinity", "unknown"])("refuses an invalid fixed duration %s", async (value) => {
@@ -125,6 +126,29 @@ describe("vitest shard balance", () => {
       const shards = await split(DurationSequencer, FILES, count);
       const owners = slowest.slice(0, count).map((file) => shards.findIndex((shard) => shard.includes(file)));
       expect(new Set(owners).size, `${count} shards: ${slowest.slice(0, count).join(", ")}`).toBe(count);
+    }
+  });
+
+  it("charges the node tests to every worker they leave idle", () => {
+    expect(nodeTestsLoad("linux", 4)).toBe(NODE_TESTS_SECONDS.linux! * 4);
+    vi.stubEnv("OMB_VITEST_WORKERS", "2");
+    expect(nodeTestsLoad("win32")).toBe(NODE_TESTS_SECONDS.win32! * 2);
+    vi.stubEnv("OMB_VITEST_WORKERS", "");
+    expect(nodeTestsLoad("darwin")).toBe(NODE_TESTS_SECONDS.darwin);
+    expect(nodeTestsLoad("freebsd", 4)).toBe(0);
+  });
+
+  it("starts a shard's slowest files first, and leaves a run without --shard in vitest's order", async () => {
+    const vitestOrder = vi.spyOn(BaseSequencer.prototype, "sort").mockImplementation(async (files) => [...files]);
+    try {
+      const slowest = Object.entries(WEIGHTS).sort(([, a], [, b]) => b - a).slice(0, 2).map(([file]) => file);
+      const files = ["server/unlisted-b.test.ts", slowest[1], "server/unlisted-a.test.ts", slowest[0]];
+      const sharded = await new DurationSequencer(context(1, 8)).sort(specs(files));
+      expect(sharded.map(keyOf)).toEqual([slowest[0], slowest[1], "server/unlisted-b.test.ts", "server/unlisted-a.test.ts"]);
+      const whole = { config: { root: ROOT }, logger: { log: () => {} } } as unknown as Vitest;
+      expect((await new DurationSequencer(whole).sort(specs(files))).map(keyOf)).toEqual(files);
+    } finally {
+      vitestOrder.mockRestore();
     }
   });
 
