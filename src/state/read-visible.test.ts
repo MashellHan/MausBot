@@ -46,3 +46,16 @@ it("does not auto-read a thread present in manualUnreadThreads", () => {
   expect(bot.tasks?.map((task) => task.unread)).toEqual([true, false]);
   expect(bot.unread).toBe(true);
 });
+
+it("keeps a manually unread room thread unread on passive visible reads", () => {
+  const group = { id: "room", unread: true, tasks: [
+    { threadId: "main", unread: true, manualUnread: true }, { threadId: "fork", unread: true },
+  ] } as Partial<Group> & { id: string };
+  const state = { selectedId: "room", activeView: "chat", groups: [{ id: "room", threadId: "main" }],
+    forkPanel: { kind: "group", ownerId: "room", threadId: "fork" } } as unknown as AppState;
+  const read: Array<[string, string | undefined]> = [];
+  markVisibleGroupThreadsRead(state, group, true, (_path, threadId, _updatedAt, reason) => read.push([threadId, reason]));
+  expect(read).toEqual([["fork", "seen"]]);
+  expect(group.tasks?.map((task) => task.unread)).toEqual([true, false]);
+  expect(group.unread).toBe(true);
+});

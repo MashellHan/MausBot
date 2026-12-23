@@ -43,8 +43,8 @@ import type { BotRecord, GroupRecord, Message, Store } from "../store.ts";
 import { extractSteerImages } from "../turn-images.ts";
 import { followupFacts, helperFollowup, helperFollowupBody, mayFollowUp } from "../helper-followup.ts";
 import type { UsageTrigger } from "../usage-ledger.ts";
-import { noteOwnWindowSend } from "../own-window-sends.ts";
 import { forgetSendingSession, noteSendingSession } from "../sending-sessions.ts";
+import { ownWindowSendStarting, settingsSendStarting } from "../own-window-sends.ts";
 import { noteTypedSend } from "../typed-sends.ts";
 import { engineSessionOutdated, startFresh } from "../fresh-start.ts";
 import { parseMentionPicks } from "../../shared/room-mentions.ts";
@@ -420,11 +420,12 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (personPresent && sendId && !guarded && !press && !appSent) noteTypedSend(threadId, sendId, text);
       // The desktop app's own window: in the desktop app a loopback change needs its private capability.
       // Only a new line the send itself adds: a repeat or a collision must not lend the proof to a line already there or waiting.
-      const ownWindowSend = DESKTOP_MANAGED && auth.kind === "loopback" && !auth.companionDevice && sendId && !guarded && !press && !appSent
-        && !retried;
+      const fresh = sendId && !guarded && !press && !appSent && !retried;
       const fromDevice = relayed ? undefined : requestFromDevice(auth, req.headers);
       const notedSession = auth.kind === "session" && sendId ? noteSendingSession(threadId, sendId, auth.session.id) : false;
       if (pressKey) pressesInFlight.set(pressKey, sendId);
+      const settleSend = fresh && DESKTOP_MANAGED && auth.kind === "loopback" && !auth.companionDevice ? ownWindowSendStarting(threadId, sendId, text)
+        : fresh && auth.kind === "session" && auth.scopes.includes("admin") && sender?.id ? settingsSendStarting(threadId, sendId, text, sender.id) : undefined;
       try {
         const receipt = await acceptDirectSend({
           botId: bot.id, threadId, text, sendId, replyTo, sender, ...(fromDevice ? { fromDevice } : {}), trigger, dataContext, ...(app ? { app } : {}),
@@ -432,7 +433,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
           ...(mentions?.length && !press && !appSent ? { mentions } : {}),
           ...(apps?.length && !press && !appSent ? { apps } : {}),
         }, guardedStart);
-        if (ownWindowSend) noteOwnWindowSend(threadId, sendId, text);
+        settleSend?.(true);
         press?.settle("queueId" in receipt ? receipt.queueId : undefined);
         appContext?.deliver();
         if (relayed && target && onBehalfOf) relayedReaction(threadId, target.id, onBehalfOf, relayed);
@@ -440,6 +441,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         return json(res, 202, browserPage ? { ...receipt, page: true } : receipt);
       } catch (error) {
         slot?.release();
+        settleSend?.(false);
         if (notedSession) forgetSendingSession(threadId, sendId!);
         if (error instanceof DirectSendRefused) return json(res, error.status, error.body);
         throw error;
