@@ -1,5 +1,5 @@
 import type { MiniAppDocument, MiniAppState, MiniAppSummary } from "../../../shared/mini-apps";
-import { LEGACY_MINI_APP_IDS, matchesMiniAppReleasePackage } from "../../../shared/mini-app-release-packages";
+import { isAiDailyMiniApp, LEGACY_MINI_APP_IDS, matchesMiniAppReleasePackage } from "../../../shared/mini-app-release-packages";
 import { GITHUB_ACTIVITY_URL, githubActivityPageAllowed } from "../../../electron/github-activity-frame.mjs";
 
 export { GITHUB_ACTIVITY_URL, GITHUB_ACTIVITY_FRAME_NAME, githubActivityPageAllowed, githubMediaUrlAllowed } from "../../../electron/github-activity-frame.mjs";
@@ -102,8 +102,9 @@ export function selectionFromGithubPath(
 }
 
 export function isEligibleGithubActivityDocument(document: MiniAppDocument | null): boolean {
-  return !!document
-    && (document.app.id === GITHUB_ACTIVITY_APP_ID && document.app.slug === "github-activity"
+  if (!document) return false;
+  if (isAiDailyMiniApp(document.app)) return true;
+  return (document.app.id === GITHUB_ACTIVITY_APP_ID && document.app.slug === "github-activity"
       || matchesMiniAppReleasePackage("github_activity", document.app.release))
     && document.app.shippedTemplateKind === "github_activity"
     && document.app.status === "active"

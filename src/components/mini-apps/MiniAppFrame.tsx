@@ -17,7 +17,7 @@ import { isManagedHongguoDocument, mountManagedHongguoFrame } from "./hongguo-fr
 import { AgentRoleEditor, type AgentRoleEditorSelection } from "./AgentRoleEditor";
 import { MiniAppSiteOverlay } from "./MiniAppSiteOverlay";
 import { isCustomLocalMiniApp, miniAppFrameDocument } from "./mini-app-document";
-import { createMiniAppSitePresentation, managedMiniAppSite, type MiniAppSite, type MiniAppSiteView } from "./mini-app-site";
+import { createMiniAppSitePresentation, managedMiniAppSites, normalizeManagedMiniAppSites, resolveAllowedMiniAppSites, sameManagedMiniAppSites, type MiniAppSite, type MiniAppSiteView } from "./mini-app-site";
 import { miniAppClientCache } from "./mini-app-client-cache";
 import { canRunMiniAppFrame, isLocalDesktopMiniAppOwner, isTrustedDesktopMiniAppPage, miniAppNativeFrameGuard } from "./native-frame-guard";
 import { miniAppPerfTelemetry } from "./mini-app-telemetry";
@@ -144,7 +144,7 @@ export function mountMiniAppFrame(options: {
   onChanged?(): void;
   onRuntimeReady?(info: { appId: string; revision: number; templateVersion: number }): void;
   onAgentRoleEdit?(selection: AgentRoleEditorSelection): void;
-  site?: MiniAppSite;
+  site?: MiniAppSite; sites?: readonly MiniAppSite[];
   onSiteView?(view: MiniAppSiteView): void;
   hongguo?: boolean;
   refreshKey?: number;
@@ -167,17 +167,17 @@ export function mountMiniAppFrame(options: {
   const installed = document.app;
   const trustedDesktopWindow = () => miniAppNativeFrameGuard() && isTrustedDesktopMiniAppPage();
   const localWindow = () => miniAppNativeFrameGuard() && isLocalDesktopMiniAppOwner();
-  const site = trustedDesktopWindow() && options.site === managedMiniAppSite(document) ? options.site : undefined;
+  const allowedSites = resolveAllowedMiniAppSites(trustedDesktopWindow(), document, options);
   const hongguo = trustedDesktopWindow() && options.hongguo === true && isManagedHongguoDocument(document);
   const roleEditor = localWindow() && window.ogb?.platform === "darwin" && !!options.onAgentRoleEdit && isAgentRoleEditorApp(installed);
   const openerAvailable = typeof window.ogb?.openExternal === "function" || isRemotePwaMode();
-  const frameDocument = miniAppFrameDocument(document, openerAvailable, { site, hongguo, roleEditor });
+  const frameDocument = miniAppFrameDocument(document, openerAvailable, { sites: allowedSites, hongguo, roleEditor });
   let hongguoMount: ReturnType<typeof mountManagedHongguoFrame> | undefined;
   let refreshKey = options.refreshKey ?? 0;
   const scopeCurrent = () => active && trustedDesktopWindow() && !!host && host.iframe.parentNode === container && host.iframe.srcdoc === frameDocument.srcdoc
     && state.status === "active" && state.appId === installed.id && state.revision === installed.revision && state.templateVersion === installed.templateVersion
     && document.app.id === installed.id && document.app.revision === installed.revision && document.app.templateVersion === installed.templateVersion
-    && managedMiniAppSite(document) === site;
+    && sameManagedMiniAppSites(managedMiniAppSites(document), allowedSites);
   const controllers = new Map<AbortController, string[]>();
   const dashboardControllers = new Map<AbortController, string>();
   const mediaControllers = new Map<AbortController, string>();
@@ -204,7 +204,7 @@ export function mountMiniAppFrame(options: {
       view,
     }, "*");
   };
-  const sitePresentation = site ? createMiniAppSitePresentation({ site, isCurrent: scopeCurrent,
+  const sitePresentation = allowedSites.length > 0 ? createMiniAppSitePresentation({ sites: allowedSites, isCurrent: scopeCurrent,
     onView: (view) => options.onSiteView?.(view),
     onGithubSelection(selection) {
       currentGithubSelection = selection;
@@ -897,14 +897,14 @@ export function mountMiniAppFrame(options: {
   };
 }
 
-export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged, onRuntimeReady, site, hongguo, refreshKey = 0, githubSelection, githubView, onGithubSelectionChange, onSiteUrlChange, onInAppBackChange }: {
+export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged, onRuntimeReady, site, sites, hongguo, refreshKey = 0, githubSelection, githubView, onGithubSelectionChange, onSiteUrlChange, onInAppBackChange }: {
   document: MiniAppDocument;
   state: MiniAppState;
   storageKey?: string | null;
   onRevoked(): void;
   onChanged?(): void;
   onRuntimeReady?(info: { appId: string; revision: number; templateVersion: number }): void;
-  site?: MiniAppSite;
+  site?: MiniAppSite; sites?: readonly MiniAppSite[];
   hongguo?: boolean;
   refreshKey?: number;
   githubSelection?: GithubActivitySelection | null;
@@ -944,7 +944,8 @@ export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged
     capabilities: document.app.capabilities ?? [],
   });
   const frameAllowed = canRunMiniAppFrame();
-  const scopeRevision = site || hongguo || isAgentRoleEditorApp(document.app) ? document.app.revision : null;
+  const resolvedSites = normalizeManagedMiniAppSites({ site, sites }), sitesKey = resolvedSites.join(",");
+  const scopeRevision = resolvedSites.length > 0 || hongguo || isAgentRoleEditorApp(document.app) ? document.app.revision : null;
 
   useLayoutEffect(() => {
     setRoleEditor(null);
@@ -960,7 +961,7 @@ export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged
       onChanged: () => dashboardChanged.current?.(),
       onRuntimeReady: (info) => runtimeReadyRef.current?.(info),
       onAgentRoleEdit: (selection) => setRoleEditor((current) => current ?? selection),
-      site, onSiteView: setSiteView, hongguo, refreshKey,
+      site, sites: resolvedSites, onSiteView: setSiteView, hongguo, refreshKey,
       githubSelection: selectionRef.current,
       githubView: githubViewRef.current,
       onGithubSelectionChange: (selection) => selectionChangeRef.current?.(selection),
@@ -975,7 +976,7 @@ export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged
     sized?.observe(box.current);
     window.addEventListener("resize", changed);
     return () => { skin?.disconnect(); sized?.disconnect(); window.removeEventListener("resize", changed); current.retire(); if (mount.current === current) mount.current = null; };
-  }, [document.app.id, document.app.templateVersion, document.html, bindings, actionsMeta, frameAllowed, site, hongguo, scopeRevision, bridgeChannel]);
+  }, [document.app.id, document.app.templateVersion, document.html, bindings, actionsMeta, frameAllowed, sitesKey, hongguo, scopeRevision, bridgeChannel]);
 
   useLayoutEffect(() => { mount.current?.update(state, document); }, [state, document]);
   useEffect(() => { mount.current?.refresh(refreshKey); }, [refreshKey]);
@@ -988,7 +989,7 @@ export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged
   }, [overlayGoBack, frameCanGoBack]);
   if (!frameAllowed) return null;
   const contents = <div ref={box} className="min-h-0 min-w-0 flex-1" data-testid="mini-app-frame" />;
-  return site ? <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+  return resolvedSites.length > 0 ? <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
     {contents}
     <MiniAppSiteOverlay frameBox={box} view={siteView} onSiteUrlChange={onSiteUrlChange} onInAppBackChange={(fn) => setOverlayGoBack(() => fn)} />
   </div> : <>{contents}{roleEditor && roleEditor.appId === document.app.id && roleEditor.revision === document.app.revision

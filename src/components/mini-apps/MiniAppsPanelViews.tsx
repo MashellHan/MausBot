@@ -20,7 +20,7 @@ import { githubActivityHostEligible } from "./github-activity-host";
 import { hongguoText } from "./hongguo-copy";
 import { isManagedHongguoDocument } from "./hongguo-frame-host";
 import { miniAppDisplayDescription, miniAppDisplayName } from "./mini-app-display";
-import { managedMiniAppSite } from "./mini-app-site";
+import { managedMiniAppSites } from "./mini-app-site";
 import { readAppReleaseMeta, shortCommit, type MiniAppUpdateInfo } from "./mini-app-update";
 import { mojoHostEligible } from "./mojo-host";
 import { reorderMiniAppByOffset, useMiniAppLongPressReorder } from "./mini-app-reorder";
@@ -379,7 +379,8 @@ export function MiniAppContent({ selected, document, appState, owner, nativeGuar
   const hongguoCurrent = currentHead && owner === true && selected?.nativeIdentity === "hongguo" && document?.app.nativeIdentity === "hongguo"
     && selected?.nativeKind === "hongguo" && document?.app.nativeKind === "hongguo";
   const managedScope = !stale && currentHead && owner === true && nativeGuard && trustedDesktopPage;
-  const managedSite = managedScope ? managedMiniAppSite(document) : undefined;
+  const managedSites = managedScope ? managedMiniAppSites(document) : [];
+  const managedSite = managedSites.length === 1 ? managedSites[0] : undefined;
   const managedHongguo = managedScope && hongguoCurrent && isManagedHongguoDocument(document);
   const hongguoRecovery = currentHead && owner === true && localOwnerPage && selected?.nativeIdentity === "hongguo" && document?.app.nativeIdentity === "hongguo"
     && !selected?.nativeKind && !document?.app.nativeKind;
@@ -396,9 +397,9 @@ export function MiniAppContent({ selected, document, appState, owner, nativeGuar
   return (
     <div id="mini-app-content" role="tabpanel" aria-labelledby={`mini-app-tab-${selected.id}`} tabIndex={0} className="flex min-h-0 min-w-0 flex-1 flex-col focus-visible:outline-2 focus-visible:outline-focus">
       {document && appState && !switching ? <>
-        {managedSite || managedHongguo
+        {managedSites.length > 0 || managedHongguo
           ? <MiniAppFrame key={`${document.app.id}:${frameEpoch}`} document={document} state={appState}
-            site={managedSite} hongguo={managedHongguo} refreshKey={refreshKey} onRevoked={revoked} onChanged={changed} onRuntimeReady={handleRuntimeReady} onSiteUrlChange={onSiteUrlChange} onInAppBackChange={onInAppBackChange} />
+            site={managedSite} sites={managedSites.length > 0 ? managedSites : undefined} hongguo={managedHongguo} refreshKey={refreshKey} onRevoked={revoked} onChanged={changed} onRuntimeReady={handleRuntimeReady} onSiteUrlChange={onSiteUrlChange} onInAppBackChange={onInAppBackChange} />
           : appState.status === "active" && frameGuard && nativeInstalled ? hongguoCurrent
           ? <HongguoView key={JSON.stringify([storageKey, document.app.id, document.app.revision])} document={document} state={appState}
             storageKey={storageKey} refreshKey={refreshKey} onRevoked={revoked} onChanged={changed} onInAppBackChange={onInAppBackChange} />

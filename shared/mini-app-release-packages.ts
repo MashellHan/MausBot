@@ -14,10 +14,14 @@ const packages = {
   bookkeeping: { releaseSlug: "bookkeeping", capability: null },
 } as const;
 
+export const AI_DAILY_MINI_APP_SLUG = "ai-daily";
+export const AI_DAILY_MINI_APP_PACKAGE_ID = `mashellhan.${AI_DAILY_MINI_APP_SLUG}`;
+
 export const PUBLISHED_CUSTOM_MINI_APP_RELEASE_SLUGS = [
   "boji-health-history",
   "ashare-paper-portfolio",
   "knowledge-base",
+  AI_DAILY_MINI_APP_SLUG,
 ] as const;
 
 export type MiniAppReleaseKind = keyof typeof packages;
@@ -92,4 +96,24 @@ export function matchesMiniAppReleasePackage(kind: MiniAppReleaseKind, release: 
   const { packageId, capability } = miniAppReleasePackage(kind);
   return release?.packageId === packageId && (capability === null
     ? release.requires.length === 0 : release.requires.length === 1 && release.requires[0] === capability);
+}
+
+export function isAiDailyMiniApp(app: {
+  status: string;
+  slug: string;
+  dashboard?: unknown;
+  dashboardIdentity?: unknown;
+  nativeKind?: unknown;
+  nativeIdentity?: unknown;
+  shippedTemplateKind?: unknown;
+  release?: { packageId: string; requires: readonly string[] } | null;
+} | null | undefined): boolean {
+  if (!app || app.status !== "active" || app.dashboard || app.dashboardIdentity
+    || app.nativeKind || app.nativeIdentity || app.shippedTemplateKind) {
+    return false;
+  }
+  if (app.release) {
+    return matchesCustomMiniAppReleasePackage(AI_DAILY_MINI_APP_PACKAGE_ID, app.release);
+  }
+  return app.slug === AI_DAILY_MINI_APP_SLUG;
 }

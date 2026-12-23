@@ -5412,5 +5412,12 @@
   "voice.microphone.showNames": "Mikrofonnamen anzeigen",
   "voice.microphone.missing": "Das gewählte Mikrofon ist nicht verbunden. Schließe es an oder wähle in den Einstellungen ein anderes Mikrofon und versuche es dann erneut.",
   "voice.microphone.fishUnsupported": "Fish-Audio-Anrufe können noch kein gewähltes Mikrofon nutzen. Stelle das Mikrofon in den Einstellungen auf Systemstandard und versuche es dann erneut.",
-  "voice.microphone.helperUnsupported": "Die Spracherkennung dieses Computers hört nur sein Standardmikrofon. Stelle das Mikrofon in den Einstellungen auf Systemstandard und versuche es dann erneut."
+  "voice.microphone.helperUnsupported": "Die Spracherkennung dieses Computers hört nur sein Standardmikrofon. Stelle das Mikrofon in den Einstellungen auf Systemstandard und versuche es dann erneut.",
+  "chat.export.downloadJson": "Als .json herunterladen",
+  "chat.export.downloadJsonConversation": "Als JSON herunterladen",
+  "native.location.once": "Einmal teilen",
+  "native.location.title": "Standort dieses Computers mit „{name}“ teilen?",
+  "native.location.detail": "Der Bot erhält für diese Anfrage deine aktuellen Koordinaten und deren Genauigkeit.",
+  "systemPermissions.item.automation.pendingDescription": "Wird automatisch erneut geprüft, sobald Bedienungshilfen und Bildschirmaufnahme erteilt wurden, oder kann bei Bedarf in den Systemeinstellungen konfiguriert werden.",
+  "systemPermissions.status.pending": "Prüfung ausstehend"
 }

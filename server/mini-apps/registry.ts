@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { DatabaseSync } from "node:sqlite";
 import type { MiniAppDataBinding } from "../../shared/mini-app-data.ts";
-import { LEGACY_MINI_APP_IDS, matchesMiniAppReleasePackage } from "../../shared/mini-app-release-packages.ts";
+import { isAiDailyMiniApp, LEGACY_MINI_APP_IDS, matchesMiniAppReleasePackage } from "../../shared/mini-app-release-packages.ts";
 import type { HongguoHistoryEntry, HongguoHistoryRequest, HongguoHistoryResponse, HongguoPreferencesRequest,
   HongguoPreferencesResponse } from "../../shared/hongguo-mini-app.ts";
 import { MINI_APP_AGENT_TEAM_BASE_RESOURCES, MINI_APP_DASHBOARD_RESOURCES, type MiniAppArchive, type MiniAppCustomIcon, type MiniAppDashboardDeclaration, type MiniAppDashboardDiscovery,
@@ -226,6 +226,7 @@ export class MiniApps {
     const app = this.require(actor, id);
     this.expected(app, revision);
     if (app.status !== "active") throw appFailure(409, "This Mini App is archived.");
+    if (isAiDailyMiniApp(app)) return app;
     const legacy = app.id === LEGACY_MINI_APP_IDS.github_activity && app.slug === "github-activity";
     if (app.shippedTemplateKind !== "github_activity" || app.dashboard || app.nativeKind
       || (!legacy && !matchesMiniAppReleasePackage("github_activity", app.release))) {

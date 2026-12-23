@@ -12655,5 +12655,12 @@
   "voice.microphone.showNames": "Mikrofon adlarını göster",
   "voice.microphone.missing": "Seçtiğin mikrofon bağlı değil. Onu bağla ya da Ayarlar'dan başka bir mikrofon seç, sonra tekrar dene.",
   "voice.microphone.fishUnsupported": "Fish Audio aramaları henüz seçilen bir mikrofonu kullanamıyor. Ayarlar'da mikrofonu Sistem varsayılanı yap, sonra tekrar dene.",
-  "voice.microphone.helperUnsupported": "Bu bilgisayarın kendi konuşma tanıması yalnızca varsayılan mikrofonu duyar. Ayarlar'da mikrofonu Sistem varsayılanı yap, sonra tekrar dene."
+  "voice.microphone.helperUnsupported": "Bu bilgisayarın kendi konuşma tanıması yalnızca varsayılan mikrofonu duyar. Ayarlar'da mikrofonu Sistem varsayılanı yap, sonra tekrar dene.",
+  "chat.export.downloadJson": ".json olarak indir",
+  "chat.export.downloadJsonConversation": "JSON olarak indir",
+  "native.location.once": "Bir kez paylaş",
+  "native.location.title": "Bu bilgisayarın konumu “{name}” ile paylaşılsın mı?",
+  "native.location.detail": "Bot bu istek için mevcut koordinatlarınızı ve bunların doğruluğunu alır.",
+  "systemPermissions.item.automation.pendingDescription": "Erişilebilirlik ve Ekran Kaydı izinleri verildiğinde otomatik olarak yeniden kontrol edilir veya gerektiğinde Sistem Ayarları’ndan yapılandırılabilir.",
+  "systemPermissions.status.pending": "Kontrol bekleniyor"
 }

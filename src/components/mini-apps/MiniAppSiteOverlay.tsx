@@ -131,7 +131,7 @@ function ReportSiteFrame({ view, visible, onSiteUrlChange, onInAppBackChange }: 
     };
   }, [site, opening, attempt, signal, visible, origin, channel]);
 
-  return <iframe key={`${attempt}:${backStepNonce}`} ref={frame} data-mini-app-report-frame={site} src={navUrl} name={name} title={t(title)}
+  return <iframe key={`${site}:${attempt}:${backStepNonce}`} ref={frame} data-mini-app-report-frame={site} src={navUrl} name={name} title={t(title)}
     sandbox="allow-scripts allow-same-origin allow-popups" allow={REPORT_SITE_FRAME_ALLOW} allowFullScreen referrerPolicy="no-referrer"
     className="min-h-0 w-full flex-1 border-0" />;
 }
@@ -231,6 +231,6 @@ export function MiniAppSiteOverlay({
     {mojo
       ? <SiteFrame url={MOJO_POETRY_URL} title={t("computer.miniApps.mojo.poetry")} attempt={0}
         sandbox={SITE_THUMB_SANDBOX} frameName={MOJO_POETRY_FRAME_NAME} />
-      : <ReportSiteFrame view={view} visible={Boolean(bounds)} onSiteUrlChange={onSiteUrlChange} onInAppBackChange={onInAppBackChange} />}
+      : <ReportSiteFrame key={view.site} view={view} visible={Boolean(bounds)} onSiteUrlChange={onSiteUrlChange} onInAppBackChange={onInAppBackChange} />}
   </div>;
 }
