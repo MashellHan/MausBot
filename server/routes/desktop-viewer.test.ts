@@ -348,6 +348,67 @@ it("uses the same authenticated proxy for VPS and releases only its own connecti
   expect(holds).toBe(0);
 });
 
+it.each(["refused", "non-101", "timeout"] as const)("releases retain() immediately and exactly once on %s handshake 502 even before client socket closes", async (mode) => {
+  let targetPort = desktopPort;
+  let deadServer: Server | undefined;
+  if (mode === "refused") {
+    deadServer = createServer(() => {});
+    targetPort = await listen(deadServer);
+    await new Promise<void>((resolve) => deadServer!.close(() => resolve()));
+  } else if (mode === "non-101") {
+    desktop.removeAllListeners("upgrade");
+    desktop.on("upgrade", (_req, socket) => socket.end("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n"));
+  } else {
+    desktop.removeAllListeners("upgrade");
+    desktop.on("upgrade", (_req, socket) => { peers.add(socket); });
+  }
+  const releaseSpy = vi.fn();
+  const retainSpy = vi.fn(() => releaseSpy);
+  vpsTarget = {
+    key: "vps/test-bot",
+    resolve: async () => ({ port: targetPort, password: "fixture-secret", retain: retainSpy }),
+  };
+
+  // Hold a raw TCP client socket open without closing it after receiving 502, proving fail() itself releases retain().
+  const raw = new Socket();
+  peers.add(raw);
+  await new Promise<void>((resolve, reject) => {
+    raw.once("error", reject);
+    raw.connect(appPort, "127.0.0.1", () => {
+      raw.off("error", reject);
+      resolve();
+    });
+  });
+  let received = "";
+  const got502 = new Promise<void>((resolve) => {
+    raw.on("data", (chunk: Buffer) => {
+      received += chunk.toString("latin1");
+      if (received.includes(" 502 ")) resolve();
+    });
+  });
+  raw.write(
+    `GET /api/desktop-viewer/vps/test-bot/websockify HTTP/1.1\r\n` +
+      `Host: workspace.example\r\n` +
+      `Origin: https://workspace.example\r\n` +
+      `X-Forwarded-Proto: https\r\n` +
+      `Cookie: test_session=${admin.token}\r\n` +
+      `Upgrade: websocket\r\n` +
+      `Connection: Upgrade\r\n` +
+      `Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n` +
+      `Sec-WebSocket-Version: 13\r\n\r\n`,
+  );
+  await got502;
+  expect(retainSpy).toHaveBeenCalledTimes(1);
+  expect(releaseSpy).toHaveBeenCalledTimes(1);
+
+  const clientClosed = once(raw, "close");
+  raw.destroy();
+  await clientClosed;
+  // Closing the client socket afterwards must not invoke release() a second time.
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  expect(releaseSpy).toHaveBeenCalledTimes(1);
+}, 5_000);
+
 const lease = "phone-lease-0123456789";
 const phoneTarget = viewerTargetId(perBotLocalVmTarget("test-bot"));
 const phoneBase = `/api/desktop-viewer/${phoneTarget}`;

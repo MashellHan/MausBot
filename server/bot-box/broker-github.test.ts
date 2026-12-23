@@ -1,9 +1,9 @@
 import { createServer, request, type IncomingHttpHeaders, type Server, type ServerResponse } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
-import type { AddressInfo } from "node:net";
+import { createServer as createNetServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BROKER_TOKEN_HEADER, openCredentialBroker, type CredentialBroker } from "./broker.ts";
 import { DEFAULT_BRANCH_REUSE_MS, GITHUB_TOKEN_REUSE_MS, brokeredLocation, gitRequest, githubGrant, type GithubGrantDeps } from "./broker-github.ts";
@@ -311,6 +311,73 @@ unixSocket("the github grant in the broker", () => {
       const odd = await call("POST", `/b/${token}/github/acme/w.git/git-receive-pack`, {}, `${pkt("push-cert\u0000report-status")}0000`);
       expect(odd.body.toString("latin1")).toContain("unpack This push was refused: signed pushes are not taken here.");
       expect(seen.filter((request) => request.url.endsWith("/git-receive-pack"))).toEqual([]);
+    });
+
+    it("closes git-upload-pack promptly when the upstream terminates a chunked body with a truncated FIN", async () => {
+      const raw = createNetServer((sock) => {
+        sock.once("data", () => {
+          const chunk = "0008NAK\n";
+          sock.write(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/x-git-upload-pack-result\r\nTransfer-Encoding: chunked\r\n\r\n" +
+              `${Buffer.byteLength(chunk).toString(16)}\r\n${chunk}\r\n`,
+            () => sock.end(),
+          );
+        });
+      });
+      await new Promise<void>((resolve) => raw.listen(0, "127.0.0.1", resolve));
+      dir = mkdtempSync(join(tmpdir(), "omb-gh-grant-"));
+      try {
+        broker = await openCredentialBroker({ socketPath: join(dir, "broker.sock"), now: () => clock });
+        const grant = githubGrant({
+          audience: () => "owner",
+          token: async () => TOKEN,
+          reportAuthFailure: () => {},
+          now: () => clock,
+          upstream: `http://127.0.0.1:${(raw.address() as AddressInfo).port}`,
+        });
+        const token = broker.mintForProcess({ botId: "b1", threadId: "t1", grants: { github: grant } }).token;
+        const outcome = await new Promise<{ status: number; complete: boolean; body: string }>((resolve, reject) => {
+          const req = request({ socketPath: join(dir, "broker.sock"), path: `/b/${token}/github/acme/w.git/git-upload-pack`, method: "POST" }, (res) => {
+            let body = "";
+            res.on("data", (c) => { body += c; });
+            res.on("error", () => {});
+            res.once("close", () => resolve({ status: res.statusCode ?? 0, complete: res.complete, body }));
+          });
+          req.on("error", () => {});
+          req.setTimeout(3_000, () => reject(new Error("git-upload-pack hung on truncated upstream FIN")));
+          req.end("0000");
+        });
+        expect(outcome.status).toBe(200);
+        expect(outcome.body).toContain("NAK");
+        expect(outcome.complete).toBe(false);
+      } finally {
+        await new Promise<void>((resolve) => raw.close(() => resolve()));
+      }
+    });
+
+    it("settles git-receive-pack command reading without calling credential() or defaultBranch() when the client disconnects mid-stream", async () => {
+      const tokenSpy = vi.fn(async () => TOKEN);
+      const token = await start({ token: tokenSpy });
+      answer = advertise("main");
+      const req = request({
+        socketPath: join(dir, "broker.sock"),
+        path: `/b/${token}/github/acme/w.git/git-receive-pack`,
+        method: "POST",
+        headers: { "content-type": "application/x-git-receive-pack-request" },
+      });
+      req.on("error", () => {});
+      // Write an incomplete pkt-line so CommandListReader stays in state "more", then abruptly destroy the client socket.
+      await new Promise<void>((resolve) => { req.write("0050incomplete", () => resolve()); });
+      const closed = new Promise<void>((resolve) => req.once("close", () => resolve()));
+      req.destroy();
+      await closed;
+      // Allow the broker handler a tick to observe the aborted request and ensure it exits cleanly without calling token()/upstream.
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      expect(tokenSpy).not.toHaveBeenCalled();
+      expect(seen).toEqual([]);
+      // Broker remains healthy for subsequent requests.
+      const followUp = await call("GET", `/b/${token}/github/acme/w.git/info/refs?service=git-upload-pack`);
+      expect(followUp.status).toBe(200);
     });
   });
 });

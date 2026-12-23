@@ -132,21 +132,24 @@ export function createDesktopViewer(deps: {
     let closed = false;
     const timeout = setTimeout(() => fail(), deps.timing?.handshakeMs ?? HANDSHAKE_MS);
     timeout.unref();
-    upgrade.close = () => {
+    const teardown = () => {
       if (closed) return;
       closed = true;
       release?.();
       clearTimeout(timeout);
       clearInterval(recheck);
       upstream.destroy();
+    };
+    upgrade.close = () => {
+      teardown();
       peer?.destroy();
       socket.destroy();
     };
     const fail = () => {
       if (closed) return;
       if (peer || socket.destroyed) { upgrade.close(); return; }
+      teardown();
       if (!res.headersSent && !socket.destroyed) json(res, 502, { error: "Could not connect to the desktop viewer" });
-      upstream.destroy();
     };
     socket.once("close", upgrade.close);
     upstream.once("error", fail);

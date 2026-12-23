@@ -14,6 +14,7 @@ import { request as httpsRequest } from "node:https";
 
 import type { BrokerGrant, BrokerServeRequest } from "./broker.ts";
 import { forwardableHeaders, relayableHeaders } from "./broker.ts";
+import { destroyUpstreamOnClose, pipeUpstreamAnswer } from "./broker-shared.ts";
 import { CommandListReader, advertisedDefaultBranch, type CommandList, refusalBody, refusalMessage, refusedCommands } from "./git-push-guard.ts";
 
 export const GITHUB_GRANT = "github";
@@ -133,6 +134,7 @@ export function githubGrant(deps: GithubGrantDeps): BrokerGrant {
           else if (body.length > ADVERTISEMENT_MAX) finish({ failed: "its ref list could not be read" });
         });
         answer.on("end", () => finish({ branch: null }));
+        answer.once("close", () => { if (!answer.complete) finish({ failed: "the connection ended early" }); });
         answer.on("error", () => finish({ failed: "the connection failed" }));
       });
       asked.setTimeout(deps.defaultBranchTimeoutMs ?? DEFAULT_BRANCH_TIMEOUT_MS, () => finish({ failed: "GitHub did not answer in time" }));
@@ -146,7 +148,7 @@ export function githubGrant(deps: GithubGrantDeps): BrokerGrant {
     const headers = relayableHeaders(answer.headers);
     if (typeof headers.location === "string") headers.location = brokeredLocation(headers.location, upstream.href, input.prefix);
     input.res.writeHead(answer.statusCode ?? 502, headers);
-    answer.pipe(input.res);
+    pipeUpstreamAnswer(answer, input.res);
   };
 
   const failed = (res: ServerResponse) => () => { if (!res.headersSent) res.writeHead(502, { "content-type": "text/plain" }).end("GitHub could not be reached.\n"); else res.destroy(); };
@@ -191,7 +193,7 @@ export function githubGrant(deps: GithubGrantDeps): BrokerGrant {
           relay(input, audience, sent)(answer);
         });
         forwarded.on("error", failed(res));
-        res.on("close", () => forwarded.destroy());
+        destroyUpstreamOnClose(res, forwarded);
         return forwarded;
       };
       const first = forward(token);
@@ -206,21 +208,39 @@ export function githubGrant(deps: GithubGrantDeps): BrokerGrant {
     const held: Buffer[] = [];
     let heldBytes = 0;
     const reader = new CommandListReader();
-    const list = await new Promise<Exclude<CommandList, { state: "more" }>>((resolve) => {
+    const list = await new Promise<Exclude<CommandList, { state: "more" }> | { state: "aborted" }>((resolve) => {
+      let settled = false;
+      const done = (outcome: Exclude<CommandList, { state: "more" }> | { state: "aborted" }) => {
+        if (settled) return;
+        settled = true;
+        req.off("data", onData);
+        req.off("end", onEnd);
+        req.off("close", onAbort);
+        req.off("error", onAbort);
+        resolve(outcome);
+      };
       const check = (chunk: Buffer, ended: boolean) => {
         const read = reader.feed(chunk, ended);
         if (read.state === "more") return false;
-        req.off("data", onData);
-        req.off("end", onEnd);
         req.pause();
-        resolve(read);
+        done(read);
         return true;
       };
       const onData = (chunk: Buffer) => { held.push(chunk); heldBytes += chunk.length; check(chunk, false); };
       const onEnd = () => { check(Buffer.alloc(0), true); };
+      const onAbort = () => {
+        if (req.complete) return;
+        held.length = 0;
+        heldBytes = 0;
+        done({ state: "aborted" });
+      };
       req.on("data", onData);
       req.on("end", onEnd);
+      req.once("close", onAbort);
+      req.once("error", onAbort);
+      if (req.destroyed && !req.complete) onAbort();
     });
+    if (list.state === "aborted") return;
     if (list.state === "bad") return refusePush(input, refusalBody({ capabilities: [], refused: [], message: `This push was refused: ${list.reason}.` }));
     const { audience, token } = await credential();
     const notHere = (reason: string, message: string) => refusePush(input, refusalBody({ capabilities: list.capabilities, refused: list.commands.map((command) => ({ ref: command.ref, reason })), message }));
@@ -237,7 +257,7 @@ export function githubGrant(deps: GithubGrantDeps): BrokerGrant {
     if (refused.length) return refusePush(input, refusalBody({ capabilities: list.capabilities, refused, message: refusalMessage(refused, branch) }));
     const forwarded = send(input, method, target, { ...headers, ...(token ? { authorization: basic(token) } : {}) }, relay(input, audience, token));
     forwarded.on("error", failed(res));
-    res.on("close", () => forwarded.destroy());
+    destroyUpstreamOnClose(res, forwarded);
     forwarded.write(Buffer.concat(held, heldBytes));
     if (req.readableEnded) forwarded.end();
     else req.pipe(forwarded);

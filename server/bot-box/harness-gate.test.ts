@@ -1,7 +1,7 @@
 import { createServer, request, type Server } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { createConnection } from "node:net";
+import { createConnection, createServer as createNetServer, type AddressInfo } from "node:net";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -111,6 +111,40 @@ linuxBox("the harness gate", () => {
     expect(port).not.toBe((upstream.address() as { port: number }).port);
     const answer = await call(gate.socketPath, "GET", "/api/internal/agents");
     expect(answer.status).toBe(502);
+  });
+
+  it("closes the downstream response when the upstream ends a chunked SSE stream with a truncated FIN", async () => {
+    const raw = createNetServer((sock) => {
+      sock.once("data", () => {
+        const chunk = "data: partial\n\n";
+        sock.write(
+          "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n" +
+            `${Buffer.byteLength(chunk).toString(16)}\r\n${chunk}\r\n`,
+          () => sock.end(),
+        );
+      });
+    });
+    await new Promise<void>((resolve) => raw.listen(0, "127.0.0.1", resolve));
+    dir = mkdtempSync(join(tmpdir(), "omb-harness-"));
+    try {
+      gate = await openHarnessGate({ socketPath: join(dir, "h.sock"), port: (raw.address() as AddressInfo).port });
+      const outcome = await new Promise<{ status: number; complete: boolean; body: string }>((resolve, reject) => {
+        const req = request({ socketPath: gate.socketPath, path: "/api/internal/stream", method: "GET" }, (res) => {
+          let body = "";
+          res.on("data", (c) => { body += c; });
+          res.on("error", () => {});
+          res.once("close", () => resolve({ status: res.statusCode ?? 0, complete: res.complete, body }));
+        });
+        req.on("error", () => {});
+        req.setTimeout(3_000, () => reject(new Error("harness downstream hung on truncated upstream FIN")));
+        req.end();
+      });
+      expect(outcome.status).toBe(200);
+      expect(outcome.body).toContain("data: partial");
+      expect(outcome.complete).toBe(false);
+    } finally {
+      await new Promise<void>((resolve) => raw.close(() => resolve()));
+    }
   });
 
   it("decides by the path the server will route on", () => {
