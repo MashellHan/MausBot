@@ -7,7 +7,6 @@ import type { Bot, InstanceInfo } from "@/state/store";
 import type { EffortLevel } from "../../shared/wire";
 import type { MenuGroup, SimpleMenu } from "@/lib/simple-model-menu";
 import type { SimpleThinking } from "./SimpleModelMenu";
-import { Select } from "./Select";
 
 // Hook-by-call-order harness: the picker's own state survives between renders, effects never run, and handlers are read
 // off the element tree.
@@ -57,7 +56,7 @@ vi.mock("@/state/store", async (importOriginal) => ({
   }),
 }));
 
-const { EffortRow, ModelPicker, ModelVariantRow, SIMPLE_POPOVER_WIDTH } = await import("./ModelPicker");
+const { EffortRow, ModelPicker, SIMPLE_POPOVER_WIDTH } = await import("./ModelPicker");
 const { FollowBotModelRow, ModelEngineRail, ModelRow } = await import("./ModelPickerFull");
 const { SimpleModelMenu } = await import("./SimpleModelMenu");
 const { EngineSetup } = await import("./EngineSetup");
@@ -587,9 +586,8 @@ describe("the model picker in Simple mode", () => {
     fixture.ownerOrAdmin = ownerOrAdmin;
     const variants = [{ id: "default", label: "Default" }, { id: "high", label: "High" }];
     fixture.instances = [{ ...claude(true, [{ id: "claude-opus-5-5", label: "Opus 5.5", variants }]), capabilities: { modelVariants: true } }];
-    const row = (pane(open(bot()))!.props.thinking as { variants: ReactElement<ComponentProps<typeof ModelVariantRow>> }).variants;
-    const select = nodes(ModelVariantRow(row.props)).find((node) => node.type === Select)!;
-    (select.props.onChange as (event: unknown) => void)({ target: { value: "1" } });
+    const thinking = pane(open(bot()))!.props.thinking as Extract<SimpleThinking, { variants: readonly { id: string; label: string }[] }>;
+    thinking.onPick("high");
     expect(fixture.dispatch).toHaveBeenLastCalledWith({
       type: "setModel", botId: "scout", threadId: "thread-scout",
       selection: { instanceId: "claude", model: "claude-opus-5-5", variant: "high" },
@@ -689,9 +687,8 @@ describe("the model picker in Simple mode", () => {
     expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({
       type: "setModel", selection: { instanceId: "antigravity", model: "gemini-4-neon" },
     }));
-    const row = (pane(opened)!.props.thinking as { variants: ReactElement<ComponentProps<typeof ModelVariantRow>> }).variants;
-    const select = nodes(ModelVariantRow(row.props)).find((node) => node.type === Select)!;
-    (select.props.onChange as (event: unknown) => void)({ target: { value: "1" } });
+    const thinking = pane(opened)!.props.thinking as Extract<SimpleThinking, { variants: readonly { id: string; label: string }[] }>;
+    thinking.onPick("medium");
     expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({
       type: "setModel", selection: { instanceId: "antigravity", model: "gemini-3.8-flash", variant: "medium" },
     }));
@@ -949,19 +946,21 @@ describe("the model picker in Simple mode", () => {
     expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "toggleAppSettings", open: true, section: "engines" });
   });
 
-  it("puts a quiet named-variants select beside Thinking in place of the effort steps", () => {
+  it("puts named-variant pills beside Thinking in place of the effort steps", () => {
     const variants = [{ id: "default", label: "Default" }, { id: "high", label: "High" }];
     fixture.instances = [{ ...claude(true, [{ id: "claude-opus-5-5", label: "Opus 5.5", variants }]), capabilities: { modelVariants: true } }];
     const opened = open(bot());
-    const row = (pane(opened)!.props.thinking as { variants: ReactElement<ComponentProps<typeof ModelVariantRow>> }).variants;
-    expect(row.type).toBe(ModelVariantRow);
-    expect(row.props).toMatchObject({ compact: true, quiet: true });
+    const thinking = pane(opened)!.props.thinking as Extract<SimpleThinking, { variants: readonly { id: string; label: string }[] }>;
+    expect(thinking.variants).toEqual(variants);
+    expect(thinking.current).toBeUndefined();
     const bottom = region(menu(opened.html), "data-simple-effort-band");
-    expect(bottom).toContain('aria-label="Reasoning variant"');
     expect(bottom.indexOf(">Thinking</span>")).toBeGreaterThan(-1);
-    expect(bottom.indexOf(">Thinking</span>")).toBeLessThan(bottom.indexOf("<select"));
+    expect(bottom.indexOf(">Thinking</span>")).toBeLessThan(bottom.indexOf(">Use session setting</button>"));
     expect(bottom).toContain("bg-ink/[0.05]");
-    expect(bottom).not.toContain("data-simple-effort=");
+    expect(bottom).toContain('data-simple-effort="true"');
+    expect(bottom).toContain('data-variant-pill="high"');
+    expect(bottom).not.toContain("<select");
+    expect(bottom).toMatch(/data-effort-auto="true" aria-pressed="true"/);
   });
 
   it("offers an OpenCode Copilot model's efforts from its catalog, and nothing for a model without them", () => {
@@ -976,7 +975,7 @@ describe("the model picker in Simple mode", () => {
     }];
     const band = (model: string) => region(menu(open(bot(undefined, "opencodeGo", model)).html), "data-simple-effort-band");
     const offered = band("github-copilot/gpt-5.3-codex");
-    expect([...offered.matchAll(/<option[^>]*>([^<]*)<\/option>/g)].map((match) => match[1]))
+    expect([...offered.matchAll(/<button[^>]*data-effort-pill[^>]*>([^<]*)<\/button>/g)].map((match) => match[1]))
       .toEqual(["Use session setting", "Low", "Medium", "High", "Xhigh", "OpenCode default"]);
     fixture.values = [];
     const plain = band("github-copilot/gemini-3.8-flash");

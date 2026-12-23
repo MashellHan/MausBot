@@ -31,7 +31,7 @@ import { ModelSettingsPanel } from "./ModelSettingsPanel";
 import { apiKeysLabel, ClaudeAccountSelect, engineStatus, FollowBotModelRow, ModelEngineRail, ModelRow, ModelSearch } from "./ModelPickerFull";
 import { MENU_LABEL, MENU_LINE, MENU_ROW, MENU_SEPARATOR, MENU_STROKE, MENU_TRAILING } from "./menu-recipe";
 import { modelMenuKey, modelMenuPointerMove } from "./model-menu-keys";
-import { lockedWhileBusy, offersReasoning, useRefocusAfterPick, variantChoices, variantLabel } from "./model-picker-reasoning";
+import { lockedWhileBusy, offersReasoning, useRefocusAfterPick, variantLabel, variantPills } from "./model-picker-reasoning";
 import { BusyModelMenu } from "./ModelPickerBusyMenu";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { isRemotePwaMode } from "@/lib/pwa-transport";
@@ -42,7 +42,7 @@ import { useAiSwitch } from "@/lib/ai-switch";
 import { usePickerPane } from "@/lib/model-picker-pane";
 import { SimpleModelTrigger } from "./ModelPickerTrigger";
 import { USAGE_WARN_WIDENS, UsageBars, UsageMenuRows } from "./EngineUsage";
-import { EffortRow, ModelVariantRow, effortLabel } from "./ModelReasoningControls";
+import { EffortRow, effortLabel } from "./ModelReasoningControls";
 export { EffortRow, ModelVariantRow, effortLabel } from "./ModelReasoningControls";
 
 const COMPACT_MODEL_COUNT = 5;
@@ -399,13 +399,14 @@ export function ModelPicker({
     const { effort: _effort, ...model } = selection;
     dispatch({ type: "setModel", botId: bot.id, threadId, selection: effort ? { ...model, effort } : model });
   };
+  const pills = variantPills(state, selection, threadId ?? bot.threadId);
+  const writeVariant = (variant: string | undefined) => {
+    refocusAfterPick();
+    const { effort: _effort, variant: _variant, ...model } = shown.modelSelection;
+    storeDispatch({ type: "setModel", botId: shown.id, threadId, selection: { ...model, ...(variant !== undefined ? { variant } : {}) } });
+  };
   const thinking: SimpleThinking | null = contained && !showReasoning ? null
-    : variantChoices(state, selection, threadId ?? bot.threadId) ? {
-      variants: (
-        <ModelVariantRow compact quiet bot={shown} threadId={threadId} className="px-2 py-1"
-          label={<span className="shrink-0 text-[12px] font-medium leading-4 text-ink-tertiary">{t("botSettings.simple.thinking")}</span>} />
-      ),
-    }
+    : pills ? { ...pills, onPick: writeVariant, onReset: () => writeVariant(undefined) }
     : levels.length > 0 && !shown.busy ? { levels, current: selection.effort && levels.includes(selection.effort) ? selection.effort : undefined, onPick: writeEffort, onReset: () => writeEffort(undefined) }
     : null;
   const declaredContextWindow = optionContextWindow(currentOption);
