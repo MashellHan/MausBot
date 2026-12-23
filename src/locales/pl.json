@@ -8405,5 +8405,12 @@
   "voice.microphone.showNames": "Pokaż nazwy mikrofonów",
   "voice.microphone.missing": "Wybrany mikrofon nie jest podłączony. Podłącz go albo wybierz inny mikrofon w Ustawieniach i spróbuj ponownie.",
   "voice.microphone.fishUnsupported": "Rozmowy Fish Audio nie mogą jeszcze używać wybranego mikrofonu. Ustaw mikrofon na Domyślny systemu w Ustawieniach i spróbuj ponownie.",
-  "voice.microphone.helperUnsupported": "Rozpoznawanie mowy tego komputera słyszy tylko jego domyślny mikrofon. Ustaw mikrofon na Domyślny systemu w Ustawieniach i spróbuj ponownie."
+  "voice.microphone.helperUnsupported": "Rozpoznawanie mowy tego komputera słyszy tylko jego domyślny mikrofon. Ustaw mikrofon na Domyślny systemu w Ustawieniach i spróbuj ponownie.",
+  "chat.export.downloadJson": "Pobierz jako .json",
+  "chat.export.downloadJsonConversation": "Pobierz jako JSON",
+  "native.location.once": "Udostępnij raz",
+  "native.location.title": "Udostępnić lokalizację tego komputera botowi „{name}”?",
+  "native.location.detail": "Na potrzeby tego żądania bot otrzyma Twoje bieżące współrzędne oraz ich dokładność.",
+  "systemPermissions.item.automation.pendingDescription": "Sprawdzane ponownie automatycznie po przyznaniu uprawnień Dostępność i Nagrywanie ekranu lub można skonfigurować w razie potrzeby w Ustawieniach systemowych.",
+  "systemPermissions.status.pending": "Oczekuje na sprawdzenie"
 }

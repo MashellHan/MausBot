@@ -12707,5 +12707,12 @@
   "voice.microphone.showNames": "マイク名を表示",
   "voice.microphone.missing": "選択したマイクが接続されていません。接続するか、設定で別のマイクを選んでから、もう一度お試しください。",
   "voice.microphone.fishUnsupported": "Fish Audio の通話はまだ選択したマイクを使えません。設定でマイクをシステムのデフォルトにしてから、もう一度お試しください。",
-  "voice.microphone.helperUnsupported": "このコンピュータの音声認識はデフォルトのマイクしか聞き取れません。設定でマイクをシステムのデフォルトにしてから、もう一度お試しください。"
+  "voice.microphone.helperUnsupported": "このコンピュータの音声認識はデフォルトのマイクしか聞き取れません。設定でマイクをシステムのデフォルトにしてから、もう一度お試しください。",
+  "chat.export.downloadJson": ".json としてダウンロード",
+  "chat.export.downloadJsonConversation": "JSON としてダウンロード",
+  "native.location.once": "1回だけ共有",
+  "native.location.title": "このコンピューターの位置情報を「{name}」と共有しますか？",
+  "native.location.detail": "このリクエストのために、現在の座標とその精度がボットに送信されます。",
+  "systemPermissions.item.automation.pendingDescription": "アクセシビリティと画面収録が許可されると自動的に再確認されます。必要に応じてシステム設定から構成することもできます。",
+  "systemPermissions.status.pending": "確認待ち"
 }

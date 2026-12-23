@@ -7712,5 +7712,12 @@
   "voice.microphone.showNames": "Mostrar nombres de micrófonos",
   "voice.microphone.missing": "El micrófono que elegiste no está conectado. Conéctalo o elige otro micrófono en Ajustes y vuelve a intentarlo.",
   "voice.microphone.fishUnsupported": "Las llamadas de Fish Audio aún no pueden usar un micrófono elegido. Pon el micrófono en Predeterminado del sistema en Ajustes y vuelve a intentarlo.",
-  "voice.microphone.helperUnsupported": "El reconocimiento de voz de este ordenador solo oye su micrófono predeterminado. Pon el micrófono en Predeterminado del sistema en Ajustes y vuelve a intentarlo."
+  "voice.microphone.helperUnsupported": "El reconocimiento de voz de este ordenador solo oye su micrófono predeterminado. Pon el micrófono en Predeterminado del sistema en Ajustes y vuelve a intentarlo.",
+  "chat.export.downloadJson": "Descargar como .json",
+  "chat.export.downloadJsonConversation": "Descargar como JSON",
+  "native.location.once": "Compartir una vez",
+  "native.location.title": "¿Compartir la ubicación de esta computadora con “{name}”?",
+  "native.location.detail": "El bot recibirá tus coordenadas actuales y su precisión para esta solicitud.",
+  "systemPermissions.item.automation.pendingDescription": "Se vuelve a comprobar automáticamente una vez concedidos Accesibilidad y Grabación de pantalla, o puedes configurarlo en Configuración del Sistema según necesites.",
+  "systemPermissions.status.pending": "Pendiente de comprobación"
 }

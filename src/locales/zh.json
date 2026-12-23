@@ -13438,5 +13438,10 @@
   "voice.microphone.showNames": "显示麦克风名称",
   "voice.microphone.missing": "你选的麦克风没有连接。请接上它，或在设置中选择其他麦克风，然后再试一次。",
   "voice.microphone.fishUnsupported": "Fish Audio 通话暂时不能使用所选的麦克风。请在设置中把麦克风设为系统默认，然后再试一次。",
-  "voice.microphone.helperUnsupported": "这台电脑自带的语音识别只能听默认麦克风。请在设置中把麦克风设为系统默认，然后再试一次。"
+  "voice.microphone.helperUnsupported": "这台电脑自带的语音识别只能听默认麦克风。请在设置中把麦克风设为系统默认，然后再试一次。",
+  "chat.export.downloadJson": "下载为 .json",
+  "chat.export.downloadJsonConversation": "下载为 JSON",
+  "native.location.once": "仅共享一次",
+  "native.location.title": "要与“{name}”共享这台电脑的位置吗？",
+  "native.location.detail": "此请求会将你当前的坐标及其精确度发送给机器人。"
 }

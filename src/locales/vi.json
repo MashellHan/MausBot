@@ -7367,5 +7367,12 @@
   "voice.microphone.showNames": "Hiện tên micrô",
   "voice.microphone.missing": "Micrô bạn chọn chưa được kết nối. Hãy cắm vào hoặc chọn micrô khác trong Cài đặt, rồi thử lại.",
   "voice.microphone.fishUnsupported": "Cuộc gọi Fish Audio chưa dùng được micrô đã chọn. Hãy đặt micrô về Mặc định hệ thống trong Cài đặt, rồi thử lại.",
-  "voice.microphone.helperUnsupported": "Nhận dạng giọng nói của máy tính này chỉ nghe micrô mặc định. Hãy đặt micrô về Mặc định hệ thống trong Cài đặt, rồi thử lại."
+  "voice.microphone.helperUnsupported": "Nhận dạng giọng nói của máy tính này chỉ nghe micrô mặc định. Hãy đặt micrô về Mặc định hệ thống trong Cài đặt, rồi thử lại.",
+  "chat.export.downloadJson": "Tải xuống dưới dạng .json",
+  "chat.export.downloadJsonConversation": "Tải xuống dưới dạng JSON",
+  "native.location.once": "Chia sẻ một lần",
+  "native.location.title": "Chia sẻ vị trí của máy tính này với “{name}”?",
+  "native.location.detail": "Bot sẽ nhận tọa độ hiện tại và độ chính xác của bạn cho yêu cầu này.",
+  "systemPermissions.item.automation.pendingDescription": "Tự động kiểm tra lại sau khi cấp quyền Trợ năng và Ghi màn hình, hoặc cấu hình trong Cài đặt hệ thống khi cần.",
+  "systemPermissions.status.pending": "Đang chờ kiểm tra"
 }

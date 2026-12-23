@@ -12761,5 +12761,10 @@
   "voice.microphone.showNames": "顯示麥克風名稱",
   "voice.microphone.missing": "你選的麥克風沒有連接。請接上它，或在設定中選擇其他麥克風，然後再試一次。",
   "voice.microphone.fishUnsupported": "Fish Audio 通話暫時無法使用所選的麥克風。請在設定中把麥克風設為系統預設，然後再試一次。",
-  "voice.microphone.helperUnsupported": "這台電腦內建的語音辨識只能聽預設麥克風。請在設定中把麥克風設為系統預設，然後再試一次。"
+  "voice.microphone.helperUnsupported": "這台電腦內建的語音辨識只能聽預設麥克風。請在設定中把麥克風設為系統預設，然後再試一次。",
+  "chat.export.downloadJson": "下載為 .json",
+  "chat.export.downloadJsonConversation": "下載為 JSON",
+  "native.location.once": "僅分享一次",
+  "native.location.title": "要與「{name}」分享這部電腦的位置嗎？",
+  "native.location.detail": "這個請求會將你目前的座標與精確度傳送給機器人。"
 }
