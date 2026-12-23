@@ -276,4 +276,71 @@ describe("firstFrameRow", () => {
     const longer = Array.from({ length: FIRST_FRAME_ROWS + 5 }, (_, i) => ({ id: `m${i}` }));
     expect(firstFrameRow(longer)).toBe("m5");
   });
+
+  it("counts visible rows when hidden tool steps dominate the tail", () => {
+    const items = [
+      ...Array.from({ length: 25 }, (_, i) => ({ id: `v${i}`, visible: true })),
+      ...Array.from({ length: 120 }, (_, i) => ({ id: `t${i}`, visible: false })),
+    ];
+    expect(firstFrameRow(items, (row) => row.visible)).toBe("v5");
+    expect(firstFrameRow(items.slice(5), (row) => row.visible)).toBeUndefined();
+  });
+});
+
+describe("visible-row aware windowing", () => {
+  type Row = { id: string; role: "user" | "bot"; visible: boolean };
+  const visible = (row: Row) => row.visible;
+
+  it("fills the tail window with real visible messages even when 150 hidden tool steps sit at the end", () => {
+    const messages: Row[] = [
+      ...Array.from({ length: 40 }, (_, i) => ({ id: `msg${i}`, role: i % 2 === 0 ? "user" as const : "bot" as const, visible: true })),
+      ...Array.from({ length: 150 }, (_, i) => ({ id: `tool${i}`, role: "bot" as const, visible: false })),
+    ];
+    const start = tailWindowStart(messages, TRANSCRIPT_WINDOW_SIZE, visible);
+    const resolved = resolveTranscriptWindow(messages, start, TRANSCRIPT_WINDOW_SIZE, null, visible);
+    expect(start).toBe(0);
+    expect(resolved.visible.filter(visible)).toHaveLength(40);
+    expect(resolved.hiddenCount).toBe(0);
+    expect(resolved.laterCount).toBe(0);
+  });
+
+  it("reports zero laterCount when every row past the window end is a hidden tool step", () => {
+    const messages: Row[] = [
+      ...Array.from({ length: 300 }, (_, i) => ({ id: `msg${i}`, role: "bot" as const, visible: true })),
+      ...Array.from({ length: 81 }, (_, i) => ({ id: `tool${i}`, role: "bot" as const, visible: false })),
+    ];
+    const capped = capWindowEnd({ start: 0, end: null }, messages, visible);
+    expect(capped).toEqual({ start: 0, end: TRANSCRIPT_WINDOW_MAX });
+    const withHiddenTailOnly = resolveTranscriptWindow(messages, 60, TRANSCRIPT_WINDOW_SIZE, 300, visible);
+    expect(withHiddenTailOnly.laterCount).toBe(0);
+    expect(capWindowEnd({ start: 60, end: 300 }, messages, visible)).toEqual({ start: 60, end: null });
+  });
+
+  it("steps earlier and later by visible rows while preserving the raw safety bound", () => {
+    const messages: Row[] = [];
+    for (let i = 0; i < 300; i++) {
+      messages.push({ id: `v${i}`, role: i % 2 === 0 ? "user" : "bot", visible: true });
+      messages.push({ id: `h${i}a`, role: "bot", visible: false });
+      messages.push({ id: `h${i}b`, role: "bot", visible: false });
+    }
+    const initial: TranscriptWindowBounds = { start: tailWindowStart(messages, TRANSCRIPT_WINDOW_SIZE, visible), end: null };
+    const first = resolveTranscriptWindow(messages, initial.start, TRANSCRIPT_WINDOW_SIZE, initial.end, visible);
+    expect(first.visible.filter(visible)).toHaveLength(TRANSCRIPT_WINDOW_SIZE);
+    expect(first.hiddenCount).toBe(300 - TRANSCRIPT_WINDOW_SIZE);
+
+    const stepped = windowEarlier(initial, messages, visible);
+    const afterUp = resolveTranscriptWindow(messages, stepped.start, TRANSCRIPT_WINDOW_SIZE, stepped.end, visible);
+    expect(afterUp.hiddenCount).toBe(300 - TRANSCRIPT_WINDOW_SIZE - TRANSCRIPT_WINDOW_STEP);
+    expect(afterUp.laterCount).toBe(0);
+
+    let top = stepped;
+    for (let n = 0; n < 12; n++) top = windowEarlier(top, messages, visible);
+    const atTop = resolveTranscriptWindow(messages, top.start, TRANSCRIPT_WINDOW_SIZE, top.end, visible);
+    expect(atTop.visible.filter(visible).length).toBeLessThanOrEqual(TRANSCRIPT_WINDOW_MAX);
+    expect(atTop.laterCount).toBeGreaterThan(0);
+
+    const down = windowLater(top, messages, visible);
+    const afterDown = resolveTranscriptWindow(messages, down.start, TRANSCRIPT_WINDOW_SIZE, down.end, visible);
+    expect(afterDown.laterCount).toBe(Math.max(0, atTop.laterCount - TRANSCRIPT_WINDOW_STEP));
+  });
 });

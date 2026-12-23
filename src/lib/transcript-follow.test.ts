@@ -70,4 +70,14 @@ describe("rows held across a window step", () => {
     expect(rows.map((row) => row.rowId)).toEqual(["a", "b", "c", "first"]);
     expect(rows[0]).toEqual({ rowId: "a", offsetWithinRow: -90 });
   });
+
+  it("ignores zero-height hidden rows so anchor selection never picks an unrendered tool step", () => {
+    const mixed = {
+      querySelectorAll: () => [
+        { dataset: { mid: "zero-hidden" }, getBoundingClientRect: () => ({ top: 150, bottom: 150, height: 0 }) },
+        { dataset: { mid: "real" }, getBoundingClientRect: () => ({ top: 160, bottom: 260, height: 100 }) },
+      ],
+    } as unknown as HTMLElement;
+    expect(rowsInView(view, mixed).map((row) => row.rowId)).toEqual(["real"]);
+  });
 });

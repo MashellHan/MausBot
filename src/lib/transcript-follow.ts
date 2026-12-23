@@ -88,6 +88,7 @@ export function topRow(scroller: HTMLElement, transcript: HTMLElement): { rowId:
     const rowId = row.dataset.mid;
     if (!rowId || rowId.startsWith("live:")) continue;
     const box = rowBox(row);
+    if (box.bottom <= box.top) continue;
     if (box.bottom > top) return { rowId, offsetWithinRow: top - box.top };
   }
   return null;
@@ -105,6 +106,7 @@ export function rowsInView(scroller: HTMLElement, transcript: HTMLElement, skip?
     const rowId = row.dataset.mid;
     if (!rowId || rowId.startsWith("live:") || rowId === skip) return false;
     const box = rowBox(row);
+    if (box.bottom <= box.top) return false;
     if (box.top >= view.bottom) return true;
     if (box.bottom > view.top) ranked.push({ rowId, offsetWithinRow: view.top - box.top, rank: index === 0 ? 2 : box.top >= view.top ? 0 : 1 });
     return false;

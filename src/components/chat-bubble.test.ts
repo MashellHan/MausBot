@@ -7,6 +7,8 @@ import {
   bubbleJoins,
   cardTucks,
   isBotTextRow,
+  isChatRowVisible,
+  isRoomRowVisible,
   joinedCorners,
   needsStamp,
   plainBotBubble,
@@ -306,5 +308,31 @@ describe("the time under a run's last bubble", () => {
   it("keeps one time for a run of plain bubbles", () => {
     const layout = simpleRowLayout([one(text("b1", 1)), one(text("b2", 2))], { botId: "pepper", showToolCalls: false, unreadIds: null });
     expect(layout.timeBelow).toEqual([false, true]);
+  });
+});
+
+describe("isChatRowVisible and isRoomRowVisible", () => {
+  it("hides tool steps, subagents, digests, and wait continuations in Simple mode while showing them in Advanced mode", () => {
+    const toolStep = makeMessage({ id: "t1", role: "bot", kind: "activity", tool: { name: "Bash", ok: true } });
+    const notice = makeMessage({ id: "n1", role: "bot", kind: "activity", tool: { name: "notice:Skill updated" } });
+    const subagent = makeMessage({ id: "s1", role: "bot", kind: "subagent" });
+    const digest = makeMessage({ id: "d1", role: "bot", kind: "digest" });
+    const userMsg = makeMessage({ id: "u1", role: "user", kind: "text", text: "Hello" });
+    const waitCont = makeMessage({ id: "w1", role: "user", kind: "text", text: "Continue", waitContinuation: true });
+
+    expect(isChatRowVisible(toolStep, false, "bot-1")).toBe(false);
+    expect(isChatRowVisible(toolStep, true, "bot-1")).toBe(true);
+    expect(isChatRowVisible(notice, false, "bot-1")).toBe(true);
+    expect(isChatRowVisible(subagent, true, "bot-1")).toBe(false);
+    expect(isChatRowVisible(digest, false, "bot-1")).toBe(false);
+    expect(isChatRowVisible(digest, true, "bot-1")).toBe(true);
+    expect(isChatRowVisible(userMsg, false, "bot-1")).toBe(true);
+    expect(isChatRowVisible(waitCont, true, "bot-1")).toBe(false);
+
+    expect(isRoomRowVisible(toolStep, false)).toBe(false);
+    expect(isRoomRowVisible(toolStep, true)).toBe(true);
+    expect(isRoomRowVisible(notice, false)).toBe(true);
+    expect(isRoomRowVisible(subagent, true)).toBe(false);
+    expect(isRoomRowVisible(userMsg, false, new Set(["u1"]))).toBe(false);
   });
 });

@@ -266,4 +266,20 @@ describe("a room on screen", () => {
       flushSync(() => dispatch({ type: "closeForkPanel" }));
     }
   });
+
+  it("reserves clearance on Show later row in GroupView so it never collides with JumpToLatestButton", async () => {
+    const extra: Message[] = Array.from({ length: 180 }, (_, i) => ({
+      id: `extra-${i}`, role: "bot", kind: "text", at: at + 200 + i, text: `Extra ${i}`,
+      from: { botId: "a", name: "Ada", color: "green" },
+    } as Message));
+    for (const message of extra) {
+      stream().send({ kind: "message", threadId: "room-thread", message }, `run:${++cursor}`);
+    }
+    await settle();
+    flushSync(() => dispatch({ type: "focusMessage", threadId: "room-thread", messageId: "m2" }));
+    await settle();
+    const showLaterRow = document.querySelector<HTMLElement>("[data-show-later-row]");
+    expect(showLaterRow).not.toBeNull();
+    expect(showLaterRow!.className).toContain("pb-14");
+  });
 });

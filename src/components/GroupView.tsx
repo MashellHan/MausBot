@@ -77,6 +77,7 @@ import { dayLabel, localDay } from "@/lib/transcript-derivations";
 import { roomThreadRunningIds, roomThreadSpeakerId, roomThreadWorking } from "@/lib/room-threads";
 import { RoomQueueList } from "./RoomQueueList";
 import { JumpToLatestButton } from "./JumpToLatestButton";
+import { isRoomRowVisible } from "./chat-bubble";
 import { activeWaitingTarget, WaitingJumpBar } from "./WaitingJumpBar";
 import { useTeammates } from "@/state/team-people";
 import { RoomWorkingFolder } from "./RoomWorkingFolder";
@@ -423,6 +424,13 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
   const presenceSpeaker =
     speaker ?? awaited ?? members.find((member) => member.id === popping?.botId) ?? members[0];
 
+  const showToolCalls = showToolCallsEnabled(state.config);
+  const roomFoldHiddenIds = useMemo(() => roomTurnFolds(group.messages).hiddenIds, [group.messages]);
+  const isRowVisible = useCallback(
+    (message: Message) => isRoomRowVisible(message, showToolCalls, roomFoldHiddenIds),
+    [showToolCalls, roomFoldHiddenIds],
+  );
+
   const {
     scrollRef,
     transcriptRef,
@@ -442,7 +450,7 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
     messages: group.messages,
     pinOn: [group.busyBotId, group.working, composerDock.pad],
     transcriptShown: !setupPending,
-    hasMore: group.hasMore, rests: staysInView,
+    hasMore: group.hasMore, rests: staysInView, isRowVisible,
   });
   const waitingTarget = useMemo(() => activeWaitingTarget(group.messages, { busy: threadWorking, room: true }), [group.messages, threadWorking]);
   const waitingTargetDrawn = Boolean(waitingTarget && windowedMessages.some((message) => message.id === waitingTarget.messageId));
@@ -569,7 +577,7 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
             />
           </TranscriptImageQueueProvider>
           {laterCount > 0 && (
-            <div className="flex justify-center">
+            <div className="flex justify-center pb-14" data-show-later-row="">
               <button
                 onClick={showLater}
                 className="rounded-full border border-hairline/40 bg-panel px-3 py-1 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink"
