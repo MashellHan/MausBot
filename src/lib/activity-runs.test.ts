@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { describeRun, groupActivityRuns, groupTranscript, isRecoveryActivity, isToolStep, roomTurnFolds, statusActivity } from "./activity-runs";
+import { compactRawHandoffItems, describeRun, groupActivityRuns, groupTranscript, isRecoveryActivity, isToolStep, roomTurnFolds, statusActivity } from "./activity-runs";
 import { setLocale } from "./i18n";
 import { toolStepLabel } from "./tool-step-label";
 import type { Message } from "@/state/store";
@@ -336,6 +336,32 @@ describe("groupTranscript", () => {
     expect(groupTranscript([older, progress, final]).map((item) => item.kind === "turn" ? item.messages.map((m) => m.id) : item.kind)).toEqual([
       "message",
       [progress.id],
+      "message",
+    ]);
+  });
+
+  it("merges consecutive handoff/thread activity chips in raw mode while leaving single chips and text intact", () => {
+    const handoff = (id: string, name: string, at: number): Message => ({
+      id,
+      role: "bot",
+      kind: "activity",
+      at,
+      tool: { name, ok: true },
+      threadRef: { botId: "b1", threadId: "t-sub", title: "Subtask" },
+    });
+    const h1 = handoff("h1", "Opened thread #Subtask", 1_000);
+    const quietTool = step("update_plan", "turn-1", 1_500);
+    const h2 = handoff("h2", "Waiting on you to sign in", 2_000);
+    const h3 = handoff("h3", "Needs your input", 2_500);
+    const reply = assistant("Please sign in.", "turn-1", true, 3_000);
+    const h4 = handoff("h4", "#Subtask replied", 4_000);
+
+    const grouped = groupTranscript([h1, quietTool, h2, h3, reply, h4]);
+    const compacted = compactRawHandoffItems(grouped, false);
+    expect(compacted.map((item) => item.kind === "handoffs" ? `handoffs:${item.messages.map((m) => m.id).join(",")}` : item.kind)).toEqual([
+      "turn",
+      "handoffs:h1,h2,h3",
+      "message",
       "message",
     ]);
   });

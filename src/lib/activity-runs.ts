@@ -13,7 +13,8 @@ export type ActivityTranscriptItem =
 export type TranscriptItem =
   | ActivityTranscriptItem
   | { kind: "turn"; id: string; turnId: string; label: string; messages: Message[] }
-  | { kind: "files"; id: string; messages: Message[] };
+  | { kind: "files"; id: string; messages: Message[] }
+  | { kind: "handoffs"; id: string; messages: Message[] };
 
 export function statusActivity(message: Message): { kind: "recovery" | "notice" | "stopped"; text: string } | null {
   const tool = message.kind === "activity" ? message.tool : undefined;
@@ -202,6 +203,55 @@ function group(messages: Message[], foldAssistantTurns: boolean): TranscriptItem
 
 export function groupActivityRuns(messages: Message[]): ActivityTranscriptItem[] {
   return group(messages, false) as ActivityTranscriptItem[];
+}
+
+function isCompactableHandoff(message: Message): boolean {
+  if (message.kind !== "activity" || !message.tool) return false;
+  if (message.dataResult || isStatusActivity(message) || failedTurnCause(message.tool.name) !== null) return false;
+  return Boolean(message.threadRef || message.comm || message.relay || message.checkBack);
+}
+
+/** In Raw mode, merge consecutive thread/handoff activity chips into a single collapsible group
+ * so multiple dispatch/waiting/reply pills do not stack vertically in the transcript. */
+export function compactRawHandoffItems(items: readonly TranscriptItem[], showToolCalls: boolean): TranscriptItem[] {
+  const out: TranscriptItem[] = [];
+  let cluster: Message[] = [];
+  let trailingQuiet: TranscriptItem[] = [];
+  const flush = () => {
+    if (cluster.length > 1) {
+      out.push({ kind: "handoffs", id: `handoffs:${cluster[0]!.id}`, messages: cluster });
+    } else if (cluster.length === 1) {
+      out.push({ kind: "message", message: cluster[0]! });
+    }
+    if (trailingQuiet.length) out.push(...trailingQuiet);
+    cluster = [];
+    trailingQuiet = [];
+  };
+  for (const item of items) {
+    if (item.kind === "message" && isCompactableHandoff(item.message)) {
+      const first = cluster[0];
+      if (first && localDay(first.at) !== localDay(item.message.at)) flush();
+      // Keep any hidden tool/digest rows that sat between consecutive handoffs outside the cluster only if no cluster matched.
+      if (cluster.length && trailingQuiet.length) {
+        out.push(...trailingQuiet);
+        trailingQuiet = [];
+      }
+      cluster.push(item.message);
+      continue;
+    }
+    if (cluster.length && !showToolCalls && (item.kind === "turn" || item.kind === "run")) {
+      trailingQuiet.push(item);
+      continue;
+    }
+    if (cluster.length && !showToolCalls && item.kind === "message" && item.message.kind === "activity" && isToolStep(item.message)) {
+      trailingQuiet.push(item);
+      continue;
+    }
+    flush();
+    out.push(item);
+  }
+  flush();
+  return out;
 }
 
 export function groupTranscript(messages: Message[]): TranscriptItem[] {

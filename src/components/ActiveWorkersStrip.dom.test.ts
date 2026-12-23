@@ -2,6 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RawPresentation } from "@/lib/raw-presentation";
 import type { Bot, Task } from "@/state/store";
 import type { RuntimeEvent } from "../../shared/runtime-events";
 
@@ -204,6 +205,49 @@ describe("ActiveWorkersStrip", () => {
     expect(workersHeading([item("working", 1), item("working", 2)])).toBe("2 tasks running in parallel");
     expect(workersHeading([item("working", 1), item("waiting", 2)])).toBe("1 running · 1 waiting");
     expect(workersHeading([item("waiting", 1), item("waiting", 2)])).toBe("2 waiting");
+  });
+
+  it("collapses multiple workers into a single expandable summary bar in raw mode, and renders one inline row for a single worker", () => {
+    const parent = makeBot("b1", "Goutui", [
+      makeTask({ threadId: "main", title: "Main chat", busy: false }),
+      makeTask({
+        threadId: "w-1",
+        title: "Signpost Local",
+        busy: true,
+        activity: "working",
+        handoff: { id: "assign-1", state: "working", at: 10 },
+        openedBy: { botId: "b1", name: "Goutui", threadId: "main", at: 10 },
+      }),
+      makeTask({
+        threadId: "w-2",
+        title: "XHS Integration",
+        busy: false,
+        handoff: { id: "assign-2", state: "waiting", waitingOn: { kind: "bot", name: "MausBot" }, at: 20 },
+        openedBy: { botId: "b1", name: "Goutui", threadId: "main", at: 20 },
+      }),
+    ]);
+    fixture.bots = [parent];
+
+    act(() => root.render(createElement(RawPresentation, { value: true }, createElement(ActiveWorkersStrip, { botId: "b1", threadId: "main" }))));
+
+    const toggle = host.querySelector<HTMLButtonElement>("[data-active-workers-raw-toggle]");
+    expect(toggle).not.toBeNull();
+    expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle?.textContent).toContain("1 running · 1 waiting");
+    expect(toggle?.textContent).toContain("Signpost Local");
+    expect(host.querySelector('[data-active-worker="w-2"]')).toBeNull();
+
+    act(() => toggle?.click());
+    expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+    expect(host.querySelector('[data-active-worker="w-1"]')).not.toBeNull();
+    expect(host.querySelector('[data-active-worker="w-2"]')).not.toBeNull();
+
+    // Single worker in raw mode renders directly in one compact row without a separate heading line.
+    fixture.bots = [makeBot("b1", "Goutui", [parent.tasks![0]!, parent.tasks![1]!])];
+    act(() => root.render(createElement(RawPresentation, { value: true }, createElement(ActiveWorkersStrip, { botId: "b1", threadId: "main" }))));
+    expect(host.querySelector("[data-active-workers-raw-toggle]")).toBeNull();
+    expect(host.querySelector('[data-active-worker="w-1"]')).not.toBeNull();
+    expect(host.textContent).not.toContain("1 task running in background");
   });
 
   it("renders nothing when no active child workers belong to this thread", () => {

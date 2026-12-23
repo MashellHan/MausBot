@@ -6,6 +6,7 @@ import { ChevronDown, Square } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { activePlanSummary } from "@/lib/chat-live-status";
+import { useRawPresentation } from "@/lib/raw-presentation";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { api, openThread, type Bot, type Task } from "@/state/store";
 import { useStoreRef } from "@/state/store-ref";
@@ -205,6 +206,23 @@ export function workersHeading(workers: readonly ActiveWorkerItem[]): string {
   return parts.join(" · ");
 }
 
+function RawSummaryStatus({ worker }: { worker: ActiveWorkerItem }) {
+  const live = useTurnLive(worker.threadId);
+  const plan = live.ended ? undefined : live.plan;
+  const planSummary = activePlanSummary(plan);
+  const fallbackStatus = worker.handoff
+    ? handoffStatusText(worker.handoff)
+    : worker.state === "queued"
+      ? t("chat.workers.queued")
+      : t("chat.workers.working");
+  const title = worker.own ? worker.title : `${worker.botName} · ${worker.title}`;
+  return (
+    <span dir="auto" data-active-workers-summary-detail className="min-w-0 flex-1 truncate text-[12px] text-ink-secondary">
+      {planSummary?.text ? `${title} · ${planSummary.text}` : `${title} · ${fallbackStatus}`}
+    </span>
+  );
+}
+
 export function ActiveWorkersStrip({
   botId,
   threadId,
@@ -214,12 +232,62 @@ export function ActiveWorkersStrip({
   threadId: string;
   canStop?: boolean;
 }) {
+  const raw = useRawPresentation();
+  const [rawExpanded, setRawExpanded] = useState(false);
+  const listId = useId();
   const workers = useStoreSelector(
     (state) => selectActiveWorkers(state.bots, botId, threadId),
     sameActiveWorkers,
   );
   if (workers.length === 0) return null;
   const heading = workersHeading(workers);
+  if (raw) {
+    const primary = workers.find((w) => w.state === "working") ?? workers[0]!;
+    return (
+      <section
+        data-active-workers-strip={threadId}
+        data-active-workers-raw=""
+        aria-label={heading}
+        className="pointer-events-auto mx-auto mb-1.5 w-full max-w-[var(--chat-column-max,48rem)] px-4"
+      >
+        <div className={cn(
+          "rounded-xl border border-hairline/55 bg-panel/90 px-2 py-1 backdrop-blur",
+          rawExpanded && "bg-card/95 py-1.5",
+        )}>
+          {workers.length === 1 ? (
+            <ul className="flex flex-col">
+              <WorkerRow worker={primary} parentThreadId={threadId} canStop={canStop} />
+            </ul>
+          ) : (
+            <>
+              <button
+                type="button"
+                data-active-workers-raw-toggle
+                aria-expanded={rawExpanded}
+                aria-controls={listId}
+                onClick={() => setRawExpanded((open) => !open)}
+                className="flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1 text-left transition-colors motion-reduce:transition-none hover:bg-ink/[0.03] focus-visible:outline-2 focus-visible:outline-focus"
+              >
+                <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", DOT_TONE[primary.state])} />
+                <span className="shrink-0 text-[12px] font-medium text-ink">{heading}</span>
+                {!rawExpanded && <RawSummaryStatus worker={primary} />}
+                <ChevronDown
+                  size={13}
+                  aria-hidden="true"
+                  className={cn("ml-auto shrink-0 text-ink-tertiary transition-transform motion-reduce:transition-none", rawExpanded && "rotate-180")}
+                />
+              </button>
+              <ul id={listId} hidden={!rawExpanded} className="mt-0.5 flex flex-col gap-0.5">
+                {rawExpanded && workers.map((worker) => (
+                  <WorkerRow key={worker.threadId} worker={worker} parentThreadId={threadId} canStop={canStop} />
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      </section>
+    );
+  }
   return (
     <section
       data-active-workers-strip={threadId}

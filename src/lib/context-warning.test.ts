@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import type { Bot, Message } from "@/state/store";
+import { RawPresentation } from "@/lib/raw-presentation";
 import { RoomContextWarningsView, ThreadContextWarningView } from "@/components/ContextWarning";
 import { CONTEXT_WARNING_PERCENT, compactedSinceReading, roomContextWarnings, threadContextWarning } from "./context-warning";
 
@@ -44,11 +45,19 @@ describe("context warning", () => {
   it("shows the reading in a quiet pill, turns it into a warning at 80%, and locks Compact now while the bot works", () => {
     const calm = renderToStaticMarkup(createElement(ThreadContextWarningView, { name: "Scout", tokens: 678_000, window: 1_000_000, percent: 68, busy: false, pending: false, onCompact: vi.fn() }));
     expect(text(calm)).toBe("Context 678k (68% of 1M) Compact now");
-    expect(calm).not.toContain("bg-warning/10");
+    expect(calm).toContain('data-context-warning-tone="calm"');
+    expect(calm).toContain("bg-composer");
     expect(calm).not.toContain("disabled=\"\"");
 
     const full = renderToStaticMarkup(createElement(ThreadContextWarningView, { name: "Scout", tokens: 180_000, window: 200_000, percent: 90, busy: false, pending: false, onCompact: vi.fn() }));
-    expect(full).toContain("bg-warning/10");
+    expect(full).toContain('data-context-warning-tone="danger"');
+    expect(full).toContain("bg-composer");
+    expect(full).toContain("border-warning/40");
+
+    const rawCompact = renderToStaticMarkup(createElement(RawPresentation, { value: true },
+      createElement(ThreadContextWarningView, { name: "Scout", tokens: 224_000, window: 258_000, percent: 87, busy: false, pending: false, onCompact: vi.fn() })));
+    expect(text(rawCompact)).toBe("87% Compact now");
+    expect(rawCompact).toContain("bg-composer");
 
     const busy = renderToStaticMarkup(createElement(ThreadContextWarningView, { name: "Scout", tokens: 180_000, window: 200_000, percent: 90, busy: true, pending: false, onCompact: vi.fn() }));
     expect(busy).toContain("disabled=\"\"");
