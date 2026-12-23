@@ -78,6 +78,33 @@ export function quietRow(message: Message, showToolCalls: boolean): boolean {
   return !(message.tool && failedTurnCause(message.tool.name) !== null);
 }
 
+/** Whether a bot-thread message renders a visible row in the transcript viewport. */
+export function isChatRowVisible(message: Message, showToolCalls: boolean, botId: string): boolean {
+  if (message.waitContinuation || message.kind === "subagent") return false;
+  if (quietRow(message, showToolCalls)) return false;
+  if (message.role === "bot" && message.kind === "text" && !message.publishedPage && !message.template && !message.media && !peerRequest(message, botId)) {
+    if ((isPureLeakedSystemHarnessMessage(message.text) || isPureThoughtMessage(message.text)) && !message.attachments?.length) return false;
+  }
+  return true;
+}
+
+/** Whether a room/group message renders a visible row in the transcript viewport. */
+export function isRoomRowVisible(message: Message, showToolCalls: boolean, hiddenFoldIds?: ReadonlySet<string>): boolean {
+  if (message.waitContinuation || message.reaction || message.kind === "subagent") return false;
+  if (hiddenFoldIds?.has(message.id)) return false;
+  if (message.kind === "digest") return showToolCalls;
+  if (message.kind === "activity") {
+    const tool = message.tool;
+    if (!tool) return false;
+    if (message.comm || message.threadRef || message.relay || message.dataResult || isStatusActivity(message)) return true;
+    return failedTurnCause(tool.name) !== null || showToolCalls;
+  }
+  if (message.role !== "user" && message.kind === "text" && !message.publishedPage && !message.template) {
+    if ((isPureLeakedSystemHarnessMessage(message.text) || isPureThoughtMessage(message.text)) && !message.attachments?.length) return false;
+  }
+  return true;
+}
+
 export interface TranscriptSlot {
   /** The bubble group this row joins, or null for a row that is no bubble (a card, a chip, a separator line). */
   group: "bot" | "user" | null;

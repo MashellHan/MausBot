@@ -18,9 +18,9 @@ import { keepsReadingPlace } from "@/lib/drafts";
 import { useFocusMessage } from "@/lib/focus-message";
 import { settleNearScreen } from "@/lib/on-screen";
 import {
-  TRANSCRIPT_WINDOW_MAX,
   TRANSCRIPT_WINDOW_SIZE,
   capWindowEnd,
+  capWindowStart,
   firstFrameRow,
   focusWindowRange,
   followWindowStart,
@@ -31,6 +31,7 @@ import {
   windowEarlier,
   windowLater,
   withRestingCard,
+  type RowVisibility,
   type TranscriptWindowBounds,
 } from "@/lib/transcript-window";
 import { copyText } from "@/lib/copy-text";
@@ -79,7 +80,7 @@ interface TranscriptVisit {
   restore?: { rowId: string; offsetWithinRow: number } & TranscriptWindowBounds;
 }
 
-type HeldWindow = { key: string; first: string | undefined } & TranscriptWindowBounds;
+type HeldWindow = { key: string; first: string | undefined; stepId?: number } & TranscriptWindowBounds;
 
 function openVisit(key: string): TranscriptVisit {
   return { key, follow: initialTranscriptFollow(true) };
@@ -89,17 +90,23 @@ function openVisit(key: string): TranscriptVisit {
  * The window for this render: shifted over older rows put in front, tailed while following, capped while reading.
  * New rows past the cap wait below a reader up the page; under one reading near the bottom, the oldest rows go instead.
  */
-function nextWindow(window: HeldWindow, messages: readonly { id: string; role?: string }[], following: boolean, readingBottom: () => boolean): TranscriptWindowBounds & { added: number } {
+function nextWindow<T extends { id: string; role?: string }>(
+  window: HeldWindow,
+  messages: readonly T[],
+  following: boolean,
+  readingBottom: () => boolean,
+  isRowVisible?: RowVisibility<T>,
+): TranscriptWindowBounds & { added: number } {
   const added = window.first !== undefined && window.first !== messages[0]?.id ? messages.findIndex((message) => message.id === window.first) : -1;
-  const bounds = added > 0 ? windowAfterPrepend(window, added, messages.length) : { start: window.start, end: window.end };
+  const bounds = added > 0 ? windowAfterPrepend(window, added, messages, isRowVisible) : { start: window.start, end: window.end };
   if (following) {
-    const start = bounds.end === null ? followWindowStart(messages, bounds.start) : tailWindowStart(messages.length);
+    const start = bounds.end === null ? followWindowStart(messages, bounds.start, isRowVisible) : tailWindowStart(messages, TRANSCRIPT_WINDOW_SIZE, isRowVisible);
     return { start, end: null, added };
   }
   if (bounds.end !== null) return { ...bounds, added };
-  const capped = capWindowEnd(bounds, messages.length);
+  const capped = capWindowEnd(bounds, messages, isRowVisible);
   if (capped.end === null || !readingBottom()) return { ...capped, added };
-  return { start: Math.max(bounds.start, messages.length - TRANSCRIPT_WINDOW_MAX), end: null, added };
+  return { start: capWindowStart(bounds.start, messages.length, messages, isRowVisible), end: null, added };
 }
 
 export function useTranscriptViewport<T extends { id: string; role?: string; liveSendNonce?: number; outboxRestored?: boolean }>({
@@ -110,6 +117,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
   transcriptShown = true,
   hasMore = false,
   rests,
+  isRowVisible,
 }: {
   ownerId: string;
   threadId: string;
@@ -119,6 +127,8 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
   hasMore?: boolean;
   /** A card work rests on until the person answers it; the newest one stays drawn when the window has left it behind. */
   rests?: (row: T) => boolean;
+  /** Whether a row draws visible content; when omitted every row counts as visible. */
+  isRowVisible?: RowVisibility<T>;
 }) {
   const focusMessage = useStoreSelector((state) => state.focusMessage);
   const olderPending = useStoreSelector((state) => Boolean(state.loadingOlder[threadId]));
@@ -129,17 +139,19 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
   const touchY = useRef(0);
 
   const transcriptKey = `${ownerId}:${threadId}`;
-  const tailStart = tailWindowStart(messages.length);
+  const tailStart = tailWindowStart(messages, TRANSCRIPT_WINDOW_SIZE, isRowVisible);
   /**
    * The rows on screen before a window step, each with its top in the content; the commit after it moves the view by as
    * much as the first one still drawn moved, so a step drawn a few frames later keeps where the reader has scrolled since.
    */
-  const anchor = useRef<{ key: string; rows: { rowId: string; contentTop: number }[]; height: number; from: TranscriptWindowBounds | null } | null>(null);
+  const anchor = useRef<{ key: string; rows: { rowId: string; contentTop: number }[]; height: number; from: TranscriptWindowBounds | null; stepId?: number } | null>(null);
+  const pendingStepId = useRef<number | null>(null);
+  const stepSeq = useRef(0);
   const restingCardId = useRef<string | undefined>(undefined);
-  const holdRow = (from: TranscriptWindowBounds | null = null) => {
+  const holdRow = (from: TranscriptWindowBounds | null = null, stepId?: number) => {
     const el = scrollRef.current, list = transcriptRef.current;
     const rows = el && list ? rowsInView(el, list, restingCardId.current).map((row) => ({ rowId: row.rowId, contentTop: el.scrollTop - row.offsetWithinRow })) : [];
-    anchor.current = el ? { key: transcriptKey, rows, height: el.scrollHeight, from } : null;
+    anchor.current = el ? { key: transcriptKey, rows, height: el.scrollHeight, from, stepId } : null;
   };
   const dragging = useRef(false);
   const setAside = useRef<{ key: string; selection: SetAsideSelection } | null>(null);
@@ -147,6 +159,10 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
   transcriptKeyRef.current = transcriptKey;
   const transcriptShownRef = useRef(transcriptShown);
   transcriptShownRef.current = transcriptShown;
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+  const isRowVisibleRef = useRef(isRowVisible);
+  isRowVisibleRef.current = isRowVisible;
   if (setAside.current && (!transcriptShown || setAside.current.key !== transcriptKey)) {
     setAside.current = null;
   }
@@ -154,11 +170,16 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
    * `next`, widened over the rows a text selection spans so a step never lets them go. Past the hold's cap a drag keeps
    * `refused` (the drawn window), and anything else sets the selection aside until its rows are drawn again.
    */
-  const keepSelection = (next: TranscriptWindowBounds, refused?: TranscriptWindowBounds): TranscriptWindowBounds => {
+  const keepSelection = (
+    next: TranscriptWindowBounds,
+    refused?: TranscriptWindowBounds,
+    rows: readonly T[] = messages,
+    visible: RowVisibility<T> | undefined = isRowVisible,
+  ): TranscriptWindowBounds => {
     const list = transcriptRef.current;
     if (!list || typeof document === "undefined") return next;
-    const held = selectedRows(list, (rowId) => rowId.startsWith("live:") ? messages.length - 1 : messages.findIndex((message) => message.id === rowId));
-    const kept = held && holdRows(next, messages.length, held);
+    const held = selectedRows(list, (rowId) => rowId.startsWith("live:") ? rows.length - 1 : rows.findIndex((message) => message.id === rowId));
+    const kept = held && holdRows(next, rows, held, undefined, visible);
     if (!held || kept) return kept ?? next;
     if (dragging.current && refused) return refused;
     const aside = setSelectionAside(list);
@@ -169,14 +190,18 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
    * `next`, widened over the rows on screen: rows that draw nothing (folded tool steps) can leave a whole window shorter
    * than the view. Unbounded, since no more rows can be on screen than fit on it.
    */
-  const keepOnScreen = (next: TranscriptWindowBounds): TranscriptWindowBounds => {
+  const keepOnScreen = (
+    next: TranscriptWindowBounds,
+    rows: readonly T[] = messages,
+    visible: RowVisibility<T> | undefined = isRowVisible,
+  ): TranscriptWindowBounds => {
     const el = scrollRef.current, list = transcriptRef.current;
     if (!el || !list) return next;
     const shown = rowsInView(el, list, restingCardId.current)
-      .map((row) => messages.findIndex((message) => message.id === row.rowId))
+      .map((row) => rows.findIndex((message) => message.id === row.rowId))
       .filter((index) => index >= 0);
     if (shown.length === 0) return next;
-    return holdRows(next, messages.length, { first: Math.min(...shown), last: Math.max(...shown) }, Infinity)!;
+    return holdRows(next, rows, { first: Math.min(...shown), last: Math.max(...shown) }, Infinity, visible)!;
   };
   const readingBottom = () => {
     const el = scrollRef.current;
@@ -207,15 +232,28 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
   const follow = followNow.current.follow;
   const following = follow.mode === "following";
   const first = messages[0]?.id;
+  const [trackedVisible, setTrackedVisible] = useState<RowVisibility<T> | undefined>(() => isRowVisible);
+  const visibilityChanged = trackedVisible !== isRowVisible;
+  if (visibilityChanged) setTrackedVisible(() => isRowVisible);
   const proposed = switched
     ? { start: current.restore?.start ?? tailStart, end: current.restore?.end ?? null, added: -1 }
-    : nextWindow(transcriptWindow, messages, following, readingBottom);
-  const moves = proposed.start !== transcriptWindow.start || proposed.end !== transcriptWindow.end;
-  const next = !switched && moves ? { ...proposed, ...keepSelection(following ? proposed : keepOnScreen(proposed)) } : proposed;
+    : nextWindow(transcriptWindow, messages, following, readingBottom, isRowVisible);
+  const adjusted =
+    !switched && visibilityChanged && !following && proposed.end !== null
+      ? { ...proposed, ...capWindowEnd(proposed, messages, isRowVisible) }
+      : proposed;
+  const moves = adjusted.start !== transcriptWindow.start || adjusted.end !== transcriptWindow.end;
+  const next = !switched && moves ? { ...adjusted, ...keepSelection(following ? adjusted : keepOnScreen(adjusted)) } : adjusted;
   if (switched || next.start !== transcriptWindow.start || next.end !== transcriptWindow.end || first !== transcriptWindow.first) {
     // Rows came in front of the drawn ones or left their top: the DOM is still the last commit's, so it is read now.
     if (!switched && !following && (next.added > 0 || next.start > transcriptWindow.start)) holdRow();
-    setTranscriptWindow({ key: transcriptKey, first, start: next.start, end: next.end });
+    setTranscriptWindow({
+      key: transcriptKey,
+      first,
+      start: next.start,
+      end: next.end,
+      stepId: switched ? undefined : transcriptWindow.stepId,
+    });
   }
   const {
     visible: windowedMessages,
@@ -224,14 +262,16 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
     startIndex,
     endIndex,
   } = useMemo(() => {
-    const range = resolveTranscriptWindow(messages, transcriptWindow.start, TRANSCRIPT_WINDOW_SIZE, transcriptWindow.end);
+    const range = resolveTranscriptWindow(messages, transcriptWindow.start, TRANSCRIPT_WINDOW_SIZE, transcriptWindow.end, isRowVisible);
     return { ...range, visible: withRestingCard(messages, range.visible, range.startIndex, rests) };
-  }, [messages, transcriptWindow.start, transcriptWindow.end, rests]);
+  }, [messages, transcriptWindow.start, transcriptWindow.end, rests, isRowVisible]);
   // A switch that opens at the end draws the newest rows first; the rows above them follow after that frame is painted.
   const [firstFrame, setFirstFrame] = useState<{ key: string; from: string } | null>(null);
   if (switched) {
     const jumping = Boolean(focusMessage && !focusMessage.consumed && focusMessage.threadId === threadId);
-    const from = current.restore || jumping ? undefined : firstFrameRow(resolveTranscriptWindow(messages, next.start, TRANSCRIPT_WINDOW_SIZE, next.end).visible);
+    const from = current.restore || jumping
+      ? undefined
+      : firstFrameRow(resolveTranscriptWindow(messages, next.start, TRANSCRIPT_WINDOW_SIZE, next.end, isRowVisible).visible, isRowVisible);
     if (firstFrame?.key !== transcriptKey || firstFrame.from !== from) setFirstFrame(from ? { key: transcriptKey, from } : null);
   }
   const drawFrom = firstFrame?.key === transcriptKey ? firstFrame.from : undefined;
@@ -289,7 +329,14 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
     }
     followNow.current = { key: followNow.current.key, follow: after };
     followRef.current = after.mode === "following";
-    if (after.mode === "following") rememberTranscriptPosition(followNow.current.key, { atEnd: true });
+    if (after.mode === "following") {
+      if (pendingStepId.current !== null) {
+        if (anchor.current?.stepId === pendingStepId.current) anchor.current = null;
+        pendingStepId.current = null;
+        expandingRef.current = false;
+      }
+      rememberTranscriptPosition(followNow.current.key, { atEnd: true });
+    }
     setFollowShown(after);
   }, [smoothFollow]);
   const setBottomFollow = useCallback((next: boolean) => followEvent({ type: next ? "followEnd" : "navigated" }), [followEvent]);
@@ -397,12 +444,15 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
     const targetIndex = messages.findIndex((message) => message.id === focus.messageId);
     if (targetIndex < 0) return;
     appliedFocus.current = focus.nonce;
-    const range = focusWindowRange(messages.length, targetIndex);
+    const range = focusWindowRange(messages, targetIndex, TRANSCRIPT_WINDOW_SIZE, isRowVisible);
     followEvent({ type: "navigated" });
     followEvent({ type: "leftEnd" });
     if (drawFromRef.current) setFirstFrame(null);
+    pendingStepId.current = null;
+    anchor.current = null;
+    expandingRef.current = false;
     setTranscriptWindow({ key: transcriptKey, first: messages[0]?.id, ...keepSelection(range) });
-  }, [threadId, messages, followEvent, focusMessage, transcriptKey]);
+  }, [threadId, messages, followEvent, focusMessage, transcriptKey, isRowVisible]);
   useFocusMessage(threadId, messages.length > 0, transcriptRef);
 
   // Before paint, so a conversation opens at its end with no frame elsewhere. `follow` is omitted on purpose: re-arming
@@ -424,7 +474,13 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
   }, [transcriptKey, messages.length, laterCount > 0, ...pinOn]);
 
   const expandingRef = useRef(false);
+  useLayoutEffect(() => () => {
+    pendingStepId.current = null;
+    anchor.current = null;
+    expandingRef.current = false;
+  }, [transcriptKey]);
   const holdRowForPrepend = () => {
+    pendingStepId.current = null;
     holdRow();
     setBottomFollow(false);
   };
@@ -432,31 +488,61 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
   // whichever edges gained or lost rows; a switch drops the capture.
   useLayoutEffect(() => {
     const el = scrollRef.current, list = transcriptRef.current, held = anchor.current;
-    if (!held || !el) return;
-    if (held.key === transcriptKey && held.from?.start === transcriptWindow.start && held.from.end === transcriptWindow.end) return;
+    if (!held || !el) {
+      if (pendingStepId.current !== null && transcriptWindow.stepId === pendingStepId.current) {
+        pendingStepId.current = null;
+        expandingRef.current = false;
+      }
+      return;
+    }
+    if (held.key !== transcriptKey) {
+      anchor.current = null;
+      if (held.stepId !== undefined && pendingStepId.current === held.stepId) pendingStepId.current = null;
+      expandingRef.current = false;
+      return;
+    }
+    const pendingId = pendingStepId.current;
+    if (held.stepId !== undefined && pendingId === held.stepId && transcriptWindow.stepId !== held.stepId) {
+      // An urgent render committed before this transition step landed: keep the step armed and refresh its anchor.
+      holdRow(transcriptWindow, held.stepId);
+      return;
+    }
+    if (held.stepId === undefined && held.from?.start === transcriptWindow.start && held.from.end === transcriptWindow.end) return;
     anchor.current = null;
-    expandingRef.current = false;
-    if (held.key !== transcriptKey) return;
-    let moved: number | undefined;
-    for (const row of list ? held.rows : []) {
-      const top = rowContentTop(el, list!, row.rowId);
-      if (top !== undefined) {
-        moved = top - row.contentTop;
-        break;
+    const settledPendingStep = pendingId !== null && transcriptWindow.stepId === pendingId;
+    if (settledPendingStep) pendingStepId.current = null;
+    if (pendingStepId.current === null) expandingRef.current = false;
+    const unchanged = held.from !== null && held.from.start === transcriptWindow.start && held.from.end === transcriptWindow.end;
+    if (!unchanged) {
+      let moved: number | undefined;
+      for (const row of list ? held.rows : []) {
+        const top = rowContentTop(el, list!, row.rowId);
+        if (top !== undefined) {
+          moved = top - row.contentTop;
+          break;
+        }
+      }
+      if (moved === undefined && held.from && held.from.start === transcriptWindow.start) {
+        // Only the bottom edge moved (e.g. tail rows trimmed/appended); top content did not shift.
+        lastTop.current = clampScrollTop(el);
+      } else {
+        // Rows let go above the reader can leave the content shorter than where they were, and the browser has already
+        // pulled scrollTop back to the new end; the last scroll seen is where they were.
+        const maxTop = maxScrollTopOf(el);
+        const clamped =
+          el.scrollHeight < held.height &&
+          el.scrollTop >= maxTop - 1 &&
+          lastTop.current > el.scrollTop;
+        const rawTarget = (clamped ? lastTop.current : el.scrollTop) + (moved ?? el.scrollHeight - held.height);
+        const target = Math.max(0, Math.min(rawTarget, maxTop));
+        programmaticScrollTop.current = target;
+        el.scrollTop = target;
+        lastTop.current = clampScrollTop(el);
       }
     }
-    // Rows let go above the reader can leave the content shorter than where they were, and the browser has already
-    // pulled scrollTop back to the new end; the last scroll seen is where they were.
-    const maxTop = maxScrollTopOf(el);
-    const clamped =
-      el.scrollHeight < held.height &&
-      el.scrollTop >= maxTop - 1 &&
-      lastTop.current > el.scrollTop;
-    const rawTarget = (clamped ? lastTop.current : el.scrollTop) + (moved ?? el.scrollHeight - held.height);
-    const target = Math.max(0, Math.min(rawTarget, maxTop));
-    programmaticScrollTop.current = target;
-    el.scrollTop = target;
-    lastTop.current = clampScrollTop(el);
+    if (pendingStepId.current !== null) {
+      holdRow(transcriptWindow, pendingStepId.current);
+    }
   });
 
   const asideForCopy = useCallback((target: EventTarget | null): SetAsideSelection | null => {
@@ -529,13 +615,41 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
   }, [asideForCopy, writeAsideToCopy]);
 
   /** Draws the window `step` gives, optionally in a transition so auto steps mount between frames; false when nothing changes. */
-  const stepWindow = (step: (window: TranscriptWindowBounds, total: number) => TranscriptWindowBounds, transition = false) => {
-    const target = keepSelection(keepOnScreen(step(drawnBounds, messages.length)), drawnBounds);
-    if (target.start === drawnBounds.start && target.end === drawnBounds.end) return false;
-    holdRow(windowRef.current);
-    const apply = () => setTranscriptWindow((w) => w.key === transcriptKey ? { ...w, ...target } : w);
-    if (transition) startTransition(apply);
-    else apply();
+  const stepWindow = (step: (window: TranscriptWindowBounds, rows: readonly T[], visible?: RowVisibility<T>) => TranscriptWindowBounds, transition = false) => {
+    const preview = keepSelection(keepOnScreen(step(drawnBounds, messages, isRowVisible)), drawnBounds);
+    if (preview.start === drawnBounds.start && preview.end === drawnBounds.end) return false;
+    if (!transition) {
+      pendingStepId.current = null;
+      expandingRef.current = false;
+      holdRow(windowRef.current);
+      setTranscriptWindow((w) => (w.key === transcriptKey ? { ...w, start: preview.start, end: preview.end, stepId: undefined } : w));
+      return true;
+    }
+    const id = ++stepSeq.current;
+    pendingStepId.current = id;
+    holdRow(windowRef.current, id);
+    startTransition(() => setTranscriptWindow((w) => {
+      if (w.key !== transcriptKey || pendingStepId.current !== id) return w;
+      const latestMessages = messagesRef.current;
+      const latestVisible = isRowVisibleRef.current;
+      const latestFirst = latestMessages[0]?.id;
+      const added = w.first !== undefined && w.first !== latestFirst
+        ? latestMessages.findIndex((message) => message.id === w.first)
+        : -1;
+      const shifted = added > 0 ? windowAfterPrepend(w, added, latestMessages, latestVisible) : { start: w.start, end: w.end };
+      const resolved = resolveTranscriptWindow(latestMessages, shifted.start, TRANSCRIPT_WINDOW_SIZE, shifted.end, latestVisible);
+      const base: TranscriptWindowBounds = { start: resolved.startIndex, end: resolved.laterCount > 0 ? resolved.endIndex : null };
+      const target = keepSelection(
+        keepOnScreen(step(base, latestMessages, latestVisible), latestMessages, latestVisible),
+        base,
+        latestMessages,
+        latestVisible,
+      );
+      if (target.start === base.start && target.end === base.end && added <= 0) {
+        return w.stepId === id ? w : { ...w, stepId: id };
+      }
+      return { ...w, first: latestFirst, start: target.start, end: target.end, stepId: id };
+    }));
     return true;
   };
   const showEarlier = () => {
@@ -552,7 +666,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
   };
 
   useEffect(() => {
-    if (!olderPending) expandingRef.current = false;
+    if (!olderPending && pendingStepId.current === null) expandingRef.current = false;
   }, [olderPending]);
 
   // Leaving a conversation lets go of the rows paged in above the window the reader left.
@@ -575,7 +689,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
       holdRowForPrepend();
       dispatch({ type: "loadOlderMessages", threadId });
     }
-  }, [hiddenCount, startIndex, laterCount, endIndex, messages.length, hasMore, olderPending, threadId, dispatch, transcriptKey]);
+  }, [hiddenCount, startIndex, laterCount, endIndex, messages, isRowVisible, hasMore, olderPending, threadId, dispatch, transcriptKey]);
   const triggerAutoLater = () => {
     if (expandingRef.current || drawFromRef.current || laterCount === 0) return;
     expandingRef.current = stepWindow(windowLater, true);
@@ -626,6 +740,9 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
   // Rows that draw nothing (hidden tool steps) can leave a window too short to scroll while earlier ones exist.
   const canScrollUp = () => canScroll() || hiddenCount > 0 || Boolean(hasMore);
   const jumpToLatest = () => {
+    pendingStepId.current = null;
+    anchor.current = null;
+    expandingRef.current = false;
     setBottomFollow(true);
     if (drawFromRef.current) setFirstFrame(null);
     setTranscriptWindow({ key: transcriptKey, first: messages[0]?.id, ...keepSelection({ start: tailStart, end: null }) });
@@ -713,7 +830,9 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
       noteEnd();
       recordPosition();
       if (followRef.current) return;
-      // Each edge steps only on a genuine move toward it (ignoring iOS rubber-band snap-back past 0 or maxScroll).
+      // Each edge steps only on a genuine move toward it (ignoring iOS rubber-band snap-back past 0 or maxScroll)
+      // and never runs on a non-scrollable viewport where both edges overlap.
+      if (maxScrollTopOf(el) < 1) return;
       if (moved < 0 && top <= stepAhead(el)) triggerAutoEarlier();
       else if (moved > 0 && nearWindowBottom()) triggerAutoLater();
     },

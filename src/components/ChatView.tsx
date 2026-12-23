@@ -133,7 +133,7 @@ import { TranscriptAnnouncer } from "./TranscriptAnnouncer";
 import { isBlockingWait } from "@/lib/blocking-wait";
 import { JumpToLatestButton } from "./JumpToLatestButton";
 import { activeWaitingTarget, WaitingJumpBar } from "./WaitingJumpBar";
-import { isBotTextRow, needsStamp, quietRow, simpleRowLayout, SIMPLE_STACKED } from "./chat-bubble";
+import { isBotTextRow, isChatRowVisible, needsStamp, quietRow, simpleRowLayout, SIMPLE_STACKED } from "./chat-bubble";
 import { shouldDeferRowPaint, transcriptRowPerfStyle } from "@/lib/transcript-perf";
 import { Bubble, ChatRowsContext, useChatRows, type ChatRows } from "./ChatBubble";
 export { ChatRowsContext };
@@ -499,6 +499,12 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
   const lastRunStep = recordedRun.at(-1);
   const showRunCard = useShowRunCard();
 
+  const showToolCalls = showToolCallsEnabled(state.config);
+  const isRowVisible = useCallback(
+    (message: Message) => isChatRowVisible(message, showToolCalls, bot.id),
+    [showToolCalls, bot.id],
+  );
+
   const {
     scrollRef,
     transcriptRef,
@@ -517,7 +523,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
     threadId: bot.threadId,
     messages,
     pinOn: [bot.busy, composerDock.pad],
-    hasMore: bot.hasMore, rests: staysInView,
+    hasMore: bot.hasMore, rests: staysInView, isRowVisible,
   });
 
   const waitingTarget = useMemo(() => activeWaitingTarget(messages, { busy: Boolean(bot.busy) }), [messages, bot.busy]);
@@ -536,7 +542,6 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
   const bots = useStoreSelector((s) => s.bots, sameDrawnBots);
   const teammates = useTeammates(); const mentionPeers = useMemo(() => [...bots.filter((peer) => peer.id !== bot.id), ...teammates.peers], [bots, bot.id, teammates]);
   const focus = state.focusMessage?.threadId === bot.threadId ? state.focusMessage : null;
-  const showToolCalls = showToolCallsEnabled(state.config);
   const tts = state.config?.tts;
   const localVoice = localSystemVoiceActive();
   const locale = activeLocale();
@@ -833,7 +838,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
           </TranscriptImageQueueProvider></PagePaneContext></ChatBusyContext></LiveToolsContext></TeamMemorySavesContext></ChatRowsContext.Provider>
           {stopNoticeDue(messages, stoppedAt, busy) && <CancelledTurnRow name={PERSON_STOPPED_TURN_NAME} />}
           {laterCount > 0 && (
-            <div className="flex justify-center">
+            <div className="flex justify-center pb-14" data-show-later-row="">
               <button
                 onClick={showLater}
                 className="ui-pill"

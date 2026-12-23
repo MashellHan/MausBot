@@ -210,4 +210,45 @@ describe("chat transcript rows", () => {
       window.ogb = bridge;
     }
   });
+
+  it("reserves bottom clearance on Show later row so it never overlaps JumpToLatestButton, and hides bogus laterCount for Simple hidden tool steps", async () => {
+    const savedState = state;
+    try {
+      const simpleMsgs: Message[] = [];
+      for (let i = 0; i < 30; i++) {
+        simpleMsgs.push(message(`u${i}`, simpleMsgs.at(-1)?.id, { role: i % 2 === 0 ? "user" : "bot", text: `Visible ${i}` }));
+      }
+      for (let i = 0; i < 150; i++) {
+        simpleMsgs.push(message(`t${i}`, simpleMsgs.at(-1)?.id, { kind: "activity", tool: { name: `Step ${i}`, ok: true } }));
+      }
+      state = {
+        ...savedState,
+        config: { features: { showToolCalls: false } } as AppState["config"],
+        bots: [profile("pepper", { messages: simpleMsgs, activeLeafId: simpleMsgs.at(-1)!.id }), profile("scout")],
+      };
+      await draw();
+      expect(document.body.textContent).toContain("Visible 0");
+      expect(document.body.textContent).toContain("Visible 29");
+      expect(document.querySelector("[data-show-later-row]")).toBeNull();
+
+      // When a genuine finite window has visible later messages (search focus), Show later reserves clearance above JumpToLatestButton.
+      const longMsgs: Message[] = [];
+      for (let i = 0; i < 300; i++) {
+        longMsgs.push(message(`l${i}`, longMsgs.at(-1)?.id, { role: i % 2 === 0 ? "user" : "bot", text: `Line ${i}` }));
+      }
+      state = {
+        ...savedState,
+        config: { features: { showToolCalls: true } } as AppState["config"],
+        focusMessage: { threadId: "pepper-thread", messageId: "l10", nonce: 99, consumed: false },
+        bots: [profile("pepper", { messages: longMsgs, activeLeafId: longMsgs.at(-1)!.id }), profile("scout")],
+      };
+      await draw();
+      const showLaterRow = document.querySelector<HTMLElement>("[data-show-later-row]");
+      expect(showLaterRow).not.toBeNull();
+      expect(showLaterRow!.className).toContain("pb-14");
+    } finally {
+      state = savedState;
+      await draw();
+    }
+  });
 });

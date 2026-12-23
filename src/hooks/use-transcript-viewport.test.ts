@@ -5,7 +5,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const react = vi.hoisted(() => {
   type Committed = { deps?: DependencyList; cleanup?: void | (() => void) };
   type Pending = { slot: number; layout: boolean; deps?: DependencyList; run: () => void | (() => void) };
-  const runtime = { slots: [] as unknown[], cursor: 0, dirty: false, pending: [] as Pending[] };
+  const runtime = {
+    slots: [] as unknown[],
+    cursor: 0,
+    dirty: false,
+    pending: [] as Pending[],
+    deferTransitions: false,
+    transitions: [] as (() => void)[],
+    strictDoubleRender: false,
+  };
   const same = (a?: DependencyList, b?: DependencyList) =>
     Boolean(a && b && a.length === b.length && a.every((value, index) => Object.is(value, b[index])));
   const effect = (layout: boolean) => (run: () => void | (() => void), deps?: DependencyList) => {
@@ -47,6 +55,10 @@ const react = vi.hoisted(() => {
     useCallback: <T,>(callback: T, deps: DependencyList) => memo(() => callback, deps),
     useEffect: effect(false),
     useLayoutEffect: effect(true),
+    startTransition(callback: () => void) {
+      if (runtime.deferTransitions) runtime.transitions.push(callback);
+      else callback();
+    },
   };
   /** A render-phase update re-renders before committing, as React does; layout effects run before passive ones. */
   function render(draw: () => void, commit: () => void) {
@@ -54,6 +66,21 @@ const react = vi.hoisted(() => {
       runtime.cursor = 0;
       runtime.dirty = false;
       runtime.pending = [];
+      if (runtime.strictDoubleRender) {
+        // React StrictMode invokes render twice with the same committed state before applying queued render-phase updates.
+        const snapshot = runtime.slots.map((slot) =>
+          slot && typeof slot === "object" && "set" in slot && "value" in slot
+            ? { cell: slot as { value: unknown }, value: (slot as { value: unknown }).value }
+            : null,
+        );
+        draw();
+        for (const entry of snapshot) {
+          if (entry) entry.cell.value = entry.value;
+        }
+        runtime.cursor = 0;
+        runtime.dirty = false;
+        runtime.pending = [];
+      }
       draw();
       if (runtime.dirty) continue;
       commit();
@@ -66,7 +93,13 @@ const react = vi.hoisted(() => {
     }
     throw new Error("render did not settle");
   }
-  return { runtime, hooks, render };
+  function flushTransitions(draw: () => void, commit: () => void) {
+    const queued = runtime.transitions;
+    runtime.transitions = [];
+    for (const run of queued) run();
+    if (runtime.dirty) render(draw, commit);
+  }
+  return { runtime, hooks, render, flushTransitions };
 });
 vi.mock("react", async (original) => ({ ...await original<typeof import("react")>(), ...react.hooks }));
 
@@ -173,6 +206,10 @@ function mount(initial: Partial<Props> = {}) {
       react.render(draw, commit);
       flushFrames();
     },
+    flushTransitions() {
+      react.flushTransitions(draw, commit);
+      flushFrames();
+    },
     unmount,
   };
 }
@@ -188,6 +225,9 @@ function unmount() {
 
 beforeEach(() => {
   react.runtime.slots = [];
+  react.runtime.deferTransitions = false;
+  react.runtime.transitions = [];
+  react.runtime.strictDoubleRender = false;
   scroller = new Scroller();
   heightOf = () => ROW;
   frames = [];
@@ -1215,5 +1255,196 @@ describe("PWA touch scrolling, settle cancellation, and iOS overscroll stability
     const idx180After = view.current.windowedMessages.findIndex((r) => r.id === "m180");
     const m180TopAfter = view.current.windowedMessages.slice(0, idx180After).reduce((s, r) => s + heightOf(r), 0);
     expect(scroller.scrollTop - m180TopAfter).toBe(1_600);
+  });
+});
+
+describe("Simple mode long hidden tool-step runs and transition anchoring", () => {
+  type VisibilityRow = Row & { hidden?: boolean };
+  const isVisible = (row: Row) => !(row as VisibilityRow).hidden;
+
+  it("keeps visible messages in the tail window and reports zero laterCount when 150 hidden tool steps sit at the end", () => {
+    heightOf = (row) => (isVisible(row) ? ROW : 0);
+    const history: VisibilityRow[] = Array.from({ length: 40 }, (_, i) => ({
+      id: `v${i}`,
+      role: i % 2 === 0 ? "user" : "bot",
+    }));
+    const hiddenTail: VisibilityRow[] = Array.from({ length: 150 }, (_, i) => ({
+      id: `step${i}`,
+      role: "bot",
+      hidden: true,
+    }));
+    const messages = [...history, ...hiddenTail];
+    const view = mount({ messages, isRowVisible: isVisible });
+
+    expect(view.current.windowedMessages.filter(isVisible)).toHaveLength(40);
+    expect(view.current.hiddenCount).toBe(0);
+    expect(view.current.laterCount).toBe(0);
+    expect(scroller.scrollHeight).toBe(40 * ROW);
+    expect(scroller.scrollTop).toBe(scroller.bottom);
+
+    // Scrolling up and down while hidden steps keep appending never manufactures a bogus laterCount or jumps.
+    view.act(() => view.current.scrollHandlers.onWheel({ deltaY: -80 } as never));
+    scroller.scrollTop = 600;
+    view.act(() => view.current.scrollHandlers.onScroll());
+    const beforeScroll = scroller.scrollTop;
+    for (let i = 150; i < 231; i++) {
+      messages.push({ id: `step${i}`, role: "bot", hidden: true });
+      view.rerender({ messages: [...messages], isRowVisible: isVisible });
+    }
+    expect(view.current.laterCount).toBe(0);
+    expect(scroller.scrollTop).toBe(beforeScroll);
+  });
+
+  it("preserves the reading anchor across a stepped window expansion even while hidden tool steps append mid-turn", () => {
+    heightOf = (row) => (isVisible(row) ? ROW : 0);
+    const buildThread = (visibleCount: number, trailingHidden: number): VisibilityRow[] => [
+      ...Array.from({ length: visibleCount }, (_, i) => ({ id: `v${i}`, role: i % 2 === 0 ? "user" as const : "bot" as const })),
+      ...Array.from({ length: trailingHidden }, (_, i) => ({ id: `h${i}`, role: "bot" as const, hidden: true })),
+    ];
+    let thread = buildThread(280, 90);
+    const view = mount({ messages: thread, isRowVisible: isVisible });
+    expect(view.current.windowedMessages.filter(isVisible)).toHaveLength(120);
+    expect(view.current.hiddenCount).toBe(160);
+    expect(view.current.laterCount).toBe(0);
+
+    view.act(() => view.current.scrollHandlers.onWheel({ deltaY: -40 } as never));
+    scroller.scrollTop = 1_200;
+    view.act(() => view.current.scrollHandlers.onScroll());
+    const visibleBefore = view.current.windowedMessages.filter(isVisible);
+    const readingId = visibleBefore[Math.floor(scroller.scrollTop / ROW)]!.id;
+
+    // Trigger upward window step while streaming hidden tool steps keep appending.
+    scroller.scrollTop = 150;
+    const readingNearTop = view.current.windowedMessages.filter(isVisible)[Math.floor(scroller.scrollTop / ROW)]!.id;
+    view.act(() => view.current.scrollHandlers.onScroll());
+    const visibleAfterStep = view.current.windowedMessages.filter(isVisible);
+    expect(visibleAfterStep[Math.floor(scroller.scrollTop / ROW)]!.id).toBe(readingNearTop);
+    expect(view.current.laterCount).toBe(0);
+    expect(readingId).toBeTruthy();
+
+    // More hidden tool steps arrive while reading up the page: scrollTop stays anchored and laterCount remains 0.
+    const anchoredTop = scroller.scrollTop;
+    for (let extra = 90; extra < 160; extra++) {
+      thread = [...thread, { id: `h${extra}`, role: "bot", hidden: true }];
+      view.rerender({ messages: thread, isRowVisible: isVisible });
+    }
+    expect(scroller.scrollTop).toBe(anchoredTop);
+    expect(view.current.laterCount).toBe(0);
+  });
+
+  it("does not oscillate on short non-scrollable transcripts when scroll fires without scroll room", () => {
+    heightOf = (row) => (isVisible(row) ? 20 : 0);
+    const thread: VisibilityRow[] = [
+      ...Array.from({ length: 10 }, (_, i) => ({ id: `v${i}`, role: "bot" as const })),
+      ...Array.from({ length: 85 }, (_, i) => ({ id: `h${i}`, role: "bot" as const, hidden: true })),
+    ];
+    const view = mount({ messages: thread, isRowVisible: isVisible });
+    expect(scroller.scrollHeight).toBeLessThan(scroller.clientHeight);
+    view.act(() => view.current.scrollHandlers.onWheel({ deltaY: -40 } as never));
+    view.act(() => view.current.scrollHandlers.onScroll());
+    expect(view.current.laterCount).toBe(0);
+    expect(view.current.hiddenCount).toBe(0);
+  });
+
+  it("keeps the anchor and fresh indices when messages append or prepend before a deferred transition step commits", () => {
+    heightOf = () => ROW;
+    // Case A: urgent append caps the tail while an auto-earlier transition is still pending.
+    const viewAppend = mount({ messages: rows(400) });
+    viewAppend.act(() => viewAppend.current.scrollHandlers.onWheel({ deltaY: -40 } as never));
+    // Widen to TRANSCRIPT_WINDOW_MAX first so a new appended message triggers capWindowEnd in render.
+    for (let steps = 0; viewAppend.current.windowedMessages.length < TRANSCRIPT_WINDOW_MAX && steps < 10; steps++) {
+      scroller.scrollTop = 900;
+      viewAppend.act(() => viewAppend.current.scrollHandlers.onScroll());
+      scroller.scrollTop = 100;
+      viewAppend.act(() => viewAppend.current.scrollHandlers.onScroll());
+    }
+    expect(viewAppend.current.windowedMessages).toHaveLength(TRANSCRIPT_WINDOW_MAX);
+    expect(viewAppend.current.laterCount).toBe(0);
+
+    // Move near top edge with deferred transitions so stepWindow(windowEarlier, true) stays uncommitted.
+    scroller.scrollTop = 900;
+    viewAppend.act(() => viewAppend.current.scrollHandlers.onScroll());
+    react.runtime.deferTransitions = true;
+    scroller.scrollTop = 150;
+    const readingBeforeAppend = viewAppend.current.windowedMessages[Math.floor(scroller.scrollTop / ROW)]!.id;
+    viewAppend.act(() => viewAppend.current.scrollHandlers.onScroll());
+    expect(react.runtime.transitions).toHaveLength(1);
+
+    // Concurrent streaming append arrives before the transition flushes, changing `end` synchronously via capWindowEnd.
+    viewAppend.rerender({ messages: [...rows(400), { id: "live-1" }, { id: "live-2" }] });
+    expect(viewAppend.current.laterCount).toBe(2);
+
+    // Flush the deferred transition: the reader's row must remain anchored (no full-page jump) and later steps stay unlocked.
+    viewAppend.flushTransitions();
+    expect(viewAppend.current.windowedMessages[Math.floor(scroller.scrollTop / ROW)]!.id).toBe(readingBeforeAppend);
+    const hiddenAfterFirstStep = viewAppend.current.hiddenCount;
+    react.runtime.deferTransitions = false;
+    scroller.scrollTop = 900;
+    viewAppend.act(() => viewAppend.current.scrollHandlers.onScroll());
+    scroller.scrollTop = 100;
+    viewAppend.act(() => viewAppend.current.scrollHandlers.onScroll());
+    expect(viewAppend.current.hiddenCount).toBeLessThan(hiddenAfterFirstStep);
+
+    // Case B: older history prepends before a deferred auto-earlier transition flushes.
+    viewAppend.unmount();
+    react.runtime.slots = [];
+    scroller = new Scroller();
+    const base = rows(300, 100);
+    const viewPrepend = mount({ messages: base });
+    viewPrepend.act(() => viewPrepend.current.scrollHandlers.onWheel({ deltaY: -40 } as never));
+    scroller.scrollTop = 900;
+    viewPrepend.act(() => viewPrepend.current.scrollHandlers.onScroll());
+
+    react.runtime.deferTransitions = true;
+    scroller.scrollTop = 150;
+    const readingBeforePrepend = viewPrepend.current.windowedMessages[Math.floor(scroller.scrollTop / ROW)]!.id;
+    const startIdBeforePrepend = viewPrepend.current.windowedMessages[0]!.id;
+    viewPrepend.act(() => viewPrepend.current.scrollHandlers.onScroll());
+    expect(react.runtime.transitions).toHaveLength(1);
+
+    // Prepend 50 older rows (m50..m99) before the deferred transition runs.
+    const prepended = [...rows(50, 50), ...base];
+    viewPrepend.rerender({ messages: prepended });
+    expect(viewPrepend.current.windowedMessages[0]!.id).toBe(startIdBeforePrepend);
+    expect(viewPrepend.current.windowedMessages[Math.floor(scroller.scrollTop / ROW)]!.id).toBe(readingBeforePrepend);
+
+    // Flushing the transition must step relative to post-prepend indices (not regress to stale pre-prepend indices).
+    viewPrepend.flushTransitions();
+    expect(viewPrepend.current.windowedMessages[Math.floor(scroller.scrollTop / ROW)]!.id).toBe(readingBeforePrepend);
+    const startIndexAfter = prepended.findIndex((r) => r.id === viewPrepend.current.windowedMessages[0]!.id);
+    const startIndexBefore = prepended.findIndex((r) => r.id === startIdBeforePrepend);
+    expect(startIndexAfter).toBe(startIndexBefore - TRANSCRIPT_WINDOW_STEP);
+  });
+
+  it("converges finite window bounds when toggling Simple and Advanced mode under StrictMode double-render", () => {
+    const showAll = () => true;
+    const thread: VisibilityRow[] = [
+      ...Array.from({ length: 260 }, (_, i) => ({ id: `v${i}`, role: i % 2 === 0 ? "user" as const : "bot" as const })),
+      ...Array.from({ length: 100 }, (_, i) => ({ id: `h${i}`, role: "bot" as const, hidden: true })),
+    ];
+    react.runtime.strictDoubleRender = true;
+    heightOf = () => ROW;
+    const view = mount({ messages: thread, isRowVisible: showAll });
+
+    // Scroll up in Advanced mode until `end !== null` cuts off only the trailing tool-step rows.
+    view.act(() => view.current.scrollHandlers.onWheel({ deltaY: -40 } as never));
+    for (let steps = 0; view.current.laterCount === 0 && steps < 10; steps++) {
+      scroller.scrollTop = 900;
+      view.act(() => view.current.scrollHandlers.onScroll());
+      scroller.scrollTop = 100;
+      view.act(() => view.current.scrollHandlers.onScroll());
+    }
+    expect(view.current.laterCount).toBeGreaterThan(0);
+
+    // Toggle to Simple mode under StrictMode double-render: trailing hidden rows must re-open to laterCount = 0.
+    heightOf = (row) => (isVisible(row) ? ROW : 0);
+    view.rerender({ messages: thread, isRowVisible: isVisible });
+    expect(view.current.laterCount).toBe(0);
+
+    // Toggle back to Advanced mode under StrictMode double-render: exposed trailing rows must cap cleanly again.
+    heightOf = () => ROW;
+    view.rerender({ messages: thread, isRowVisible: showAll });
+    expect(view.current.windowedMessages.length).toBeLessThanOrEqual(TRANSCRIPT_WINDOW_MAX);
+    expect(view.current.laterCount).toBeGreaterThan(0);
   });
 });
