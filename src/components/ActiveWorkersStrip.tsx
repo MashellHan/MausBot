@@ -185,6 +185,26 @@ function WorkerRow({
   );
 }
 
+export function workersHeading(workers: readonly ActiveWorkerItem[]): string {
+  const working = workers.filter((w) => w.state === "working").length;
+  const waiting = workers.filter((w) => w.state === "waiting").length;
+  const queued = workers.filter((w) => w.state === "queued").length;
+
+  if (workers.length === 1) {
+    if (working === 1) return t("chat.workers.headingOne");
+    if (waiting === 1) return t("chat.workers.headingOneWaiting");
+    return t("chat.workers.headingOneQueued");
+  }
+  if (working === workers.length) {
+    return t("chat.workers.heading", { count: working });
+  }
+  const parts: string[] = [];
+  if (working > 0) parts.push(t("chat.workers.countRunning", { count: working }));
+  if (waiting > 0) parts.push(t("chat.workers.countWaiting", { count: waiting }));
+  if (queued > 0) parts.push(t("chat.workers.countQueued", { count: queued }));
+  return parts.join(" · ");
+}
+
 export function ActiveWorkersStrip({
   botId,
   threadId,
@@ -199,9 +219,7 @@ export function ActiveWorkersStrip({
     sameActiveWorkers,
   );
   if (workers.length === 0) return null;
-  const heading = workers.length === 1
-    ? t("chat.workers.headingOne")
-    : t("chat.workers.heading", { count: workers.length });
+  const heading = workersHeading(workers);
   return (
     <section
       data-active-workers-strip={threadId}

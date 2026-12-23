@@ -52,7 +52,7 @@ import { stopNoticeDue, useStoppedAt } from "@/lib/stop-turn";
 import { THIS_COMPUTER_NOT_READY } from "../../shared/your-computer";
 import { BotAvatar } from "./Avatar";
 import { TurnPresence } from "./TurnPresence";
-import { ActiveWorkersStrip } from "./ActiveWorkersStrip";
+import { ActiveWorkersStrip, selectActiveWorkers } from "./ActiveWorkersStrip";
 import { showToolCallsEnabled, skillAuthoringEnabled } from "@/lib/feature-flags";
 import { stateForBot } from "@/lib/mascot";
 import { peerLine, peerRequest } from "@/lib/peer-message"; import { PeerMessagesContext } from "./PeerExchange"; import { earlierAnswers, fixLines } from "@/lib/check-rounds";
@@ -618,7 +618,8 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
       setPopping((current) => current === messageId ? null : current);
     }, 520);
   }, [lastMessage?.id, lastMessage?.role, lastMessage?.kind]);
-  const teammatesWorking = !advanced && !bot.busy && Boolean(bot.waitingForTeammates);
+  const hasActiveWorkers = useStoreSelector((s) => selectActiveWorkers(s.bots, bot.id, bot.threadId).length > 0);
+  const teammatesWorking = !advanced && !bot.busy && Boolean(bot.waitingForTeammates) && !hasActiveWorkers;
   const presenceVisible = waiting || popping !== null || teammatesWorking, sharedRun = useSharedRun(bot, advanced, now.pack);
   const lastShownRow = windowedMessages.findLast((message) => !quietRow(message, showToolCalls));
   const presenceUnderBubble = useHasLiveReply(bot.threadId) || Boolean(lastShownRow && isBotTextRow(lastShownRow, bot.id));
