@@ -1,0 +1,184 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Bot, Task } from "@/state/store";
+import type { RuntimeEvent } from "../../shared/runtime-events";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const fixture = vi.hoisted(() => ({
+  bots: [] as Bot[],
+  dispatched: [] as unknown[],
+  apiCalls: [] as Array<{ path: string; init?: RequestInit }>,
+  opened: [] as unknown[],
+}));
+
+vi.mock("@/state/store-select", async (importOriginal) => (await import("@/testing/plain-store-select")).plainStoreSelect(await importOriginal()));
+vi.mock("@/state/store-ref", () => ({ useStoreRef: () => ({ dispatch: (action: unknown) => fixture.dispatched.push(action), state: () => ({ bots: fixture.bots }) }) }));
+vi.mock("@/lib/thread-preferences", () => ({ useShowThreads: () => true }));
+vi.mock("@/state/store", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/state/store")>();
+  return {
+    ...original,
+    api: (path: string, init?: RequestInit) => {
+      fixture.apiCalls.push({ path, init });
+      return Promise.resolve({ ok: true });
+    },
+    openThread: (_dispatch: unknown, target: unknown) => {
+      fixture.opened.push(target);
+    },
+    useStore: () => ({
+      state: { ...original.initialState, bots: fixture.bots },
+      dispatch: (action: unknown) => fixture.dispatched.push(action),
+    }),
+  };
+});
+
+const { ActiveWorkersStrip, selectActiveWorkers } = await import("./ActiveWorkersStrip");
+const { noteTurnEvent, resetTurnLive } = await import("@/state/turn-status");
+
+let host: HTMLDivElement;
+let root: Root;
+
+const makeTask = (over: Partial<Task>): Task => ({
+  threadId: "t-1",
+  title: "Task",
+  createdAt: 1,
+  ...over,
+});
+
+const makeBot = (id: string, name: string, tasks: Task[]): Bot => ({
+  id,
+  name,
+  threadId: tasks[0]?.threadId ?? "main",
+  title: "",
+  description: "",
+  color: "green",
+  notifications: true,
+  unread: false,
+  modelSelection: { instanceId: "antigravity", model: "gemini-4-neon" },
+  messages: [],
+  tasks,
+});
+
+beforeEach(() => {
+  resetTurnLive();
+  fixture.bots = [];
+  fixture.dispatched = [];
+  fixture.apiCalls = [];
+  fixture.opened = [];
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+describe("ActiveWorkersStrip", () => {
+  it("lists multiple parallel worker threads with live step-plan progress, expand, open and per-worker stop", async () => {
+    const parent = makeBot("b1", "Goutui", [
+      makeTask({ threadId: "main", title: "Main chat", busy: false }),
+      makeTask({
+        threadId: "w-1",
+        title: "Auth Dashboard",
+        busy: true,
+        activity: "working",
+        handoff: { id: "assign-1", state: "working", at: 10 },
+        openedBy: { botId: "b1", name: "Goutui", threadId: "main", kind: "work", at: 10 },
+      }),
+      makeTask({
+        threadId: "w-2",
+        title: "Guangxi Photos",
+        busy: true,
+        activity: "working",
+        openedBy: { botId: "b1", name: "Goutui", parentThreadId: "main", at: 20 },
+      }),
+      makeTask({
+        threadId: "w-done",
+        title: "Old finished",
+        busy: false,
+        activity: "idle",
+        openedBy: { botId: "b1", name: "Goutui", threadId: "main", at: 5 },
+      }),
+    ]);
+    const helper = makeBot("b2", "Designer", [
+      makeTask({
+        threadId: "w-3",
+        title: "Poster layout",
+        busy: false,
+        handoff: { id: "assign-3", state: "claimed", at: 30 },
+        openedBy: { botId: "b1", name: "Goutui", threadId: "main", kind: "work", at: 30 },
+      }),
+    ]);
+    fixture.bots = [parent, helper];
+
+    expect(selectActiveWorkers(fixture.bots, "b1", "main").map((w) => w.threadId)).toEqual(["w-1", "w-2", "w-3"]);
+
+    act(() => {
+      noteTurnEvent({
+        eventId: "e1",
+        provider: "harness",
+        threadId: "w-1",
+        turnId: "t1",
+        createdAt: new Date().toISOString(),
+        type: "turn.progress",
+        activity: "tool",
+        plan: [
+          { label: "Create GitHub repo", status: "completed" },
+          { label: "Build dashboard", activeLabel: "Building dashboard", status: "in_progress" },
+          { label: "Verify mobile auth", status: "pending" },
+        ],
+      } as RuntimeEvent);
+      noteTurnEvent({
+        eventId: "e2",
+        provider: "harness",
+        threadId: "w-2",
+        turnId: "t2",
+        createdAt: new Date().toISOString(),
+        type: "turn.progress",
+        activity: "tool",
+        plan: [
+          { label: "Search Xiaohongshu", status: "in_progress" },
+          { label: "Review Guangxi photos", status: "pending" },
+        ],
+      } as RuntimeEvent);
+    });
+
+    act(() => root.render(createElement(ActiveWorkersStrip, { botId: "b1", threadId: "main" })));
+
+    expect(host.textContent).toContain("3 tasks running in parallel");
+    expect(host.querySelector('[data-active-worker-status="w-1"]')?.textContent).toBe("Building dashboard (2/3)");
+    expect(host.querySelector('[data-active-worker-status="w-2"]')?.textContent).toBe("Search Xiaohongshu (1/2)");
+    expect(host.querySelector('[data-active-worker="w-3"]')?.textContent).toContain("Designer · Poster layout");
+
+    // Expand worker 1's full plan checklist.
+    act(() => host.querySelector<HTMLButtonElement>('[data-active-worker-toggle="w-1"]')?.click());
+    expect(host.querySelector('[data-active-worker-plan="w-1"]')?.textContent).toContain("Create GitHub repo");
+    expect(host.querySelector('[data-active-worker-plan="w-1"]')?.textContent).toContain("Verify mobile auth");
+
+    // Click worker 2 opens its thread.
+    act(() => host.querySelector<HTMLButtonElement>('[data-active-worker-open="w-2"]')?.click());
+    expect(fixture.opened).toEqual([{ botId: "b1", threadId: "w-2" }]);
+
+    // Stop worker 1 calls handoff stop; stop worker 2 calls interrupt.
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-active-worker-stop="w-1"]')?.click();
+      host.querySelector<HTMLButtonElement>('[data-active-worker-stop="w-2"]')?.click();
+      await Promise.resolve();
+    });
+    expect(fixture.apiCalls).toEqual([
+      { path: "/api/threads/main/job/assign-1/stop", init: { method: "POST" } },
+      { path: "/api/bots/b1/interrupt", init: { method: "POST", body: JSON.stringify({ threadId: "w-2" }) } },
+    ]);
+  });
+
+  it("renders nothing when no active child workers belong to this thread", () => {
+    fixture.bots = [makeBot("b1", "Goutui", [makeTask({ threadId: "main", title: "Main" })])];
+    act(() => root.render(createElement(ActiveWorkersStrip, { botId: "b1", threadId: "main" })));
+    expect(host.querySelector("[data-active-workers-strip]")).toBeNull();
+  });
+});

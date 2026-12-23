@@ -337,6 +337,7 @@ export interface Bot extends DefaultBotFields, Pick<WireBot, "mascotFaceColor" |
   recordBrowserSteps?: boolean;
   memoryUpkeep?: boolean; memoryLearnAboutMe?: boolean;
   cacheKeepWarm?: boolean | null; maxThreads?: number | null;
+  routerMode?: boolean;
   helperModel?: boolean; checkWork?: import("../../shared/check-work").CheckWork | null;
   mcpServers?: string[] | null;
   browserProfile?: string | null;
