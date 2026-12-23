@@ -149,6 +149,7 @@ mac:
     - from: dist-native/duckdb/darwin-${arch}/node_modules
       to: duckdb/node_modules
   extendInfo:
+    NSLocationWhenInUseUsageDescription: MausBot shares this Mac’s location with the bot you approve for one request.
     NSMicrophoneUsageDescription: MausBot uses the microphone for voice dictation into the composer.
     NSSpeechRecognitionUsageDescription: MausBot transcribes your voice on-device to type messages for you.
     NSAccessibilityUsageDescription: MausBot uses Accessibility when you let a bot control this Mac.
