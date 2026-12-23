@@ -1,4 +1,4 @@
-// Standing prompt for a bot opted into Fast-path Router + Worker mode on its own direct conversation.
+// Standing prompt for Fast-path Router + Worker mode on a bot's direct main conversation (enabled by default).
 // Child worker threads, rooms, routines and teammate hand-offs never receive this prompt, so workers execute
 // their briefs directly without recursively spawning more workers.
 
