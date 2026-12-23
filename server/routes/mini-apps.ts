@@ -19,6 +19,7 @@ import { MiniApps, MINI_APPS_OWNER, miniAppDocRefs, type MiniAppActor, type Mini
 import { MiniAppAutoUpdater } from "../mini-apps/auto-updater.ts";
 import { MiniAppKvStore } from "../mini-apps/kv.ts";
 import { KnowledgeBaseVaultStore } from "../mini-apps/knowledge-base-vault.ts";
+import { SignpostHostBridge, type SignpostBridgeRunner } from "../mini-apps/signpost-bridge.ts";
 import { MiniAppActionBridge, type MiniAppActionHandlers } from "../mini-apps/actions.ts";
 import { applicationDatabase, withApplicationWrite } from "../message-db.ts";
 import type { MiniAppReleaseSource } from "../mini-apps/release-source.ts";
@@ -46,7 +47,7 @@ import { PASS, type RouteHandler } from "./table.ts";
 
 const ROOT = "/api/mini-apps";
 const REPORT_SOURCE = `${ROOT}/report-source`;
-const APP_PATH = /^\/api\/mini-apps\/([0-9a-f-]{36})(?:\/(state|query|query-batch|dashboard|publish|grants|rollback|archive|update|auto-update|publish-release|agent-md|kv|action|vault))?$/;
+const APP_PATH = /^\/api\/mini-apps\/([0-9a-f-]{36})(?:\/(state|query|query-batch|dashboard|publish|grants|rollback|archive|update|auto-update|publish-release|agent-md|kv|action|vault|signpost))?$/;
 const HONGGUO_ACTION = /^\/api\/mini-apps\/([0-9a-f-]{36})\/hongguo\/(catalog|series|playback|history|preferences)$/;
 const HONGGUO_MEDIA = /^\/api\/mini-apps\/([0-9a-f-]{36})\/hongguo\/media\/([A-Za-z0-9_-]{1,256})$/;
 const HONGGUO_COVER = /^\/api\/mini-apps\/([0-9a-f-]{36})\/hongguo\/cover$/;
@@ -73,6 +74,8 @@ interface MiniAppRouteDeps {
   roleConfiguration?: LocalDashboardProviders["configuration"];
   actionHandlers?: MiniAppActionHandlers;
   vaultDir?: string;
+  signpostLocalDir?: string;
+  signpostRunner?: SignpostBridgeRunner;
 }
 
 export function createMiniAppRouteHandlers(input: Omit<MiniAppRouteDeps, "apps" | "reports"> & {
@@ -154,6 +157,12 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
   const covers = new HongguoCovers();
   const kvStore = new MiniAppKvStore({ database: () => applicationDatabase(), write: withApplicationWrite });
   const vaultStore = deps.vaultDir ? new KnowledgeBaseVaultStore(deps.vaultDir, { database: () => applicationDatabase() }) : null;
+  const signpostBridge = new SignpostHostBridge({
+    localDir: deps.signpostLocalDir,
+    dbAccess: { database: () => applicationDatabase() },
+    data: deps.data,
+    runner: deps.signpostRunner,
+  });
   const actionBridge = new MiniAppActionBridge(
     { database: () => applicationDatabase(), write: withApplicationWrite },
     deps.actionHandlers ?? {},
@@ -464,6 +473,15 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
             throw appFailure(400, "Pass filePath to delete a knowledge-base document.");
           }
           return json(res, 200, vaultStore.deleteDoc(owner, id, vaultBody.filePath));
+        }
+        throw appFailure(405, "Method not allowed.");
+      }
+      if (action === "signpost") {
+        assertOwner();
+        if (method === "GET") return json(res, 200, await signpostBridge.snapshot(owner, id));
+        if (method === "POST") {
+          const signpostBody: unknown = await readBody(req, 32_768);
+          return json(res, 200, await signpostBridge.run(owner, id, signpostBody));
         }
         throw appFailure(405, "Method not allowed.");
       }

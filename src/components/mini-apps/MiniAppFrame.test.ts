@@ -1532,6 +1532,74 @@ describe("persistent Mini App frame", () => {
     }
   });
 
+  it("injects window.mausApp.signpost only for active signpost Mini Apps and forwards snapshot/run with structured errors", async () => {
+    const signpostDoc: MiniAppDocument = {
+      ...document,
+      app: { ...app, id: "sp-app-id", slug: "signpost", title: "Signpost" },
+      bindings: [],
+    };
+    const signpostState: MiniAppState = { ...state, appId: "sp-app-id", data: [] };
+
+    expect(miniAppFrameDocument(document, false).srcdoc).toContain("if (false) {\n    base.signpost = Object.freeze(");
+    expect(miniAppFrameDocument(signpostDoc, false).srcdoc).toContain("if (true) {\n    base.signpost = Object.freeze(");
+    expect(miniAppFrameDocument({ ...signpostDoc, app: { ...signpostDoc.app, status: "archived" } }, false).srcdoc)
+      .toContain("if (false) {\n    base.signpost = Object.freeze(");
+
+    const onRevoked = vi.fn();
+    const mount = mountMiniAppFrame({ container, document: signpostDoc, state: signpostState, onRevoked });
+    const view = mount.iframe.contentWindow!;
+    const posted = vi.spyOn(view, "postMessage").mockImplementation(() => {});
+
+    try {
+      const dispatch = (data: unknown, origin = "null") =>
+        window.dispatchEvent(new MessageEvent("message", { source: view as unknown as MessageEventSource, origin, data }));
+
+      dispatch({ mausMiniApp: 1, type: "signpost-snapshot", id: "sp-bad-origin" }, "https://evil.invalid");
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "sp-bad-origin")).toBe(true));
+      expect(fixture.api).not.toHaveBeenCalled();
+
+      fixture.api.mockResolvedValueOnce({ rows: [{ row_key: "github:catalog" }], service: { online: false } });
+      dispatch({ mausMiniApp: 1, type: "signpost-snapshot", id: "sp-snap" });
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "sp-snap")).toBe(true));
+      expect(fixture.api).toHaveBeenCalledWith("/api/mini-apps/sp-app-id/signpost", { method: "GET", timeoutMs: 30_000 });
+      expect(posted.mock.calls.find(([m]) => (m as { id?: string }).id === "sp-snap")?.[0]).toEqual({
+        mausMiniApp: 1,
+        type: "signpost-result",
+        id: "sp-snap",
+        result: { rows: [{ row_key: "github:catalog" }], service: { online: false } },
+      });
+
+      fixture.api.mockResolvedValueOnce({ ok: true, op: "probe-local-cli", probes: [] });
+      dispatch({ mausMiniApp: 1, type: "signpost-run", id: "sp-run", payload: { op: "probe-local-cli", platform: "github" } });
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "sp-run")).toBe(true));
+      expect(fixture.api).toHaveBeenCalledWith("/api/mini-apps/sp-app-id/signpost", {
+        method: "POST",
+        body: JSON.stringify({ op: "probe-local-cli", platform: "github" }),
+        timeoutMs: 30_000,
+      });
+
+      fixture.api.mockRejectedValueOnce(new ApiError("Refused secret", 400, { code: "signpost_secret_forbidden" }));
+      dispatch({ mausMiniApp: 1, type: "signpost-run", id: "sp-err", payload: { op: "sync" } });
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "sp-err")).toBe(true));
+      expect(onRevoked).not.toHaveBeenCalled();
+      expect(posted.mock.calls.find(([m]) => (m as { id?: string }).id === "sp-err")?.[0]).toEqual({
+        mausMiniApp: 1,
+        type: "signpost-result",
+        id: "sp-err",
+        error: "Refused secret",
+        code: "signpost_secret_forbidden",
+        status: 400,
+      });
+
+      fixture.api.mockRejectedValueOnce(new ApiError("Forbidden", 403, { code: "signpost_owner_only" }));
+      dispatch({ mausMiniApp: 1, type: "signpost-snapshot", id: "sp-denied" });
+      await vi.waitFor(() => expect(posted.mock.calls.some(([m]) => (m as { id?: string }).id === "sp-denied")).toBe(true));
+      expect(onRevoked).toHaveBeenCalledTimes(1);
+    } finally {
+      mount.retire();
+    }
+  });
+
   it("bridges trusted external anchor clicks in active custom local Mini Apps without double-opening or intercepting unsafe links", async () => {
     const customDoc: MiniAppDocument = {
       ...document,
