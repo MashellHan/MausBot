@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import type { MiniAppDataBinding } from "../../shared/mini-app-data.ts";
 import { quoteIdentifier } from "../data/sql-identifiers.ts";
 import type { DataEngine } from "../data/types.ts";
+import { augmentedPath } from "../env-path.ts";
 import { MINI_APPS_OWNER, ensureMiniApps, type MiniAppActor } from "./registry.ts";
 import {
   NUMERIC_DASHBOARD_COLUMNS,
@@ -71,6 +72,19 @@ function sqlLiteral(value: string | number): string {
   return `'${value.replace(/'/g, "''")}'`;
 }
 
+export function buildSignpostChildEnv(
+  command: string,
+  baseEnv: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+  // Packaged Electron utility processes expose the Electron Helper as process.execPath and
+  // inherit a bare LaunchServices PATH on macOS, so Node children need ELECTRON_RUN_AS_NODE=1
+  // and all children need augmentedPath() to locate user-installed CLIs (gh, az, gcloud).
+  const env: NodeJS.ProcessEnv = { ...baseEnv, PATH: augmentedPath() };
+  if (command === process.execPath) env.ELECTRON_RUN_AS_NODE = "1";
+  else delete env.ELECTRON_RUN_AS_NODE;
+  return env;
+}
+
 export function createDefaultSignpostRunner(): SignpostBridgeRunner {
   return {
     async execFile(command, args, options = {}) {
@@ -79,7 +93,7 @@ export function createDefaultSignpostRunner(): SignpostBridgeRunner {
           timeout: options.timeoutMs ?? CLI_TIMEOUT_MS,
           maxBuffer: MAX_CLI_BUFFER_BYTES,
           cwd: options.cwd,
-          env: process.env,
+          env: buildSignpostChildEnv(command),
           shell: false,
           windowsHide: true,
         });
@@ -106,7 +120,7 @@ export function createDefaultSignpostRunner(): SignpostBridgeRunner {
         cwd,
         detached: true,
         stdio: "ignore",
-        env: process.env,
+        env: buildSignpostChildEnv(process.execPath),
         shell: false,
         windowsHide: true,
       });
@@ -137,12 +151,13 @@ export function createDefaultSignpostRunner(): SignpostBridgeRunner {
 
     async openBrowserUrl(url) {
       if (process.platform === "darwin") {
+        const openEnv = buildSignpostChildEnv("open");
         try {
-          await execFileAsync("open", ["-a", "Microsoft Edge", url], { timeout: 5_000, shell: false });
+          await execFileAsync("open", ["-a", "Microsoft Edge", url], { timeout: 5_000, env: openEnv, shell: false });
           return { opened: true, launcher: "Microsoft Edge" };
         } catch {
           try {
-            await execFileAsync("open", [url], { timeout: 5_000, shell: false });
+            await execFileAsync("open", [url], { timeout: 5_000, env: openEnv, shell: false });
             return { opened: true, launcher: "default" };
           } catch {
             return { opened: false };
@@ -152,7 +167,7 @@ export function createDefaultSignpostRunner(): SignpostBridgeRunner {
       const cmd = process.platform === "win32" ? "cmd" : "xdg-open";
       const args = process.platform === "win32" ? ["/c", "start", "", url] : [url];
       try {
-        await execFileAsync(cmd, args, { timeout: 5_000, shell: false });
+        await execFileAsync(cmd, args, { timeout: 5_000, env: buildSignpostChildEnv(cmd), shell: false });
         return { opened: true, launcher: cmd };
       } catch {
         return { opened: false };

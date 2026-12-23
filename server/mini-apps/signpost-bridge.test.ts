@@ -1,14 +1,17 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { augmentedPath } from "../env-path.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { ensureMiniApps, MINI_APPS_OWNER, type MiniAppActor } from "./registry.ts";
 import {
   SIGNPOST_CONSOLE_BASE_URL,
   SIGNPOST_DASHBOARD_COLUMNS,
   SignpostHostBridge,
+  buildSignpostChildEnv,
+  createDefaultSignpostRunner,
   parseDashboardTsv,
   parseSignpostPostRequest,
   sanitizeSignpostHint,
@@ -475,5 +478,52 @@ describe("SignpostHostBridge operations", () => {
     expect(spawnDetachedServe).toHaveBeenCalledTimes(1);
     expect(openBrowserUrl).toHaveBeenCalledWith("http://127.0.0.1:4389/approve/task_abc1");
     expect(consoleRes).toMatchObject({ ok: true, started: true, online: true, opened: true, url: "http://127.0.0.1:4389/approve/task_abc1" });
+  });
+
+  it("default runner passes ELECTRON_RUN_AS_NODE=1 for process.execPath and augmentedPath() for all child processes", async () => {
+    const expectedPath = augmentedPath();
+
+    const nodeEnv = buildSignpostChildEnv(process.execPath, { PATH: "/usr/bin" });
+    expect(nodeEnv.ELECTRON_RUN_AS_NODE).toBe("1");
+    expect(nodeEnv.PATH).toBe(expectedPath);
+
+    const cliEnv = buildSignpostChildEnv("gh", { PATH: "/usr/bin", ELECTRON_RUN_AS_NODE: "1" });
+    expect(cliEnv.ELECTRON_RUN_AS_NODE).toBeUndefined();
+    expect(cliEnv.PATH).toBe(expectedPath);
+
+    const runner = createDefaultSignpostRunner();
+    const execOut = await runner.execFile(
+      process.execPath,
+      ["-e", "process.stdout.write(JSON.stringify({ runAsNode: process.env.ELECTRON_RUN_AS_NODE, path: process.env.PATH }))"],
+      { cwd: tempDir, timeoutMs: 5_000 },
+    );
+    expect(execOut.ok).toBe(true);
+    expect(JSON.parse(execOut.stdout)).toEqual({ runAsNode: "1", path: expectedPath });
+
+    const outFile = join(tempDir, "detached-serve-env.json");
+    const fakeCliPath = join(tempDir, "fake-cli.mjs");
+    writeFileSync(
+      fakeCliPath,
+      `import { writeFileSync } from "node:fs";
+writeFileSync(${JSON.stringify(outFile)}, JSON.stringify({
+  args: process.argv.slice(2),
+  runAsNode: process.env.ELECTRON_RUN_AS_NODE,
+  path: process.env.PATH,
+}));
+`,
+      "utf8",
+    );
+    runner.spawnDetachedServe(fakeCliPath, tempDir);
+
+    const deadline = Date.now() + 5_000;
+    while (!existsSync(outFile) && Date.now() < deadline) {
+      await runner.sleep(50);
+    }
+    expect(existsSync(outFile)).toBe(true);
+    expect(JSON.parse(readFileSync(outFile, "utf8"))).toEqual({
+      args: ["serve", "--host", "127.0.0.1", "--port", "4389"],
+      runAsNode: "1",
+      path: expectedPath,
+    });
   });
 });
