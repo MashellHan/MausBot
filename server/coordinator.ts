@@ -59,6 +59,7 @@ export interface HandoffView {
   kind: "work" | "assignment";
   origin?: WorkOrigin;
   restarts: number;
+  recovering?: true;
   restart?: "rerun" | "cut" | "teammates";
   /** work: do it; consult: answer, act on nothing; notify: one-way. */
   mode: Mode;
@@ -77,6 +78,8 @@ export interface HandoffView {
   cards?: string[];
   continuation?: { note: string; handoffPath?: string; count: number };
   goalRunId?: string;
+  /** The original message of a direct person request, assigned by the host. */
+  sourceMessageId?: string;
 }
 
 export interface BeginTurnRequest {
@@ -87,6 +90,8 @@ export interface BeginTurnRequest {
   opener?: HandoffOpener;
   origin?: WorkOrigin;
   goalRunId?: string;
+  /** The original message of a direct person request, assigned by the host. */
+  sourceMessageId?: string;
 }
 
 /** `cap` continues the same node in place (a step cap, a seat it could not get); `cards` parks it on the person. */
@@ -104,6 +109,7 @@ export interface HostTurnResult {
   /** The host's stall watchdog stopped the turn, including a room turn a stall ended during setup, before it had an
    * outcome: it failed as `stalled`, not as a provider error. */
   stalled?: boolean;
+  cleanEngineExit?: boolean;
   /** A failed turn's cause in the system's own words and the engine's stop reason, apart from anything the bot said. */
   failure?: { text: string; stopReason?: string | null; usageLimit?: UsageLimitStop };
 }
