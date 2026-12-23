@@ -404,6 +404,48 @@ describe("persistent Mini Apps", () => {
     expect(unrelated.app.shippedTemplateKind).toBeNull();
   });
 
+  it("grants requireGithubActivity to active ai-daily custom apps while rejecting bots, other slugs, archived, privileged, or spoofed releases", async () => {
+    const { apps } = fixture();
+    const aiDaily = await apps.publish(bot(), publication({ slug: "ai-daily", requestKey: "ai-daily-1", bindings: [binding] }));
+    expect(apps.requireGithubActivity(owner, aiDaily.app.id, 1).id).toBe(aiDaily.app.id);
+    expect(() => apps.requireGithubActivity(bot(), aiDaily.app.id, 1)).toThrow("Only the workspace owner");
+
+    // Matching mashellhan.ai-daily release is allowed; spoofed release packageId is rejected.
+    const db = applicationDatabase();
+    const setRelease = db.prepare("UPDATE mini_apps SET release_provenance = ? WHERE id = ?");
+    const validRelease = {
+      packageId: "mashellhan.ai-daily",
+      appVersion: "1.0.0",
+      sourceCommit: "a".repeat(40),
+      tag: "mini-app/ai-daily/v1.0.0",
+      requires: [],
+      htmlSha256: "b".repeat(64),
+      htmlBytes: 128,
+      queriesSha256: "c".repeat(64),
+      queriesBytes: 64,
+    };
+    setRelease.run(JSON.stringify(validRelease), aiDaily.app.id);
+    expect(apps.requireGithubActivity(owner, aiDaily.app.id, 1).id).toBe(aiDaily.app.id);
+
+    setRelease.run(JSON.stringify({ ...validRelease, packageId: "mashellhan.other" }), aiDaily.app.id);
+    expect(() => apps.requireGithubActivity(owner, aiDaily.app.id, 1)).toThrow("no GitHub Activity media grant");
+
+    setRelease.run(null, aiDaily.app.id);
+    apps.archive(owner, aiDaily.app.id, { requestKey: "archive-ai-daily", expectedRevision: 1 });
+    expect(() => apps.requireGithubActivity(owner, aiDaily.app.id, 2)).toThrow("archived");
+
+    const otherCustom = await apps.publish(owner, publication({ slug: "custom-digest", requestKey: "other-custom" }));
+    expect(() => apps.requireGithubActivity(owner, otherCustom.app.id, 1)).toThrow("no GitHub Activity media grant");
+
+    const dash = await apps.publish(owner, publication({ slug: "ai-daily-dash", requestKey: "ai-daily-dash", bindings: [], dashboardKind: "usage" }));
+    setRelease.run(JSON.stringify(validRelease), dash.app.id);
+    expect(() => apps.requireGithubActivity(owner, dash.app.id, 1)).toThrow("no GitHub Activity media grant");
+
+    const native = await apps.publish(owner, publication({ slug: "ai-daily-native", requestKey: "ai-daily-native", bindings: [], nativeKind: "hongguo" }));
+    setRelease.run(JSON.stringify(validRelease), native.app.id);
+    expect(() => apps.requireGithubActivity(owner, native.app.id, 1)).toThrow("no GitHub Activity media grant");
+  });
+
   it("keeps native dashboards unbound even when an update omits its grant", async () => {
     const { apps, data } = fixture();
     await expect(apps.publish(owner, publication({ dashboardKind: "agent-team" }))).rejects.toMatchObject({ status: 400 });

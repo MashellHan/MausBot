@@ -8,7 +8,7 @@ import { miniAppExtensionRegistry } from "./extensions/registry";
 import "./extensions/bridge-builtin";
 import { isEligibleGithubActivityDocument } from "./github-activity-host";
 import { HONGGUO_FRAME_SDK_SOURCE } from "./hongguo-frame-sdk";
-import type { MiniAppSite } from "./mini-app-site";
+import { normalizeManagedMiniAppSites, type MiniAppSite } from "./mini-app-site";
 
 export const MINI_APP_CSP = [
   "default-src 'none'",
@@ -47,7 +47,7 @@ const DEFAULT_ACTIONS_META: MiniAppSdkActionsMeta = {
 function buildMiniAppSdkSource(
   githubActivity: boolean,
   managedRelease: boolean,
-  site: MiniAppSite | undefined,
+  sites: readonly MiniAppSite[],
   hongguo: boolean,
   roleEditor: boolean,
   actionsMeta: MiniAppSdkActionsMeta = DEFAULT_ACTIONS_META,
@@ -62,7 +62,7 @@ function buildMiniAppSdkSource(
   var selectionListeners = new Set();
   var githubViewListeners = new Set();
   var siteListeners = new Set();
-  var siteTarget = ${JSON.stringify(site ?? null)};
+  var siteTargets = ${JSON.stringify(sites)};
   var createdBlobUrls = new Set();
   var currentHostSelection = null;
   var currentHostGithubView = null;
@@ -236,7 +236,7 @@ function buildMiniAppSdkSource(
         createdBlobUrls.add(blobUrl);
         mediaAnswer.resolve({ blobUrl: blobUrl, mimeType: message.mimeType, sha256: message.sha256 });
       }
-    } else if (message.type === "site-status" && siteTarget && message.site === siteTarget) {
+    } else if (message.type === "site-status" && siteTargets.length > 0 && siteTargets.indexOf(message.site) >= 0) {
       siteListeners.forEach(function (listener) {
         listener({ site: message.site, opening: message.opening, phase: message.phase });
       });
@@ -531,10 +531,10 @@ function buildMiniAppSdkSource(
       });
     };
   }
-  if (siteTarget) {
+  if (siteTargets.length > 0) {
     base.site = Object.freeze({
       show: function (target, viewport, options) {
-        if (target !== siteTarget) return Promise.reject(new Error("This site is unavailable."));
+        if (siteTargets.indexOf(target) < 0) return Promise.reject(new Error("This site is unavailable."));
         var message = { mausMiniApp: 1, type: "site-show", site: target, viewport: viewport };
         if (target !== "mojo-poetry") {
           message.opening = options && options.opening;
@@ -650,7 +650,7 @@ export function isCustomLocalMiniApp(app: Pick<MiniAppDocument["app"], "dashboar
   return !app.dashboardIdentity && !app.nativeIdentity && !app.shippedTemplateKind;
 }
 
-export function miniAppFrameDocument(document: MiniAppDocument, desktopOpenerAvailable: boolean, scope: { site?: MiniAppSite; hongguo?: boolean; roleEditor?: boolean } = {}): AppDocument {
+export function miniAppFrameDocument(document: MiniAppDocument, desktopOpenerAvailable: boolean, scope: { site?: MiniAppSite; sites?: readonly MiniAppSite[]; hongguo?: boolean; roleEditor?: boolean } = {}): AppDocument {
   const managedRelease = document.app.status === "active" && Boolean((document.app as { release?: unknown }).release);
   const customLocal = isCustomLocalMiniApp(document.app);
   const capabilities = customLocal
@@ -670,7 +670,8 @@ export function miniAppFrameDocument(document: MiniAppDocument, desktopOpenerAva
     })),
   };
   const vaultEnabled = document.app.status === "active" && document.app.slug === "knowledge-base";
-  const sdk = buildMiniAppSdkSource(isEligibleGithubActivityDocument(document), managedRelease, scope.site, scope.hongguo === true, scope.roleEditor === true, actionsMeta, vaultEnabled);
+  const allowedSites = normalizeManagedMiniAppSites(scope);
+  const sdk = buildMiniAppSdkSource(isEligibleGithubActivityDocument(document), managedRelease, allowedSites, scope.hongguo === true, scope.roleEditor === true, actionsMeta, vaultEnabled);
   const bridgeScripts = miniAppExtensionRegistry.documentScripts({ document })
     .map((script) => `<script>${script}</script>`)
     .join("");
