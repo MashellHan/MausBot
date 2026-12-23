@@ -3,6 +3,7 @@ import { ArrowUpRight, Search, X } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { productName } from "@/lib/brand";
 import { HELP_CENTER_URL } from "@/lib/app-links";
+import { imeComposing } from "@/lib/send-key";
 import { SettingsTag } from "../SettingsPrimitives";
 import { keySection, type KeyEntry } from "../keys/key-catalog";
 import type { SettingsPlace } from "./settings-context";
@@ -26,8 +27,10 @@ export function SettingsSearchField({ query, onQuery, onClose, onFirst }: {
         value={query}
         onChange={(event) => onQuery(event.target.value)}
         onKeyDown={(event) => {
+          if (imeComposing(event.nativeEvent)) return;
           if (event.key === "ArrowDown") { event.preventDefault(); onFirst(); return; }
           if (event.key !== "Escape") return;
+          event.preventDefault();
           event.stopPropagation();
           if (query) onQuery("");
           else onClose();
