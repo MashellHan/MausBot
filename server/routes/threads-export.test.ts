@@ -125,7 +125,7 @@ describe("GET /api/threads/:id/export", () => {
     store.appendMessage(bot.threadId, {
       role: "user",
       kind: "text",
-      sender: { key: "ada@example.com", name: "Ada" },
+      sender: { id: "ada", name: "Ada" },
       text: [
         `Use ${apiKey}, ${bearer}, and ${jwt}.`,
         "```ts",
@@ -159,7 +159,7 @@ describe("GET /api/threads/:id/export", () => {
       role: "bot",
       kind: "secret",
       secret: {
-        target: "custom",
+        target: "customSecret",
         label: `API Key (${secretCardVal})`,
         description: `Enter ${secretCardVal}`,
         placeholder: secretCardVal,
