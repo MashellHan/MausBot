@@ -1,10 +1,12 @@
+import { channel } from "node:diagnostics_channel";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { cardOwner, McpOAuthError, McpOAuthManager, mcpCallbackOrigin, mcpClientMetadataAnswer, mcpClientMetadataDocument, mcpClientMetadataUrl, mcpOAuthRedirectUri, type McpSignInPhase, type McpSignInStatus, withMcpSignIn, withoutPendingSignIn } from "./mcp-oauth.ts";
+import { cardOwner, McpOAuthError, McpOAuthManager, mcpCallbackOrigin, mcpClientMetadataAnswer, mcpClientMetadataDocument, mcpClientMetadataUrl, mcpOAuthRedirectUri, neverSent, postForm, type McpSignInPhase, type McpSignInStatus, withMcpSignIn, withoutPendingSignIn } from "./mcp-oauth.ts";
 import type { McpOAuthClientConfig } from "./mcp-registry.ts";
 import { startFakeHttpMcp, type FakeHttpMcp } from "./testing/fake-http-mcp-server.ts";
 import { startFakeOAuth, type FakeOAuth, type FakeOAuthOptions } from "./testing/fake-oauth-server.ts";
@@ -1175,5 +1177,55 @@ describe("mcpCallbackOrigin", () => {
     expect(mcpCallbackOrigin("http://192.168.1.5:3000", [])).toBeNull();
     expect(mcpCallbackOrigin(null, ["http://me.example", "https://me.example/omb", "https://user:pw@me.example", "not a url"])).toBeNull();
     expect(mcpCallbackOrigin(null, [])).toBeNull();
+  });
+});
+
+describe("a token request that never left", () => {
+  const timedOut = () => Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
+  const failure = (fetchImpl: typeof fetch) => postForm("https://auth.example/token", { grant_type: "refresh_token" }, undefined, undefined, fetchImpl)
+    .then(() => { throw new Error("expected the request to fail"); }, (error: unknown) => error);
+
+  it("counts a request whose headers were never written as never sent", async () => {
+    const error = await failure(async () => {
+      channel("undici:request:create").publish({ request: {} });
+      throw timedOut();
+    });
+    expect(neverSent(error)).toBe(true);
+  });
+
+  it("keeps a request whose headers were written as maybe sent", async () => {
+    const error = await failure(async () => {
+      const request = {};
+      channel("undici:request:create").publish({ request });
+      channel("undici:client:sendHeaders").publish({ request });
+      throw timedOut();
+    });
+    expect(neverSent(error)).toBe(false);
+  });
+
+  it("keeps a failure it saw no request for as maybe sent", async () => {
+    expect(neverSent(await failure(async () => { throw timedOut(); }))).toBe(false);
+  });
+
+  it("sees the headers Node's own fetch writes", async () => {
+    const server = createServer((request) => request.socket.destroy());
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const created = new Set<unknown>();
+    const written = new Set<unknown>();
+    const onCreate = (message: unknown) => { created.add((message as { request: unknown }).request); };
+    const onWrite = (message: unknown) => { written.add((message as { request: unknown }).request); };
+    channel("undici:request:create").subscribe(onCreate);
+    channel("undici:client:sendHeaders").subscribe(onWrite);
+    try {
+      const { port } = server.address() as AddressInfo;
+      const error = await postForm(`http://127.0.0.1:${port}/token`, { grant_type: "refresh_token" }).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(Error);
+      expect([...created].some((request) => written.has(request))).toBe(true);
+      expect(neverSent(error)).toBe(false);
+    } finally {
+      channel("undici:request:create").unsubscribe(onCreate);
+      channel("undici:client:sendHeaders").unsubscribe(onWrite);
+      server.close();
+    }
   });
 });
