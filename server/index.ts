@@ -4584,7 +4584,8 @@ const DEFAULT_PAGE = 50;
 function guardedRequestSnapshot(botId: string, threadId: string, sendId: string) {
   if (!store.taskByThread(botId, threadId)) throw requestConflict("No such conversation for this bot");
   return buildGuardedRequestSnapshot(store.messagesFor(threadId), store.activeLeaf(threadId), sendId,
-    () => ({ owner: directRequestOwners.get(threadId), busy: threadBusy(botId, threadId) }), () => directRootPending(threadId));
+    () => ({ owner: directRequestOwners.get(threadId), busy: threadBusy(botId, threadId) }), () => directRootPending(threadId),
+    (message) => wireMessage(threadId, message));
 }
 
 function settleTrackedRequest(threadId: string, incoming: ReadonlySet<string> = new Set()): void {
@@ -4593,7 +4594,8 @@ function settleTrackedRequest(threadId: string, incoming: ReadonlySet<string> = 
   const receiptId = owner?.reportAnchor?.messageId ?? owner?.messageId;
   if (!owner || !receiptId || owner.stopped || !bot || threadBusy(bot.id, threadId) || coordinator.parkedDirect(threadId)) return;
   const newest = owner.reportAnchor ? coordinator.node(owner.reportAnchor.nodeId) : coordinator.newestRoot(threadId, owner.generations);
-  const completion = trackedRequestCompletion(store.activePath(threadId), incoming, owner, newest);
+  const excluded = new Set([...incoming, ...queuedSteerRowIds(threadId)]);
+  const completion = trackedRequestCompletion(store.activePath(threadId), excluded, owner, newest);
   if (!completion) return;
   const { source, terminal, messages } = completion;
   store.patchMessage(threadId, source.id, { requestPending: false }); if (source.id === owner.messageId) savedSteps.requestSettled({ botId: bot.id, threadId, request: source, reply: terminal, after: messages, generations: owner.generations, automated: !personRequest(owner) });

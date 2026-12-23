@@ -14,6 +14,7 @@ export function buildGuardedRequestSnapshot(
   transcript: Message[], activeLeafId: string | null, sendId: string, current: () => {
     owner?: RequestTurn & { generation: string }; busy: boolean;
   }, pending: () => boolean,
+  formatMessage: (message: Message) => Message | Record<string, unknown> = (message) => slimMessage(message),
 ) {
   const messages = guardedRequestPath(transcript, activeLeafId, sendId);
   const { owner, busy } = current();
@@ -33,7 +34,7 @@ export function buildGuardedRequestSnapshot(
     phase: untracked ? "untracked" : waiting ? "waiting" : busy ? "working" : "settled",
     activeTurnId: busy ? owner?.turnId ?? null : null,
     executionId: owner?.generation ?? null,
-    messages: messages.map((message) => slimMessage(message)),
+    messages: messages.map((message) => formatMessage(message)),
   };
   if (Buffer.byteLength(JSON.stringify(snapshot), "utf8") > 1024 * 1024) {
     throw Object.assign(new Error("Open this request in the workspace; its transcript exceeds the response limit"), { status: 413 });
