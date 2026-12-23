@@ -12,10 +12,11 @@ import { usageSummary } from "@/lib/chat-usage-summary";
 import { writeComputerPanelView } from "@/lib/computer-panel-view";
 import {
   copyTranscriptToClipboard,
+  downloadJsonTranscript,
   downloadMarkdownTranscript,
   slugifyTranscriptFilename,
 } from "@/lib/export-transcript";
-import { conversationTranscript } from "@/lib/conversation-transcript";
+import { conversationTranscript, type TranscriptFormat } from "@/lib/conversation-transcript";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { formatModelDisplay } from "@/lib/model-display";
@@ -122,7 +123,16 @@ export function useChatMoreItems(
   const hasMessages = messages.length > 0;
   const contextAction = useContextAction();
   const atFreshStart = messages.at(-1)?.compaction?.fresh === true;
-  const transcript = () => conversationTranscript({ threadId: bot.threadId, hasMore: bot.hasMore, activeLeafId: bot.activeLeafId, title: bot.name, messages, botName: bot.name, isGroup: false });
+  const transcript = (format: TranscriptFormat = "markdown") => conversationTranscript({ threadId: bot.threadId, hasMore: bot.hasMore, activeLeafId: bot.activeLeafId, title: bot.name, messages, botName: bot.name, isGroup: false, format });
+  const downloadTranscript = (format: TranscriptFormat) => {
+    const content = transcript(format);
+    const save = (text: string) => (format === "json" ? downloadJsonTranscript : downloadMarkdownTranscript)(
+      slugifyTranscriptFilename(bot.name, new Date(), format === "json" ? "json" : "md"),
+      text,
+    );
+    if (typeof content === "string") save(content);
+    else void content.then(save).catch((cause) => dispatch({ type: "error", message: cause instanceof Error ? cause.message : String(cause) }));
+  };
   const side = useConversationSide(profile);
   const threads = showThreads && !remotePwa ? [] : orderedThreadList((side ? tasksOfSide(profile, side) : profile.tasks ?? []).filter((task) => !task.routineRunId));
   const openTask = profile.tasks?.find((task) => task.threadId === bot.threadId);
@@ -277,12 +287,14 @@ export function useChatMoreItems(
       label: t("chat.export.download"),
       icon: <Download size={16} />,
       disabled: !hasMessages,
-      onSelect: () => {
-        const content = transcript();
-        const save = (markdown: string) => downloadMarkdownTranscript(slugifyTranscriptFilename(bot.name), markdown);
-        if (typeof content === "string") save(content);
-        else void content.then(save).catch((cause) => dispatch({ type: "error", message: cause instanceof Error ? cause.message : String(cause) }));
-      },
+      onSelect: () => downloadTranscript("markdown"),
+    },
+    {
+      key: "download-json",
+      label: t("chat.export.downloadJson"),
+      icon: <Download size={16} />,
+      disabled: !hasMessages,
+      onSelect: () => downloadTranscript("json"),
     },
     ...(usage ? [{
       key: "usage",
@@ -401,12 +413,12 @@ export function ChatMoreMenu({
   return <RoundChatMoreMenu key={bot.threadId} bot={bot} phoneHeader={phoneHeader} extraItems={extraItems} />;
 }
 
-export const EXPORT_ITEMS = ["copy", "download"];
+export const EXPORT_ITEMS = ["copy", "download", "download-json"];
 /** Asks the bot to make a shareable template of itself. */
 export const TEMPLATE_ITEM = "as-template";
 
 /** The bot panel's round Share button: on a team who has access, with copying or downloading this conversation under
- * the ⋯ of its header; anywhere else a menu of those two. */
+ * the ⋯ of its header; anywhere else a menu of those items. */
 export function ChatShareMenu({ bot, className, textOnly = false }: { bot: Bot; className: string; textOnly?: boolean }): JSX.Element {
   return useTeamName() ? <ShareBotButton bot={bot} className={className} headerMenu={<ExportMore key={bot.threadId} bot={bot} />} textOnly={textOnly} />
     : <ShareMenu key={bot.threadId} bot={bot} className={className} textOnly={textOnly} />;
@@ -417,7 +429,16 @@ export function ChatShareMenu({ bot, className, textOnly = false }: { bot: Bot; 
 const exportItems = (items: SidebarMenuItem[]): SidebarMenuItem[] => [
   ...items.filter((item) => item.key === TEMPLATE_ITEM).map((item) => ({ ...item, separatorBefore: false })),
   ...items.filter((item) => EXPORT_ITEMS.includes(item.key)).map((item, index) => ({
-    ...item, heading: undefined, separatorBefore: index === 0, label: t(item.key === "copy" ? "chat.export.copyConversation" : "chat.export.downloadConversation"),
+    ...item,
+    heading: undefined,
+    separatorBefore: index === 0,
+    label: t(
+      item.key === "copy"
+        ? "chat.export.copyConversation"
+        : item.key === "download-json"
+          ? "chat.export.downloadJsonConversation"
+          : "chat.export.downloadConversation",
+    ),
   })),
 ];
 
