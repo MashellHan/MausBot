@@ -289,8 +289,8 @@ export class RuntimeRouter {
     return this.#afterCall ? this.#afterCall(session, spec, annotated) : annotated;
   }
 
-  previewFrame<T>(session: string, capture: () => Promise<T>, spec: { command: string; args?: readonly string[] }): Promise<T | { png: string; format: "jpeg" }> {
-    return chromeTarget(session, spec) ? this.#chrome.service.previewFrame(session) : this.#old.previewFrame(session, capture);
+  previewFrame<T>(session: string, capture: () => Promise<T>, spec: { command: string; args?: readonly string[] }, audience?: "room"): Promise<T | { png: string; format: "jpeg" }> {
+    return chromeTarget(session, spec) ? this.#chrome.service.previewFrame(session, audience) : this.#old.previewFrame(session, capture, audience);
   }
 
   withSecretInput<T extends { ok: boolean; text: string; held?: { url: string; ms: number } }>(session: string, spec: Spec, fn: () => Promise<T>, ctx?: StepContext): Promise<T> {

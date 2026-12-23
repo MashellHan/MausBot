@@ -26,7 +26,7 @@ afterEach(async () => {
   }
 });
 
-function fixture(options: { owner?: boolean; ownerRefusal?: TurnOwnerRefusal; guest?: boolean; group?: boolean; window?: boolean; savedStepsHere?: boolean; pinFailureId?: string; patchRefusal?: () => string | null; chosen?: string[]; engineGate?: Promise<void> } = {}) {
+function fixture(options: { owner?: boolean; afterPeer?: boolean; automated?: boolean; ownerRefusal?: TurnOwnerRefusal; guest?: boolean; group?: boolean; window?: boolean; savedStepsHere?: boolean; pinFailureId?: string; patchRefusal?: () => string | null; chosen?: string[]; engineGate?: Promise<void> } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "app-settings-"));
   dirs.push(dataDir);
   const bots: BotRecord[] = [
@@ -142,8 +142,10 @@ function fixture(options: { owner?: boolean; ownerRefusal?: TurnOwnerRefusal; gu
   const host = createAppSettings({
     store: store as never, dataDir, entries, holdMs: 1_000,
     turnOwner: () => (options.owner === false ? null : "owner"),
+    ownerAfterPeer: () => options.afterPeer === true,
     ownerRefusal: () => (options.owner === false ? (options.ownerRefusal ?? null) : null),
     guestDriven: () => options.guest === true,
+    automated: () => options.automated === true,
     requestCredential: async (_bot, _threadId, body) => { credentialCards.push(body); return { status: 201, body: { messageId: "secret-1", label: "OpenAI API key" } }; },
     connectorThread: () => ({ group: options.group ? { id: "g", name: "Room" } as never : undefined }),
     activeGroupTurnForBot: () => null,
@@ -227,6 +229,23 @@ describe("reads", () => {
     expect(saved).toEqual([]);
     expect(pinCalls).toEqual([]);
     expect(helperCalls).toEqual([]);
+  });
+
+  it("allows only ordinary settings writes after a verified owner returns from a teammate report", async () => {
+    const returned = { owner: false, ownerRefusal: "someone-else" as const, afterPeer: true };
+    const { host, turn, set, saved, credentialCards, engineCalls } = fixture(returned);
+    expect((await set("engines", JSON.stringify({ kind: "ollama", url: "http://127.0.0.1:11434" }))).status).toBe(403);
+    expect(engineCalls).toEqual([]);
+    expect((await set("general.language", "de")).status).toBe(200);
+    expect(saved).toEqual([{ language: "de" }]);
+    expect((await set("keys.openaiApiKey")).status).toBe(403);
+    expect(credentialCards).toEqual([]);
+    expect((await host.handle({ action: "show_card", card: "ai-sign-in" }, turn)).status).toBe(403);
+    for (const options of [{ guest: true }, { automated: true }, { group: true }, { afterPeer: false }, { ownerRefusal: "memory-changed" as const }]) {
+      const denied = fixture({ ...returned, ...options });
+      expect((await denied.set("general.language", "de")).status).toBe(403);
+      expect(denied.saved).toEqual([]);
+    }
   });
 
   it("blocks every settings action in non-owner and guest turns without revealing read access", async () => {

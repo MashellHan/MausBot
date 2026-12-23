@@ -6,7 +6,7 @@ vi.mock("./notification-preferences", () => ({
   finishedNotificationsEnabled: () => sounds.finished,
 }));
 
-import { setLocale } from "./i18n";
+import { setLocale, t } from "./i18n";
 import {
   buildNotificationOptions,
   isPageAttended,
@@ -190,6 +190,20 @@ describe("on the desktop app, where main shows the banner so its click outlives 
       title: frame.title, body: frame.body, tag: "openmausbot:bot-1", silent: false, picture: "/api/attachments/face.png", botId: "bot-1", threadId: "thread-1",
     });
     expect(notices).toHaveLength(0);
+  });
+
+  it("offers the translated denial only on the original approval banner", () => {
+    installNotification("granted");
+    const show = vi.fn(async (_note: object) => true);
+    vi.stubGlobal("window", { ogb: { desktopNotifications: { show, onDeny: vi.fn() } } });
+    const denial = { threadId: frame.threadId, requestId: "req", messageId: "card" };
+    const approval: NotifyFrame = { ...frame, kind: "approval", denial };
+    showNotification(approval, vi.fn());
+    showNotification({ ...approval, threadId: "inbox" }, vi.fn());
+    showNotification({ ...approval, kind: "question" }, vi.fn());
+    expect(show.mock.calls[0][0]).toMatchObject({ denial: { ...denial, label: t("approval.action.deny") } });
+    expect(show.mock.calls[1][0]).not.toHaveProperty("denial");
+    expect(show.mock.calls[2][0]).not.toHaveProperty("denial");
   });
 
   it("hands main the same plain line for an older Markdown body", async () => {
