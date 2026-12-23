@@ -113,7 +113,8 @@ function inputItems(message: OpenAIChatMessage, replay: ResponseItem[] | undefin
   ];
 }
 
-/** `store: false` keeps a turn on OpenAI's side no longer than Chat Completions would, and returns reasoning encrypted.
+/** `store: false` keeps a turn on OpenAI's side no longer than Chat Completions would, and `include` asks OpenAI to
+ * return `reasoning.encrypted_content` so stateless multi-round tool calls can replay reasoning items in context.
  * Omitting `strict` would let Responses rewrite each tool's schema into strict mode, where optional arguments become
  * required; Chat Completions is non-strict, and the tools validate against their own schemas. */
 export function responsesRequest(input: {
@@ -131,6 +132,7 @@ export function responsesRequest(input: {
     model: input.model,
     stream: true,
     store: false,
+    include: ["reasoning.encrypted_content"],
     ...(instructions ? { instructions } : {}),
     input: input.messages.flatMap((message) => inputItems(message, input.replay(message))),
     ...(input.summaries || typeof input.effort === "string" ? { reasoning: {

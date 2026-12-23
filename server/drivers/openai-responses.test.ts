@@ -55,12 +55,20 @@ const done = (item: unknown, outputIndex = 0) => ({ type: "response.output_item.
 function answer(response: ServerResponse, text = "All done.") {
   events(response, [created, textDelta(text), done(messageItem(text)), completed([messageItem(text)])]);
 }
-function reasonedCall(response: ServerResponse) {
-  const reasoning = reasoningItem();
+function reasonedCall(response: ServerResponse, includeEncrypted = true) {
+  const reasoning = includeEncrypted
+    ? reasoningItem()
+    : { id: "rs_1", type: "reasoning", summary: [{ type: "summary_text", text: "Thinking it over." }], status: "completed" };
   const call = callItem();
   events(response, [
     created,
-    { type: "response.output_item.added", output_index: 0, item: { ...reasoning, encrypted_content: "sealed-rs_1-partial", status: "in_progress" } },
+    {
+      type: "response.output_item.added",
+      output_index: 0,
+      item: includeEncrypted
+        ? { ...reasoning, encrypted_content: "sealed-rs_1-partial", status: "in_progress" }
+        : { ...reasoning, status: "in_progress" },
+    },
     { type: "response.reasoning_summary_text.delta", item_id: "rs_1", output_index: 0, summary_index: 0, delta: "Thinking it over." },
     done(reasoning, 0),
     { type: "response.output_item.added", output_index: 1, item: { ...call, arguments: "", status: "in_progress" } },
@@ -217,7 +225,7 @@ describe("the Responses request", () => {
       ],
     });
     expect(body).toEqual({
-      model: MODEL, stream: true, store: false, instructions: "Be brief.",
+      model: MODEL, stream: true, store: false, include: ["reasoning.encrypted_content"], instructions: "Be brief.",
       reasoning: { summary: "auto" },
       tools: [{ type: "function", name: "audit_write", description: "Writes", parameters: { type: "object" }, strict: false }],
       input: [
@@ -458,9 +466,12 @@ describe("tool rounds over Responses", () => {
   it("replays every output item of the round and stores nothing upstream", async () => {
     const f = await fixture((call, response, nth) => {
       if (call.path.endsWith("/chat/completions")) return reject(response, 400, refusalOf(MODEL));
-      if (nth === 2) return reasonedCall(response);
+      const requestedEncrypted = Array.isArray(call.body.include) && call.body.include.includes("reasoning.encrypted_content");
+      if (nth === 2) return reasonedCall(response, requestedEncrypted);
       if (nth === 3) {
-        const second = reasoningItem("rs_2");
+        const second = requestedEncrypted
+          ? reasoningItem("rs_2")
+          : { id: "rs_2", type: "reasoning", summary: [{ type: "summary_text", text: "Thinking it over." }], status: "completed" };
         const preamble = messageItem("Checking once more.", "msg_2", "commentary");
         const call2 = callItem("audit_write", '{"name":"second"}', "call_2", "fc_2");
         return events(response, [done(second, 0), textDelta("Checking once more.", "msg_2"), done(preamble, 1), done(call2, 2), completed([second, preamble, call2])]);
@@ -472,7 +483,7 @@ describe("tool rounds over Responses", () => {
     expect(f.calls).toHaveLength(4);
     const [, first, second, third] = f.calls;
     for (const call of [first!, second!, third!]) {
-      expect(call.body).toMatchObject({ store: false, stream: true, model: MODEL });
+      expect(call.body).toMatchObject({ store: false, stream: true, model: MODEL, include: ["reasoning.encrypted_content"] });
       expect(call.body).not.toHaveProperty("previous_response_id");
       expect(call.body).not.toHaveProperty("reasoning_effort");
       expect(call.body).not.toHaveProperty("messages");
