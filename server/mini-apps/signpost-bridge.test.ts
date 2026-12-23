@@ -204,6 +204,10 @@ describe("SignpostHostBridge security & validation", () => {
     })).toThrow(/sensitive credential value/i);
     expect(() => parseSignpostPostRequest({ op: "check", connectionId: "conn; rm -rf /" }))
       .toThrow(/Invalid Signpost request/i);
+    expect(() => parseSignpostPostRequest({ op: "disable", connectionId: "conn-1", note: "--demo" }))
+      .toThrow(/Invalid Signpost request/i);
+    expect(() => parseSignpostPostRequest({ op: "connect", platform: "github", adapter: "manual", label: "--data-dir=/tmp" }))
+      .toThrow(/Invalid Signpost request/i);
     expect(() => parseSignpostPostRequest({ op: "approve", taskId: "task_1" }))
       .toThrow(/Invalid Signpost request/i);
     expect(() => parseSignpostPostRequest({ op: "ensure-console", path: "https://evil.example/steal" }))
@@ -231,6 +235,12 @@ describe("SignpostHostBridge security & validation", () => {
     await expect(bridge.snapshot(OWNER, "00000000-0000-4000-8000-000000000003")).rejects.toMatchObject({ status: 409 });
     await expect(bridge.snapshot(OWNER, "00000000-0000-4000-8000-000000000004")).rejects.toMatchObject({ status: 403 });
     expect(runner.calls).toEqual([]);
+
+    const missingDir = join(tempDir, "missing-secret-host-path");
+    const missingBridge = new SignpostHostBridge({ localDir: missingDir, dbAccess: { database: () => db }, runner });
+    await expect(missingBridge.snapshot(OWNER, "00000000-0000-4000-8000-000000000001"))
+      .rejects.toSatisfy((err: { status?: number; code?: string; message?: string }) =>
+        err.status === 503 && err.code === "signpost_cli_missing" && !String(err.message).includes(missingDir));
   });
 
   it("sanitizes emails and tokens in hints and parses 17-column TSV strictly", () => {

@@ -1202,7 +1202,7 @@ describe("paired PWA bridge access on Mini App routes", () => {
       tailnetServedOrigin: () => "https://mac.tailnet.ts.net",
       signpostLocalDir: cliDir,
       signpostRunner: {
-        execFile: async (command, args) => {
+        execFile: async (command: string, args: string[]) => {
           if (command === "gh" && args[0] === "auth") return { ok: true, code: 0, stdout: "ok", stderr: "" };
           if (command === "gh" && args[0] === "api") return { ok: true, code: 0, stdout: "MashellHan\n", stderr: "" };
           if (args[1] === "status") return { ok: true, code: 0, stdout: JSON.stringify({ source: "offline", mode: "local", updatedAt: "2026-12-23T10:00:00.000Z", connectionCount: 0, taskCount: 0, openAlertCount: 0 }), stderr: "" };
@@ -1248,6 +1248,8 @@ describe("paired PWA bridge access on Mini App routes", () => {
         scopes: ["client"],
         session: {
           id: "pwa-sp",
+          tokenHash: "hash-sp",
+          label: "PWA",
           pwa: true,
           scopes: ["client"],
           createdAt: 1,

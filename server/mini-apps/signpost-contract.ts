@@ -1,10 +1,12 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { z } from "zod";
 import { redactSecretsInText } from "../../shared/redact.ts";
 import { isSecretName } from "../redact.ts";
 import { appFailure } from "./validation.ts";
 
 export const SIGNPOST_MINI_APP_SLUG = "signpost";
-export const SIGNPOST_DEFAULT_LOCAL_DIR = "/Users/mengxionghan/workspace/signpost-local";
+export const SIGNPOST_DEFAULT_LOCAL_DIR = join(homedir(), "workspace", "signpost-local");
 export const SIGNPOST_CONSOLE_BASE_URL = "http://127.0.0.1:4389";
 export const SIGNPOST_DASHBOARD_SCHEMA = "main";
 export const SIGNPOST_DASHBOARD_TABLE = "signpost_dashboard_v1";
@@ -41,7 +43,7 @@ export const NUMERIC_DASHBOARD_COLUMNS = new Set<string>([
 const PLATFORM_ID_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 const CONNECTION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{1,127}$/;
 const NOTIFICATION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{1,127}$/;
-const SAFE_SHORT_TEXT_RE = /^[^\r\n\0]{1,160}$/;
+const SAFE_SHORT_TEXT_RE = /^(?!-)[^\r\n\0]{1,160}$/;
 const SAFE_LOGIN_RE = /^[A-Za-z0-9][A-Za-z0-9._@-]{0,127}$/;
 const SAFE_REPO_RE = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 const SAFE_SUBJECT_RE = /^[A-Za-z0-9][A-Za-z0-9_.:/@-]{2,159}$/;

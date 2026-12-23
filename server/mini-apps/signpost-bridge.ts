@@ -80,6 +80,7 @@ export function createDefaultSignpostRunner(): SignpostBridgeRunner {
           maxBuffer: MAX_CLI_BUFFER_BYTES,
           cwd: options.cwd,
           env: process.env,
+          shell: false,
           windowsHide: true,
         });
         return { ok: true, code: 0, stdout: String(stdout ?? ""), stderr: String(stderr ?? "") };
@@ -106,6 +107,7 @@ export function createDefaultSignpostRunner(): SignpostBridgeRunner {
         detached: true,
         stdio: "ignore",
         env: process.env,
+        shell: false,
         windowsHide: true,
       });
       child.unref();
@@ -136,11 +138,11 @@ export function createDefaultSignpostRunner(): SignpostBridgeRunner {
     async openBrowserUrl(url) {
       if (process.platform === "darwin") {
         try {
-          await execFileAsync("open", ["-a", "Microsoft Edge", url], { timeout: 5_000 });
+          await execFileAsync("open", ["-a", "Microsoft Edge", url], { timeout: 5_000, shell: false });
           return { opened: true, launcher: "Microsoft Edge" };
         } catch {
           try {
-            await execFileAsync("open", [url], { timeout: 5_000 });
+            await execFileAsync("open", [url], { timeout: 5_000, shell: false });
             return { opened: true, launcher: "default" };
           } catch {
             return { opened: false };
@@ -150,7 +152,7 @@ export function createDefaultSignpostRunner(): SignpostBridgeRunner {
       const cmd = process.platform === "win32" ? "cmd" : "xdg-open";
       const args = process.platform === "win32" ? ["/c", "start", "", url] : [url];
       try {
-        await execFileAsync(cmd, args, { timeout: 5_000 });
+        await execFileAsync(cmd, args, { timeout: 5_000, shell: false });
         return { opened: true, launcher: cmd };
       } catch {
         return { opened: false };
@@ -231,7 +233,7 @@ export class SignpostHostBridge {
 
   private assertCliInstalled(): void {
     if (!existsSync(this.cliPath)) {
-      throw appFailure(503, `Signpost local CLI was not found at ${this.cliPath}.`, "signpost_cli_missing");
+      throw appFailure(503, "Signpost local CLI is not installed on this computer.", "signpost_cli_missing");
     }
   }
 

@@ -42,6 +42,7 @@ export function handleVaultFrameMessage(options: {
   }
   const vaultUrl = `/api/mini-apps/${encodeURIComponent(document.app.id)}/vault`;
   const onError = (err: unknown, fallback: string) => {
+    if (!isActive()) return;
     if (err instanceof ApiError && (err.status === 401 || err.status === 403)) onRevoked();
     reply(undefined, err instanceof Error ? err.message : fallback);
   };
