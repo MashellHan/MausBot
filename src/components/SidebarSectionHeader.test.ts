@@ -237,11 +237,12 @@ describe("SidebarSectionHeader as a Simple-mode line", () => {
     expect(html.indexOf("data-section-trail")).toBeLessThan(html.indexOf("data-section-mark"));
   });
 
-  it("marks a collapsed line with one dot, the most urgent of waiting, unread and working, and no number", () => {
+  it("keeps working, waiting and unread visible together on a collapsed line", () => {
     const marks = (attention: { waiting: number; unread: number; working: number }) =>
       renderToStaticMarkup(line({ collapsed: true, attention })).match(/data-section-mark="(\w+)"/g) ?? [];
-    expect(marks({ waiting: 1, unread: 2, working: 1 })).toEqual(['data-section-mark="waiting"']);
-    expect(marks({ waiting: 0, unread: 2, working: 1 })).toEqual(['data-section-mark="unread"']);
+    expect(marks({ waiting: 1, unread: 3, working: 1 })).toEqual(['data-section-mark="waiting"', 'data-section-mark="unread"', 'data-section-mark="working"']);
+    expect(marks({ waiting: 1, unread: 0, working: 1 })).toEqual(['data-section-mark="waiting"', 'data-section-mark="working"']);
+    expect(marks({ waiting: 0, unread: 2, working: 1 })).toEqual(['data-section-mark="unread"', 'data-section-mark="working"']);
     expect(marks({ waiting: 0, unread: 0, working: 3 })).toEqual(['data-section-mark="working"']);
     expect(marks({ waiting: 0, unread: 0, working: 0 })).toEqual([]);
     const html = renderToStaticMarkup(line({ collapsed: true, attention: { waiting: 0, unread: 12, working: 0 } }));

@@ -271,23 +271,24 @@ const SECTION_MARK: Record<SectionMark, string> = {
   working: "size-1.5 animate-pulse bg-success motion-reduce:animate-none",
 };
 
-function sectionMark(attention: SidebarSectionAttention | undefined): SectionMark | null {
-  if (!attention) return null;
-  if (attention.waiting > 0) return "waiting";
-  if (attention.unread > 0) return "unread";
-  if (attention.working > 0) return "working";
-  return null;
+function sectionMarks(attention: SidebarSectionAttention | undefined): SectionMark[] {
+  if (!attention) return [];
+  const marks: SectionMark[] = [];
+  if (attention.waiting > 0) marks.push("waiting");
+  if (attention.unread > 0) marks.push("unread");
+  if (attention.working > 0) marks.push("working");
+  return marks;
 }
 
 function SectionAttention({ attention, label, alert }: { attention?: SidebarSectionAttention; label: string; alert?: boolean }) {
-  const mark = alert ? null : sectionMark(attention);
+  const marks = alert ? [] : sectionMarks(attention);
   return (
     <>
-      {mark && (
-        <span aria-hidden="true" title={label} data-section-mark={mark} className="flex size-4 shrink-0 items-center justify-center">
+      {marks.map((mark) => (
+        <span key={mark} aria-hidden="true" title={label} data-section-mark={mark} className="flex size-4 shrink-0 items-center justify-center">
           <span className={cn("rounded-full", SECTION_MARK[mark])} />
         </span>
-      )}
+      ))}
       {label && <span className="sr-only">{label}</span>}
       {alert && (
         <>
