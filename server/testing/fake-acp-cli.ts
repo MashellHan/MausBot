@@ -389,6 +389,7 @@ const dumpEnv = Object.fromEntries(
     "FAKE_ACP_DUMP_PROMPT",
     "TEST_POLICY",
     "OPENCODE_API_KEY",
+    "OPENCODE_CONFIG_CONTENT",
     "OPENCODE_PERMISSION",
     "OPENCODE_DISABLE_AUTOUPDATE",
     "OPENCODE_DISABLE_CLAUDE_CODE_PROMPT",
@@ -467,6 +468,10 @@ if (argv[0] === "exec" && argv.includes("--help")) {
 if (process.env.FAKE_ACP_DUMP) {
   writeDumpAtomic(process.env.FAKE_ACP_DUMP, JSON.stringify(dumpState, null, 2));
 }
+if (argv.includes("--version")) {
+  console.log(process.env.FAKE_ACP_VERSION ?? "fake-acp 1.0.0");
+  process.exit(0);
+}
 if (process.env.FAKE_ACP_LAUNCH_COUNT_FILE) {
   let launches = 0;
   try {
@@ -475,10 +480,6 @@ if (process.env.FAKE_ACP_LAUNCH_COUNT_FILE) {
   try {
     writeFileSync(process.env.FAKE_ACP_LAUNCH_COUNT_FILE, String(launches + 1));
   } catch {}
-}
-if (argv.includes("--version")) {
-  console.log(process.env.FAKE_ACP_VERSION ?? "fake-acp 1.0.0");
-  process.exit(0);
 }
 // Cursor's driver probes `agent status` / `agent models` on the binary it spawns for ACP.
 if (argv[0] === "status" || argv[0] === "whoami") {
