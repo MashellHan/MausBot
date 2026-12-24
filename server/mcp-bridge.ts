@@ -605,7 +605,7 @@ export function runMcpBridge(options: BridgeOptions): void {
     inbound.flush();
     // A final tools/call may still await the gate: close the far end only after it is forwarded,
     // unless a respawn is already underway (avoid waiting up to ~25 s for revival retries on EOF).
-    if (childGone) {
+    if (childGone && !discovery) {
       stopping = true;
       cancelRevive();
       spawningChild?.kill("SIGTERM");
