@@ -175,6 +175,8 @@ it("automatically folds old exchanges while keeping the two latest and the incom
   expect(prompt).toContain("SECOND_EXCHANGE keep verbatim");
   expect(prompt).toContain("THIRD_EXCHANGE correction -5 != 5");
   expect(prompt).toContain("INCOMING do not summarize this request");
+  expect(prompt).toContain("was compacted and is continuing in a fresh engine session");
+  expect(prompt).not.toContain("switched this bot over to you");
   expect(f.turns().at(-1).resumed).toBe(false);
 }), 70_000);
 
