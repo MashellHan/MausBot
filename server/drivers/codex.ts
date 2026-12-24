@@ -71,6 +71,7 @@ import { codexQuestionReply, openAsyncQuestion, type CodexAsk } from "./codex-qu
 import { codexReleaseUpdate, codexUpdateCommand } from "./codex-update.ts";
 export { codexUpdateCommand };
 import { customApprovalParams, namedApprovalParams, permissionProfileUnsupported, withResolvedSandbox, type CodexApprovalParams } from "./codex-approval-config.ts"; import { CodexConnection, codexConfigDigest, codexContractDiff, codexIdentityInputs, codexOwnLoginNow, codexSpawnContract, codexWarmSessions, type CodexIdentityInputs } from "./codex-warm.ts"; import { codexCompactSession } from "./codex-compact.ts"; import { AGENTS_TOOL_TIMEOUT_SECONDS } from "./agents-tool-limit.ts"; import { COMPUTER_PROXY_TIMEOUT_MS } from "../harness-budget.ts";
+import { isEffortLevel } from "../../shared/model-selection.ts";
 import { canUseMcpServer } from "../../shared/tool-scope.ts";
 import { assertToolScopeSupported } from "../../shared/tool-scope-support.ts";
 import { appMountFor, gateServer, mcpStdioServer } from "../mcp-gate-config.ts"; import { OWN_APPS_SERVER } from "../../shared/own-apps.ts";
@@ -304,6 +305,9 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
     const sendTurn = async (turn: SendTurnInput) => {
       if (startupModelRefresh && !routed) await startupRefreshNow(startupModelRefresh);
       turn = { ...turn, toolScope: assertToolScopeSupported(DRIVER_KIND, turn.toolScope) };
+      if (turn.effort !== undefined && !isEffortLevel(turn.effort)) {
+        throw new Error(`Unsupported reasoning effort: ${String(turn.effort)}`);
+      }
       const generation = planGeneration;
       const assertPlanCurrent = () => {
         if (disposed) throw new Error("This provider was removed. Select a connected account and send again.");

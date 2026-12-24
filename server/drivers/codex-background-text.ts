@@ -12,6 +12,7 @@ import type { killCliTree, spawnCli } from "../procs.ts";
 import { refusesModel } from "../quick-model-fallback.ts";
 import { decodeCodexSelection, OFFICIAL_CODEX_PROVIDER } from "./codex-catalog.ts";
 import { codexConfigProviderArgs } from "./codex-config-provider.ts";
+import { codexLaunch } from "./codex-process.ts";
 import { codexToolSurfaceArgs } from "./codex-tool-surface.ts";
 import { codexLocalProviderArgs } from "./local-inject.ts";
 
@@ -145,7 +146,7 @@ export async function runCodexOneShot(input: CodexOneShotInput): Promise<string>
   try {
     return await new Promise<string>((resolve, reject) => {
       const argv = codexBackgroundArgs({ model: input.model, modelProvider: input.modelProvider, providerArgs: input.providerArgs, cwd });
-      const child = input.spawn(input.cli, argv, { cwd, env: input.env, stdio: ["pipe", "pipe", "pipe"], botWork: true });
+      const child = input.spawn(...codexLaunch(input.cli, argv), { cwd, env: input.env, stdio: ["pipe", "pipe", "pipe"], botWork: true });
       const describe = input.describeError ?? ((message: string) => message.slice(0, 400));
       let settled = false;
       let closed = false;
