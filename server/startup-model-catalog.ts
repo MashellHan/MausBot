@@ -18,6 +18,7 @@ export const STARTUP_MODEL_CACHE_FRESH_MS = 6 * 60 * 60_000;
 /** Engines opened since this server started: opening one again means its key or settings just changed. */
 const openedThisRun = new Set<string>();
 const invalidated = new Set<string>();
+const notedCheckedAt = new Map<string, number | null>();
 
 export function startupModelCachePath(instanceId: string): string | null {
   if (!SAFE_INSTANCE_ID.test(instanceId)) return null;
@@ -27,6 +28,7 @@ export function startupModelCachePath(instanceId: string): string | null {
 export function forgetStartupModelCache(instanceId: string): void {
   const path = startupModelCachePath(instanceId);
   if (!path) return;
+  notedCheckedAt.delete(instanceId);
   try { rmSync(path, { force: true }); } catch { invalidated.add(instanceId); }
 }
 
@@ -115,17 +117,55 @@ export function unconfirmedModelCatalog(catalog: ModelCatalog): void {
   unconfirmed.add(catalog);
 }
 
+const failedReads = new WeakSet<ModelCatalog>();
+
+export function modelReadFailed(catalog: ModelCatalog): void {
+  failedReads.add(catalog);
+}
+
+export function modelReadHasFailed(catalog: ModelCatalog): boolean {
+  return failedReads.has(catalog);
+}
+
+export function modelReadIsUnconfirmed(catalog: ModelCatalog): boolean {
+  return unconfirmed.has(catalog);
+}
+
+export function carryModelReadMarks(from: ModelCatalog, to: ModelCatalog): void {
+  if (from === to) return;
+  if (failedReads.has(from)) failedReads.add(to);
+  if (unconfirmed.has(from)) unconfirmed.add(to);
+}
+
+export function carryUnconfirmedModelCatalog(from: ModelCatalog, to: ModelCatalog): ModelCatalog {
+  if (unconfirmed.has(from)) unconfirmed.add(to);
+  return to;
+}
+
 export interface StartupModelCacheEntry {
   catalog: ModelCatalog;
   checkedAt: number | null;
   build: string | null;
 }
 
+export function notedStartupModelCheckedAt(instanceId: string): number | null | undefined {
+  return notedCheckedAt.get(instanceId);
+}
+
+function noteCheckedAt(instanceId: string, checkedAt: number | null): void {
+  notedCheckedAt.set(instanceId, typeof checkedAt === "number" && Number.isFinite(checkedAt) ? checkedAt : null);
+}
+
+function checkedAtOf(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
 export function readStartupModelCacheEntry(instanceId: string, source?: string): StartupModelCacheEntry | null {
-  if (invalidated.has(instanceId)) return null;
   const path = startupModelCachePath(instanceId);
   if (!path) return null;
+  let checkedAt: number | null = null;
   try {
+    if (invalidated.has(instanceId)) return null;
     const raw = JSON.parse(readFileSync(path, "utf8")) as { checkedAt?: unknown; build?: unknown; schemaVersion?: unknown; source?: unknown };
     const catalog = catalogFrom(raw);
     if (!catalog) return null;
@@ -133,13 +173,16 @@ export function readStartupModelCacheEntry(instanceId: string, source?: string):
       if (source !== undefined && raw.source !== source) return null;
       catalogSources.set(catalog, raw.source);
     }
+    checkedAt = checkedAtOf(raw.checkedAt);
     return {
       catalog,
-      checkedAt: typeof raw.checkedAt === "number" && Number.isFinite(raw.checkedAt) ? raw.checkedAt : null,
+      checkedAt,
       build: raw.schemaVersion === CATALOG_SCHEMA_VERSION && typeof raw.build === "string" ? raw.build : null,
     };
   } catch {
     return null;
+  } finally {
+    noteCheckedAt(instanceId, checkedAt);
   }
 }
 
@@ -154,9 +197,16 @@ export function writeStartupModelCache(instanceId: string, catalog: ModelCatalog
   if (!path) return;
   const stored = catalogFrom(catalog);
   if (!stored) return;
+  const checkedAt = checkedAtOf(read.checkedAt) ?? (unconfirmed.has(catalog) ? 0 : read.observedAt ?? Date.now());
   mkdirSync(dirname(path), { recursive: true });
-  writeFileAtomic(path, JSON.stringify({ ...stored, schemaVersion: CATALOG_SCHEMA_VERSION, source: catalogSources.get(catalog),
-    checkedAt: read.checkedAt ?? (unconfirmed.has(catalog) ? 0 : read.observedAt ?? Date.now()), build: read.build ?? buildStamp() }), { durable: false });
+  writeFileAtomic(path, JSON.stringify({
+    ...stored,
+    schemaVersion: CATALOG_SCHEMA_VERSION,
+    source: catalogSources.get(catalog),
+    checkedAt,
+    build: read.build ?? buildStamp(),
+  }), { durable: false });
+  noteCheckedAt(instanceId, checkedAt);
   invalidated.delete(instanceId);
 }
 
