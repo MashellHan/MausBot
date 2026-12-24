@@ -70,6 +70,8 @@ export interface LimitTakeoverDeps {
   holdScope?(instanceId: string, model?: string): "engine" | "model" | null;
   /** When this engine's limit resets, when that is known. */
   resetAt?(instanceId: string, model?: string): number | null;
+  /** Whether only the usage meter holds this engine/model, not a refusal. */
+  meterOnly?(instanceId: string, model?: string): boolean;
   /** The backups the person chose for this bot, or for every bot. */
   chosen(botId: string): ModelSelection[];
   /** The backups a signed-out AI's turns go to, as for a turn its AI never started: the bot's own list, or the
