@@ -14,6 +14,7 @@ import {
 import { changeDraftAttachmentPending } from "@/lib/drafts";
 import { t } from "@/lib/i18n";
 import { isRemotePwaMode } from "@/lib/pwa-transport";
+import { pasteLinkOverSelection } from "@/lib/paste-link";
 import { threadTokenFromPaste, threadTokenSpacing, type ThreadRefCandidate } from "@/lib/thread-refs";
 import type { Action } from "@/state/store";
 
@@ -96,6 +97,14 @@ export function handleComposerPaste(
     return;
   }
   const pasted = e.clipboardData.getData("text/plain");
+  const writeAt = (next: string, at: number) => {
+    editText(next);
+    setCaret(at);
+    requestAnimationFrame(() => {
+      inputRef.current?.focus();
+      inputRef.current?.setSelectionRange(at, at);
+    });
+  };
   const reference = threadTokenFromPaste(pasted, threads, currentBotId);
   if (reference) {
     e.preventDefault();
@@ -103,13 +112,11 @@ export function handleComposerPaste(
     const end = e.currentTarget.selectionEnd ?? start;
     const { lead, trail } = threadTokenSpacing(text, start, end);
     const token = lead + reference.token + trail;
-    editText(text.slice(0, start) + token + text.slice(end));
-    const at = start + token.length;
-    setCaret(at);
-    requestAnimationFrame(() => {
-      inputRef.current?.focus();
-      inputRef.current?.setSelectionRange(at, at);
-    });
+    writeAt(text.slice(0, start) + token + text.slice(end), start + token.length);
+    return;
+  }
+  if (pasteLinkOverSelection(e.currentTarget, pasted, writeAt)) {
+    e.preventDefault();
     return;
   }
   if (!isLongPaste(pasted)) return;
