@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { writeFileAtomic } from "./atomic.ts";
+import { hostTimeout } from "./testing/host-timeout.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { runRoomHandoffAgent } from "./testing/room-handoff-agent.ts";
@@ -57,6 +58,7 @@ describe("this computer belongs to the desktop app's own server", () => {
     if (active(trace) && trace.phases.length < 24) trace.phases.push({ name, atMs: Math.round(performance.now() - trace.startedAt) });
   };
   const beginCase = (label: string): CaseTrace => {
+    output = "";
     const trace: CaseTrace = {
       label, startedAt: performance.now(), phases: [], serverPort: null, healthAttempts: 0,
       healthStatus: null, healthError: null, child: null, childError: null,
@@ -144,9 +146,9 @@ describe("this computer belongs to the desktop app's own server", () => {
     ({ ...snapshot.record, task: await readTask(snapshot.target) });
 
   const resetTurn = () => {
-    writeFileAtomic(stateFile, JSON.stringify({ noContainers: true }));
-    rmSync(dumpFile, { force: true });
-    rmSync(finishFile, { force: true });
+    if (stateFile) writeFileAtomic(stateFile, JSON.stringify({ noContainers: true }));
+    if (dumpFile) rmSync(dumpFile, { force: true });
+    if (finishFile) rmSync(finishFile, { force: true });
   };
   const api = async (method: string, path: string, body?: unknown) => {
     const response = await fetch(base + path, {
@@ -161,7 +163,7 @@ describe("this computer belongs to the desktop app's own server", () => {
     return result.body;
   };
   async function until<T>(read: () => T | Promise<T>, accept: (value: T) => boolean): Promise<T> {
-    const end = Date.now() + 20_000;
+    const end = Date.now() + hostTimeout(20_000);
     for (;;) {
       const value = await read();
       if (accept(value)) return value;
@@ -217,6 +219,10 @@ describe("this computer belongs to the desktop app's own server", () => {
         APPDATA: join(home, "appdata"), LOCALAPPDATA: join(home, "localappdata"),
         TEMP: home, TMP: home, TMPDIR: home,
         OMB_PORT: String(port), OMB_WEBHOOK_PORT: String(port + 1), OMB_STATIC_DIR: ui, OMB_TEST_VM_STATE: stateFile,
+        OMB_TEST_SEALED_PATH: "1",
+        OMB_DISABLE_MODEL_MANIFEST_FETCH: "1",
+        OMB_DISABLE_MODEL_CATALOG_FETCH: "1",
+        OMB_DISABLE_ANNOUNCEMENTS: "1",
         // The app's record, where the app keeps it and where this server is pointed: neither lets it in.
         OMB_USER_DATA: join(home, "user-data"),
         ...(desktop ? { OMB_TEST_DESKTOP_CUA_CONNECTION: join(home, "user-data", "cua-connection.json") } : {}),
@@ -239,10 +245,10 @@ describe("this computer belongs to the desktop app's own server", () => {
     mark(trace, "startup.health");
     await until(async () => {
       if (trace.childError) throw trace.childError;
-      if (proc.exitCode !== null) throw new Error(`server exited during boot:\n${output}`);
+      if (proc.exitCode !== null || proc.signalCode !== null) throw new Error(`server exited during boot:\n${output}`);
       updateOwned(trace, proc, () => { trace.healthAttempts++; });
       try {
-        const response = await fetch(healthUrl);
+        const response = await fetch(healthUrl, { signal: AbortSignal.timeout(2_000) });
         updateOwned(trace, proc, () => { trace.healthStatus = response.status; trace.healthError = null; });
         return response.ok;
       } catch (error) { updateOwned(trace, proc, () => { trace.healthError = errorKind(error); }); return false; }
@@ -253,7 +259,7 @@ describe("this computer belongs to the desktop app's own server", () => {
     if (!child) return;
     const proc = child;
     child = null;
-    writeFileSync(finishFile, "finish");
+    if (finishFile) writeFileSync(finishFile, "finish");
     await waitForExit(proc, { signal: "SIGTERM" });
   }
   const itHost = process.platform === "linux" ? it.skip : it;
@@ -305,7 +311,7 @@ describe("this computer belongs to the desktop app's own server", () => {
     writeFileSync(finishFile, "finish");
     mark(trace, "finish.released");
     await observed(trace, "turn.idle", () => idle(bot.id, task.threadId));
-  });
+  }, hostTimeout(45_000));
 
   it("a server the app did not launch refuses this computer even when the person picks it, in plain words", async () => {
     const trace = beginCase("non-app refusal");
@@ -325,7 +331,7 @@ describe("this computer belongs to the desktop app's own server", () => {
     expect(failed.join("\n")).not.toMatch(/CUA|Cua Driver|DevTools|descriptor/);
     expect(existsSync(dumpFile)).toBe(false);
     await observed(trace, "turn.idle", () => idle(bot.id, task.threadId));
-  });
+  }, hostTimeout(45_000));
 
   it("keeps non-screen routine work available when the app's computer driver is unavailable", async () => {
     const trace = beginCase("app-owned unavailable computer");
@@ -366,7 +372,7 @@ describe("this computer belongs to the desktop app's own server", () => {
     } finally {
       writeFileSync(descriptor, JSON.stringify(record), { mode: 0o600 });
     }
-  });
+  }, hostTimeout(45_000));
 
   itHost("the app's own server still uses this computer, from the record the app hands it", async () => {
     const trace = beginCase("app-owned");
@@ -387,7 +393,7 @@ describe("this computer belongs to the desktop app's own server", () => {
     writeFileSync(finishFile, "finish");
     mark(trace, "finish.released");
     await observed(trace, "turn.idle", () => idle(bot.id, task.threadId));
-  });
+  }, hostTimeout(45_000));
 
   it("retired diagnostic work cannot enter the next case", async () => {
     stateFile = join(home, "trace-vm.json");
@@ -498,5 +504,5 @@ describe("this computer belongs to the desktop app's own server", () => {
     } finally {
       writeFileSync(descriptor, JSON.stringify(record), { mode: 0o600 });
     }
-  });
+  }, hostTimeout(45_000));
 });
