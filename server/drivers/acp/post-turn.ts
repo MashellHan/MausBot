@@ -5,7 +5,7 @@ export interface PostTurnSplitReceiptParams {
   driverKind: string;
   threadId: string;
   source: string;
-  failure: string | undefined;
+  failure: string | Error | undefined;
   pendingSplitReceipt: PendingPromptSplitReceipt | null;
   continuationSplitKey: string | null;
   usage: NonNullable<Parameters<typeof commitPromptSplitReceipt>[2]> & { compacted: boolean };
