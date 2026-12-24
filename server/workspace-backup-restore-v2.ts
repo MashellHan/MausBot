@@ -10,7 +10,7 @@ import type { WorkspaceBackupPreviewProgress, WorkspaceBackupSummary } from "../
 import { WORKSPACE_BACKUP_CLIENT_KEYS } from "../shared/workspace-backup-client.ts";
 import { readBackupBytes } from "./workspace-backup-io.ts";
 import { validRelative } from "./workspace-backup-paths.ts";
-import { verifyMiniAppSnapshot } from "./mini-apps/backup.ts";
+import { verifyMiniAppDataFiles, verifyMiniAppSnapshot } from "./mini-apps/backup.ts";
 import { portableWorkspaceConfig } from "./workspace-backup-policy.ts";
 import {
   countRoster, databaseCounts, ensurePrivateDir, folder, forbiddenArchivePath, hashFile, jobPath,
@@ -430,6 +430,7 @@ export async function stageV2WorkspaceBackup(
     rmSync(stageDbPath, { force: true });
 
     validateStagedCoreInvariants(stagedData, index.summary);
+    await verifyMiniAppDataFiles(stagedData);
     writeJson(join(staged, "manifest.json"), index, MAX_V2_INDEX_BYTES);
     writeJson(join(directory, "ready.json"), { id, summary: index.summary });
     return { id, summary: index.summary };
