@@ -21,7 +21,7 @@ import {
 import { FileTypeIcon } from "./FileTypeIcon";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { remoteFetch } from "@/lib/pwa-config";
+import { downloadRemoteUrl, isRelayMediaPath, isRemotePwaMode, remoteFetch } from "@/lib/pwa-config";
 import { useRemoteMediaUrl } from "@/lib/use-remote-media";
 import { serverErrorText } from "@/lib/server-error";
 import { chipNameAction, useFilePreview } from "./FilePreviewButton";
@@ -127,7 +127,8 @@ export async function messageImageOutsideWorkspace(src: string): Promise<boolean
 }
 
 function revokeObjectUrlLater(url: string): void {
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  // iOS Safari shows an async download confirmation sheet before reading a blob: link.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 /** Security: never request a transcript path directly, even when it looks like a URL. */
@@ -619,7 +620,19 @@ export function MarkdownImagePreview({
           <ImageLoading name={name} className="aspect-[4/3] max-h-96 rounded-xl border border-hairline/40 bg-inset" />
         )}
         {openUrl && (
-          <a href={openUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex text-[11px] text-accent hover:underline">
+          <a
+            href={openUrl}
+            target="_blank"
+            rel="noreferrer"
+            onClick={(event) => {
+              if (isRemotePwaMode() && isRelayMediaPath(openUrl)) {
+                event.preventDefault();
+                const openName = canonicalDownloadFilename({ fallback: name, source: openUrl });
+                void downloadRemoteUrl(openUrl, openName).catch(() => undefined);
+              }
+            }}
+            className="mt-1 inline-flex text-[11px] text-accent hover:underline"
+          >
             {t("attach.openOriginal")}
           </a>
         )}

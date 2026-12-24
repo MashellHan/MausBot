@@ -21,6 +21,7 @@ import {
   attemptPwaStorageBootAutoHeal,
   beginPwaIdbActivity,
   bootstrapPwaConfig,
+  clearCachedMediaBlob,
   clearPendingPwaPairHash,
   clearPwaAuth,
   clearPwaStorageBootAutoHeal,
@@ -40,6 +41,7 @@ import {
   remoteUrl,
   resetPwaConfigForTests,
   resolveRemoteMediaUrl,
+  revokeMediaBlobCache,
   takePwaPairFromLocation,
   validateRelayUrl,
   whenPwaStorageIdle,
@@ -701,6 +703,85 @@ describe("pwa pairing lifecycle, IndexedDB persistence, and authenticated fetch"
     await downloadRemoteUrl("/api/threads/t1/messages/m1/file", "report.html", htmlDownloadFetch);
     expect(createdBlobs.at(-1)?.type).toBe("application/octet-stream");
     expect(link.click).toHaveBeenCalledTimes(1);
+  });
+
+  it("invalidates in-flight media requests on clearCachedMediaBlob and revokeMediaBlobCache, and keeps download blobs alive past 1s", async () => {
+    const idb = createMemoryIdb();
+    const pairFetch = vi.fn(async (url: string) => {
+      if (url.endsWith("/api/pair")) {
+        return new Response(JSON.stringify({ token: "tok-race", device: { id: "d1" }, serverName: "Mac" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      if (url.endsWith("/api/auth/session")) {
+        return new Response(
+          JSON.stringify({ kind: "session", id: "s1", environmentId: "e1", scopes: ["client"] }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ environmentId: "e1", label: "Mac" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as unknown as typeof fetch;
+    await activatePwaPairing({ relayUrl: "https://relay.mxhan.com", credential: `omb_pair_${"r".repeat(43)}` }, { idb, fetchImpl: pairFetch });
+
+    let blobSeq = 0;
+    const revoked: string[] = [];
+    vi.stubGlobal("URL", {
+      createObjectURL: vi.fn(() => `blob:https://mausbot.mxhan.com/race-${++blobSeq}`),
+      revokeObjectURL: vi.fn((url: string) => { revoked.push(url); }),
+    });
+
+    const deferred = () => {
+      let resolve!: (res: Response) => void;
+      const promise = new Promise<Response>((res) => { resolve = res; });
+      return { promise, resolve };
+    };
+
+    const first = deferred();
+    const second = deferred();
+    const mediaFetch = vi.fn()
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise) as unknown as typeof fetch;
+
+    const p1 = resolveRemoteMediaUrl("/api/attachments/race.png", mediaFetch);
+    clearCachedMediaBlob("/api/attachments/race.png");
+    const p2 = resolveRemoteMediaUrl("/api/attachments/race.png", mediaFetch);
+
+    second.resolve(new Response(new Blob(["fresh"], { type: "image/png" }), { status: 200, headers: { "content-type": "image/png" } }));
+    const freshUrl = await p2;
+    expect(mediaFetch).toHaveBeenCalledTimes(2);
+    expect(freshUrl).toBe("blob:https://mausbot.mxhan.com/race-1");
+
+    first.resolve(new Response(new Blob(["stale"], { type: "image/png" }), { status: 200, headers: { "content-type": "image/png" } }));
+    await expect(p1).rejects.toThrow("invalidated");
+    expect(revoked).toContain("blob:https://mausbot.mxhan.com/race-2");
+    expect(await resolveRemoteMediaUrl("/api/attachments/race.png", mediaFetch)).toBe(freshUrl);
+
+    const third = deferred();
+    const wipeFetch = vi.fn().mockReturnValueOnce(third.promise) as unknown as typeof fetch;
+    const p3 = resolveRemoteMediaUrl("/api/attachments/wipe.png", wipeFetch);
+    revokeMediaBlobCache();
+    third.resolve(new Response(new Blob(["wiped"], { type: "image/png" }), { status: 200, headers: { "content-type": "image/png" } }));
+    await expect(p3).rejects.toThrow("invalidated");
+
+    vi.useFakeTimers();
+    try {
+      const link = { href: "", download: "", style: { display: "" }, click: vi.fn(), remove: vi.fn() };
+      vi.stubGlobal("document", { createElement: vi.fn(() => link), body: { append: vi.fn() } });
+      const dlFetch = vi.fn(async () => new Response("bytes", { status: 200 })) as unknown as typeof fetch;
+      await downloadRemoteUrl("/api/attachments/big.mp4", "big.mp4", dlFetch);
+      const downloadUrl = link.href;
+      expect(revoked).not.toContain(downloadUrl);
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(revoked).not.toContain(downloadUrl);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(revoked).toContain(downloadUrl);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("generates a valid v4 pairRequestId when crypto.randomUUID is unavailable", async () => {
