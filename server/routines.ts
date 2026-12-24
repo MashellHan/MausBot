@@ -31,7 +31,7 @@ import { failsLikeLastOutcome, outcomesNewestFirst } from "./routine-outcomes.ts
 import { busyWait, markStop, RunClock, runOverLimit, SlowStops, withBoundedStops, type StopState } from "./routine-bounds.ts"; import { keepUnreadableAside, readRoutineFile, UNREADABLE_RETRY_MS } from "./routine-file.ts";
 import { noStartAlert, turnBackOn } from "./routine-no-start.ts"; import { afterRunSpacing, failureSpacingAlert, runSpacing } from "./routine-failure-spacing.ts"; import { blockingRun, recordSkip, type RoutineSkips } from "./routine-skips.ts";
 import { restartRetryAt, startupDecision } from "./routine-restarts.ts"; import { routineHealthOf, type RoutineHealth } from "./routine-health.ts"; import { Occurrences, ROUTINE_TURN_GONE } from "./routine-occurrences.ts"; import type { Occurrence } from "./routine-ledger.ts";
-import { CATCH_UP_MS, planOccurrence, settleRestored, staggered } from "./routine-catch-up.ts"; import { evictRuns } from "./routine-run-history.ts"; import { RunWatch } from "./routine-run-watch.ts"; import { scheduleSection, type ScheduleSection } from "./routine-schedule-report.ts";
+import { planOccurrence, runsDueOccurrence, settleRestored, skipsLateScript, staggered, willCatchUp } from "./routine-catch-up.ts"; import { evictRuns } from "./routine-run-history.ts"; import { RunWatch } from "./routine-run-watch.ts"; import { scheduleSection, type ScheduleSection } from "./routine-schedule-report.ts";
 import { EVENT_RETRY_WINDOW_MS, MAX_EVENT_RECEIPTS, type EventRunReceipt } from "./routine-event-receipts.ts"; import { waitsToWakeAgain, wakeGiveUp, wakeRetry, wakeRetryEnded, type WakeRetryMark } from "./routine-wake-retry.ts";
 import { attachmentPathsOf, cloneAttachments } from "./routine-attachments.ts"; import { cloneRoutine, routinesWithHealth, routineWithHealth, runHeldById } from "./routine-list.ts";
 import { loadInstalledPackage, matchingRequestReceipt, rememberRequest } from "./routine-load.ts";
@@ -67,7 +67,7 @@ export interface Routine extends RoutineTroubleCode {
   continuity?: boolean; sameConversation?: boolean;
   modelSelection?: ModelSelection;
   overlap?: "skip" | "queue";
-  runOnStartup?: boolean; pushLine?: string;
+  runOnStartup?: boolean; pushLine?: string; misfire?: "skip" | "catch_up"; catchUpMaxMinutes?: number;
   checks?: RoutineCheck[]; accounts?: RoutineCheckAccounts; access?: RoutineAccess; deliver?: RoutineDelivery;
   checkedAt?: number;
   checkTrouble?: string;
@@ -191,7 +191,7 @@ export interface RoutineInput {
   continuity?: boolean; sameConversation?: boolean;
   modelSelection?: ModelSelection | null;
   overlap?: "skip" | "queue";
-  runOnStartup?: boolean; pushLine?: string | null;
+  runOnStartup?: boolean; pushLine?: string | null; misfire?: "skip" | "catch_up" | null; catchUpMaxMinutes?: number | null;
   checks?: RoutineCheck[] | null; accounts?: RoutineCheckAccounts | null; access?: RoutineAccess | null; deliver?: RoutineDelivery | null;
   resultsThreadId?: string | null; computer?: RoutineComputer | null;
 }
@@ -279,7 +279,7 @@ export interface RoutineManagerOptions {
   /** When an engine's usage limit resets (epoch ms), or null while that is not known. */
   limitResetAt?: (engine: string) => number | null;
   /** The bot has a backup engine to continue on when its own engine's usage limit refuses a run, or it is signed out. */
-  limitBackup?: (botId: string, scope?: "engine" | "model" | "credits" | "signed-out") => boolean;
+  limitBackup?: (botId: string, scope: "engine" | "model" | "credits" | "signed-out", threadId?: string) => boolean;
   /** Work this thread handed to another bot is still open, so its wait is not only on the person. */
   handedOffWorkLive?: (threadId: string) => boolean;
   launchId?: string;
@@ -609,7 +609,7 @@ export class RoutineManager {
       continuity: patch.continuity ?? routine.continuity, sameConversation: patch.sameConversation ?? routine.sameConversation,
       modelSelection: Object.hasOwn(patch, "modelSelection") ? patch.modelSelection : routine.modelSelection,
       overlap: Object.hasOwn(patch, "overlap") ? patch.overlap : routine.overlap,
-      runOnStartup: patch.runOnStartup ?? routine.runOnStartup, pushLine: Object.hasOwn(patch, "pushLine") ? patch.pushLine : routine.pushLine,
+      runOnStartup: patch.runOnStartup ?? routine.runOnStartup, misfire: Object.hasOwn(patch, "misfire") ? patch.misfire : routine.misfire, catchUpMaxMinutes: Object.hasOwn(patch, "catchUpMaxMinutes") ? patch.catchUpMaxMinutes : routine.catchUpMaxMinutes, pushLine: Object.hasOwn(patch, "pushLine") ? patch.pushLine : routine.pushLine,
       checks: Object.hasOwn(patch, "checks") ? patch.checks : routine.checks, accounts: Object.hasOwn(patch, "accounts") ? patch.accounts : routine.accounts,
       access: Object.hasOwn(patch, "access") ? patch.access : routine.access,
       deliver: Object.hasOwn(patch, "deliver") ? patch.deliver : routine.deliver, computer: Object.hasOwn(patch, "computer") ? patch.computer : routine.computer,
@@ -637,7 +637,7 @@ export class RoutineManager {
         updatedAt: Math.max(now, routine.updatedAt + 1),
       });
       if (patch.enabled !== undefined) delete routine.heldFor;
-      for (const key of ["botIds", "mentions", "continuity", "sameConversation", "modelSelection", "overlap", "runOnStartup", "pushLine", "accounts", "access", "deliver", "computer", "useLentComputer"] as const) if (!clean[key]) delete routine[key]; const noLent = routine.sourceThreadId !== undefined || routine.installedPackage !== undefined; if (noLent) delete routine.useLentComputer; if (clean.useLentComputer !== true || !clean.enabled || noLent) clearedLent = clearQueuedLent(this.runs, routine.id);
+      for (const key of ["botIds", "mentions", "continuity", "sameConversation", "modelSelection", "overlap", "runOnStartup", "pushLine", "accounts", "access", "deliver", "computer", "useLentComputer", "misfire", "catchUpMaxMinutes"] as const) if (!clean[key]) delete routine[key]; const noLent = routine.sourceThreadId !== undefined || routine.installedPackage !== undefined; if (noLent) delete routine.useLentComputer; if (clean.useLentComputer !== true || !clean.enabled || noLent) clearedLent = clearQueuedLent(this.runs, routine.id);
       if (!clean.checks) for (const key of ["checks", "checkedAt", "checkTrouble", "checkTroubleCode", "wakeAt"] as const) delete routine[key];
       if (Object.hasOwn(patch, "timeoutMinutes") && patch.timeoutMinutes == null) {
         delete routine.timeoutMinutes;
@@ -981,7 +981,7 @@ export class RoutineManager {
       (routine.schedule.type !== "interval" || routine.schedule.endsAt === undefined || now <= routine.schedule.endsAt));
     const free = new Map(flagged.map((routine) => [routine.id, freeLaneBots(routine, this.runs)]));
     const marked = flagged.filter((routine) =>
-      !(routine.nextRunAt != null && routine.nextRunAt <= now && now - routine.nextRunAt <= CATCH_UP_MS) && free.get(routine.id)!.length > 0);
+      !willCatchUp(routine, now) && free.get(routine.id)!.length > 0);
     if (marked.length === 0 && launchId === undefined) return true;
     const previousLaunchId = this.startupLaunchId, decision = startupDecision(launchId, previousLaunchId, now), runs: RoutineRun[] = [], allocations: ResultsThreadAllocation[] = [];
     try {
@@ -991,7 +991,13 @@ export class RoutineManager {
           const startup = (botId = routine.botId) => Object.assign(this.newRun(routine, now, false, allocations, undefined, botId), { triggerSource: "startup" as const });
           if (!decision.run) { runs.push(recordSkip(this.runs, startup, { behind: decision.behind(routine.id), why: "routines.server.part.restartedSoon" }, now, now).row); continue; }
           for (const botId of free.get(routine.id)!) runs.push(startup(botId));
-          if (routine.nextRunAt != null && routine.nextRunAt <= now) this.advancePastOccurrence(routine, now, routine.nextRunAt);
+          if (routine.nextRunAt != null && routine.nextRunAt <= now) {
+            const plan = planOccurrence(routine, now, this.options.home?.cloud === true);
+            if (routine.misfire === "skip" && plan.fields.status === "missed") for (const botId of free.get(routine.id)!) {
+              runs.push(Object.assign(this.newRun(routine, plan.scheduledFor, false, allocations, undefined, botId), plan.fields));
+            }
+            this.advancePastOccurrence(routine, now, plan.through);
+          }
         }
       }, () => {
         this.startupLaunchId = previousLaunchId;
@@ -1031,6 +1037,7 @@ export class RoutineManager {
         : now >= this.bootedAt + CHECK_BOOT_HOLD_MS && [routine.nextRunAt, routine.wakeAt].some((at) => at != null && at <= now));
       // An unanswered wait gives way to its routine's next occurrence, which would otherwise be skipped behind it.
       for (const routine of this.routines.filter(isDue)) {
+        if (routine.checks || runsOnce(routine.schedule) || !runsDueOccurrence(routine, now, routine.nextRunAt != null && this.passedAt >= routine.nextRunAt)) continue;
         for (const run of staleRunsForDueRoutine(routine, this.runs, now, this.options.home?.cloud === true, this.passedAt >= routine.nextRunAt!, this.options.handedOffWorkLive)) await this.cancelRun(run.id, ROUTINE_SUPERSEDED);
       }
       const dueRoutines = this.routines.filter(isDue);
@@ -1042,7 +1049,7 @@ export class RoutineManager {
           for (const routine of dueRoutines) {
             // A routine with checks never misses: however late, one check reads everything since the last.
             if (routine.checks) {
-              if (!this.checking.has(routine.id)) checks.push({ id: routine.id, hold: checkHold(this.runs, routine.id, now) });
+              if (!this.checking.has(routine.id) && !skipsLateScript(routine, now, routine.nextRunAt != null && this.passedAt >= routine.nextRunAt)) checks.push({ id: routine.id, hold: checkHold(this.runs, routine.id, now) });
               if (routine.nextRunAt != null && routine.nextRunAt <= now) this.advancePastOccurrence(routine, now, routine.nextRunAt);
               delete routine.wakeAt;
               continue;
@@ -1317,7 +1324,7 @@ export class RoutineManager {
   private settleFailure(run: RoutineRun, failure: string, facts: RoutineFailureFacts) {
     this.failureFacts.delete(run.id);
     if (this.closing) return;
-    const held = facts.limit !== undefined || facts.limitResetsAt !== undefined ? facts.limit ?? "engine" : facts.stopReason === "auth_required" ? "signed-out" : undefined, backupReady = held !== undefined && this.options.limitBackup?.(run.botId, held) === true;
+    const held = facts.limit !== undefined || facts.limitResetsAt !== undefined ? facts.limit ?? "engine" : facts.stopReason === "auth_required" ? "signed-out" : undefined, backupReady = held !== undefined && this.options.limitBackup?.(run.botId, held, run.threadId) === true;
     const recovery = recoverRun(run, failure, { ...facts, ...(backupReady ? { backupReady } : {}), nextScheduled: nextScheduledRun(run, this.routines) }, this.now(), this.ownerNotices);
     if (!recovery.queued) this.failRun(Object.assign(run, { partial: (facts.partial && Boolean(run.output)) || undefined }), recovery.error, "failed", recovery.alert);
     else {

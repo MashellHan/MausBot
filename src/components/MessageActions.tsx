@@ -137,7 +137,7 @@ function menuIconForKey(key: string): ReactNode {
 }
 
 /** The left and right edges the menu can be seen between: the window, cut to the nearest ancestor that clips sideways. */
-function menuRoom(from: Element | null): { left: number; right: number } {
+export function menuRoom(from: Element | null): { left: number; right: number } {
   for (let node = from?.parentElement; node; node = node.parentElement) {
     if (!["hidden", "clip", "auto", "scroll"].includes(getComputedStyle(node).overflowX)) continue;
     const box = node.getBoundingClientRect();

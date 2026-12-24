@@ -83,6 +83,25 @@ export function usedInstanceIds({ bots, routines = [], config, departmentMeta }:
   return used;
 }
 
+type WarnedUses = Omit<EngineUses, "bots" | "config"> & {
+  bots: readonly (EngineUse & Partial<Pick<Bot, "id">>)[];
+  config?: (NonNullable<EngineUses["config"]> & Pick<ConfigStatus, "reliedOnEngines">) | null;
+};
+
+/** A bot as it is used now: its archived threads run nothing until they are put back. */
+export const withoutArchivedThreads = <T extends EngineUse>(bot: T): T => ({ ...bot, tasks: bot.tasks?.filter((task) => task.archivedAt === undefined) });
+
+const isPlaceId = (id: string | undefined): boolean => Boolean(id && /^(?:cloud|s[0-9a-f]{8}):(?=.)/.test(id));
+
+/** The engines whose trouble is worth a warning: usedInstanceIds without archived threads, with the ones only the server
+ * runs or gives out (its helper, and the saved model for new bots). A bot of another place opened in place here runs on
+ * that place's engines, whatever their ids. Which engines the picker lists stays usedInstanceIds'. */
+export function warnedInstanceIds({ bots, ...uses }: WarnedUses): Set<string> {
+  const used = usedInstanceIds({ ...uses, bots: bots.filter((bot) => !isPlaceId(bot.id)).map(withoutArchivedThreads) });
+  for (const id of uses.config?.reliedOnEngines ?? []) used.add(id);
+  return used;
+}
+
 export function isCustomOnly(instance: { access?: InstanceInfo["access"] } | undefined): boolean {
   return instance?.access === "custom";
 }
