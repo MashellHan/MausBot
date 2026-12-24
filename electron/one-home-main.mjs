@@ -389,8 +389,7 @@ export function installOneHome({ localRequest: anyServer, clean = null, account,
     away: () => home.away(),
     view: () => home.view(),
     link: moveLink,
-    close: () => { link.close(); teamMove.close(); botMove.close(); home.close(); report.close(); void moveSession.end(); },
-
+    close: () => { link.close(); teamMove.close(); botMove.close(); home.close(); report.close(); void again.close(); void keepHome.close(); void moveSession.end(); },
     /** A bot moving from My Cloud into a team (team-move-main.mjs). */
     teamMove,
     oneHome: home,
