@@ -1,3 +1,4 @@
+import { vmDiscovery } from "./local-vm-discovery.ts";
 // A stdio bridge into Cua Driver's MCP server in the Local VM. It defines no tools; the shared bridge only answers ping,
 // makes tool schemas provider-safe and keeps error results text-only.
 import { cuaExecArgs } from "./container-computer.ts";
@@ -38,6 +39,7 @@ function textInputResultLine(line: string): string {
 }
 
 runMcpBridge({
+  ...(process.env.OMB_VM_DISCOVERY ? { discovery: vmDiscovery(process.env.OMB_VM_DISCOVERY) } : {}),
   command: runtime,
   args: cuaExecArgs(["mcp", "--socket", socket], { container, interactive: true }),
   label: "Cua Driver",
