@@ -432,6 +432,29 @@ describe("executeTool interactions, eval guard, dialogs, tabs, and close", () =>
     const answered = await executeTool(h.context, { name: "agent_browser_dialog", input: { accept: false } });
     expect(answered.content[0]).toEqual({ type: "text", text: "Dismissed the confirm dialog." });
 
+    // In-flight agent_browser_dialog participates in ProfileControl.agent: take() waits for drain and turns the answer into BROWSER_CONTROL_REFUSAL.
+    let releaseDialog!: () => void;
+    t1.page.answerDialog.mockImplementationOnce(
+      () => new Promise<{ type: "confirm"; message: string }>((resolve) => {
+        releaseDialog = () => resolve({ type: "confirm", message: "Proceed?" });
+      }),
+    );
+    const inFlightDialog = executeTool(h.context, { name: "agent_browser_dialog", input: { accept: true } });
+    await Promise.resolve();
+    expect(h.raw.control.agents).toBe(1);
+    const takePromise = h.raw.control.take("person-2");
+    releaseDialog();
+    await expect(inFlightDialog).rejects.toThrow(BROWSER_CONTROL_REFUSAL);
+    await takePromise;
+    await h.raw.control.release("person-2", async () => true);
+
+    // agent_browser_wait({ ms }) refuses durations exceeding the remaining call budget instead of sleeping past deadline.
+    const shortBudget = createFakeContext([t1]);
+    await expect(
+      executeTool({ ...shortBudget.context, deadline: Date.now() + 8_000 }, { name: "agent_browser_wait", input: { ms: 45_000 } }),
+    ).rejects.toThrow(/call budget/i);
+    expect(t1.page.waitFor).not.toHaveBeenCalled();
+
     // Tabs list / new / switch / close / missing tab error
     const listed = await executeTool(h.context, { name: "agent_browser_tabs", input: { action: "list" } });
     expect(JSON.parse((listed.content[0] as { type: "text"; text: string }).text)).toHaveLength(1);

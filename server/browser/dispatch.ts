@@ -397,6 +397,10 @@ export async function executeTool(context: ToolContext, call: ToolCall): Promise
     case "agent_browser_wait": {
       const tab = tabOf(context, call.input.tab);
       const { ms, text, ref, selector, gone, urlIncludes, load, timeoutMs } = call.input;
+      const budgetMs = Math.max(0, context.deadline - Date.now() - FOLLOW_UP_MS);
+      if (ms !== undefined && ms > budgetMs) {
+        throw new DriverError("refused", `The wait of ${ms} ms is longer than its ${budgetMs} ms call budget.`);
+      }
       return act(context, tab, async () => {
         await tab.page.waitFor({
           ...(ms !== undefined ? { ms } : {}), ...(text !== undefined ? { text } : {}),
@@ -417,9 +421,10 @@ export async function executeTool(context: ToolContext, call: ToolCall): Promise
     }
     case "agent_browser_dialog": {
       const tab = tabOf(context, call.input.tab);
-      if (context.control.owner !== null) throw new Error(BROWSER_CONTROL_REFUSAL);
-      const answered = await tab.page.answerDialog({ accept: call.input.accept, ...(call.input.promptText === undefined ? {} : { promptText: call.input.promptText }) });
-      return textResult(dialogAnswerText(call.input.accept, answered));
+      return context.control.agent(tab, async () => {
+        const answered = await tab.page.answerDialog({ accept: call.input.accept, ...(call.input.promptText === undefined ? {} : { promptText: call.input.promptText }) });
+        return textResult(dialogAnswerText(call.input.accept, answered));
+      });
     }
     case "agent_browser_tabs": {
       const { action, url, tab: which } = call.input;
