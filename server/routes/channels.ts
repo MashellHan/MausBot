@@ -28,7 +28,7 @@ import { cancelledChatFollowup, chatFollowups } from "../message-db.ts";
 import type { RoomThreadOwner } from "../../shared/room-threads.ts";
 import { messageTextRefusal } from "../message-text.ts";
 import { prepareRoomPointed, roomPickBots, type RoomPick } from "../room-pointed.ts";
-import { refusalBody } from "../user-errors.ts";
+import { refusalBody, userError } from "../user-errors.ts";
 import type { PhoneSecretSubmissionRegistry } from "../phone-secret.ts";
 import { pressedTarget, promptWithReply, type PersonName } from "../replies.ts";
 import { clientGroupPatchViolation, fromPairedDevice, pairedDeviceGroupPatchViolation, requestFromDevice, requestSource, type RequestAuth } from "../request-auth.ts";
@@ -140,6 +140,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
   } = deps; const owners = routeRunOwners(deps.runOwners, deps.runActor);
   const DESKTOP_MANAGED = deps.desktopManaged;
   const roomStops = new StopReceipts<StopAnswer>();
+  const pressesInFlight = new Map<string, string>();
   const deleteRefusal = (auth: RequestAuth, groupId: string, threadId: string): { status: 403 | 404 | 409; error: string } | null => {
     if (phoneSecretSubmissions.hasThread(threadId)) {
       return { status: 409, error: "this task is securely saving a credential — try again when it finishes" };
@@ -480,10 +481,19 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
         console.warn(`room message from ${requestSource(req)} through the local API (no session, no browser origin) into "${group.name}"`);
       }
       const fromDevice = via ? undefined : requestFromDevice(auth, req.headers);
-      const receipt = await sendSequencer.run(
-        sendId ? `group:${group.id}:${threadId}:${sendId}` : undefined,
-        sendFingerprint(text, replyTo?.id, channelMode),
-        async () => {
+      const pressKey = press?.settles ? `${threadId}:${press.messageId}` : undefined;
+      if (pressKey && pressesInFlight.has(pressKey) && !(sendId && pressesInFlight.get(pressKey) === sendId)) {
+        return json(res, 409, userError("serverError.chat.answerSent"));
+      }
+      const pressToken = sendId ?? "";
+      const ownsPress = Boolean(pressKey && !pressesInFlight.has(pressKey));
+      if (pressKey && ownsPress) pressesInFlight.set(pressKey, pressToken);
+      let receipt;
+      try {
+        receipt = await sendSequencer.run(
+          sendId ? `group:${group.id}:${threadId}:${sendId}` : undefined,
+          sendFingerprint(text, replyTo?.id, channelMode),
+          async () => {
           if (sendId) {
             if (cancelledChatFollowup("channel", group.id, threadId, sendId)) {
               throw Object.assign(new Error("this queued sendId was cancelled; send a new message to try again"), { status: 409 });
@@ -555,8 +565,11 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
           const message = startGroupTurn(current.id, text, replyTo, sendId, channelMode, undefined, { via, sender: messageSender(auth), ...(fromDevice ? { fromDevice } : {}), trigger, threadId, widgetBotId, widgetPress, mentions, ...(pick ? { pointed: pick } : {}) });
           press?.settle();
           return { ok: true as const, threadId, message };
-        },
-      );
+          },
+        );
+      } finally {
+        if (pressKey && ownsPress && pressesInFlight.get(pressKey) === pressToken) pressesInFlight.delete(pressKey);
+      }
       return json(res, 202, receipt);
     }
     m = path.match(/^\/api\/groups\/([\w-]+)\/queue\/([\w-]+)$/);

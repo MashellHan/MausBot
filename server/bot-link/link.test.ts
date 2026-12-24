@@ -966,6 +966,17 @@ describe("the link between a computer and its Cloud", () => {
     expect(reserveRoomReply(exhausted)).toBe(false);
   });
 
+  it("prunes orphaned local turns whose coordinator node was already pruned or never started", async () => {
+    const { computer } = await two();
+    const room = computer.room("Launch", ["local-writer"]);
+    const source = computer.post(room.id, { role: "user", kind: "text", text: "Start" }).id;
+    const op = {};
+    computer.rooms.rememberRoot("orphan", room.threadId, op, source);
+    computer.rooms.sync();
+    await computer.restart();
+    expect(computer.rooms.recoverRoot("orphan", room.threadId, {})).toBeUndefined();
+  });
+
   it("restores the same remaining replies and source for multiple recovered roots", async () => {
     const { computer } = await two();
     const room = computer.room("Launch", ["local-writer"]);

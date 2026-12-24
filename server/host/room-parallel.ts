@@ -108,6 +108,9 @@ export interface ParallelRoundRunnerDeps {
   placesElsewhereMissed: (text: string, bots: readonly BotRecord[]) => string[];
   broadcastGroup: (groupId: string) => void;
   waitForMember: (operation: { cancelled: boolean }, threadId: string, bot: BotRecord, lockThreadId?: string) => Promise<"run" | "skip" | "stop">;
+  repliesLeft?: (operation: { cancelled: boolean }) => boolean;
+  reserveReply?: (operation: { cancelled: boolean }) => boolean;
+  releaseMemberLock?: (botId: string, threadId: string) => void;
   expectUsageParent: (threadId: string, turnId: string) => void;
   runMember: (args: {
     groupId: string;
@@ -118,6 +121,7 @@ export interface ParallelRoundRunnerDeps {
     skillAuthoringClaim: RoomSkillsClaim;
     execThreadId?: string;
     deferredFollowups?: DeferredRoomFollowup[];
+    triggerReply?: { botId: string; turnId?: string };
   }) => Promise<boolean>;
 }
 
@@ -217,12 +221,20 @@ export async function runParallelRoomRound(
     try {
       for (const next of nextResponders) {
         if (operation.cancelled) break;
+        if (deps.repliesLeft && !deps.repliesLeft(operation)) break;
         if (spokeBeforeReply.has(next.id) ? answeredSince(next.id) > 0 || !named.has(next.id) : spoken.has(next.id)) continue;
         const verdict = await deps.waitForMember(operation, threadId, next);
         if (verdict === "stop") break;
         if (verdict === "skip") { noteGroupTurn(spoken, next.id); continue; }
+        if (deps.reserveReply && !deps.reserveReply(operation)) {
+          deps.releaseMemberLock?.(next.id, threadId);
+          break;
+        }
         if (item.providerTurnId) deps.expectUsageParent(threadId, item.providerTurnId);
-        if (!(await deps.runMember({ groupId, threadId, botId: next.id, hop: 1, spoken, skillAuthoringClaim }))) break;
+        if (!(await deps.runMember({
+          groupId, threadId, botId: next.id, hop: 1, spoken, skillAuthoringClaim,
+          triggerReply: { botId: item.botId, turnId: item.providerTurnId },
+        }))) break;
       }
     } finally {
       withdrawSkills?.();

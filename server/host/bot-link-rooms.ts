@@ -260,7 +260,7 @@ export function createLinkedRooms(deps: LinkedRoomsDeps) {
     for (const key of Object.keys(kept.turns)) {
       if (!key.startsWith("local:")) continue;
       const status = deps.coordinator().node(key.slice("local:".length))?.status;
-      if (status === "completed" || status === "failed" || status === "cancelled") {
+      if (!status || status === "completed" || status === "failed" || status === "cancelled") {
         delete kept.turns[key];
         pruned = true;
       }
