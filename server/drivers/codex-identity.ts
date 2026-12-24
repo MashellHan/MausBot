@@ -5,6 +5,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { userHome } from "../env-path.ts";
 import { botBox } from "../bot-box/box.ts";
 import { killCliTree, spawnCli } from "../procs.ts";
+import { codexLaunch } from "./codex-process.ts";
 
 const MAX_OUTPUT = 16_384;
 const RATE_LIMITS_MAX_OUTPUT = 262_144;
@@ -86,7 +87,7 @@ async function askCodexAppServer(
   return new Promise((resolveAnswer) => {
     let child: ReturnType<typeof spawnCli>;
     try {
-      child = spawnCli(cli, codexReadArgs(), { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
+      child = spawnCli(...codexLaunch(cli, codexReadArgs()), { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
     } catch {
       resolveAnswer(null);
       return;
