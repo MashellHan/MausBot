@@ -68,6 +68,9 @@ export function excludedWorkspaceAuthPath(path: string): boolean {
   // MCP sign-ins, in plain text or sealed under a key only this computer's credential store holds, and the copies set
   // aside: a sealed file another key wrote, a plain file that did not parse.
   if (/^mcp-oauth\.(?:json(?:\.unparsed-\d+)?|sealed(?:\.unreadable-\d+)?)(?:$|\.\d+\.[0-9a-f-]+\.tmp$)/.test(path)) return true;
+  // Who uploaded each stored file (host/member-uploads.ts): it names private conversations' uploads, and a restored file is
+  // a new file with a new time, which that record no longer fits.
+  if (/^upload-senders\.json(?:$|\.\d+\.[0-9a-f-]+\.tmp$)/.test(path)) return true;
   // Saved website logins and their key never leave the computer they were saved on, nor does the key sealing webhook secrets
   // or the Grok Bot connector's key.
   if (/^(?:logins\.json\.enc|member-secrets\.json\.enc|logins-key|webhook-key|grok-connector-key)(?:$|\.\d+\.[0-9a-f-]+\.tmp$)/.test(path)) return true;
