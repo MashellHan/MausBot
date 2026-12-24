@@ -1103,6 +1103,8 @@
   "botAccess.always.empty": "Nothing standing yet.",
   "botAccess.always.remove": "Remove {entry} from always allowed",
   "botAccess.always.removeButton": "Remove",
+  "botAccess.always.scopeApp": "Allowed without asking in your own chat with this bot. Rooms and routines still ask.",
+  "botAccess.always.scopeTool": "Allowed without asking, for any input, while the server’s setup is unchanged. These grants do not apply to guests or linked places.",
   "botAccess.always.title": "Always allowed",
   "botAccess.apps.allow": "Allow this bot to use connected apps",
   "botAccess.apps.connectFirst": "Connect apps in App Settings first",
