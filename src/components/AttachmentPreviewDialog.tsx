@@ -13,6 +13,8 @@ import {
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { downloadRemoteUrl, isRelayMediaPath, isRemotePwaMode } from "@/lib/pwa-config";
+import { useRemoteMediaUrl } from "@/lib/use-remote-media";
 import {
   canonicalDownloadFilename,
   previewKeyAction,
@@ -74,6 +76,7 @@ export function AttachmentPreviewDialog({
   const [loadedSources, setLoadedSources] = useState<Set<string>>(() => new Set());
   const [failedSource, setFailedSource] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const remoteImage = useRemoteMediaUrl(current.src, attempt);
   const zoom = usePreviewZoom();
   useLayoutEffect(() => zoom.reset(), [current.src, zoom.reset]);
 
@@ -95,6 +98,7 @@ export function AttachmentPreviewDialog({
       };
     });
     setFailedSource(null);
+    setAttempt(0);
   }, []);
 
   useEffect(() => {
@@ -149,8 +153,11 @@ export function AttachmentPreviewDialog({
     };
   }, [navigate]);
 
-  const loaded = loadedSources.has(current.src);
-  const failed = failedSource === current.src;
+  const failed = failedSource === current.src || remoteImage.failed;
+  const loaded = !failed && Boolean(remoteImage.url) && loadedSources.has(current.src);
+  const downloadName = current.downloadUrl
+    ? (current.downloadName ?? canonicalDownloadFilename({ fallback: current.name, source: current.downloadUrl }))
+    : undefined;
   const retry = () => {
     setFailedSource(null);
     setLoadedSources((sources) => {
@@ -185,11 +192,17 @@ export function AttachmentPreviewDialog({
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            <CopyImageButton key={current.src} src={current.src} name={current.name} />
+            <CopyImageButton key={current.src} src={remoteImage.url ?? current.src} name={current.name} />
             {current.downloadUrl && (
               <a
                 href={current.downloadUrl}
-                download={current.downloadName ?? canonicalDownloadFilename({ fallback: current.name, source: current.downloadUrl })}
+                download={downloadName}
+                onClick={(event) => {
+                  if (isRemotePwaMode() && isRelayMediaPath(current.downloadUrl)) {
+                    event.preventDefault();
+                    void downloadRemoteUrl(current.downloadUrl!, downloadName ?? current.name).catch(() => undefined);
+                  }
+                }}
                 className="flex size-9 items-center justify-center rounded-lg text-white/65 hover:bg-white/10 hover:text-white"
                 aria-label={t("attach.downloadAria", { name: current.name })}
                 title={t("attach.download")}
@@ -202,6 +215,13 @@ export function AttachmentPreviewDialog({
                 href={current.openUrl}
                 target="_blank"
                 rel="noreferrer"
+                onClick={(event) => {
+                  if (isRemotePwaMode() && isRelayMediaPath(current.openUrl)) {
+                    event.preventDefault();
+                    const openName = canonicalDownloadFilename({ fallback: current.name, source: current.openUrl! });
+                    void downloadRemoteUrl(current.openUrl!, openName).catch(() => undefined);
+                  }
+                }}
                 className="flex size-9 items-center justify-center rounded-lg text-white/65 hover:bg-white/10 hover:text-white"
                 aria-label={t("attach.openOriginalAria", { name: current.name })}
                 title={t("attach.openOriginal")}
@@ -238,12 +258,12 @@ export function AttachmentPreviewDialog({
                 <RotateCcw size={13} /> {t("chat.retry")}
               </button>
             </div>
-          ) : (
+          ) : remoteImage.url ? (
             <img
-              key={`${current.src}:${attempt}`}
+              key={`${current.src}:${remoteImage.url}:${attempt}`}
               ref={zoom.image}
               style={zoom.style}
-              src={current.src}
+              src={remoteImage.url}
               alt={current.name}
               onLoad={() => setLoadedSources((sources) => new Set(sources).add(current.src))}
               onError={() => setFailedSource(current.src)}
@@ -252,7 +272,7 @@ export function AttachmentPreviewDialog({
                 loaded ? "opacity-100" : "opacity-0",
               )}
             />
-          )}
+          ) : null}
           {items.length > 1 && (
             <>
               <button

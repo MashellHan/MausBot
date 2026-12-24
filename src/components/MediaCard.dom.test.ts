@@ -1,15 +1,23 @@
 // @vitest-environment happy-dom
 import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import type { MediaCard as Card } from "../../shared/media-card";
 import { setLocale } from "@/lib/i18n";
 import { workingFileStrips } from "@/lib/media-card";
+import { revokeMediaBlobCache } from "@/lib/pwa-config";
+import { setActivePwaAuth, type PwaAuthRecord } from "@/lib/pwa-transport";
 import { MediaRow } from "./MediaCard";
 import { ChatBusyContext } from "./MessageActions";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-afterEach(() => { document.body.innerHTML = ""; });
+afterEach(() => {
+  document.body.innerHTML = "";
+  setActivePwaAuth(null);
+  revokeMediaBlobCache();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 const PROMPT = "A quiet harbour at sunrise";
 const making: Card = { tool: "generate_image", prompt: PROMPT, aspect: "16:9", status: "making" };
@@ -79,4 +87,77 @@ it("puts a made image in the chat's message box with Edit, and offers no Edit ou
     expect.objectContaining({ kind: "image", path: "/store/harbour.png", mime: "image/png", name: "a-quiet-harbour-at-sunrise.png" }),
   ]);
   expect((await draw([row("b", done, [picture("harbour")])], false)).querySelector("[data-media-edit]")).toBeNull();
+});
+
+it("resolves ClipPlayer videos and image downloads through authenticated remote PWA transport", async () => {
+  const auth: PwaAuthRecord = {
+    ownerKey: "owner-media-card",
+    relayUrl: "https://relay.mxhan.com",
+    token: "tok-card-1",
+    deviceId: "dev-1",
+    environmentId: "env-1",
+    sessionId: "sess-1",
+    serverName: "Mac",
+    scopes: ["client"],
+    pairedAt: 1,
+  };
+  setActivePwaAuth(auth);
+  let blobIndex = 0;
+  const createdBlobs: Blob[] = [];
+  vi.spyOn(URL, "createObjectURL").mockImplementation((blob: Blob | MediaSource) => {
+    if (blob instanceof Blob) createdBlobs.push(blob);
+    return `blob:https://mausbot.mxhan.com/card-${++blobIndex}`;
+  });
+  vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+  const mediaUrl = `/api/threads/thread/messages/clip-msg/file?media=${"v".repeat(43)}`;
+  const requests: Array<{ url: string; method: string; auth: string | null }> = [];
+  vi.stubGlobal("fetch", vi.fn(async (input: string | URL, init?: RequestInit) => {
+    const url = String(input);
+    const headers = new Headers(init?.headers);
+    requests.push({ url, method: init?.method ?? "GET", auth: headers.get("authorization") });
+    if (url.endsWith("/api/threads/thread/messages/clip-msg/file")) {
+      // Simulate CORS hiding x-openmausbot-media while content-type: application/json remains safelisted.
+      return new Response(JSON.stringify({ url: mediaUrl, mime: "video/mp4", bytes: 4096 }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    if (url.includes("?media=")) {
+      return new Response(new Blob(["mp4-bytes"], { type: "" }), {
+        status: 200,
+        headers: { "content-type": "video/mp4" },
+      });
+    }
+    return new Response(new Blob(["png-bytes"], { type: "image/png" }), {
+      status: 200,
+      headers: { "content-type": "image/png" },
+    });
+  }));
+
+  const clipCard: Card = { tool: "generate_video", prompt: "Harbour wave", aspect: "16:9", seconds: 4, status: "done", model: "veo-3", width: 1280, height: 720 };
+  const clipFile = { kind: "file" as const, path: "/store/wave.mp4", mime: "video/mp4", name: "wave.mp4" };
+  const host = await draw([
+    { id: "clip-msg", kind: "text", at: 0, media: clipCard, attachments: [clipFile] as unknown as Array<ReturnType<typeof picture>> },
+    row("img-msg", done, [picture("harbour")]),
+  ], false);
+  await act(async () => {});
+  await act(async () => {});
+
+  const video = host.querySelector("video")!;
+  expect(video).not.toBeNull();
+  expect(video.getAttribute("src")).toMatch(/^blob:https:\/\/mausbot\.mxhan\.com\/card-\d+#t=0\.1$/);
+  expect(createdBlobs.some((b) => b.type === "video/mp4")).toBe(true);
+  expect(requests.some((r) => r.url === `https://relay.mxhan.com${mediaUrl}` && r.auth === "Bearer tok-card-1")).toBe(true);
+
+  const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+  const imgDownload = host.querySelector<HTMLAnchorElement>("a[download]")!;
+  const downloadHref = imgDownload.getAttribute("href")!;
+  const beforeCount = requests.length;
+  const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+  await act(async () => { imgDownload.dispatchEvent(event); });
+  await act(async () => {});
+
+  expect(event.defaultPrevented).toBe(true);
+  expect(requests.slice(beforeCount).some((r) => r.url === `https://relay.mxhan.com${downloadHref}` && r.auth === "Bearer tok-card-1")).toBe(true);
+  expect(clickSpy).toHaveBeenCalled();
 });

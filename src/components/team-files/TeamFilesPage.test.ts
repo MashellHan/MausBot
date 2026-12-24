@@ -4,6 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { TeamFilesListing } from "../../../shared/team-files";
+import { revokeMediaBlobCache } from "@/lib/pwa-config";
+import { setActivePwaAuth } from "@/lib/pwa-transport";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -63,7 +65,10 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  setActivePwaAuth(null);
+  revokeMediaBlobCache();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -215,6 +220,48 @@ describe("the Team files page", () => {
     vi.stubGlobal("confirm", () => true);
     await act(async () => host.querySelector<HTMLElement>("[data-team-file='handbook.md'] [aria-label='Delete']")!.click());
     expect(calls.find((call) => call.path === "/api/team-files/delete")?.body).toBe(JSON.stringify({ path: "handbook.md" }));
+  });
+
+  it("uses authenticated remote PWA transport for picture preview, text preview, upload, and download", async () => {
+    setActivePwaAuth({
+      ownerKey: "owner-team-files",
+      relayUrl: "https://relay.mxhan.com",
+      token: "tok-tf-1",
+      deviceId: "dev-1",
+      environmentId: "env-1",
+      sessionId: "sess-1",
+      serverName: "Mac",
+      scopes: ["client"],
+      pairedAt: 1,
+    });
+    let blobSeq = 0;
+    vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:https://mausbot.mxhan.com/tf-${++blobSeq}`);
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const seen: Array<{ url: string; method: string; auth: string | null }> = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      seen.push({ url, method: init?.method ?? "GET", auth: headers.get("authorization") });
+      if (init?.method === "PUT") return new Response("{}", { status: 201 });
+      if (url.includes("logo.png")) {
+        return new Response(new Blob(["png"], { type: "image/png" }), { status: 200, headers: { "content-type": "image/png" } });
+      }
+      return new Response("# Handbook", { status: 200, headers: { "content-type": "text/plain" } });
+    }));
+
+    await render();
+    await act(async () => button("Open logo.png").click());
+    await act(async () => {});
+    expect(host.querySelector("img")?.getAttribute("src")).toBe("blob:https://mausbot.mxhan.com/tf-1");
+    expect(seen.some((one) => one.url === "https://relay.mxhan.com/api/team-files/file?path=logo.png" && one.auth === "Bearer tok-tf-1")).toBe(true);
+
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const downloadLink = host.querySelector<HTMLAnchorElement>("[data-team-file='handbook.md'] a[download]")!;
+    const clickEvent = new MouseEvent("click", { bubbles: true, cancelable: true });
+    await act(async () => { downloadLink.dispatchEvent(clickEvent); });
+    await act(async () => {});
+    expect(clickEvent.defaultPrevented).toBe(true);
+    expect(seen.some((one) => one.url === "https://relay.mxhan.com/api/team-files/file?path=handbook.md&download=1" && one.auth === "Bearer tok-tf-1")).toBe(true);
+    expect(clickSpy).toHaveBeenCalled();
   });
 });
 

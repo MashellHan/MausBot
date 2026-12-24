@@ -680,6 +680,16 @@ describe("pwa pairing lifecycle, IndexedDB persistence, and authenticated fetch"
       expect(url.startsWith("blob:")).toBe(true);
     }
 
+    const untypedVideoFetch = vi.fn(async () =>
+      new Response(new Blob(["mp4-bytes"]), {
+        status: 200,
+        headers: { "content-type": "video/mp4; charset=binary" },
+      }),
+    ) as unknown as typeof fetch;
+    const untypedVideoUrl = await resolveRemoteMediaUrl("/api/attachments/safari-clip.mp4", untypedVideoFetch);
+    expect(untypedVideoUrl.startsWith("blob:")).toBe(true);
+    expect(createdBlobs.at(-1)?.type).toBe("video/mp4");
+
     const link = { href: "", download: "", style: { display: "" }, click: vi.fn(), remove: vi.fn() };
     vi.stubGlobal("document", {
       createElement: vi.fn(() => link),

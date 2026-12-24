@@ -2,6 +2,8 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { revokeMediaBlobCache } from "@/lib/pwa-config";
+import { setActivePwaAuth } from "@/lib/pwa-transport";
 import { AttachmentGallery } from "./AttachmentGallery";
 
 const message = { threadId: "thread-one", messageId: "message-two" };
@@ -21,7 +23,10 @@ describe("a chat video the player cannot decode", () => {
   afterEach(() => {
     act(() => root.unmount());
     host.remove();
+    setActivePwaAuth(null);
+    revokeMediaBlobCache();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it("streams a large file, and when it will not play offers a download of the same link instead of a dead player", async () => {
@@ -39,5 +44,47 @@ describe("a chat video the player cannot decode", () => {
     expect(download.getAttribute("href")).toBe(url);
     expect(download.getAttribute("download")).toBe("trip.mov");
     expect(download.textContent).toBe("Download");
+  });
+
+  it("plays inline video in remote PWA mode when CORS hides x-openmausbot-media", async () => {
+    setActivePwaAuth({
+      ownerKey: "owner-video-pwa",
+      relayUrl: "https://relay.mxhan.com",
+      token: "tok-video-1",
+      deviceId: "dev-1",
+      environmentId: "env-1",
+      sessionId: "sess-1",
+      serverName: "Mac",
+      scopes: ["client"],
+      pairedAt: 1,
+    });
+    const createdBlobs: Blob[] = [];
+    vi.spyOn(URL, "createObjectURL").mockImplementation((blob: Blob | MediaSource) => {
+      if (blob instanceof Blob) createdBlobs.push(blob);
+      return "blob:https://mausbot.mxhan.com/video-1";
+    });
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL) => {
+      const target = String(input);
+      if (target.endsWith("/file")) {
+        return new Response(JSON.stringify({ url, mime: "video/mp4", bytes: 4096 }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response(new Blob(["mp4"], { type: "" }), {
+        status: 200,
+        headers: { "content-type": "video/mp4" },
+      });
+    }));
+
+    await act(async () => root.render(createElement(AttachmentGallery, { files: [file], message })));
+    await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Preview trip.mov"]')!.click());
+    await act(async () => {});
+
+    const video = host.querySelector("video")!;
+    expect(video).not.toBeNull();
+    expect(video.getAttribute("src")).toBe("blob:https://mausbot.mxhan.com/video-1");
+    expect(createdBlobs[0]?.type).toBe("video/mp4");
   });
 });

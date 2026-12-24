@@ -3,7 +3,7 @@ import { use, useContext, useEffect, useMemo, useState } from "react";
 
 import { messageVideoLink, VideoAttachment } from "@/components/AttachmentGallery";
 import {
-  AttachmentPreviewDialog, AttachmentThumbnail, previewImage, saveFailureText, useLocalFileSave,
+  AttachmentPreviewDialog, AttachmentThumbnail, canonicalDownloadFilename, previewImage, saveFailureText, useLocalFileSave,
   type MessageAttachmentContext, type PreviewImage,
 } from "@/components/AttachmentPreview";
 import { BOT_BUBBLE_FINISH } from "@/components/chat-bubble";
@@ -16,6 +16,8 @@ import { resolvePreviewQueue, useTranscriptImageQueue } from "@/components/image
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { isClip, mediaFile, mediaFileName, mediaMeta, mediaPhase, mediaTileRatio, type MediaCard as Card, type MediaCardFile, type MediaMessage, type MediaPhase } from "@/lib/media-card";
+import { downloadRemoteUrl, isRelayMediaPath, isRemotePwaMode } from "@/lib/pwa-config";
+import { useRemoteMediaUrl } from "@/lib/use-remote-media";
 
 function useNow(on: boolean, everyMs = 15_000): number {
   const [now, setNow] = useState(() => Date.now());
@@ -78,6 +80,7 @@ function ClipPlayer({ clip, message }: { clip: MediaCardFile; message: MessageAt
   const file = useMemo(() => ({ path: clip.path, name: clip.name ?? "clip", private: true }), [clip]);
   // undefined: asking for a link that plays without downloading the clip; null: this server has none, so the person starts the download.
   const [link, setLink] = useState<string | null | undefined>(undefined);
+  const resolvedLink = useRemoteMediaUrl(link);
   useEffect(() => {
     const request = new AbortController();
     messageVideoLink(file, message, request.signal).then(
@@ -86,10 +89,10 @@ function ClipPlayer({ clip, message }: { clip: MediaCardFile; message: MessageAt
     );
     return () => request.abort();
   }, [file, message.threadId, message.messageId]);
-  if (link === null) return <div className="absolute inset-0 overflow-auto"><VideoAttachment file={file} message={message} /></div>;
-  return link ? (
+  if (link === null || resolvedLink.failed) return <div className="absolute inset-0 overflow-auto"><VideoAttachment file={file} message={message} /></div>;
+  return resolvedLink.url ? (
     // #t asks Chromium and WebKit for the frame at that time once the metadata is in, which serves as the poster.
-    <video src={`${link}#t=0.1`} controls playsInline preload="metadata" aria-label={t("attach.previewVideo", { name: file.name })} className="absolute inset-0 size-full bg-transparent object-contain" />
+    <video src={`${resolvedLink.url}#t=0.1`} controls playsInline preload="metadata" aria-label={t("attach.previewVideo", { name: file.name })} className="absolute inset-0 size-full bg-transparent object-contain" />
   ) : (
     <Clapperboard size={20} className="text-ink-tertiary" aria-hidden="true" />
   );
@@ -177,7 +180,18 @@ export function MediaCard({ message, threadId }: { message: Row; threadId: strin
               </button>
             )}
             {image.downloadUrl && (
-              <a href={image.downloadUrl} download={image.downloadName} className="ui-button ui-button-sm">
+              <a
+                href={image.downloadUrl}
+                download={image.downloadName}
+                onClick={(event) => {
+                  if (isRemotePwaMode() && isRelayMediaPath(image.downloadUrl)) {
+                    event.preventDefault();
+                    const filename = image.downloadName ?? canonicalDownloadFilename({ fallback: mediaFileName(card), source: image.downloadUrl! });
+                    void downloadRemoteUrl(image.downloadUrl!, filename).catch(() => undefined);
+                  }
+                }}
+                className="ui-button ui-button-sm"
+              >
                 <Download size={14} aria-hidden="true" />{t("attach.download")}
               </a>
             )}

@@ -79,10 +79,13 @@ export function resolveRemoteMediaUrl(src: string, fetchImpl: typeof fetch = fet
         throw new Error(`Unsupported media type (${headerMime || "unknown"})`);
       }
       const blob = await res.blob();
-      if (!isAllowedMediaMime(headerMime ?? blob.type)) {
+      const effectiveMime = (headerMime ?? blob.type).split(";")[0]?.trim().toLowerCase() ?? "";
+      if (!isAllowedMediaMime(effectiveMime)) {
         throw new Error(`Unsupported media type (${blob.type || "unknown"})`);
       }
-      const blobUrl = URL.createObjectURL(blob);
+      // WebKit/iOS Safari refuses to decode <video>/<audio> blob: URLs when Blob.type is empty or carries charset params.
+      const typedBlob = blob.type === effectiveMime ? blob : new Blob([blob], { type: effectiveMime });
+      const blobUrl = URL.createObjectURL(typedBlob);
       if (getPwaAuth()?.ownerKey !== auth.ownerKey) {
         revokeObjectUrlQuietly(blobUrl);
         throw new Error("PWA session changed");
