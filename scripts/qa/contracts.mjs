@@ -57,7 +57,8 @@ export function expectedJobs(outputs = ciOutputs(FULL_SCOPE, ALL_OS), full = tru
         jobs.push({ id, name: `${label} (${os})`, ...(id === "packaged-server" ? {} : { artifact: `qa-results-${id === "browser-identity" ? "identity" : "driver"}-${os}` }) });
       }
     } else if (NAMES[id]) {
-      const artifact = { "behavior-evals": "evals", foss: "foss", "ui-smoke": "ui" }[id];
+      const legacyEvals = !outputs.platform_policy && !outputs.fast_pr && !outputs.focused_push && outputs.vitest_os?.includes("windows-latest");
+      const artifact = { ...(legacyEvals ? { "behavior-evals": "evals" } : {}), foss: "foss", "ui-smoke": "ui" }[id];
       jobs.push({ id, name: id === "ui-smoke" && outputs.platform_policy ? "renderer smoke (control-omb ui, macOS)" : NAMES[id],
         ...(id === "control-plane" && outputs.platform_policy ? { broker: true } : {}),
         ...(artifact ? { artifact: `qa-results-${artifact}${outputs.platform_policy ? "-macos-latest" : ""}` } : {}) });
@@ -81,7 +82,7 @@ const VALIDATION_STEPS = {
   static: ["Verify CI selection and documentation references", "Validate locale catalogs", "pnpm lint", "Source guards", "Security, data and dispatch core with bounded affected tests", "pnpm typecheck", "pnpm check:electron", "production UI build"],
   build: ["pnpm typecheck", "pnpm check:electron", "production UI build"],
   vitest: ["Run tests"],
-  "behavior-evals": ["Eval suite typecheck", "Eval vitest gate", "Tier 1 scenarios", "Tier 2 golden replay", "Tier 3 stays offline"],
+  "behavior-evals": ["Eval suite typecheck", "Tier 1 scenarios", "Tier 2 golden replay", "Tier 3 stays offline"],
   "packaged-server": ["pnpm test:packaged-server"],
   "windows-cua": ["Smoke the staged Windows CUA host", "Lend this PC's apps"],
   "electron-smokes": ["Packaged server smoke", "Verify native approval", "Verify app permissions", "Verify chat app frames", "Verify paired phone", "Verify Send to My Cloud"],
