@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 // attachments.ts reads DATA_DIR at import time.
 const DATA_ROOT = mkdtempSync(join(tmpdir(), "omb-bot-attachment-"));
 process.env.OMB_DATA_DIR = join(DATA_ROOT, "data");
-const { attachForTurn, contentUploadId, deliveredCopy, guestWorkspaceToHost, outsideReachGate, saveBotAttachment } = await import("./bot-attachment.ts");
+const { scheduledHostAttachment, attachForTurn, contentUploadId, deliveredCopy, guestWorkspaceToHost, outsideReachGate, saveBotAttachment } = await import("./bot-attachment.ts");
 const { ATTACHMENTS_DIR, FILE_MAX_BYTES, PREVIEW_MAX_BYTES } = await import("./attachments.ts");
 
 const WORK = join(DATA_ROOT, "work");
@@ -620,4 +620,11 @@ describe("saveBotAttachment for a file attached to the conversation", () => {
     writeFileSync(other, "Someone else's");
     await expect(saveBotAttachment({ path: other, roots: [WORK], attached: () => [] })).rejects.toMatchObject({ status: 403 });
   });
+});
+
+it.skipIf(process.platform === "win32")("keeps literal POSIX backslashes distinct from guest separators", () => {
+  const slot = { localVm: true, lazy: true, owner: { threadId: "t", generation: "g" }, claim: async () => {} };
+  const host = "/home/cua\\workspace/report.txt";
+  for (const path of [host, pathToFileURL(host).href]) expect(scheduledHostAttachment(slot, "g", path, "/home/cua/workspace")).toBe(true);
+  expect(scheduledHostAttachment(slot, "g", "file:///home/cua/workspace/report.txt", "/home/cua/workspace")).toBe(false);
 });
