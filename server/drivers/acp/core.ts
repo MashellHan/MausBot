@@ -18,7 +18,7 @@ import { acpDiscoveryProblem } from "./custom-model-catalog.ts";
 import { skipSubscriptionAuthForLocalInject } from "../local-inject.ts";
 import { DeviceAuthController, deviceAuthInstanceSurface, type DeviceSignIn } from "../device-auth.ts";
 import { AcpBrowserAuth, acpBrowserAuthInstanceSurface, type AcpBrowserSignInSpec } from "./browser-auth.ts";
-import { deletePromptSplitReceipt, writePromptSplitReceipt } from "../prompt-split.ts";
+import { deletePromptSplitReceipt } from "../prompt-split.ts"; import { persistPromptSplitReceipt, readPromptTokens } from "./post-turn.ts";
 import { liveSessionKey, sessionSystem, turnPrompt } from "./session-system.ts";
 import type { PromptSplitReceipt } from "../prompt-split.ts";
 import { DeliveredOutputCollector, deleteDeliveredOutput, withDeliveredOutputBlock } from "./delivered-output.ts";
@@ -67,7 +67,7 @@ import { exitBeforeResult } from "./exit-report.ts"; import { readNodeVersion } 
 import { decodeAcpConfig } from "./config-decode.ts"; import { ToolCallDetails } from "./tool-call-details.ts";
 import { AcpRetryPreparation, type AcpTurnOwner } from "./retry-preparation.ts";
 import { endTurn, receiveText, trackAssistantImage, trackAssistantWords, trackThoughtAfterTool, trackRunningTool, trackToolEndShown, type AcpAskFinish, type AcpSession, type AcpTurn } from "./turn-state.ts";
-import { recordSplitReceiptAfterPrompt, settlePromptCompletion, type AsyncToolDrainOption } from "./async-tool-drain.ts";
+import { settlePromptCompletion, type AsyncToolDrainOption } from "./async-tool-drain.ts";
 import { recoveryPromptFor } from "../../resume-recovery.ts";
 import { noticeFailure } from "../../chat-notices.ts";
 import { armIdleClose, engineIdleMs, sessionIdlePolicy, stopIdleClose, type ColdStartCost } from "../session-idle.ts";
@@ -176,11 +176,12 @@ export interface AcpSupport extends AcpDriverHooks, QuietHints {
     instanceId: string,
     instanceEnvironment: Readonly<Record<string, string>>,
   ): void;
-  /** Resolve a managed or account-scoped executable just before use. */
+  /** Resolve a managed or account-scoped executable just before use; `turn` is the request it serves. */
   resolveCommand?(
     env: Record<string, string | undefined>,
     config: AcpConfig,
     instanceId: string,
+    turn?: SendTurnInput,
     threadId?: string,
   ): Promise<{ command: string; args?: string[]; env?: Record<string, string | undefined>; ro?: readonly string[]; rw?: readonly string[]; cleanup?: () => Promise<void> }>;
   /** Snapshot override for agents whose binary has no conventional --version. */
@@ -953,7 +954,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         let launch: { command: string; args?: string[]; env?: Record<string, string | undefined>; ro?: readonly string[]; rw?: readonly string[] };
         try {
           launch = withSkillReads(support.resolveCommand
-            ? await support.resolveCommand(env, turnConfig, instanceId, threadId)
+            ? await support.resolveCommand(env, turnConfig, instanceId, turn, threadId)
             : { command: turnConfig.cli }, turn.skillReadRoots);
         } catch (error) {
           requireAvailable();
@@ -1408,9 +1409,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             const steersOut = current.steering?.promptAnswered();
             if (steersOut && !state.stopped) { current.flushAssistantText(); await steersOut; }
             const failure = state.failedChunk?.failure;
-            // session/prompt resolving is the acceptance boundary: a rejected or reported-failed prompt leaves no receipt.
-            if (!failure) recordSplitReceiptAfterPrompt(pendingSplitReceipt, DRIVER_KIND, state, deletePromptSplitReceipt, writePromptSplitReceipt);
-            if (continuationSplitKey && !failure && state.usageCompacted) deletePromptSplitReceipt(DRIVER_KIND, continuationSplitKey);
+            persistPromptSplitReceipt({ driverKind: DRIVER_KIND, threadId, source: SOURCE, failure, pendingSplitReceipt, continuationSplitKey, usage: { compacted: state.usageCompacted, last: state.usageLast, peak: state.usagePeak } });
             const answers = [result, ...(current.steering?.replies ?? [])];
             if (current.steering?.failure !== undefined && !state.stopped) throw current.steering.failure;
             const runOf = (answer: unknown) => support.steer && "run" in support.steer ? support.steer.run?.(answer) : undefined;
@@ -1421,7 +1420,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               if (tokens) emit({ ...base(threadId, turnId), type: "thread.token-usage.updated", ...tokens });
             }
             // Recorded tokens land last before the turn settles: a later context-only usage_update would zero them.
-            const final = answers.at(-1), reason = final?.stopReason, reported = await promptOutcome?.(final), recorded = await promptTokens?.(final);
+            const final = answers.at(-1), reason = final?.stopReason, reported = await promptOutcome?.(final), recorded = promptTokens ? await readPromptTokens(promptTokens, final, threadId, SOURCE) : null;
             if (recorded && !state.settled) emit({ ...base(threadId, turnId), type: "thread.token-usage.updated", ...recorded, ...(state.usageLast === null ? {} : { contextTokens: undefined }) });
             if (reported) throw reported;
             if (failure && reason === "end_turn") {
@@ -1530,7 +1529,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           const turnModel = oneShotTurnModel(support, env, options, catalog.models);
           const turn = { threadId: `memory-text-${newId()}`, text: prompt, approvalMode: "ask", cwd, ...(turnModel ? { model: turnModel } : {}) } as SendTurnInput;
           const model = applyOneShotEnv(support, env, options, catalog.models, { fullAuto: false, cwd, threadId: turn.threadId, mcpServers: [], ...(turnModel ? { model: turnModel } : {}) });
-          const launch: { command: string; args?: string[]; env?: Record<string, string | undefined>; ro?: readonly string[]; rw?: readonly string[]; cleanup?: () => Promise<void> } = support.resolveCommand ? await support.resolveCommand(env, turnConfig, instanceId, turn.threadId) : { command: turnConfig.cli };
+          const launch: { command: string; args?: string[]; env?: Record<string, string | undefined>; ro?: readonly string[]; rw?: readonly string[]; cleanup?: () => Promise<void> } = support.resolveCommand ? await support.resolveCommand(env, turnConfig, instanceId, turn, turn.threadId) : { command: turnConfig.cli };
           cleanupLaunch = launch.cleanup;
           const spawnEnv = launch.env ?? env;
           return await runAcpOneShot({

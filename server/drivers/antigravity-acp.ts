@@ -45,6 +45,7 @@ import { ACP_CLIENT_INFO } from "./acp/driver-hooks.ts";
 import type { ModelCatalog } from "../contracts.ts";
 import type { ChildProcess } from "node:child_process";
 import type { AntigravityRuntime } from "./antigravity-runtime.ts";
+import { applyAntigravityAgentsHome } from "./antigravity-agents-home.ts";
 import { ANTIGRAVITY_CLI_TOKEN_FILE } from "./antigravity-cli-install.ts";
 import { acpVariantOption, surveyModelVariants } from "./acp/config-options.ts";
 import { versionAtLeast } from "./acp/version-probe.ts";
@@ -85,6 +86,8 @@ export interface AntigravityProfile {
   localCli?: boolean;
   /** Relative `--app-data-dir` beneath `directory` (when isolated per thread or probe). */
   appDataDir?: string;
+  /** The bot's own home when the profile was prepared for a turn: its `~/.agents/skills` holds only what is on for it. */
+  agentsHome?: string;
 }
 
 const LOCAL_CLI_REMOVED_ENVIRONMENT_KEYS = new Set([
@@ -273,6 +276,8 @@ export function noteAntigravitySignedIn(tokenPath: string): void {
 export async function prepareAntigravityProfile(input: {
   instanceId: string;
   runtime: AntigravityRuntime;
+  /** A turn's bot: its child gets a home of its own whose `~/.agents/skills` holds only the skills on for it. */
+  botId?: string;
   baseEnv?: NodeJS.ProcessEnv;
   baseDir?: string;
   profileDirectory?: string;
@@ -357,6 +362,7 @@ export async function prepareAntigravityProfile(input: {
     PYTHONUNBUFFERED: "1",
     ELECTRON_RUN_AS_NODE: "1",
   });
+  const agentsHome = applyAntigravityAgentsHome({ profile: directory, botId: input.botId, platform: input.platform, environment });
   // On Windows the runtime unpacks 0.34-1.26 GB into TEMP per launch: one OMB folder per instance,
   // stable so the pooled spawn contract (which hashes this env) holds.
   let tempDirectory: string | undefined;
@@ -369,6 +375,7 @@ export async function prepareAntigravityProfile(input: {
     directory,
     tokenPath: join(acpDirectory, "acp_token.json"),
     environment,
+    ...(agentsHome ? { agentsHome } : {}),
     ...(tempDirectory ? { tempDirectory } : {}),
   };
 }

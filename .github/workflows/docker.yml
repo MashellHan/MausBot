@@ -146,7 +146,7 @@ jobs:
           $C up -d --no-build
           ccurl() { curl --connect-to localhost:443:127.0.0.1:18443 --connect-to localhost:80:127.0.0.1:18080 "$@"; }
           for i in $(seq 1 45); do
-            ccurl -sk -o /dev/null --max-time 2 https://localhost/.well-known/openmausbot/environment && break
+            ccurl -fsk -o /dev/null --max-time 2 https://localhost/.well-known/openmausbot/environment && break
             sleep 2
             if [ "$i" = "45" ]; then $C logs; echo "caddy never answered"; exit 1; fi
           done
