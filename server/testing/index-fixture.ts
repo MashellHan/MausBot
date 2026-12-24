@@ -401,7 +401,7 @@ export const fx = {
   connectorSessionStatusOverride: null as number | null,
 };
 
-export function useIndexServer(options: { starterChief?: boolean } = {}): void {
+export function useIndexServer(options: { starterChief?: boolean; hooks?: string[] } = {}): void {
   beforeAll(async () => {
     home = mkdtempSync(join(tmpdir(), "omb-api-test-"));
     writeFileSync(join(home, "fake-agent-browser"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
@@ -1289,7 +1289,7 @@ export function useIndexServer(options: { starterChief?: boolean } = {}): void {
       }, Object.getOwnPropertyDescriptors(read));
       syncBuiltinESMExports();
     `)}`;
-    const start = () => spawn(process.execPath, ["--import", browserPrelude, join(SERVER_DIR, "index.ts")], {
+    const start = () => spawn(process.execPath, ["--import", browserPrelude, ...(options.hooks ?? []).flatMap((hook) => ["--import", pathToFileURL(join(SERVER_DIR, "testing", hook)).href]), join(SERVER_DIR, "index.ts")], {
       cwd: ROOT,
       env: {
         ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
@@ -1336,7 +1336,7 @@ export function useIndexServer(options: { starterChief?: boolean } = {}): void {
       child = start();
       child.stderr!.on("data", (c) => (stderr += c));
       // A guard against a hung boot (one that crashed exits and is seen at once): a cold Windows start can pass 20 s.
-      const deadline = Date.now() + hostTimeout(20_000);
+      const deadline = Date.now() + hostTimeout(options.hooks?.length ? 60_000 : 20_000);
       let up = false;
       while (!up) {
         try {
