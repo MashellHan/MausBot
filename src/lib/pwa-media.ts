@@ -7,8 +7,10 @@ import {
 } from "./pwa-transport.ts";
 
 const MAX_CACHED_MEDIA_BLOBS = 32;
+const DOWNLOAD_BLOB_REVOKE_DELAY_MS = 60_000;
 const mediaBlobCache = new Map<string, string>();
 const mediaInFlight = new Map<string, Promise<string>>();
+let mediaCacheEpoch = 0;
 
 function revokeObjectUrlQuietly(url: string): void {
   if (typeof URL === "undefined" || typeof URL.revokeObjectURL !== "function") return;
@@ -22,6 +24,7 @@ function revokeObjectUrlQuietly(url: string): void {
 }
 
 export function revokeMediaBlobCache(): void {
+  mediaCacheEpoch += 1;
   for (const blobUrl of mediaBlobCache.values()) {
     revokeObjectUrlQuietly(blobUrl);
   }
@@ -69,6 +72,7 @@ export function resolveRemoteMediaUrl(src: string, fetchImpl: typeof fetch = fet
   const existingFlight = mediaInFlight.get(cacheKey);
   if (existingFlight) return existingFlight;
 
+  const startedEpoch = mediaCacheEpoch;
   const flight = remoteFetch(src, { cache: "no-store" }, fetchImpl)
     .then(async (res) => {
       if (!res.ok) {
@@ -90,6 +94,10 @@ export function resolveRemoteMediaUrl(src: string, fetchImpl: typeof fetch = fet
         revokeObjectUrlQuietly(blobUrl);
         throw new Error("PWA session changed");
       }
+      if (mediaCacheEpoch !== startedEpoch || mediaInFlight.get(cacheKey) !== flight) {
+        revokeObjectUrlQuietly(blobUrl);
+        throw new Error("PWA media request invalidated");
+      }
       setCachedMediaBlob(cacheKey, blobUrl);
       return blobUrl;
     })
@@ -107,6 +115,7 @@ export function clearCachedMediaBlob(src: string): void {
   const auth = getPwaAuth();
   if (!auth) return;
   const key = `${auth.ownerKey}\0${remoteUrl(src)}`;
+  mediaInFlight.delete(key);
   const prev = mediaBlobCache.get(key);
   if (prev) {
     mediaBlobCache.delete(key);
@@ -128,6 +137,7 @@ export async function downloadRemoteUrl(url: string, filename: string, fetchImpl
     link.click();
   } finally {
     link.remove();
-    setTimeout(() => revokeObjectUrlQuietly(objectUrl), 1000);
+    // iOS Safari shows an async download confirmation sheet; keep the blob URL alive long enough for the user to confirm.
+    setTimeout(() => revokeObjectUrlQuietly(objectUrl), DOWNLOAD_BLOB_REVOKE_DELAY_MS);
   }
 }

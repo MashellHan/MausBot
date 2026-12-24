@@ -435,7 +435,8 @@ async function readMessageAudio(
 
 function AudioAttachment({ file, message }: { file: GalleryFile; message: MessageAttachmentContext }) {
   const [src, setSrc] = useState<string | null>(null);
-  const resolvedSrc = useRemoteMediaUrl(src);
+  const [attempt, setAttempt] = useState(0);
+  const resolvedSrc = useRemoteMediaUrl(src, attempt);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const request = useRef<AbortController | null>(null);
@@ -448,6 +449,8 @@ function AudioAttachment({ file, message }: { file: GalleryFile; message: Messag
     request.current = controller;
     setLoading(true);
     setError("");
+    setSrc(null);
+    setAttempt((value) => value + 1);
     try {
       const source = await loadMessageAudio(file, message, controller.signal);
       if (!controller.signal.aborted) setSrc(typeof source === "string" ? source : URL.createObjectURL(source));
@@ -462,7 +465,7 @@ function AudioAttachment({ file, message }: { file: GalleryFile; message: Messag
   return (
     <div className="inline-flex w-72 max-w-full flex-col gap-1.5 rounded-2xl border border-hairline/30 bg-inset/60 px-3 py-2.5 text-left">
       <div className="flex items-center gap-2">
-        {src && !resolvedSrc.loading ? <Music size={14} className="shrink-0 text-accent" aria-hidden="true" />
+        {src && !resolvedSrc.loading && !resolvedSrc.failed ? <Music size={14} className="shrink-0 text-accent" aria-hidden="true" />
           : (
             <button type="button" disabled={loading || resolvedSrc.loading} onClick={() => void load()} aria-label={t("attach.previewAudio", { name: file.name })}
               className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent transition-colors hover:bg-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-wait">

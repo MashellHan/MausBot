@@ -27,6 +27,8 @@ import {
   wrappedImageIndex,
 } from "./AttachmentPreview";
 import { messageFileOutsideWorkspace } from "./outside-workspace-probe";
+import { revokeMediaBlobCache } from "@/lib/pwa-config";
+import { setActivePwaAuth } from "@/lib/pwa-transport";
 
 describe("externalImageHost", () => {
   it("names only the host a blocked image would come from", () => {
@@ -503,6 +505,64 @@ describe("opening a single outside-workspace file when permitted by owner", () =
     } finally {
       await act(async () => { root.unmount(); });
       vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("MarkdownImagePreview remote PWA openUrl interception", () => {
+  it("intercepts relay media openUrl clicks with authenticated downloadRemoteUrl", async () => {
+    setActivePwaAuth({
+      ownerKey: "owner-md-open",
+      relayUrl: "https://relay.mxhan.com",
+      token: "tok-md-1",
+      deviceId: "dev-1",
+      environmentId: "env-1",
+      sessionId: "sess-1",
+      serverName: "Mac",
+      scopes: ["client"],
+      pairedAt: 1,
+    });
+    const requests: Array<{ url: string; auth: string | null }> = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      requests.push({ url: String(input), auth: headers.get("authorization") });
+      return new Response(new Blob(["png"], { type: "image/png" }), {
+        status: 200,
+        headers: { "content-type": "image/png" },
+      });
+    }));
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:https://mausbot.mxhan.com/open-1");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => {
+        root.render(createElement(MarkdownImagePreview, {
+          src: "/api/attachments/pic.png",
+          name: "pic.png",
+          openUrl: "https://relay.mxhan.com/api/attachments/pic.png?download=1",
+        }));
+      });
+      await act(async () => {});
+      const link = host.querySelector<HTMLAnchorElement>('a[target="_blank"]')!;
+      expect(link).not.toBeNull();
+      const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+      await act(async () => { link.dispatchEvent(event); });
+      await act(async () => {});
+
+      expect(event.defaultPrevented).toBe(true);
+      expect(requests.some((r) => r.url === "https://relay.mxhan.com/api/attachments/pic.png?download=1" && r.auth === "Bearer tok-md-1")).toBe(true);
+      expect(clickSpy).toHaveBeenCalled();
+    } finally {
+      await act(async () => { root.unmount(); });
+      host.remove();
+      setActivePwaAuth(null);
+      revokeMediaBlobCache();
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
     }
   });
 });
