@@ -66,10 +66,10 @@ describe("bot memory API", () => {
       expect((await attach({ path: "song.mp3" })).status).toBe(200);
 
       const dump = await api("GET", `/api/threads/${bot.threadId}/export?format=json`);
-      const messages = (dump.body.messages as Array<{ id: string; role: string; kind: string; text?: string; attachments?: Array<{ kind: string; path: string; mime: string; name?: string }> }>)
+      const exported = (dump.body.messages as Array<{ id: string; role: string; kind: string; text?: string; attachments?: Array<{ kind: string; path?: string; mime: string; name?: string }> }>)
         .filter((message) => message.attachments?.length);
-      expect(messages).toHaveLength(2);
-      expect(messages[0]).toMatchObject({
+      expect(exported).toHaveLength(2);
+      expect(exported[0]).toMatchObject({
         role: "bot",
         kind: "text",
         attachments: [{
@@ -78,7 +78,14 @@ describe("bot memory API", () => {
           mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         }],
       });
-      expect(messages[1]!.attachments![0]).toMatchObject({ kind: "file", name: "song.mp3", mime: "audio/mpeg" });
+      expect(exported[0]!.attachments![0]).not.toHaveProperty("path");
+      expect(exported[1]!.attachments![0]).toMatchObject({ kind: "file", name: "song.mp3", mime: "audio/mpeg" });
+      expect(exported[1]!.attachments![0]).not.toHaveProperty("path");
+
+      const live = await api("GET", `/api/threads/${bot.threadId}/messages`);
+      const messages = (live.body.messages as Array<{ id: string; role: string; kind: string; text?: string; attachments?: Array<{ kind: string; path: string; mime: string; name?: string }> }>)
+        .filter((message) => message.attachments?.length);
+      expect(messages).toHaveLength(2);
 
       const serve = (messageId: string, path: string) => fetch(`${BASE}/api/threads/${bot.threadId}/messages/${messageId}/file`, {
         method: "POST",
@@ -155,9 +162,14 @@ describe("bot memory API", () => {
       expect((await attach({ path: "bundle.cab" })).status).toBe(415);
 
       const dump = await api("GET", `/api/threads/${bot.threadId}/export?format=json`);
-      const [message] = (dump.body.messages as Array<{ id: string; attachments?: Array<{ kind: string; path: string; mime: string; name?: string }> }>)
+      const [exported] = (dump.body.messages as Array<{ id: string; attachments?: Array<{ kind: string; path?: string; mime: string; name?: string }> }>)
         .filter((entry) => entry.attachments?.length);
-      expect(message!.attachments).toEqual([expect.objectContaining({ kind: "file", name: "Site.TAR.gz", mime: "application/gzip" })]);
+      expect(exported!.attachments).toEqual([expect.objectContaining({ kind: "file", name: "Site.TAR.gz", mime: "application/gzip" })]);
+      expect(exported!.attachments![0]).not.toHaveProperty("path");
+
+      const live = await api("GET", `/api/threads/${bot.threadId}/messages`);
+      const [message] = (live.body.messages as Array<{ id: string; attachments?: Array<{ kind: string; path: string; mime: string; name?: string }> }>)
+        .filter((entry) => entry.attachments?.length);
 
       const served = await fetch(`${BASE}/api/threads/${bot.threadId}/messages/${message!.id}/file`, {
         method: "POST",
@@ -205,8 +217,8 @@ describe("bot memory API", () => {
       expect(((await old403.json()) as { error: string }).error).toContain("not saved during this turn");
       expect((await attachWith(token, designs)).status).toBe(400);
 
-      const dump = await api("GET", `/api/threads/${bot.threadId}/export?format=json`);
-      const delivered = (dump.body.messages as Array<{ id: string; attachments?: Array<{ path: string }> }>)
+      const live = await api("GET", `/api/threads/${bot.threadId}/messages`);
+      const delivered = (live.body.messages as Array<{ id: string; attachments?: Array<{ path: string }> }>)
         .filter((message) => message.attachments?.length);
       expect(delivered).toHaveLength(1);
       const copy = delivered[0]!.attachments![0]!.path;
@@ -297,8 +309,8 @@ describe("bot memory API", () => {
         body: JSON.stringify({ path: "chart.png" }),
       });
       expect(attached.status).toBe(200);
-      const dump = await api("GET", `/api/threads/${bot.threadId}/export?format=json`);
-      const message = (dump.body.messages as Array<{ id: string; attachments?: Array<{ kind: string; path: string; mime: string }> }>)
+      const live = await api("GET", `/api/threads/${bot.threadId}/messages`);
+      const message = (live.body.messages as Array<{ id: string; attachments?: Array<{ kind: string; path: string; mime: string }> }>)
         .find((candidate) => candidate.attachments?.length)!;
       const image = message.attachments![0]!;
       expect(image).toMatchObject({ kind: "image", mime: "image/png" });
