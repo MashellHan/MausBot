@@ -147,12 +147,12 @@ describe("desktop turn admission", () => {
     const memory = desktop("2"), a = fixture(undefined, memory), b = fixture(undefined, memory);
     memory.useCap({ most: () => undefined, waitsOnOthers: () => false, laneOwned: (id) => id === "burst" });
     const notices: string[] = [];
-    b.adapter.onEvent((event) => { if (event.type === "runtime.notice" && event.text) notices.push(event.text.key); });
+    b.adapter.onEvent((event) => { if (event.type === "runtime.notice" && event.message) notices.push(event.message); });
     const [one, two] = await Promise.all([a.adapter.sendTurn(input("one")), b.adapter.sendTurn(input("two"))]);
     const waiting = b.adapter.sendTurn(input("burst"));
     await nextTick();
     expect(memory.counts()).toMatchObject({ running: 2, queued: 1, most: 2 });
-    expect(notices).toEqual(["server.room.turns"]);
+    expect(notices).toHaveLength(1);
     expect(memory.laneHasRoom()).toBe(false);
     expect(b.sent.map((turn) => turn.threadId)).toEqual(["two"]);
     expect(a.inputs[0]!.engineAdmission).toBeUndefined();

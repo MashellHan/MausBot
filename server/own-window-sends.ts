@@ -19,7 +19,7 @@ const proof = (from: OwnSendFrom, threadId: string, sendId: string, text: string
 const settingsSends = createPhoneSends();
 
 export function noteOwnWindowSend(threadId: string, sendId: string, text: string): void {
-  windowSends.note(proof(threadId, sendId, text));
+  sends.window.note(proof("window", threadId, sendId, text));
 }
 
 const inFlight = new Map<string, number>();
