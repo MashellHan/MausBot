@@ -91,10 +91,13 @@ export function tomlInlineTable(entries: Record<string, string>): string {
   return `{ ${Object.entries(entries).map(([key, value]) => `${JSON.stringify(key)} = ${JSON.stringify(value)}`).join(", ")} }`;
 }
 
+const SHORT_CONFIG_KEY_VALUE = /^-c=?([A-Za-z_][\w.-]*=.*)$/;
+
 /**
  * Codex drops root-level `-c` once the subcommand has its own (openai/codex#39012), and the driver
- * always passes its own after `app-server`. So `-c key=value` / `--config key=value` typed into the
- * CLI setting are pulled out here to go after the subcommand too. The rest stays as the launcher.
+ * always passes its own after `app-server` / `exec`. So `-c key=value` / `--config key=value` /
+ * `--config=key=value` / `-c=key=value` / `-ckey=value` typed into the CLI setting are pulled out
+ * here to go after the subcommand too. The rest stays as the launcher.
  */
 export function codexCliOverrides(cli: string): { cli: string; overrides: string[] } {
   const unchanged = { cli, overrides: [] };
@@ -113,7 +116,9 @@ export function codexCliOverrides(cli: string): { cli: string; overrides: string
     } else if (token.startsWith("--config=") && token.slice("--config=".length).includes("=")) {
       overrides.push("-c", token.slice("--config=".length));
     } else {
-      kept.push(token);
+      const shortMatch = SHORT_CONFIG_KEY_VALUE.exec(token);
+      if (shortMatch) overrides.push("-c", shortMatch[1]!);
+      else kept.push(token);
     }
   }
   if (overrides.length === 0) return unchanged;
@@ -123,8 +128,8 @@ export function codexCliOverrides(cli: string): { cli: string; overrides: string
   return { cli: quoted.join(" "), overrides };
 }
 
-/** The launcher and argv for `app-server`: the user's overrides go first, so the driver's own
- * (guest confinement, tool surface) keep the last word. */
+/** The launcher and argv for `app-server` or `exec`: the user's overrides go first, so the driver's
+ * own (guest confinement, tool surface, read-only background policy) keep the last word. */
 export function codexLaunch(cli: string, appServerArgs: readonly string[]): [string, string[]] {
   const launch = codexCliOverrides(cli);
   const [subcommand, ...driverArgs] = appServerArgs;

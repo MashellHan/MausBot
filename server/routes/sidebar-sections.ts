@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { GrantedLevel } from "../../shared/bot-access.ts";
 import { DEPARTMENT_REACHES, departmentSectionKey, normalizeDepartmentPeople, type DepartmentCoordination, type DepartmentMetaSnapshot, type DepartmentPerson, type DepartmentReach } from "../../shared/departments.ts";
+import { EFFORT_LEVELS } from "../../shared/model-selection.ts";
 import type { WireBot } from "../../shared/wire.ts";
 import type { VisibleSet } from "../bot-visibility.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -42,7 +43,7 @@ const defaultsBodySchema = z.object({
   modelSelection: z.object({
     instanceId: z.string().min(1).max(120),
     model: z.string().min(1).max(120),
-    effort: z.enum(["low", "medium", "high", "max", "xhigh"]).optional(),
+    effort: z.enum(EFFORT_LEVELS).optional(),
   }).strict().nullable().optional(),
   approvalMode: z.enum(["ask", "auto"]).nullable().optional(),
   mcpServers: z.array(z.string().min(1).max(80)).max(MAX_MCP_SERVERS_TOTAL).nullable().optional(),
