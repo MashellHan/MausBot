@@ -74,13 +74,15 @@ export function serveBrokerGrant(input: ServeBrokerGrantInput): void {
       });
       res.once("close", () => { if (registered) endpoints.delete(registered); rewritten.destroy(); answer.destroy(); });
       rewritten.once("error", (error) => {
-        answer.destroy();
-        if (!(error instanceof McpSseEndpointError) || res.headersSent) { res.destroy(); return; }
+        if (!(error instanceof McpSseEndpointError) || res.headersSent) { answer.destroy(); res.destroy(); return; }
         input.onRefused?.();
         log(`refused the MCP server ${grant.mcpServer ?? grantName}: ${error.message}`);
         for (const name of res.getHeaderNames()) res.removeHeader(name);
         res.writeHead(502, { "content-type": "application/json", "cache-control": "no-store" })
           .end(JSON.stringify({ error: "mcp_sse_endpoint_refused", message: error.message }));
+        // Tear down the upstream SSE stream after writing the 502 refusal so
+        // pipeUpstreamAnswer's aborted/close listener observes res.writableEnded.
+        answer.destroy();
       });
       pipeUpstreamAnswer(answer, res, rewritten);
       return;
