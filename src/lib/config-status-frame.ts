@@ -45,7 +45,7 @@ export function configStatusFromFrame(frame: ConfigStatusFrame, held?: ConfigSta
     budgets: frame.budgets,
     billing: frame.billing,
     managedPolicy: frame.managedPolicy,
-    ...(frame.reliedOnEngines ? { reliedOnEngines: frame.reliedOnEngines } : {}),
+    reliedOnEngines: frame.reliedOnEngines ?? held?.reliedOnEngines,
     ...(frame.pausedByPerson ? { pausedByPerson: frame.pausedByPerson } : {}), ...(frame.heldBots ? { heldBots: frame.heldBots } : {}),
     ...(frame.cloudHome ? { cloudHome: true } : {}), ...(frame.hostedWorkspace ? { hostedWorkspace: true } : {}), ...(frame.team ? { team: frame.team } : {}), ...(frame.awakeLimit !== undefined ? { awakeLimit: frame.awakeLimit } : {}), ...(frame.pausedBots ? { pausedBots: frame.pausedBots } : {}), ...(frame.workspaceBanner ? { workspaceBanner: frame.workspaceBanner } : {}),
   };
