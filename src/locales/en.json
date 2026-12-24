@@ -9205,6 +9205,7 @@
   "routines.server.checksFailed": "The checks could not run; they try again at the next check.",
   "routines.server.duplicate": "Not started: this scheduled run had already started once",
   "routines.server.failedAfterRetry": "Failed after one automatic retry: {failure}",
+  "routines.server.failedAfterStreamIdleRetry": "The AI stopped answering during the automatic retry. Run the automation again to try once more.",
   "routines.server.limitWait": "Waiting for the AI's usage limit to reset; this run starts again at {resets}",
   "routines.server.missedMany": "Missed {count} scheduled runs because {why}",
   "routines.server.missedOne": "Missed because {why}",
@@ -9234,6 +9235,7 @@
   "routines.server.restored": "Not run again: this schedule was restored from a backup made before this run had its turn",
   "routines.server.restoredMany": "Not run again: {count} scheduled runs from before this schedule was restored from a backup",
   "routines.server.retryAfter": "Starting again shortly after {why}: {failure}",
+  "routines.server.retryAfterStreamIdle": "The AI stopped answering. This run will try again shortly.",
   "routines.server.retryAfterRestart": "Starting again shortly after OpenMausBot restarted while it ran",
   "routines.server.signedOut": "This bot's AI is signed out. Sign in again in Settings → AI. The AI said: “{failure}”",
   "routines.server.skippedMany": "Skipped {count} scheduled runs because {why}",
@@ -13744,5 +13746,12 @@
   "computer.miniApps.releaseSource.published": "Published {tag} to Local Hub.",
   "computer.miniApps.releaseSource.publishFailed": "Could not publish release to Local Hub.",
   "chat.pinThread": "Pin thread",
-  "chat.unpinThread": "Unpin thread"
+  "chat.unpinThread": "Unpin thread",
+  "routines.server.missedTooLateMinutes": "Missed because {why} until more than {minutes} minutes after its time",
+  "routines.misfireLabel": "Missed while offline",
+  "routines.misfireSkip": "Skip missed runs",
+  "routines.misfireCatchUp": "Run once when back online",
+  "routines.misfireSkipHelp": "A run whose time passed while this computer was asleep or OpenMausBot was off is not made up; the next scheduled run is the next one.",
+  "routines.misfireCatchUpHelp": "The newest run whose time passed while this computer was asleep or OpenMausBot was off runs once when it is back, if it is not too old.",
+  "routines.misfireMaxDelayLabel": "Only if missed less than"
 }
