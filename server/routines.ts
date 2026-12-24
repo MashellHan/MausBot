@@ -196,7 +196,6 @@ export interface RoutineInput {
   resultsThreadId?: string | null; computer?: RoutineComputer | null;
 }
 
-<<<<<<< HEAD
 interface RoutineFile {
   version: 1;
   frozenResultsCleared?: true;
@@ -228,9 +227,6 @@ export interface RoutineChecks {
   /** A run holding checked items ended. Called again on later changes to that run. */
   settled(run: RoutineRun): void; /** What these checks can find after a Cloud home's sleep (routine-due.ts); absent means "connected". */ sleepReads?(routine: Routine): SleepReads;
 }
-=======
-export type { RoutineCheckResult, RoutineChecks } from "./routine-check-types.ts";
->>>>>>> 70ad817a8c (Routines: choose what a run missed while offline does (#10288))
 
 export interface RoutineManagerOptions {
   file?: string;
