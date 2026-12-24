@@ -56,7 +56,7 @@ export const EXCLUDED = new Set([ // exported so a test can add a name that a la
   WAITS_FILE,
   // The data folder's format marker (data-format.ts) describes the folder it is in. Carried into a server older than the
   // one that wrote it, it would stop that server on every start; the destination keeps its own. The Cloud backup stage (cloud-backup-stage.ts) is removed after packing.
-  "data-format.json", "backup-stage",
+  "data-format.json", "backup-stage", "doctor-backups",
 ]);
 const EXCLUSION_NOTES = [
   "Device pairing, server identity, live leases and runtime files (existing destination identities are preserved).",

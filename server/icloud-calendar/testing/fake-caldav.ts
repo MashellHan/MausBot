@@ -37,7 +37,10 @@ export async function fakeServer(answer: (seen: Seen) => Answer): Promise<{ serv
   return { server, origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen };
 }
 
-export const close = (server: Server) => new Promise<void>((resolve) => server.close(() => resolve()));
+export const close = (server: Server) => new Promise<void>((resolve) => {
+  server.closeIdleConnections?.();
+  server.close(() => resolve());
+});
 
 export const multistatus = (...responses: string[]) => ({ status: 207, body: `<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">${responses.join("")}</d:multistatus>` });
 export const found = (href: string, props: string) => `<d:response><d:href>${href}</d:href><d:propstat><d:prop>${props}</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat><d:propstat><d:prop><d:missing/></d:prop><d:status>HTTP/1.1 404 Not Found</d:status></d:propstat></d:response>`;

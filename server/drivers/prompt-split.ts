@@ -122,9 +122,29 @@ export function writePromptSplitReceipt(scope: string, key: string, receipt: Pro
 }
 
 export function deletePromptSplitReceipt(scope: string, key: string): void {
-  try {
-    rmSync(receiptPath(scope, key));
-  } catch {}
+  try { removePromptSplitReceipt(scope, key); } catch {}
+}
+
+export function removePromptSplitReceipt(scope: string, key: string): void {
+  rmSync(receiptPath(scope, key), { force: true });
+}
+
+export interface PendingPromptSplitReceipt { key: string; receipt: PromptSplitReceipt; previous: PromptSplitReceipt | null }
+
+/** Records a prompt the agent accepted, with the context use its turn last reported; after a compaction nothing is
+ * recorded, so the next turn sends the whole prompt again. */
+export function commitPromptSplitReceipt(
+  scope: string,
+  pending: PendingPromptSplitReceipt,
+  usage: { compacted: boolean; last: number | null; peak: number | null },
+): void {
+  if (usage.compacted) return deletePromptSplitReceipt(scope, pending.key);
+  const lastUsed = usage.last ?? (typeof pending.previous?.lastUsed === "number" ? pending.previous.lastUsed : undefined);
+  writePromptSplitReceipt(scope, pending.key, {
+    ...pending.receipt,
+    ...(lastUsed === undefined ? {} : { lastUsed }),
+    ...(usage.peak === null ? {} : { peakUsed: usage.peak }),
+  });
 }
 
 export interface VolatileSectionInput {

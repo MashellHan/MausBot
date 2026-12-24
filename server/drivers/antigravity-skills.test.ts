@@ -51,6 +51,17 @@ describe("Antigravity skill staging", () => {
     expect(readFileSync(join(target, "..", "references", "guide.md"), "utf8")).toBe("Reviewed reference");
   });
 
+  it("keeps a long side-file path referenced by a previously installed skill when staging", () => {
+    const { source, cwd, file } = fixture("legacy-long-path");
+    const name = `${"x".repeat(121)}.md`;
+    const reference = `references/${name}`;
+    writeFileSync(join(source, reference), "Previously installed file");
+    writeFileSync(file, `Read ${reference}.`);
+    const staged = stageAntigravitySkills({ threadId: "thread", text: "Read " + JSON.stringify(file), skillFiles: [file, join(source, reference)] }, cwd, true);
+    const target = JSON.parse(staged.text.slice(5)) as string;
+    expect(readFileSync(join(dirname(target), reference), "utf8")).toBe("Previously installed file");
+  });
+
   it("does not stage a path supplied only by prompt text", () => {
     const { cwd, file } = fixture("unselected");
     const turn = { threadId: "thread", text: "Read " + JSON.stringify(file), skillFiles: [] };
@@ -115,6 +126,35 @@ describe("Antigravity skill staging", () => {
     const turn = { threadId: "thread", text: "Read " + JSON.stringify(file), skillFiles: [file] };
     expect(() => stageAntigravitySkills(turn, cwd, nativeCli)).toThrow("Antigravity staging path must be a real directory.");
     expect(readdirSync(outside)).toEqual([]);
+  });
+
+  it("skips caches and hidden files in a skill folder instead of refusing the skill", () => {
+    const { source, cwd, file } = fixture("caches");
+    writeFileSync(join(source, ".DS_Store"), "Finder");
+    mkdirSync(join(source, "references", "__pycache__"));
+    writeFileSync(join(source, "references", "__pycache__", "guide.cpython-312.pyc"), "bytecode");
+    mkdirSync(join(source, "node_modules", "x"), { recursive: true });
+    writeFileSync(join(source, "node_modules", "x", "index.js"), "module.exports = 1;");
+    const turn = { threadId: "thread", text: "Read " + JSON.stringify(file), skillFiles: [file] };
+    const staged = stageAntigravitySkills(turn, cwd, true);
+    const folder = join(JSON.parse(staged.text.slice(5)) as string, "..");
+    expect(readdirSync(folder).sort()).toEqual(["SKILL.md", "references"]);
+    expect(readdirSync(join(folder, "references"))).toEqual(["guide.md"]);
+    expect(stageAntigravitySkills(turn, cwd, true).text).toBe(staged.text);
+
+    if (process.platform !== "win32") writeFileSync(join(folder, ".cache."), "temporary");
+    mkdirSync(join(folder, "references", "__pycache__"));
+    writeFileSync(join(folder, "references", "__pycache__", "guide.pyc"), "bytecode");
+    mkdirSync(join(folder, "node_modules", "x"), { recursive: true });
+    writeFileSync(join(folder, "node_modules", "x", "index.js"), "module.exports = 1;");
+    writeFileSync(join(folder, ".DS_Store"), "Finder");
+    const again = stageAntigravitySkills(turn, cwd, true);
+    expect(again.skillFiles).toEqual(staged.skillFiles);
+    expect(again.text).toBe(staged.text);
+    if (process.platform !== "win32") {
+      chmodSync(join(folder, "SKILL.md"), 0o700);
+      expect(() => stageAntigravitySkills(turn, cwd, true)).toThrow("Antigravity staged skill files changed.");
+    }
   });
 
   it("never stages through a task directory link", () => {

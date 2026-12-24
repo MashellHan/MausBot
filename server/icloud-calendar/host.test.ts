@@ -1,16 +1,21 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { flushDecisionLog } from "../decision-log.ts";
 import { parseHarnessMcpKind } from "../harness-mcp-request.ts";
+import { removeTempDir } from "../testing/cleanup.ts";
 import { createICloudCalendarHost, ICLOUD_CALENDAR_INTERNAL_MCP_PATH, iCloudCalendarAllowedFor, type ICloudCalendarBot } from "./host.ts";
 import { createICloudCalendarService } from "./service.ts";
 import { close, fakeServer, icloud, LOGIN, local } from "./testing/fake-caldav.ts";
 
 const dirs: string[] = [];
-afterEach(() => {
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+afterEach(async () => {
+  for (const dir of dirs.splice(0)) {
+    await flushDecisionLog(dir);
+    await removeTempDir(dir);
+  }
 });
 
 function setup(bot: ICloudCalendarBot | null, origin = "http://127.0.0.1:9", appAllowed?: () => boolean) {
