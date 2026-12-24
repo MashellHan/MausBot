@@ -58,4 +58,37 @@ describe("webhook credential storage", () => {
     expect(raw).not.toContain("hooks/wh_demo");
     expect(await loadWebhookCredentials(store)).toEqual({ "hook-2": credential });
   });
+
+  it("recovers cleanly from corrupted JSON, non-object storage payloads, and storage quota/read errors", async () => {
+    for (const corrupted of ["{not-json", "null", "[]", "\"string\"", "42"]) {
+      const store = memoryStore();
+      store.setItem("omb-webhook-credentials", corrupted);
+      expect(await loadWebhookCredentials(store)).toEqual({});
+      await removeWebhookCredential(store, "hook-1");
+      expect(await loadWebhookCredentials(store)).toEqual({});
+
+      store.setItem("omb-webhook-credentials", corrupted);
+      await saveWebhookCredential(store, "hook-recovered", credential);
+      expect(await loadWebhookCredentials(store)).toEqual({ "hook-recovered": credential });
+    }
+
+    const throwingStore = {
+      getItem: () => { throw new Error("storage blocked"); },
+      setItem: () => { throw new Error("quota exceeded"); },
+    };
+    expect(await loadWebhookCredentials(throwingStore)).toEqual({});
+    await expect(saveWebhookCredential(throwingStore, "hook-3", credential)).resolves.toBeUndefined();
+    await expect(removeWebhookCredential(throwingStore, "hook-3")).resolves.toBeUndefined();
+  });
+
+  it("ignores truncated or invalid encrypted entries without losing valid credentials", async () => {
+    const store = memoryStore();
+    await saveWebhookCredential(store, "good", credential);
+    const existing = JSON.parse(store.getItem("omb-webhook-credentials")!) as Record<string, unknown>;
+    existing.short = btoa("short");
+    existing.notBase64 = "%%%invalid%%%";
+    store.setItem("omb-webhook-credentials", JSON.stringify(existing));
+
+    expect(await loadWebhookCredentials(store)).toEqual({ good: credential });
+  });
 });
