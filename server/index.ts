@@ -10977,11 +10977,14 @@ function startGroupTurn(
           placesElsewhereMissed: (replyText, bots) => placesElsewhere.missed(replyText, bots),
           broadcastGroup: (id) => { const room = store.group(id); if (room) broadcast({ kind: "group", group: publicGroupState(room) }); },
           waitForMember: (_op, tId, bot, lockId) => waitForChatRoomMember(operation, tId, bot, lockId),
+          repliesLeft: () => roomRepliesLeft(operation),
+          reserveReply: () => reserveRoomReply(operation),
+          releaseMemberLock: (botId, tId) => roomMemberLock.release(botId, tId),
           expectUsageParent: (tId, turnId) => usageTrace.expect(tId, { parent: { threadId: tId, turnId } }),
-          runMember: ({ groupId: gId, threadId: tId, botId, hop, spoken, skillAuthoringClaim: claim, execThreadId, deferredFollowups }) =>
+          runMember: ({ groupId: gId, threadId: tId, botId, hop, spoken, skillAuthoringClaim: claim, execThreadId, deferredFollowups, triggerReply }) =>
             runGroupMemberTurn(gId, tId, botId, hop, spoken, undefined, options.routineRunId ? (error) => { operation.routineFailure = error; } : undefined, () => operation.cancelled,
               () => groupProviderHandshakeStarted(operation, execThreadId ?? tId), () => groupProviderHandshakeSettled(operation, execThreadId ?? tId),
-              claim, undefined, operation, 0, execThreadId, deferredFollowups),
+              claim, undefined, operation, 0, execThreadId, deferredFollowups, triggerReply),
         }, { groupId, threadId, round, routedBy, operation, skillAuthoringClaim });
       } else {
         let spoken = new Set<string>(); const passes = roomRoundPasses(round, turns, (next) => { spoken = next; if (round.length > 1) operation.line = { pending: round.map(responder => responder.id) }; advanceLine(undefined); });
@@ -12410,6 +12413,7 @@ ROUTES.push(createGroupRoutes({
 }));
 ROUTES.push(createChannelRoutes({
   store, threadRead: teamMessages.seen, runOwners, runActor,
+  threadShown: (auth, id) => threadShown(auth)(id),
   personMarkRoom: personRooms.personMarkRoom,
   groupFor: personRooms.groupForAuth,
   cfg,

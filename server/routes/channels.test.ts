@@ -727,4 +727,78 @@ describe("room messaging, queueing, steering, and interrupt routes", () => {
     expect(replay).toMatchObject({ status: 200, body: { ok: true } });
     expect(interruptTurn).toHaveBeenCalledTimes(1);
   });
+
+  it("rejects concurrent duplicate settling room widget presses with 409 and honors threadShown", async () => {
+    let releaseFirst!: () => void;
+    const firstEntered = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    let releaseRun!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseRun = resolve;
+    });
+    let callCount = 0;
+    const sendSequencer: ChannelRouteDeps["sendSequencer"] = {
+      run: async <T,>(_key: string | undefined, _fp: string, work: () => Promise<T>): Promise<T> => {
+        callCount += 1;
+        if (callCount === 1) {
+          releaseFirst();
+          await gate;
+        }
+        return work();
+      },
+    };
+    let allowThread = true;
+    const { botA, group, store, spies, invoke } = createFixture({
+      sendSequencer,
+      threadShown: () => allowThread,
+    });
+    const card = store.appendMessage(group.threadId, {
+      role: "bot",
+      kind: "widget",
+      text: "Approve launch?",
+      from: { botId: botA.id, name: botA.name, color: botA.color },
+      widget: {
+        v: 1,
+        root: {
+          type: "Card",
+          confirm: { label: "Approve", action: { type: "launch.approve" } },
+          children: [{ type: "Text", value: "Approve launch?" }],
+        },
+      },
+    } as never);
+    const desktopAuth: RequestAuth = { kind: "loopback", scopes: ["admin", "client"], desktopViewer: true };
+
+    allowThread = false;
+    const hidden = await invoke({
+      method: "POST",
+      path: `/api/groups/${group.id}/messages`,
+      auth: desktopAuth,
+      body: { threadId: group.threadId, widgetAction: { messageId: card.id, ref: "confirm" }, sendId: "send-hidden-123456" },
+    });
+    expect(hidden.status).toBe(404);
+    expect(spies.startGroupTurn).not.toHaveBeenCalled();
+
+    allowThread = true;
+    const firstPromise = invoke({
+      method: "POST",
+      path: `/api/groups/${group.id}/messages`,
+      auth: desktopAuth,
+      body: { threadId: group.threadId, widgetAction: { messageId: card.id, ref: "confirm" }, sendId: "send-first-1234567" },
+    });
+    await firstEntered;
+
+    const second = await invoke({
+      method: "POST",
+      path: `/api/groups/${group.id}/messages`,
+      auth: desktopAuth,
+      body: { threadId: group.threadId, widgetAction: { messageId: card.id, ref: "confirm" }, sendId: "send-second-123456" },
+    });
+    expect(second.status).toBe(409);
+
+    releaseRun();
+    const first = await firstPromise;
+    expect(first.status).toBe(202);
+    expect(spies.startGroupTurn).toHaveBeenCalledTimes(1);
+  });
 });

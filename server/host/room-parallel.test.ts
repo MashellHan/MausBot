@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { GuestDrivenTurns, ParallelRoomSlots, parallelRoomThreadId, prunePendingCommandRules, releaseIdleParallelSlots, shouldRunParallelRoomRound } from "./room-parallel.ts";
+import { describe, expect, it, vi } from "vitest";
+import { GuestDrivenTurns, ParallelRoomSlots, parallelRoomThreadId, prunePendingCommandRules, releaseIdleParallelSlots, runParallelRoomRound, shouldRunParallelRoomRound } from "./room-parallel.ts";
 import type { RoomSpeaker } from "./room-speaker.ts";
+import type { BotRecord, Store } from "../store.ts";
 
 describe("ParallelRoomSlots", () => {
   it("maps parallel member slots back to the room thread and lists active speakers", () => {
@@ -87,5 +88,105 @@ describe("ParallelRoomSlots", () => {
     expect(shouldRunParallelRoomRound({ ...base, responderCount: 1 })).toBe(false);
     expect(shouldRunParallelRoomRound({ ...base, turnsPerMember: 2 })).toBe(false);
     expect(shouldRunParallelRoomRound({ ...base, parallelEnabled: false })).toBe(false);
+  });
+
+  it("enforces room reply caps, releases member locks on cap refusal, and forwards triggerReply in deferred follow-ups", async () => {
+    const botA = { id: "bot-a", name: "Alpha" } as BotRecord;
+    const botB = { id: "bot-b", name: "Beta" } as BotRecord;
+    const botC = { id: "bot-c", name: "Gamma" } as BotRecord;
+    const botD = { id: "bot-d", name: "Delta" } as BotRecord;
+    const bots = [botA, botB, botC, botD];
+    const group = { id: "g1", name: "Ops", memberIds: bots.map((b) => b.id), threadId: "room-t1" };
+    const store = {
+      bots,
+      group: (id: string) => (id === group.id ? group : undefined),
+      bot: (id: string) => bots.find((b) => b.id === id),
+      appendMessage: vi.fn(),
+    } as unknown as Store;
+
+    let remaining = 1;
+    const released: Array<{ botId: string; threadId: string }> = [];
+    const seenHop1: Array<{ botId: string; triggerReply?: { botId: string; turnId?: string } }> = [];
+    const runMember = vi.fn(async (args: {
+      botId: string;
+      hop: number;
+      deferredFollowups?: Array<{ botId: string; replyText: string; providerTurnId?: string; handsSkills: boolean }>;
+      triggerReply?: { botId: string; turnId?: string };
+    }) => {
+      if (args.hop === 0 && args.botId === "bot-a") {
+        args.deferredFollowups?.push({ botId: "bot-a", replyText: "@Gamma @Delta check this", providerTurnId: "turn-a", handsSkills: false });
+      }
+      if (args.hop === 0 && args.botId === "bot-b") {
+        args.deferredFollowups?.push({ botId: "bot-b", replyText: "@Delta also check", providerTurnId: "turn-b", handsSkills: false });
+      }
+      if (args.hop === 1) {
+        seenHop1.push({ botId: args.botId, triggerReply: args.triggerReply });
+      }
+      return true;
+    });
+
+    await runParallelRoomRound({
+      store,
+      slots: new ParallelRoomSlots(),
+      hasSpeaker: () => false,
+      routedRoomReplies: new Map(),
+      threadLanguage: () => "en",
+      placesElsewhereMissed: () => [],
+      broadcastGroup: vi.fn(),
+      waitForMember: vi.fn(async () => "run" as const),
+      repliesLeft: () => remaining > 0,
+      reserveReply: () => {
+        if (remaining <= 0) return false;
+        remaining -= 1;
+        return true;
+      },
+      releaseMemberLock: (botId, threadId) => { released.push({ botId, threadId }); },
+      expectUsageParent: vi.fn(),
+      runMember,
+    }, {
+      groupId: group.id,
+      threadId: group.threadId,
+      round: [botA, botB],
+      operation: { cancelled: false },
+      skillAuthoringClaim: { claimed: false },
+    });
+
+    expect(seenHop1).toEqual([
+      { botId: "bot-c", triggerReply: { botId: "bot-a", turnId: "turn-a" } },
+    ]);
+
+    // When repliesLeft is true before waiting but reserveReply refuses after waiting, the lock must be released.
+    const lockReleased: string[] = [];
+    const runAfterRefusal = vi.fn(async (args: { hop: number; botId: string; deferredFollowups?: Array<{ botId: string; replyText: string; providerTurnId?: string; handsSkills: boolean }> }) => {
+      if (args.hop === 0 && args.botId === "bot-a") {
+        args.deferredFollowups?.push({ botId: "bot-a", replyText: "@Gamma check", providerTurnId: "turn-a2", handsSkills: false });
+      }
+      return true;
+    });
+    await runParallelRoomRound({
+      store,
+      slots: new ParallelRoomSlots(),
+      hasSpeaker: () => false,
+      routedRoomReplies: new Map(),
+      threadLanguage: () => "en",
+      placesElsewhereMissed: () => [],
+      broadcastGroup: vi.fn(),
+      waitForMember: vi.fn(async () => "run" as const),
+      repliesLeft: () => true,
+      reserveReply: () => false,
+      releaseMemberLock: (botId) => { lockReleased.push(botId); },
+      expectUsageParent: vi.fn(),
+      runMember: runAfterRefusal,
+    }, {
+      groupId: group.id,
+      threadId: group.threadId,
+      round: [botA, botB],
+      operation: { cancelled: false },
+      skillAuthoringClaim: { claimed: false },
+    });
+
+    expect(lockReleased).toEqual(["bot-c"]);
+    expect(runAfterRefusal).toHaveBeenCalledTimes(2);
+    expect(released).toEqual([]);
   });
 });
