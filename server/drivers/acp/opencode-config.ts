@@ -28,45 +28,64 @@ export function opencodeConfigDir(env: Record<string, string | undefined>): stri
 
 /** JSON with comments and trailing commas, as OpenCode reads its config. */
 export function parseJsonc(text: string): unknown {
+  const source = text.startsWith("\uFEFF") ? text.slice(1) : text;
   let plain = "";
   let inString = false;
-  for (let index = 0; index < text.length; index += 1) {
-    const character = text[index]!;
+  let hasValue = false;
+  let lastCommaAt = -1;
+  for (let index = 0; index < source.length; index += 1) {
+    const character = source[index]!;
     if (inString) {
       plain += character;
-      if (character === "\\") plain += text[++index] ?? "";
-      else if (character === '"') inString = false;
-    } else if (character === '"') {
+      if (character === "\\") plain += source[++index] ?? "";
+      else if (character === '"') { inString = false; hasValue = true; }
+      continue;
+    }
+    if (character === '"') {
       inString = true;
+      lastCommaAt = -1;
       plain += character;
-    } else if (character === "/" && text[index + 1] === "/") {
-      while (index < text.length && text[index] !== "\n") index += 1;
-      plain += "\n";
-    } else if (character === "/" && text[index + 1] === "*") {
+      continue;
+    }
+    if (character === "/" && source[index + 1] === "/") {
+      while (index < source.length && source[index] !== "\n" && source[index] !== "\r") index += 1;
+      if (index < source.length) plain += source[index]!;
+      continue;
+    }
+    if (character === "/" && source[index + 1] === "*") {
       index += 2;
-      while (index < text.length && !(text[index] === "*" && text[index + 1] === "/")) index += 1;
-      index += 1;
-    } else plain += character;
-  }
-  let clean = "";
-  inString = false;
-  for (let index = 0; index < plain.length; index += 1) {
-    const character = plain[index]!;
-    if (inString) {
-      clean += character;
-      if (character === "\\") clean += plain[++index] ?? "";
-      else if (character === '"') inString = false;
-    } else if (character === '"') {
-      inString = true;
-      clean += character;
-    } else if (character === ",") {
-      let next = index + 1;
-      while (next < plain.length && /\s/u.test(plain[next]!)) next += 1;
-      if (plain[next] !== "}" && plain[next] !== "]") clean += character;
-    } else clean += character;
+      let closed = false;
+      while (index < source.length) {
+        if (source[index] === "*" && source[index + 1] === "/") { index += 1; closed = true; break; }
+        index += 1;
+      }
+      if (!closed) return undefined;
+      plain += " ";
+      continue;
+    }
+    if (/\s/.test(character)) {
+      plain += character;
+      continue;
+    }
+    if (character === ",") {
+      lastCommaAt = hasValue ? plain.length : -1;
+      plain += character;
+      hasValue = false;
+      continue;
+    }
+    if (character === "}" || character === "]") {
+      if (lastCommaAt !== -1) plain = plain.slice(0, lastCommaAt) + plain.slice(lastCommaAt + 1);
+      lastCommaAt = -1;
+      plain += character;
+      hasValue = true;
+      continue;
+    }
+    lastCommaAt = -1;
+    plain += character;
+    hasValue = character !== "{" && character !== "[" && character !== ":";
   }
   try {
-    return JSON.parse(clean);
+    return JSON.parse(plain);
   } catch {
     return undefined;
   }
@@ -261,4 +280,18 @@ export function applyOpenCodeContextWindow(
     providers: mergeBucket(config.providers),
     provider: mergeBucket(config.provider),
   });
+}
+
+export function parseOpenCodeConfigContent(raw: string | undefined): Record<string, unknown> | null {
+  if (!raw?.trim()) return {};
+  const parsed = parseJsonc(raw);
+  return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
+}
+
+/** OpenCode 2.6.4 turns on built-in `automation` tools, `/automation` and its scheduler lease unless `automations` is
+ * false in OPENCODE_CONFIG_CONTENT; 2.0.14 ignores unknown keys, while 1.x rejects them. */
+export function disableOpenCodeAutomations(env: Record<string, string | undefined>): void {
+  const config = parseOpenCodeConfigContent(env.OPENCODE_CONFIG_CONTENT);
+  if (!config) return;
+  env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...config, automations: false });
 }

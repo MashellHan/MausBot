@@ -26,7 +26,7 @@ function usageLimitRefusal(event: { message: string; text?: { key: string } }): 
 type Driver = EngineLimit["driver"];
 
 /** The drivers whose plan usage gives a limit to show. */
-const REPORTED_DRIVERS: ReadonlySet<string> = new Set(["claude", "codex", "grok", "opencode", "antigravity"]);
+const REPORTED_DRIVERS: ReadonlySet<string> = new Set(["claude", "codex", "opencode", "antigravity"]);
 /** Shown only: Antigravity's headline windows are a single model group's (either its tightest group's on the CLI or
  * Google's Gemini allowance on ACP), so a full one says nothing about the account's other models. Its usage never holds
  * the engine, ends a hold or sends a conversation back: only its runtime's refusal does. */
@@ -442,7 +442,7 @@ export class LimitResetClock {
       await this.loading;
       return this.refresh(force, background);
     }
-    const accounts = this.options.accounts();
+    const accounts = this.options.accounts().filter((account) => REPORTED_DRIVERS.has(account.driver));
     this.loadingInBackground = background;
     this.loading = (async () => {
       try {
