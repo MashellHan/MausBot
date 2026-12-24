@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { SELECTABLE_JOBS, ciOutputs, LINUX_OS, vitestMatrix } from "./ci-scope.mjs";
+import { SELECTABLE_JOBS, SOURCE_GUARDS, ciOutputs, LINUX_OS, vitestMatrix } from "./ci-scope.mjs";
 import { evaluate, interpolate } from "./testing/github-expression.ts";
 import { executionComplete, expectedJobs } from "./qa/contracts.mjs";
 import { verifyGate } from "./qa/gate.mjs";
@@ -174,6 +174,7 @@ describe("CI concurrency", () => {
     expect(run.run).toContain("pnpm exec vitest run ${{ matrix.files }} --shard=${{ matrix.shard }}/${{ matrix.shards }} ");
     expect(run.env?.OMB_VITEST_E2E).toBe("${{ matrix.e2e }}");
     expect(run.env?.OMB_VITEST_SUBSET).toBe("${{ matrix.files }}");
+    expect(run.env?.OMB_VITEST_SKIP).toBe("${{ matrix.skip }}");
     expect(run.env?.OMB_VITEST_WORKERS).toBe("${{ matrix.workers }}");
     expect(run.env?.OMB_VITEST_FIRST_SHARD_SECONDS).toBe("${{ matrix.os == 'macos-latest' && matrix.files == '' && '120' || '0' }}");
     const { include } = vitestMatrix(["macos-latest"]);
@@ -366,8 +367,11 @@ describe("CI concurrency", () => {
     expect(named).toContain("src/locales/");
     expect(named).toContain("scripts/testing/file-size-ratchet.test.ts");
     expect(steps.some((step) => step.run === "pnpm typecheck")).toBe(true);
-    // Every test the guards run stays in the suite: vitest's include has them, so the shards still deal them out.
+    // The guards run here once: the shards leave out exactly these (SOURCE_GUARDS, OMB_VITEST_SKIP).
+    expect(named).toEqual(SOURCE_GUARDS);
     expect(workflow.jobs.vitest.needs).toContain("static");
+    // The evals' own vitest files run once, in the vitest shards (vite.config.ts's include), not again in behavior-evals.
+    expect((workflow.jobs["behavior-evals"].steps as { run?: string }[]).some((step) => step.run?.includes("vitest"))).toBe(false);
   });
 
   it("checks all FOSS projects fresh and sequentially within one bounded Linux heap", () => {
@@ -569,6 +573,25 @@ describe("CI concurrency", () => {
       }
     }
     expect(pinned).toBeGreaterThan(100);
+  });
+
+  it("supersedes a pull request's Docker image run, keeps main's to one running and one waiting, and gives each tag and manual run its own", () => {
+    const docker = parse(readFileSync(new URL("../.github/workflows/docker.yml", import.meta.url), "utf8"));
+    expect(docker.concurrency["cancel-in-progress"]).toBe("${{ github.event_name == 'pull_request' }}");
+    const group = (github: Record<string, unknown>) => interpolate(docker.concurrency.group, { github });
+    expect(group({ event_name: "pull_request", event: { pull_request: { number: 7 } }, ref: "refs/pull/7/merge" })).toBe("docker-pr-7");
+    expect(group({ event_name: "push", ref: "refs/heads/main", run_id: 1 })).toBe("docker-refs/heads/main");
+    expect(group({ event_name: "push", ref: "refs/tags/v0.1.200", run_id: 1 })).toBe("docker-refs/tags/v0.1.200");
+    expect(group({ event_name: "workflow_dispatch", ref: "refs/tags/v0.1.200", run_id: 42 })).toBe("docker-workflow_dispatch-42");
+  });
+
+  it("installs the server on Ubuntu 24.04 for a pull request, and on 22.04 too every night and by hand", () => {
+    const installer = parse(readFileSync(new URL("../.github/workflows/server-installer.yml", import.meta.url), "utf8"));
+    expect(installer.on.schedule).toEqual([{ cron: expect.stringMatching(/^\d+ \d+ \* \* \*$/) }]);
+    expect(installer.on).toHaveProperty("workflow_dispatch");
+    const oses = (event_name: string) => evaluate(installer.jobs.e2e.strategy.matrix.os.replace(/^\$\{\{\s*|\s*\}\}$/g, ""), { github: { event_name } });
+    expect(oses("pull_request")).toEqual(["ubuntu-24.04"]);
+    for (const event of ["schedule", "workflow_dispatch"]) expect(oses(event), event).toEqual(["ubuntu-24.04", "ubuntu-22.04"]);
   });
 
   it("keeps the redundant Windows workflow available only for manual debugging", () => {

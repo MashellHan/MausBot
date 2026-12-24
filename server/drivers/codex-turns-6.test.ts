@@ -872,6 +872,16 @@ describe("CodexDriver turns (fake app-server, part 6)", () => {
     expect(turnStart.params).not.toHaveProperty("effort");
   });
 
+  it("rejects an invalid reasoning effort before launching a turn", async () => {
+    await fx.create();
+    await expect(
+      fx.instance.adapter.sendTurn({ threadId: "t-bad-effort", text: "hi", effort: "" as any }),
+    ).rejects.toThrow(/Unsupported reasoning effort/);
+    await expect(
+      fx.instance.adapter.sendTurn({ threadId: "t-bad-effort-2", text: "hi", effort: "turbo" as any }),
+    ).rejects.toThrow(/Unsupported reasoning effort/);
+  });
+
   it("runs a Fast row on its base model with the Fast tier for that turn only", async () => {
     await fx.create();
     const dump = join(fx.scratch, "fast.json");
