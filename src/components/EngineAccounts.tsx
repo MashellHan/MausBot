@@ -12,7 +12,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { ClaudeSignIn } from "./ClaudeSignIn";
 import { DeviceSignIn, deviceSignInProvider } from "./DeviceSignIn";
 import { ChatGptPlanStatus } from "./ChatGptPlanStatus";
-import { EngineCard, engineReady, providerName, type EngineCardSummary } from "./EngineLibrary";
+import { EngineCard, engineReady, NotReadyDot, providerName, type EngineCardSummary } from "./EngineLibrary";
 import { CommandRow, EngineSetup, EngineWarningNotice } from "./EngineSetup";
 import { EngineUpdate } from "./CliUpdates";
 import { useRemoteSignInPlace } from "./SignInPlace";
@@ -221,7 +221,7 @@ function AccountRow({ group, instance, several, signingIn, onSignIn, onSignInDon
       <div className="flex min-h-9 items-center gap-3">
         <span aria-hidden="true" className={cn("flex size-6 shrink-0 items-center justify-center rounded-full",
           state === "signedIn" ? "bg-success/15 text-success" : "bg-control text-ink-secondary")}>
-          {state === "signedIn" ? <Check size={13} /> : <span className={cn("size-1.5 rounded-full", state === "signedOut" ? "bg-warning" : "bg-ink-tertiary")} />}
+          {state === "signedIn" ? <Check size={13} /> : state === "signedOut" ? <NotReadyDot ids={[instance.instanceId]} /> : <span className="size-1.5 rounded-full bg-ink-tertiary" />}
         </span>
         {renaming ? <RenameForm instance={instance} onDone={() => setRenaming(false)} /> : (
           <>

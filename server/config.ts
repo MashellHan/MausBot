@@ -389,7 +389,7 @@ const appConfigPatchSchema = appConfigSchema.omit({ instances: true, mcpServers:
   .extend({ defaultModelSelection: defaultModelSelectionSchema.nullable().optional(), threads: threadsPatchSchema.optional(), newBots: newBotsPatchSchema.optional(), imageGen: imageGenPatchSchema.optional(), videoGen: videoGenPatchSchema, restartRecovery: restartRecoveryPatchSchema.optional(), browserEngine: browserEnginePatchSchema.optional(), decider: deciderPatchSchema.optional(), ...configSwitchesPatchShape }); export const CONFIG_PATCH_FIELDS = appConfigPatchSchema.shape;
 const jsonObjectSchema = z.record(z.string(), z.json());
 
-export interface AppConfig extends HelperConfig, Pick<z.output<typeof appConfigSchema>, "threadTitles" | "teammateSkills" | "maxTurnToolCalls"> {
+export interface AppConfig extends HelperConfig, Pick<z.output<typeof appConfigSchema>, "threadTitles" | "teammateSkills" | "maxTurnToolCalls" | "attachmentsMaxBytes"> {
   customDomain?: string;
   signIn?: { admins?: string[]; members?: string[] };
   /** Preferred selection for newly created bots; existing bots keep theirs. */
@@ -885,7 +885,7 @@ export function saveConfig(
   keepImageModels();
   if (checkedPatch.vps !== undefined) disk.vps = normalizeVpsConfig(checkedPatch.vps);
   // vpsServers is kept even when empty: the running config is updated by Object.assign, which cannot drop a key.
-  for (const key of ["language", "computerName", "everyBotRules", "vpsServers", "customDomain", "signIn", "automaticRecovery", "cacheKeepWarm", "usageCaps", "teammateSkills", "maxTurnToolCalls"] as const)
+  for (const key of ["language", "computerName", "everyBotRules", "vpsServers", "customDomain", "signIn", "automaticRecovery", "cacheKeepWarm", "usageCaps", "teammateSkills", "maxTurnToolCalls", "attachmentsMaxBytes"] as const)
     if (checkedPatch[key] === null) delete disk[key]; else if (checkedPatch[key] !== undefined) disk[key] = checkedPatch[key] as JsonValue;
   if (checkedPatch.defaultModelSelection !== undefined) {
     if (checkedPatch.defaultModelSelection === null) delete disk.defaultModelSelection;
