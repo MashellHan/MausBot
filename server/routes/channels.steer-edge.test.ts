@@ -15,6 +15,7 @@ const bot: BotRecord = { id: "b1", threadId: "b1", name: "Lead", title: "", desc
 function makeHarness(overrides: Partial<ChannelRouteDeps> = {}) {
   const appended: Message[] = [];
   const store: ChannelRouteDeps["store"] = {
+    patchMessage: () => null,
     group: () => group, groupTaskByThread: (_id, tid) => (tid === "t1" ? { threadId: "t1", title: "Room", createdAt: 0 } as never : undefined),
     bot: (id) => (id === "b1" ? bot : null), switchGroupTask: () => group, patchGroupTask: () => null, patchGroup: () => group,
     markGroupThreadUnread: () => group, messagesFor: () => appended, groupTasks: () => [], deleteGroupTasks: () => ({ ok: true } as never),

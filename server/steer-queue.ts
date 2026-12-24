@@ -50,10 +50,11 @@ interface QueueEntry {
     showInSnapshot?: boolean;
     /** Bot ids picked from the @ list. */
     mentions?: string[];
+    tagAnswers?: true;
   }>;
 }
 
-export type SteerQueueHead = Pick<QueueEntry["items"][number], "trigger" | "sender" | "peerAsk" | "origin" | "mentions" | "messageId" | "rowId" | "text">;
+export type SteerQueueHead = Pick<QueueEntry["items"][number], "trigger" | "sender" | "peerAsk" | "origin" | "mentions" | "tagAnswers" | "messageId" | "rowId" | "text">;
 
 export interface DrainSteerOptions {
   formatPrompt?: (input: {
@@ -150,7 +151,7 @@ export function queueSteeredMessage(
   botId: string,
   threadId: string,
   text: string,
-  options: { prompt?: string; replyToId?: string; sendId?: string; dataContext?: Message["dataContext"]; reason?: SteerQueueReason; unattended?: boolean; peerAsk?: Message["peerAsk"]; origin?: WorkOrigin; sender?: ResolvedSender; fromDevice?: string; trigger?: UsageTrigger; callId?: string; via?: "call"; reaction?: string; fromApp?: Message["fromApp"]; pointedRefs?: Message["pointed"]; relay?: Message["relay"]; rowId?: string; showInSnapshot?: boolean; first?: boolean; queuedAt?: number; mentions?: string[]; aheadOfOthers?: string } = {},
+  options: { prompt?: string; replyToId?: string; sendId?: string; dataContext?: Message["dataContext"]; reason?: SteerQueueReason; unattended?: boolean; peerAsk?: Message["peerAsk"]; origin?: WorkOrigin; sender?: ResolvedSender; fromDevice?: string; trigger?: UsageTrigger; callId?: string; via?: "call"; reaction?: string; fromApp?: Message["fromApp"]; pointedRefs?: Message["pointed"]; relay?: Message["relay"]; rowId?: string; showInSnapshot?: boolean; first?: boolean; queuedAt?: number; mentions?: string[]; tagAnswers?: true; aheadOfOthers?: string } = {},
 ): QueuedSteer {
   const id = newId();
   const entry = queues.get(threadId) ?? { botId, items: [] };
@@ -178,6 +179,7 @@ export function queueSteeredMessage(
     ...(options.rowId ? { rowId: options.rowId } : {}),
     ...(options.showInSnapshot !== undefined ? { showInSnapshot: options.showInSnapshot } : {}),
     ...(options.mentions?.length ? { mentions: options.mentions } : {}),
+    ...(options.tagAnswers ? { tagAnswers: true as const } : {}),
   };
   const placed: PlacedPayload = {
     ...item,
@@ -327,6 +329,7 @@ export function drainSteeredMessages(
           text: group[0].text,
           ...(group.some((item) => item.rowId !== undefined) ? { rowId: group.find((item) => item.rowId !== undefined)!.rowId } : {}),
           ...(mentions.length ? { mentions } : {}),
+          ...(group.some((item) => item.tagAnswers) ? { tagAnswers: true as const } : {}),
         },
       );
     } catch (error) { console.warn("steer-queue: queued dispatch threw", error); running = Promise.reject(error); }
@@ -342,8 +345,9 @@ function coalesceIdentity(item: QueueEntry["items"][number]): string {
   if (item.peerAsk?.incident) return "incident";
   if (item.peerAsk) return `peer:${item.peerAsk.botId}:${item.unattended === true ? "unattended" : "attended"}:${JSON.stringify(item.origin ?? null)}`;
   if (item.unattended === true) return "unattended";
+  const mode = item.tagAnswers ? "tags:" : "";
   const person = item.sender ? `person:${item.sender.id ?? item.sender.name}` : "person:local";
-  return item.via === "call" ? `call:${item.callId ?? ""}|${person}` : person;
+  return mode + (item.via === "call" ? `call:${item.callId ?? ""}|${person}` : person);
 }
 
 export function queuedSteeredMessage(
