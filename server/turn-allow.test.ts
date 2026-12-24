@@ -98,10 +98,12 @@ describe("TurnAllowStore", () => {
     expect(store.allows(publicThreadId, "turn-slot", "tool:claude:read")).toBe(false);
 
     const serverSource = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
-    const answerBlock = serverSource.slice(
-      serverSource.indexOf("async function answerRequest("),
-      serverSource.indexOf("turnAllows.grantIfAllowed("),
-    );
+    expect(serverSource).toContain("const answerRequest = oneAnswerPerRequest(answerRequestNow);");
+    const answerStart = serverSource.indexOf("async function answerRequestNow(");
+    const answerEnd = serverSource.indexOf("turnAllows.grantIfAllowed(", answerStart);
+    expect(answerStart).toBeGreaterThan(-1);
+    expect(answerEnd).toBeGreaterThan(answerStart);
+    const answerBlock = serverSource.slice(answerStart, answerEnd);
     expect(answerBlock.indexOf("const execThreadId =")).toBeGreaterThan(-1);
     expect(answerBlock.indexOf("turnAllows.consumePending(execThreadId, requestId)")).toBeGreaterThan(
       answerBlock.indexOf("const execThreadId ="),
