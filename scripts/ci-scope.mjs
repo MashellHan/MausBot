@@ -41,6 +41,8 @@ export const AREA_CHECKS = {
   // which it keeps a pinned copy of.
   relay: ["relay"],
   "pwa-relay": ["pwa-relay"],
+  // The other workflows run on their own paths, and static checks the ones its tests read; none changes a CI job.
+  github: [],
   "e2e-vectors": [...SERVER_CHECKS, "relay"],
   everything: EVERY_CHECK,
 };
@@ -247,6 +249,7 @@ const AREAS = [
   [DOCS, "docs"],
   [/^docs\//, "docs"],
   [/^scripts\/.+\.test\.[cm]?[jt]sx?$/, "script-tests"],
+  [/^\.github\/(?:workflows\/(?!ci\.yml$)[^/]+\.ya?ml|ISSUE_TEMPLATE\/[^/]+|CODEOWNERS|pull_request_template\.md|release\.yml)$/, "github"],
   [/^src\/locales\/(?:(?!en\.json$)[^/]+\.json|[^/]+\.test\.ts)$/, "locales"],
   [/^(?:src|public)\//, "web"],
   [/^companion\/src\/e2e\/vectors\//, "e2e-vectors"],
@@ -412,13 +415,15 @@ export function selectCheckPlan({ files, policy, labels = [], lines = [], mode =
 export const WINDOWS_LABEL = "windows";
 
 /** Paths whose change can break Windows first: Windows by name, the desktop app and its installer, the dependencies,
- * the scripts that build, package or smoke the app, and what decides how the Windows shards run. */
+ * the scripts that build, package or smoke the app, and what decides how the Windows shards run. scripts/ci-scope.mjs
+ * runs Windows for a changed line of its code, not for one that only adds or removes a file in one of its lists
+ * (SELECTION_LOGIC). */
 export const WINDOWS_PATH = new RegExp([
   String.raw`(?:^|[/._-])(?:win|win32|win64|windows|nsis|powershell|pwsh)(?:[/._-]|$)`,
   String.raw`\.(?:ps1|psm1|psd1|cmd|bat|exe|msi|nsh|nsi)$`,
   String.raw`^(?:electron|third_party)/`,
   String.raw`^(?:electron-builder\.yml|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.npmrc|\.gitattributes|vite\.config\.ts)$`,
-  String.raw`^\.github/workflows/ci\.yml$|^scripts/ci-scope\.mjs$`,
+  String.raw`^\.github/workflows/ci\.yml$`,
   String.raw`^scripts/testing/(?:host-e2e\.ts|duration-sequencer\.ts|vitest-shard-weights\.json|ci-retry-[^/]+)$|^server/testing/host-timeout\.ts$`,
   String.raw`^scripts/(?:build|bundle|prepare|package|smoke|after-pack|stage)[^/]*$`,
 ].join("|"), "i");
@@ -429,8 +434,28 @@ export const WINDOWS_TEXT = new RegExp([
   String.raw`\b(?:USERPROFILE|LOCALAPPDATA|APPDATA|PATHEXT|ComSpec)\b|\bwindows(?:Hide|VerbatimArguments)\b`,
 ].join("|"));
 
+/** The file that decides how the Windows shards run, where a changed line runs them unless it is only quoted names in
+ * one of its lists (a test file added to the locale tests, say). */
+const SELECTION_LOGIC = "scripts/ci-scope.mjs";
+const LIST_ENTRY = /^\s*(?:"[^"\\]*"\s*,?\s*)+$/;
+
+const SLASH_COMMENTS = /\.(?:[cm]?[jt]sx?|css|rs|go|swift|kt)$/i;
+const HASH_COMMENTS = /(?:\.(?:ya?ml|sh|bash|py|toml|rb)|(?:^|\/)(?:Dockerfile|\.gitattributes|\.npmrc|\.dockerignore))$/i;
+
+/** A changed line's code with its comments left out, from the file it is in: nothing for a line that is a comment,
+ * else what comes before a comment at its end. */
+export function codeOfLine(text, file = "") {
+  if (SLASH_COMMENTS.test(file)) {
+    const code = text.replace(/\/\*.*?\*\//g, "");
+    return /^\s*(?:\/\/|\/\*|\*)/.test(code) ? "" : code.replace(/(?:^|\s)\/\/.*$/, "");
+  }
+  if (HASH_COMMENTS.test(file)) return /^\s*#/.test(text) ? "" : text.replace(/\s#.*$/, "");
+  return text;
+}
+
 /** Why a pull request runs the Windows jobs, or null when nothing in it is Windows-sensitive: its label, a path above,
- * an e2e file the Windows shards also run (`hostE2e`), or a changed line in `lines` (`git diff -U0` of its code). */
+ * an e2e file the Windows shards also run (`hostE2e`), or a changed line in `lines` (`git diff -U0` of its code) that is
+ * Windows code or SELECTION_LOGIC's code. */
 export function windowsReason({ files, labels = [], hostE2e = [], lines = () => [] }) {
   if (labels.includes(WINDOWS_LABEL)) return `the "${WINDOWS_LABEL}" label`;
   const file = files.find((path) => WINDOWS_PATH.test(path) || hostE2e.includes(path));
@@ -441,7 +466,15 @@ export function windowsReason({ files, labels = [], hostE2e = [], lines = () => 
   } catch (error) {
     return `a change whose lines could not be read (${error.message})`;
   }
-  const line = changed.find((text) => /^[+-](?![+-]{2} )/.test(text) && WINDOWS_TEXT.test(text));
+  // `git diff` names each file before its lines; a line is read as code of that file.
+  let inFile = "";
+  const line = changed.find((text) => {
+    const header = /^diff --git a\/.* b\/(.+)$/.exec(text) ?? /^\+\+\+ b\/(.+)$/.exec(text);
+    if (header) inFile = header[1];
+    if (!/^[+-](?![+-]{2} )/.test(text)) return false;
+    const code = codeOfLine(text.slice(1), inFile);
+    return WINDOWS_TEXT.test(code) || (inFile === SELECTION_LOGIC && code.trim() !== "" && !LIST_ENTRY.test(code));
+  });
   return line ? `the changed line ${JSON.stringify(line.slice(0, 80))}` : null;
 }
 
@@ -489,12 +522,26 @@ export const VITEST_SHARDS = { "macos-latest": 5, "ubuntu-latest": 8, "windows-l
 // in one wave while cutting per-runner contention by 25% and keeping modeled shard work under 25 minutes.
 export const VITEST_WORKERS = { "macos-latest": 3, "ubuntu-latest": 4, "windows-latest": 2 };
 
+/** The tests that only read the source, as vitest filters: static runs them on every run, before any runner is asked
+ * for, so the vitest shards leave them out (ci.yml's "Source guards" step names exactly these). */
+export const SOURCE_GUARDS = [
+  "src/locales/", "scripts/upstream-sync-audit.test.ts", "scripts/testing/file-size-ratchet.test.ts",
+  "scripts/testing/index-route-ratchet.test.ts", "scripts/testing/tighten-ratchets.test.ts",
+  "scripts/testing/comment-history.test.ts", "scripts/testing/lazy-server-modules.test.ts",
+  "scripts/testing/duration-sequencer.test.ts", "scripts/testing/host-e2e.test.ts",
+  "scripts/testing/ci-retry-list.test.ts", "scripts/testing/workflow-permissions.test.ts",
+  "src/lib/copy-text.guard.test.ts", "src/components/Select.guard.test.ts",
+];
+/** SOURCE_GUARDS as vite.config.ts's exclude reads them (OMB_VITEST_SKIP): a folder as a glob. */
+export const SOURCE_GUARD_SKIP = SOURCE_GUARDS.map((filter) => (filter.endsWith("/") ? `${filter}**` : filter));
+
 /** ci.yml's vitest matrix: every shard of every selected platform, and which e2e files that platform runs. */
 export function vitestMatrix(oses) {
+  const skip = SOURCE_GUARD_SKIP.join(" ");
   return {
     include: oses.flatMap((os) => Array.from({ length: VITEST_SHARDS[os] }, (_, i) => ({
       os, part: `${os === "macos-latest" ? "all " : ""}shard ${i + 1}/${VITEST_SHARDS[os]}`, shard: i + 1,
-      shards: VITEST_SHARDS[os], files: "",
+      shards: VITEST_SHARDS[os], files: "", skip,
       e2e: os === "windows-latest" ? "host" : "all", node_tests: i === 0, workers: VITEST_WORKERS[os],
     }))),
   };
@@ -508,16 +555,17 @@ export function ciOutputs({ checks, files }, oses) {
   const platforms = oses.filter((os) => checks.includes(os === "ubuntu-latest" ? "linux-tests" : "host-tests"));
   const fullMac = oses.length === 1 && oses[0] === "macos-latest" && checks.includes("host-tests");
   const { include } = vitestMatrix(platforms);
+  const skip = SOURCE_GUARD_SKIP.join(" ");
   if (checks.includes("core-tests") && !platforms.includes("ubuntu-latest")) {
     if (!Array.isArray(files) || !files.length || files.some((file) => !SAFE_TEST_PATH.test(file))) throw new Error("Invalid core test selection");
-    include.push({ os: "ubuntu-latest", part: "core + affected", shard: 1, shards: 1, files: files.join(" "), e2e: "all", node_tests: false, workers: 4 });
+    include.push({ os: "ubuntu-latest", part: "core + affected", shard: 1, shards: 1, files: files.join(" "), skip, e2e: "all", node_tests: false, workers: 4 });
   }
   for (const [check, { part, files, shards, nodeTests }] of Object.entries(VITEST_SUBSETS)) {
     if (platforms.includes("ubuntu-latest") || fullMac || !checks.includes(check)) continue;
     for (let shard = 1; shard <= shards; shard++) {
       include.push({
         os: "ubuntu-latest", part: shards > 1 ? `${part} ${shard}/${shards}` : part, shard, shards,
-        files: files.join(" "), e2e: "all", node_tests: nodeTests && shard === 1, workers: VITEST_WORKERS["ubuntu-latest"],
+        files: files.join(" "), skip, e2e: "all", node_tests: nodeTests && shard === 1, workers: VITEST_WORKERS["ubuntu-latest"],
       });
     }
   }
