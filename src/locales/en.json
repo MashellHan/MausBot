@@ -13734,5 +13734,6 @@
   "computer.miniApps.releaseSource.published": "Published {tag} to Local Hub.",
   "computer.miniApps.releaseSource.publishFailed": "Could not publish release to Local Hub.",
   "chat.pinThread": "Pin thread",
-  "chat.unpinThread": "Unpin thread"
+  "chat.unpinThread": "Unpin thread",
+  "voice.microphone.lost": "The microphone you chose was disconnected, so the call can't hear you. Reconnect it, or choose another microphone in Settings, then start the call again."
 }
