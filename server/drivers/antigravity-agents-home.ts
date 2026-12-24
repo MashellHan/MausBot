@@ -4,13 +4,32 @@
 // it, and no other bot's switch moves this bot's set. The links refresh each turn the bot sends.
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readdirSync, readlinkSync, statSync, symlinkSync, unlinkSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 import { engineHomes } from "../engine-homes/engine-homes.ts";
-import { engineHomesRoot } from "../engine-homes/layout.ts";
 import { deniedNativeSkills } from "../native-skill-choices.ts";
 import { directoryEntryState, entryExistsWithoutFollowing } from "../skill-storage.ts";
 import { ANTIGRAVITY_APP_DATA_DIR } from "./antigravity-profile-paths.ts";
+
+export function applyAntigravityAgentsHome(input: {
+  profile: string;
+  botId?: string;
+  platform?: NodeJS.Platform;
+  environment: NodeJS.ProcessEnv;
+}): string | undefined {
+  if (!input.botId || engineHomes.thread() !== undefined) return undefined;
+  const agentsHome = syncAntigravityAgentsHome({
+    profile: input.profile,
+    botId: input.botId,
+    personHome: (input.platform ?? process.platform) === "win32"
+      ? input.environment.USERPROFILE ?? input.environment.HOME ?? homedir()
+      : input.environment.HOME ?? homedir(),
+  });
+  input.environment.HOME = agentsHome;
+  input.environment.USERPROFILE = agentsHome;
+  return agentsHome;
+}
 
 const BOT_KEY = /^[A-Za-z0-9_-]{1,128}$/;
 
@@ -114,8 +133,7 @@ export function syncAntigravityAgentsHome(input: { profile: string; botId: strin
 /** The home a turn's spawn resolves `~` through: its audience's on a Team Cloud, where engineHomes re-homes every bot
  * spawn (and this file's per-bot home is never read), else the env's own. */
 export function antigravitySpawnSkillsHome(env: Record<string, string | undefined>): string | undefined {
-  const place = engineHomes.place(), scope = engineHomes.scope();
-  return place && scope ? join(engineHomesRoot(place.dataDir), scope) : env.HOME ?? env.USERPROFILE;
+  return engineHomes.spawnLayout(env)?.home ?? env.HOME ?? env.USERPROFILE;
 }
 
 /** The part of the spawn contract a switched skill changes: what `~/.agents/skills` holds, so a switch ends a pooled
