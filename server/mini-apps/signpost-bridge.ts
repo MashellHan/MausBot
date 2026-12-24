@@ -153,11 +153,11 @@ export function createDefaultSignpostRunner(): SignpostBridgeRunner {
       if (process.platform === "darwin") {
         const openEnv = buildSignpostChildEnv("open");
         try {
-          await execFileAsync("open", ["-a", "Microsoft Edge", url], { timeout: 5_000, env: openEnv, shell: false });
+          await execFileAsync("open", ["-a", "Microsoft Edge", url], { timeout: 5_000, env: openEnv, shell: false, windowsHide: true });
           return { opened: true, launcher: "Microsoft Edge" };
         } catch {
           try {
-            await execFileAsync("open", [url], { timeout: 5_000, env: openEnv, shell: false });
+            await execFileAsync("open", [url], { timeout: 5_000, env: openEnv, shell: false, windowsHide: true });
             return { opened: true, launcher: "default" };
           } catch {
             return { opened: false };
@@ -167,7 +167,7 @@ export function createDefaultSignpostRunner(): SignpostBridgeRunner {
       const cmd = process.platform === "win32" ? "cmd" : "xdg-open";
       const args = process.platform === "win32" ? ["/c", "start", "", url] : [url];
       try {
-        await execFileAsync(cmd, args, { timeout: 5_000, env: buildSignpostChildEnv(cmd), shell: false });
+        await execFileAsync(cmd, args, { timeout: 5_000, env: buildSignpostChildEnv(cmd), shell: false, windowsHide: true });
         return { opened: true, launcher: cmd };
       } catch {
         return { opened: false };
