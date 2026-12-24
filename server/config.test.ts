@@ -1032,6 +1032,7 @@ describe("saving the newer sections", () => {
       safetyFloor: { enabled: true },
       teammateSkills: "review",
       maxTurnToolCalls: 42,
+      attachmentsMaxBytes: 1073741824,
       localVm: { maxInstances: 2 },
       features: { showToolCalls: true },
       onboarding: { version: 3 },
