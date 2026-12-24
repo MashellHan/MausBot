@@ -271,6 +271,11 @@ describe("createConfigRoutes", () => {
       status: 403,
       body: { error: HOSTED_PROVIDER_SETTINGS_ERROR },
     });
+    expect((await hosted.call("PATCH", "/api/config", { deepseek: { key: "sk-ds" } })).response).toEqual({
+      status: 403,
+      body: { error: HOSTED_PROVIDER_SETTINGS_ERROR },
+    });
+    await expect(hosted.call("PATCH", "/api/config", null)).rejects.toMatchObject({ status: 400 });
 
     const cloudHome = makeHarness({ deps: { cloudHome: true } });
     expect((await cloudHome.call("PUT", "/api/config", { signIn: { admins: ["a@example.test"] } })).response).toEqual({
@@ -400,6 +405,23 @@ describe("createConfigRoutes", () => {
     expect((await heldDelete.call("PATCH", "/api/config", { browserProfiles: [] })).response).toEqual({
       status: 409,
       body: { error: "Release browser control before deleting its profile." },
+    });
+
+    const heldChoiceAfterAwait = makeHarness({
+      cfg: { browserProfiles: [{ id: "work", name: "Work", partitionId: "work" }] },
+    });
+    let heldNow = false;
+    heldChoiceAfterAwait.mocks.browserHeldBy.mockImplementation(() => (heldNow ? "person-1" : null));
+    heldChoiceAfterAwait.mocks.deciderTestKey.mockImplementationOnce(async () => {
+      heldNow = true;
+      return { ok: true, provider: "jev", answers: { type: "yesno", p: 1 }, latencyMs: 1 };
+    });
+    expect((await heldChoiceAfterAwait.call("PATCH", "/api/config", {
+      browserProfiles: [{ id: "work", name: "Work", browser: "chrome" }],
+      decider: { key: "sk-decider" },
+    })).response).toEqual({
+      status: 409,
+      body: { error: "Release browser control before changing its browser." },
     });
 
     const pendingReuse = makeHarness({ cfg: { browserProfiles: [] } });

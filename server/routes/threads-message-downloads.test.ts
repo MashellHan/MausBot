@@ -119,6 +119,12 @@ describe("one message's downloads in a long conversation", () => {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: join(workspace(), "report.txt") }),
     });
     expect(file.status).toBe(404);
+    const nullBody = await fetch(`${base}/api/threads/${threadId}/messages/plain/file`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: "null",
+    });
+    expect(nullBody.status).toBe(400);
+    expect(await nullBody.json()).toEqual({ error: "body must be a JSON object" });
+    expect(file.status).toBe(404);
     expect(await file.json()).toEqual({ error: "no such message" });
     expect(cache(store).approxBytes).toBe(0);
   });
