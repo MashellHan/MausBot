@@ -18,6 +18,21 @@ export function isInternalWaitMarker(text: string | null | undefined): boolean {
   return INTERNAL_WAIT_MARKER_REGEX.test(text.trim());
 }
 
+function stripDigests(text: string): string {
+  if (!text.includes("[What ")) return text;
+  let fence = "";
+  return text.split(/(?<=\n)/).filter(line => {
+    const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence) {
+      if (mark?.startsWith(fence) && line.trim() === mark) fence = "";
+      return true;
+    }
+    if (mark) fence = mark;
+    if (!line.startsWith("[What ") || !line.trimEnd().endsWith("]")) return true;
+    return line.indexOf(" did in an earlier turn: ") <= 6;
+  }).join("");
+}
+
 /** Strips leaked harness system messages and prompt injection preambles from text. */
 export function stripLeakedSystemHarnessMessages(text: string | null | undefined): string {
   if (!text || typeof text !== "string") return "";
@@ -25,6 +40,7 @@ export function stripLeakedSystemHarnessMessages(text: string | null | undefined
   result = result.replace(UNCLOSED_SYSTEM_TAG_REGEX, "");
   result = result.replace(PREAMBLE_REGEX, "");
   result = result.replace(ORPHANED_TAG_REGEX, "");
+  result = stripDigests(result);
   const trimmed = result.trim();
   return INTERNAL_WAIT_MARKER_REGEX.test(trimmed) ? "" : trimmed;
 }
@@ -33,7 +49,7 @@ export function stripLeakedSystemHarnessMessages(text: string | null | undefined
 export function isPureLeakedSystemHarnessMessage(text: string | null | undefined): boolean {
   if (!text || typeof text !== "string") return false;
   if (isInternalWaitMarker(text)) return true;
-  const hasMarkers = /<SYSTEM_(?:MESSAGE|NOTIFICATION)>/i.test(text) || /The following is a <SYSTEM_/i.test(text);
+  const hasMarkers = /<SYSTEM_(?:MESSAGE|NOTIFICATION)>/i.test(text) || /The following is a <SYSTEM_/i.test(text) || text.includes("[What ");
   if (!hasMarkers) return false;
   return stripLeakedSystemHarnessMessages(text).length === 0;
 }
