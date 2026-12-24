@@ -8,8 +8,8 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import {
-  ALL_OS, AREA_CHECKS, ciOutputs, FAST_AFFECTED_LIMIT, FULL_LANE_EVENTS, FULL_SCOPE, laneOf, LINUX_OS, MAIN_SCOPE, PLATFORM_POLICY, readCheckPolicy, SELECTABLE_JOBS,
-  selectCheckPlan, selectCiScope,
+  ALL_OS, AREA_CHECKS, ciOutputs, codeOfLine, FAST_AFFECTED_LIMIT, FULL_LANE_EVENTS, FULL_SCOPE, laneOf, LINUX_OS, MAIN_SCOPE, PLATFORM_POLICY, readCheckPolicy, SELECTABLE_JOBS,
+  selectCheckPlan, selectCiScope, SOURCE_GUARD_SKIP,
   pullRequestControls, SRC_OUTSIDE_RENDERER, versionOnlyPackageJson, VITEST_SUBSETS, vitestMatrix, WINDOWS_LABEL, WINDOWS_OS, windowsReason,
 } from "./ci-scope.mjs";
 import { MAIN_EVIDENCE_QUERY } from "./ci-integration.mjs";
@@ -27,6 +27,8 @@ const PR = ["ubuntu-latest"];
 const LINUX = ["ubuntu-latest"];
 const MAIN = ALL;
 const SERVER_JOBS = ["vitest", "electron-smokes", "ui-smoke", "browser-identity", "browser-driver"];
+/** Every vitest entry leaves out the source guards, which static runs. */
+const GUARDS = SOURCE_GUARD_SKIP.join(" ");
 const temporaryDirectories: string[] = [];
 afterEach(() => {
   for (const directory of temporaryDirectories.splice(0)) rmSync(directory, { recursive: true, force: true });
@@ -95,7 +97,7 @@ describe("vitest matrix", () => {
     const { include } = vitestMatrix(ALL);
     const count = (os: string) => include.filter((entry) => entry.os === os).length;
     expect([count("ubuntu-latest"), count("windows-latest"), count("macos-latest")]).toEqual([0, 0, 5]);
-    expect(include[0]).toEqual({ os: "macos-latest", part: "all shard 1/5", shard: 1, shards: 5, files: "", e2e: "all", node_tests: true, workers: 3 });
+    expect(include[0]).toEqual({ os: "macos-latest", part: "all shard 1/5", shard: 1, shards: 5, files: "", skip: GUARDS, e2e: "all", node_tests: true, workers: 3 });
     expect(include.at(-1)).toMatchObject({ os: "macos-latest", part: "all shard 5/5", shard: 5, shards: 5, workers: 3 });
     expect(include.filter((entry) => entry.node_tests).map((entry) => [entry.os, entry.shard]))
       .toEqual([["macos-latest", 1]]);
@@ -197,6 +199,13 @@ describe("CI path scope", () => {
   it("selects every area's checks for a change across areas", () => {
     expect(selectCiScope(["src/App.tsx", "src/locales/de.json", "infra/cloudflare/control-plane/src/index.ts"]))
       .toEqual({ areas: ["control-plane", "locales", "web"], checks: ["build", "control-plane", "host-tests", "locale-tests", "ui-smoke"] });
+  });
+
+  it.each([
+    [".github/workflows/docker.yml"], [".github/workflows/release.yml"], [".github/workflows/ci-stop-closed.yml"], [".github/CODEOWNERS"],
+    [".github/pull_request_template.md"], [".github/ISSUE_TEMPLATE/bug.yml"], [".github/release.yml"],
+  ])("runs nothing beyond static for %j, which no CI job runs", (file) => {
+    expect(selectCiScope([file])).toEqual({ areas: ["github"], checks: [] });
   });
 
   it("keeps filenames containing newlines as one path that can affect anything", () => {
@@ -394,7 +403,7 @@ describe("CI outputs", () => {
     ]);
     expect(out.vitest_matrix.include).toEqual([1, 2].map((shard) => ({
       os: "ubuntu-latest", part: `locale tests ${shard}/2`, shard, shards: 2,
-      files: VITEST_SUBSETS["locale-tests"].files.join(" "), e2e: "all", node_tests: shard === 1, workers: 4,
+      files: VITEST_SUBSETS["locale-tests"].files.join(" "), skip: GUARDS, e2e: "all", node_tests: shard === 1, workers: 4,
     })));
     expect(ciOutputs(selectCiScope(["src/locales/de.json", "src/App.tsx"]), ALL).vitest_matrix).toEqual(vitestMatrix(ALL));
   });
@@ -403,7 +412,7 @@ describe("CI outputs", () => {
     const out = ciOutputs(selectCiScope(["docs/analytics.md"]), PR);
     expect(out).toMatchObject({ jobs: ["vitest"] });
     expect(out.vitest_matrix.include).toEqual([{
-      os: "ubuntu-latest", part: "docs tests", shard: 1, shards: 1, files: VITEST_SUBSETS["docs-tests"].files.join(" "), e2e: "all", node_tests: false, workers: 4,
+      os: "ubuntu-latest", part: "docs tests", shard: 1, shards: 1, files: VITEST_SUBSETS["docs-tests"].files.join(" "), skip: GUARDS, e2e: "all", node_tests: false, workers: 4,
     }]);
     expect(ciOutputs(selectCiScope(["docs/analytics.md", "src/locales/de.json"]), PR).vitest_matrix.include.map((entry: { part: string }) => entry.part))
       .toEqual(["locale tests 1/2", "locale tests 2/2", "docs tests"]);
@@ -465,7 +474,7 @@ describe("Windows on a pull request", () => {
     "electron/main.mjs", "electron/build/installer.nsh", "electron-builder.yml", "infra/maus.ps1", "scripts/build-cua-win.mjs",
     "scripts/smoke-cua-win-embedded.mjs", "server/win32-paths.ts", "server/shell/windows.ts", "server/foo.win32.test.ts",
     ".github/workflows/package-win.yml", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".gitattributes", "vite.config.ts",
-    "third_party/browser/agent-browser-windows-stdio.patch", ".github/workflows/ci.yml", "scripts/ci-scope.mjs",
+    "third_party/browser/agent-browser-windows-stdio.patch", ".github/workflows/ci.yml",
     "scripts/testing/host-e2e.ts", "scripts/testing/vitest-shard-weights.json", "server/testing/host-timeout.ts",
     "scripts/prepare-cloudflared.mjs", "scripts/after-pack.mjs", ...Object.keys(HOST_E2E),
   ])("runs for %s", (file) => {
@@ -475,15 +484,39 @@ describe("Windows on a pull request", () => {
   it.each([
     "server/index.ts", "src/components/WindowFrame.tsx", "server/darwin.ts", "server/twin.ts", "scripts/verify-sidebar.ts",
     "scripts/testing/rail-preview.tsx", "scripts/control-omb.ts", ".github/workflows/boat.yml", "tsconfig.json", "server/delta-context.e2e.test.ts",
+    "scripts/ci-scope.mjs",
   ])("waits for main for %s alone", (file) => {
     expect(reason([file])).toBeNull();
   });
 
+  const selection = (...lines: string[]) => reason(["scripts/ci-scope.mjs"], ["diff --git a/scripts/ci-scope.mjs b/scripts/ci-scope.mjs", ...lines]);
+
   it.each([
-    ['+  if (process.platform === "win32") return;'], ["-  // Windows keeps a running process's folder"], ["+  const shell = \"powershell.exe\";"],
+    ['+      "server/new-team.e2e.test.ts",'], ['-      "server/gone.e2e.test.ts",'], ['+    "scripts/testing/a-ui.e2e.test.ts", "scripts/testing/b-ui.e2e.test.ts",'],
+    ["+  // The renderer's journeys"], ["+"],
+  ])("waits for main for a line of scripts/ci-scope.mjs that only lists files: %j", (line) => {
+    expect(selection(line)).toBeNull();
+  });
+
+  it.each([
+    ["+export const VITEST_SHARDS = { \"macos-latest\": 5, \"ubuntu-latest\": 8 };"], ['+        e2e: os === "ubuntu-latest" ? "all" : "host",'],
+    ['+  "server/slow.e2e.test.ts": ["server/slow"],'], ["+    ],"], ["-  if (labels.includes(WINDOWS_LABEL)) return label;"],
+  ])("runs for a line of scripts/ci-scope.mjs's code %j, which decides how the Windows shards run", (line) => {
+    expect(selection(line)).toBe(`the changed line ${JSON.stringify(line)}`);
+    expect(reason(["server/index.ts"], ["diff --git a/server/index.ts b/server/index.ts", line])).toBeNull();
+  });
+
+  it.each([
+    ['+  if (process.platform === "win32") return;'], ['-  if (os === "win32") wait(); // the folder stays'], ["+  const shell = \"powershell.exe\";"],
     ["+  join(env.USERPROFILE, x)"], ["+  spawn(cmd, args, { windowsHide: true })"], ["+  path.win32.join(a, b)"], ["+    runs-on: windows-latest"],
   ])("runs for a changed line %j", (line) => {
     expect(reason(["server/index.ts"], ["diff --git a/server/index.ts b/server/index.ts", line])).toBe(`the changed line ${JSON.stringify(line)}`);
+  });
+
+  it("ignores comments mentioning Windows", () => {
+    expect(codeOfLine("  // Windows keeps a running process's folder", "server/index.ts")).toBe("");
+    expect(codeOfLine("  # Windows note", ".github/workflows/ci.yml")).toBe("");
+    expect(reason(["server/index.ts"], ["diff --git a/server/index.ts b/server/index.ts", "-  // Windows keeps a running process's folder"])).toBeNull();
   });
 
   it("reads only added and removed lines, not file headers or a window", () => {

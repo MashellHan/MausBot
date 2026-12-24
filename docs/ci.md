@@ -6,7 +6,10 @@ places byte-equality test when the English catalog, Settings index, generator,
 checked-in artifact or their toolchain changes. Typecheck starts with the fixed
 26-file security/data/dispatch core; at most four additional portable affected
 files are selected, with direct tests ahead of mapped tests. Locale validation,
-lint and source guards still run. The separate control-plane job remains
+lint and source guards still run. The source guards run once in `static` and are
+excluded from Vitest shards via `SOURCE_GUARDS` (`OMB_VITEST_SKIP`), and the
+evals' Vitest files run once in the Vitest shards while `behavior-evals` runs
+the typecheck and offline eval tiers. The separate control-plane job remains
 required for affected control-plane or broker changes. `qa-plan.json` lists the
 other affected files and checks deferred to full QA; QA holds and review apply.
 
@@ -41,6 +44,7 @@ of their checks; explicit full requests use `FULL_SCOPE`.
 | control plane | `cloudflare/control-plane/` | control-plane checks, workerd tests, broker typecheck/tests and dry run |
 | broker | `cloudflare/composio-broker/` | build and control-plane job with broker typecheck/tests |
 | announcements | `announcements/`: cards, JSON Schema and pictures | static announcement validation |
+| GitHub | `.github/` workflows other than `ci.yml`, `CODEOWNERS`, issue/PR templates, `.github/release.yml` | nothing beyond `static` |
 | relay | `relay/` | Relay typecheck, tests, fuzz and dependency audit |
 | shared E2E vectors | `companion/src/e2e/vectors/` | server and Relay contracts |
 | everything | workflows, dependency/toolchain configuration, scripts and unknown paths | full selection |
@@ -95,8 +99,10 @@ Broker tests have one owner in the control-plane job. A cheap deterministic
 failure therefore appears before the full shard's Vitest work.
 
 `scripts/testing/duration-sequencer.ts` assigns files by recorded duration,
-slowest first, to the least-loaded shard, and starts each shard's slowest
-files first so none is left running alone at the end. Shard 1 reserves
+slowest first, to the least-loaded shard, and starts each Linux or macOS shard's
+slowest files first so none is left running alone at the end. A Windows shard
+keeps Vitest's own order: its slowest files start servers and write databases,
+and several at once ran past their timeouts. Shard 1 reserves
 `NODE_TESTS_SECONDS` (`linux`: 110s, `darwin`/`win32`: 120s) scaled by
 `OMB_VITEST_WORKERS` (`nodeTestsLoad`). The weights in
 `scripts/testing/vitest-shard-weights.json` retain their platform keys for
@@ -134,6 +140,15 @@ jobs. Queue time and job time are recorded separately.
 
 `ci-stop-closed.yml` cancels only a closed PR's `ci-pr-<number>` group.
 Main, merge-group, nightly and manual runs keep separate concurrency groups.
+
+## Other workflows on a pull request and on main
+
+- **Docker image** (`docker.yml`) cancels a pull request's superseded run on a
+  new push, keeps `main` to one running and one waiting so bursts publish the
+  newest commit without cancelling a publish mid-flight, and gives each tag and
+  manual run its own group.
+- **Server installer** (`server-installer.yml`) installs on Ubuntu 24.04 for a
+  pull request, and on both Ubuntu 24.04 and 22.04 nightly and on manual runs.
 
 ## Windows
 
