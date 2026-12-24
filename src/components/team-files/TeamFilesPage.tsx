@@ -8,6 +8,8 @@ import { filterableDepartments } from "@/lib/department-filter";
 import { departmentRootPath, ensureFolderAncestors, scopedBreadcrumbs } from "@/lib/department-files";
 import { t } from "@/lib/i18n";
 import { relativeTime } from "@/lib/memory";
+import { downloadRemoteUrl, isRelayMediaPath, isRemotePwaMode, remoteFetch } from "@/lib/pwa-config";
+import { useRemoteMediaUrl } from "@/lib/use-remote-media";
 import type { LocaleKey } from "@/locales";
 import { api, ApiError } from "@/state/api";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -62,7 +64,7 @@ export function refusalText(error: unknown, limits: { uploadMax: number; cap: nu
 
 /** One file up, the bytes as the request body. */
 async function uploadFile(folder: string, file: File): Promise<void> {
-  const res = await fetch(`${BASE}/file?path=${encodeURIComponent(folder)}&name=${encodeURIComponent(file.name)}`, {
+  const res = await remoteFetch(`${BASE}/file?path=${encodeURIComponent(folder)}&name=${encodeURIComponent(file.name)}`, {
     method: "PUT", body: file, headers: { "content-type": "application/octet-stream" },
   });
   if (!res.ok) throw new ApiError(`${res.status}`, res.status, await res.json().catch(() => ({})));
@@ -94,6 +96,9 @@ export function TeamFilesPage() {
   const [editing, setEditing] = useState<Editing>(null);
   const [name, setName] = useState("");
   const [preview, setPreview] = useState<Preview>(null);
+  const previewImageUrl = useRemoteMediaUrl(
+    preview && previewKind(preview.entry.name) === "picture" ? fileUrl(preview.entry.path) : null,
+  );
   const back = useRef<HTMLButtonElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const loading = useRef<AbortController | null>(null);
@@ -199,7 +204,7 @@ export function TeamFilesPage() {
     if (kind !== "text") { setPreview({ entry }); return; }
     if (entry.size > PREVIEW_MAX_BYTES) { setPreview({ entry, tooLarge: true }); return; }
     try {
-      const res = await fetch(fileUrl(entry.path));
+      const res = await remoteFetch(fileUrl(entry.path));
       setPreview({ entry, text: res.ok ? await res.text() : "" });
     } catch {
       setPreview({ entry, text: "" });
@@ -313,7 +318,24 @@ export function TeamFilesPage() {
                       <span className="block truncate text-[14px] text-ink">{entry.name}</span>
                       <span className="block truncate text-[12px] text-ink-secondary">{[entry.kind === "file" ? formatSize(entry.size) : "", line].filter(Boolean).join(" · ")}</span>
                     </button>
-                    {entry.kind === "file" && <a className="ui-icon-button" href={fileUrl(entry.path, true)} download={entry.name} aria-label={t("teamFiles.download")} title={t("teamFiles.download")}><Download size={15} /></a>}
+                    {entry.kind === "file" && (
+                      <a
+                        className="ui-icon-button"
+                        href={fileUrl(entry.path, true)}
+                        download={entry.name}
+                        onClick={(event) => {
+                          const target = fileUrl(entry.path, true);
+                          if (isRemotePwaMode() && isRelayMediaPath(target)) {
+                            event.preventDefault();
+                            void downloadRemoteUrl(target, entry.name).catch(() => undefined);
+                          }
+                        }}
+                        aria-label={t("teamFiles.download")}
+                        title={t("teamFiles.download")}
+                      >
+                        <Download size={15} />
+                      </a>
+                    )}
                     {entry.canDelete && <button type="button" className="ui-icon-button" aria-label={t("teamFiles.rename")} title={t("teamFiles.rename")} onClick={() => { setName(entry.name); setEditing({ kind: "rename", entry }); }}><Pencil size={15} /></button>}
                     {entry.canDelete && <button type="button" className="ui-icon-button" aria-label={t("teamFiles.delete")} title={t("teamFiles.delete")} onClick={() => remove(entry)}><Trash2 size={15} /></button>}
                   </li>
@@ -325,11 +347,31 @@ export function TeamFilesPage() {
             <section aria-label={preview.entry.name} className="mt-4 rounded-xl border border-hairline/40 bg-card">
               <header className="flex items-center gap-2 border-b border-hairline/40 px-3 py-2">
                 <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">{preview.entry.name}</span>
-                <a className="ui-icon-button" href={fileUrl(preview.entry.path, true)} download={preview.entry.name} aria-label={t("teamFiles.download")}><Download size={15} /></a>
+                <a
+                  className="ui-icon-button"
+                  href={fileUrl(preview.entry.path, true)}
+                  download={preview.entry.name}
+                  onClick={(event) => {
+                    const target = fileUrl(preview.entry.path, true);
+                    if (isRemotePwaMode() && isRelayMediaPath(target)) {
+                      event.preventDefault();
+                      void downloadRemoteUrl(target, preview.entry.name).catch(() => undefined);
+                    }
+                  }}
+                  aria-label={t("teamFiles.download")}
+                >
+                  <Download size={15} />
+                </a>
                 <button type="button" className="ui-icon-button" aria-label={t("teamFiles.closePreview")} onClick={() => setPreview(null)}><X size={15} /></button>
               </header>
               <div className="max-h-[60vh] overflow-auto p-3">
-                {previewKind(preview.entry.name) === "picture" ? <img src={fileUrl(preview.entry.path)} alt={preview.entry.name} className="mx-auto max-h-[56vh] max-w-full" />
+                {previewKind(preview.entry.name) === "picture" ? (
+                  previewImageUrl.url ? (
+                    <img src={previewImageUrl.url} alt={preview.entry.name} className="mx-auto max-h-[56vh] max-w-full" />
+                  ) : previewImageUrl.failed ? (
+                    <p role="alert" className="text-[13px] text-ink-secondary">{t("attach.imageFailed")}</p>
+                  ) : null
+                )
                   : preview.tooLarge ? <p className="text-[13px] text-ink-secondary">{t("teamFiles.previewTooLarge")}</p>
                     : preview.text !== undefined ? <pre data-team-file-preview="" className="whitespace-pre-wrap break-words text-[13px] text-ink">{preview.text}</pre>
                       : <p className="text-[13px] text-ink-secondary">{t("teamFiles.noPreview")}</p>}

@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PREVIEW_MAX_BYTES } from "@/lib/composer-attachments";
-import { AttachmentGallery, collectMessageFiles, isAudioAttachment, isVideoAttachment, loadMessageAudio, loadMessageVideo, MessageAttachmentGallery, splitMessageAttachments } from "./AttachmentGallery";
+import { AttachmentGallery, collectMessageFiles, isAudioAttachment, isVideoAttachment, loadMessageAudio, loadMessageVideo, MessageAttachmentGallery, messageVideoLink, splitMessageAttachments } from "./AttachmentGallery";
 
 const message = { threadId: "thread/one", messageId: "message two" };
 const file = { path: "/workspace/demo.mp4", name: "demo.mp4", linked: true };
@@ -230,6 +230,22 @@ describe("explicit local video preview", () => {
     const url = `${route}?media=b`;
     vi.stubGlobal("fetch", vi.fn(async () => linkResponse({ url, mime: "video/webm", bytes: PREVIEW_MAX_BYTES * 4 })));
     expect(await loadMessageVideo(file, message, new AbortController().signal)).toBe(url);
+  });
+
+  it("recognizes JSON media-link responses even when CORS hides x-openmausbot-media", async () => {
+    const url = `${route}?media=${"z".repeat(43)}`;
+    const corsJson = (body: unknown) => new Response(JSON.stringify(body), {
+      headers: { "content-type": "application/json; charset=utf-8" },
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => corsJson({ url, mime: "video/mp4", bytes: 1024 })));
+    expect(await loadMessageVideo(file, message, new AbortController().signal)).toBe(url);
+    expect(await messageVideoLink(file, message, new AbortController().signal)).toBe(url);
+
+    vi.stubGlobal("fetch", vi.fn(async () => corsJson({ url, mime: "audio/mpeg", bytes: 512 })));
+    expect(await loadMessageAudio({ path: "/store/song.mp3", name: "song.mp3", private: true }, message, new AbortController().signal)).toBe(url);
+
+    vi.stubGlobal("fetch", vi.fn(async () => corsJson({ url: "https://evil.example/a.mp4", mime: "video/mp4" })));
+    await expect(loadMessageVideo(file, message, new AbortController().signal)).rejects.toThrow("cannot be played");
   });
 
   it("refuses a link that points anywhere but this message's file route, or at something not a video", async () => {

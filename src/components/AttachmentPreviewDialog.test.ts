@@ -4,6 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setLocale, t } from "@/lib/i18n";
+import { revokeMediaBlobCache } from "@/lib/pwa-config";
+import { setActivePwaAuth, type PwaAuthRecord } from "@/lib/pwa-transport";
 import type { PreviewImage } from "./AttachmentPreview";
 import { AttachmentPreviewDialog } from "./AttachmentPreviewDialog";
 
@@ -27,7 +29,10 @@ beforeEach(() => {
 afterEach(() => {
   act(() => { root.unmount(); });
   host.remove();
+  setActivePwaAuth(null);
+  revokeMediaBlobCache();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 async function mount(props: {
@@ -301,5 +306,99 @@ describe("AttachmentPreviewDialog", () => {
     });
     expect(previewImg()?.getAttribute("src")).toBe("/api/files/1.png");
     expect(dialog()!.textContent).toContain(t("attach.position", { index: 1, count: 4 }));
+  });
+
+  describe("remote PWA mode", () => {
+    const pwaAuth: PwaAuthRecord = {
+      ownerKey: "owner-t125",
+      relayUrl: "https://relay.mxhan.com",
+      token: "tok-preview-1",
+      deviceId: "dev-1",
+      environmentId: "env-1",
+      sessionId: "sess-1",
+      serverName: "Mac",
+      scopes: ["client"],
+      pairedAt: 1,
+    };
+
+    it("resolves lightbox images via authenticated relay fetch into blob URLs and intercepts downloads", async () => {
+      setActivePwaAuth(pwaAuth);
+      let blobCount = 0;
+      const createObjectURL = vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:https://mausbot.mxhan.com/img-${++blobCount}`);
+      const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+      const calls: Array<{ url: string; auth: string | null }> = [];
+      vi.stubGlobal("fetch", vi.fn(async (input: string | URL, init?: RequestInit) => {
+        const headers = new Headers(init?.headers);
+        calls.push({ url: String(input), auth: headers.get("authorization") });
+        return new Response(new Blob(["png-bytes"], { type: "image/png" }), {
+          status: 200,
+          headers: { "content-type": "image/png" },
+        });
+      }));
+
+      const image: PreviewImage = {
+        src: "/api/attachments/shot.png",
+        name: "shot.png",
+        downloadUrl: "/api/attachments/shot.png?download=1",
+        downloadName: "shot.png",
+      };
+      await mount({ image });
+      await act(async () => {});
+
+      expect(calls[0]).toEqual({
+        url: "https://relay.mxhan.com/api/attachments/shot.png",
+        auth: "Bearer tok-preview-1",
+      });
+      expect(previewImg()?.getAttribute("src")).toBe("blob:https://mausbot.mxhan.com/img-1");
+
+      const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+      const downloadLink = dialog()!.querySelector<HTMLAnchorElement>(`a[aria-label="${t("attach.downloadAria", { name: "shot.png" })}"]`)!;
+      const clickEvent = new MouseEvent("click", { bubbles: true, cancelable: true });
+      await act(async () => {
+        downloadLink.dispatchEvent(clickEvent);
+      });
+      await act(async () => {});
+
+      expect(clickEvent.defaultPrevented).toBe(true);
+      expect(calls[1]).toEqual({
+        url: "https://relay.mxhan.com/api/attachments/shot.png?download=1",
+        auth: "Bearer tok-preview-1",
+      });
+      expect(createObjectURL).toHaveBeenCalledTimes(2);
+      expect(clickSpy).toHaveBeenCalled();
+      expect(revokeObjectURL).toBeDefined();
+    });
+
+    it("surfaces remote media fetch failures and recovers on Retry by clearing cache and refetching", async () => {
+      setActivePwaAuth(pwaAuth);
+      vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:https://mausbot.mxhan.com/retry-ok");
+      vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+      let fetches = 0;
+      vi.stubGlobal("fetch", vi.fn(async () => {
+        fetches += 1;
+        if (fetches === 1) {
+          return new Response("gateway error", { status: 502, headers: { "content-type": "text/plain" } });
+        }
+        return new Response(new Blob(["ok"], { type: "image/png" }), {
+          status: 200,
+          headers: { "content-type": "image/png" },
+        });
+      }));
+
+      await mount({ image: { src: "/api/attachments/flaky.png", name: "flaky.png" } });
+      await act(async () => {});
+
+      const alert = dialog()!.querySelector('[role="alert"]');
+      expect(alert?.textContent).toContain(t("attach.imageFailed"));
+      expect(previewImg()).toBeNull();
+
+      const retryBtn = alert!.querySelector<HTMLButtonElement>("button")!;
+      await act(async () => { retryBtn.click(); });
+      await act(async () => {});
+
+      expect(fetches).toBe(2);
+      expect(dialog()!.querySelector('[role="alert"]')).toBeNull();
+      expect(previewImg()?.getAttribute("src")).toBe("blob:https://mausbot.mxhan.com/retry-ok");
+    });
   });
 });

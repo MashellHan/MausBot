@@ -185,6 +185,14 @@ async function withStallRetry<T>(
 
 const VIDEO_MIMES = ["video/mp4", "video/webm", "video/quicktime", "video/x-m4v"];
 
+function isMediaLinkResponse(response: Response): boolean {
+  if (response.headers.get("x-openmausbot-media") === "1") return true;
+  // Cross-origin CORS relays may omit x-openmausbot-media from Access-Control-Expose-Headers;
+  // the message file endpoint returns 200 application/json only when issuing a media link.
+  const mime = response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
+  return mime === "application/json";
+}
+
 /** Security: the server's MIME is required as well as the filename, so arbitrary bytes never become UI. */
 export function loadMessageVideo(
   file: GalleryFile,
@@ -197,7 +205,7 @@ export function loadMessageVideo(
 /** The link a clip plays from without being downloaded first; null when this server has none for it. */
 export async function messageVideoLink(file: GalleryFile, message: MessageAttachmentContext, signal: AbortSignal): Promise<string | null> {
   const response = await requestMessageFile(file.path, message, signal, { mediaLink: true });
-  if (response.headers.get("x-openmausbot-media") !== "1") {
+  if (!isMediaLinkResponse(response)) {
     await response.body?.cancel();
     return null;
   }
@@ -212,7 +220,7 @@ async function readMessageVideo(
 ): Promise<Blob | string> {
   const response = await requestMessageFile(file.path, message, signal, { mediaLink: true });
   progress();
-  if (response.headers.get("x-openmausbot-media") === "1") return messageMediaLink(await response.json().catch(() => null), message, VIDEO_MIMES, t("attach.videoUnavailable"));
+  if (isMediaLinkResponse(response)) return messageMediaLink(await response.json().catch(() => null), message, VIDEO_MIMES, t("attach.videoUnavailable"));
   const mime = response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
   if (!mime || !VIDEO_MIMES.includes(mime)) {
     await response.body?.cancel();
@@ -278,8 +286,10 @@ export function VideoAttachment({ file, message }: { file: GalleryFile; message:
   const videoRef = useRef<HTMLVideoElement>(null);
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
-    if (preview) videoRef.current?.focus();
-    return () => { if (preview?.startsWith("blob:")) URL.revokeObjectURL(preview); };
+    if (resolvedPreview.url) videoRef.current?.focus();
+  }, [resolvedPreview.url]);
+  useEffect(() => () => {
+    if (preview?.startsWith("blob:")) URL.revokeObjectURL(preview);
   }, [preview]);
 
   const load = async () => {
@@ -391,7 +401,7 @@ async function readMessageAudio(
     return requestMessageFile(file.path, message, signal);
   });
   progress();
-  if (response.headers.get("x-openmausbot-media") === "1") return messageMediaLink(await response.json().catch(() => null), message, AUDIO_MIMES, t("attach.audioUnavailable"));
+  if (isMediaLinkResponse(response)) return messageMediaLink(await response.json().catch(() => null), message, AUDIO_MIMES, t("attach.audioUnavailable"));
   const mime = response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
   if (!mime || !AUDIO_MIMES.includes(mime)) {
     await response.body?.cancel();
@@ -452,11 +462,11 @@ function AudioAttachment({ file, message }: { file: GalleryFile; message: Messag
   return (
     <div className="inline-flex w-72 max-w-full flex-col gap-1.5 rounded-2xl border border-hairline/30 bg-inset/60 px-3 py-2.5 text-left">
       <div className="flex items-center gap-2">
-        {src ? <Music size={14} className="shrink-0 text-accent" aria-hidden="true" />
+        {src && !resolvedSrc.loading ? <Music size={14} className="shrink-0 text-accent" aria-hidden="true" />
           : (
-            <button type="button" disabled={loading} onClick={() => void load()} aria-label={t("attach.previewAudio", { name: file.name })}
+            <button type="button" disabled={loading || resolvedSrc.loading} onClick={() => void load()} aria-label={t("attach.previewAudio", { name: file.name })}
               className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent transition-colors hover:bg-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-wait">
-              {loading ? <LoaderCircle size={14} className="animate-spin" /> : <Play size={13} fill="currentColor" />}
+              {loading || resolvedSrc.loading ? <LoaderCircle size={14} className="animate-spin" /> : <Play size={13} fill="currentColor" />}
             </button>
           )}
         <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-ink" title={file.name}>{file.name}</span>
