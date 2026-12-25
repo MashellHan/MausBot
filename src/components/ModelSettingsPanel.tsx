@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import { ArrowUpRight } from "lucide-react";
 import type { Bot, InstanceInfo } from "@/state/store";
 import { engineDisplayName, isCustomOnly } from "@/lib/engine-rail";
-import { cleanModelOptionLabel } from "@/lib/model-display";
+import { agentTypeLabel, cleanModelOptionLabel } from "@/lib/model-display";
 import { modelName } from "@/lib/simple-model-menu";
 import { t } from "@/lib/i18n";
 import { needsCli, needsSignIn } from "./EngineSetup";
@@ -12,16 +12,6 @@ type ModelOption = InstanceInfo["models"]["options"][number];
 type ModelSource = { instance: InstanceInfo; options: ModelOption[] };
 type ProviderRoute = NonNullable<ModelOption["providerRoute"]>;
 type ProviderGroup = { key: string; route: ProviderRoute; sources: ModelSource[] };
-
-const AGENT_TYPE_LABELS: Readonly<Record<string, string>> = {
-  antigravityAgent: "Antigravity", cerebras: "Cerebras", claudeAgent: "Claude", clineAgent: "Cline",
-  codex: "Codex", commandCodeAgent: "Command Code", copilotAgent: "GitHub Copilot", cursorAgent: "Cursor",
-  customAcp: "Custom (ACP)", deepseekAgent: "DeepSeek Harness", droidAgent: "Droid", freehandAgent: "Freehand", geminiAgent: "Gemini",
-  greenference: "Greenference", grok: "Grok (API)", grokAgent: "Grok", groq: "Groq", hermesAgent: "Hermes",
-  kimiAgent: "Kimi", kiroAgent: "Kiro", meta: "Meta Muse (API)", minimax: "MiniMax (API)",
-  mistral: "Mistral (API)", museCode: "Muse Code", "openai-compat": "OpenAI-compatible",
-  opencodeGo: "OpenCode", piAgent: "pi", qwenAgent: "Qwen",
-};
 
 function connectionKey(instance: InstanceInfo, route?: ProviderRoute): string {
   return route?.connectionGroup ?? JSON.stringify([instance.instanceId, route?.id ?? "unknown"]);
@@ -112,8 +102,7 @@ export function ModelSettingsPanel({ bot, instances, disabled, attention, summar
     const ambiguous = matching.filter((other) => connectionName(other) === connection);
     return ambiguous.length > 1 ? `${label} · ${ambiguous.indexOf(group) + 1}` : label;
   });
-  const agentTypeName = (kind: string) => (Object.hasOwn(AGENT_TYPE_LABELS, kind) ? AGENT_TYPE_LABELS[kind] : undefined)
-    ?? t("model.type.unknown");
+  const agentTypeName = (kind: string) => agentTypeLabel(kind) ?? t("model.type.unknown");
   const agentTypes = sources.map(({ instance }) => {
     const sameType = sources.filter((candidate) => candidate.instance.driverKind === instance.driverKind);
     const unique = sameType.length === 1;

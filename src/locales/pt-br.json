@@ -12006,8 +12006,6 @@
   "task.mainThread": "Principal",
   "automations.search": "Buscar automações",
   "automations.searchEmpty": "Nenhuma automação corresponde a “{query}”.",
-  "chat.notice.acpQuietConnectionOpen": "{name} não envia nada há {quiet}, mas ainda tem uma conexão aberta: pode estar esperando o modelo, um temporizador ou um comando em segundo plano.",
-  "chat.notice.acpQuietConnectionOpenStop": "{name} não envia nada há {quiet}, mas ainda tem uma conexão aberta: pode estar esperando o modelo, um temporizador ou um comando em segundo plano. Sem ferramenta ou pergunta ativa, a sessão pode ser interrompida após {stop} de silêncio.",
   "browser.cookieImport.menu": "Importar um login…",
   "browser.cookieImport.title": "Importar um login",
   "browser.cookieImport.looking": "Procurando seus navegadores…",

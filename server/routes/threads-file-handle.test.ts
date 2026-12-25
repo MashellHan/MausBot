@@ -250,4 +250,87 @@ describe("POST /api/threads/:threadId/messages/:messageId/file", () => {
       rmSync(outsideDir, { recursive: true, force: true });
     }
   });
+
+  it("allows same-bot child task-workspace files and activity handoff attachments by default while still blocking other bots and app data", async () => {
+    const store = new Store(() => sonnet);
+    const scout = store.createBot({ name: "Scout" }, { seedMessages: false });
+    const other = store.createBot({ name: "Other" }, { seedMessages: false });
+    const childTask = store.createTask(scout.id, "Subtask report")!;
+    const otherTask = store.createTask(other.id, "Other secret")!;
+
+    const parentRoot = join(DATA_DIR, "task-workspaces", scout.id, scout.threadId);
+    const childRoot = join(DATA_DIR, "task-workspaces", scout.id, childTask.threadId);
+    const otherRoot = join(DATA_DIR, "task-workspaces", other.id, otherTask.threadId);
+    mkdirSync(parentRoot, { recursive: true });
+    mkdirSync(childRoot, { recursive: true });
+    mkdirSync(otherRoot, { recursive: true });
+
+    const childReport = join(childRoot, "child-report.md");
+    const otherSecret = join(otherRoot, "other-secret.md");
+    const appSecret = join(DATA_DIR, "config.json");
+    writeFileSync(childReport, "# Child Report\n");
+    writeFileSync(otherSecret, "# Other Bot Secret\n");
+    writeFileSync(appSecret, '{"secret":true}\n');
+
+    const linkedMsg = store.appendMessage(scout.threadId, {
+      role: "bot",
+      kind: "text",
+      text: `[child](<${pathToFileURL(childReport).href}>) [other](<${pathToFileURL(otherSecret).href}>) [cfg](<${pathToFileURL(appSecret).href}>)`,
+    });
+    const activityMsg = store.appendMessage(scout.threadId, {
+      role: "bot",
+      kind: "activity",
+      tool: { name: "Subtask replied", ok: true, output: "Attached summary." },
+      attachments: [{ kind: "file", path: childReport, mime: "text/markdown", name: "child-report.md" }],
+    });
+
+    const callFile = async (messageId: string, targetPath: string) => {
+      const chunks: Buffer[] = [];
+      let statusCode = 0;
+      const res = Object.assign(new Writable({
+        write(chunk, _enc, cb) { chunks.push(Buffer.from(chunk)); cb(); },
+      }), {
+        writeHead(code: number) { statusCode = code; return res; },
+        setHeader() { return res; },
+      }) as unknown as ServerResponse;
+      const handle = createThreadRoutes({
+        store,
+        viewerFor: () => ({}),
+        visibleTo: () => ({ bot: () => true, group: () => true, thread: () => true }),
+        workspaceAccess: () => null,
+        desktopMutationToken: () => undefined,
+        companionMutationToken: () => undefined,
+        cliOwnerToken: () => undefined,
+        messageFileRootsForThread: () => [parentRoot],
+        ownerOutsideFileRefuse: [DATA_DIR],
+      } as unknown as ThreadRouteDeps);
+      const path = `/api/threads/${scout.threadId}/messages/${messageId}/file`;
+      const req = Readable.from([Buffer.from(JSON.stringify({ path: targetPath }))]) as IncomingMessage;
+      req.headers = { "content-type": "application/json" };
+      req.method = "POST";
+      try {
+        await handle({ req, res, url: new URL(path, "http://127.0.0.1"), path, method: "POST", auth, json, readBody });
+      } catch (err) {
+        return {
+          statusCode: (err as { status?: number } | null)?.status ?? 500,
+          body: err instanceof Error ? err.message : String(err),
+        };
+      }
+      return { statusCode, body: Buffer.concat(chunks).toString("utf8") };
+    };
+
+    // Same-bot child task workspace file is allowed by default without explicit outside-workspace override.
+    const sameBotLinked = await callFile(linkedMsg.id, childReport);
+    expect(sameBotLinked.statusCode).toBe(200);
+    expect(sameBotLinked.body).toBe("# Child Report\n");
+
+    // Activity handoff message with its own attachment in a same-bot child task workspace is also allowed.
+    const sameBotActivity = await callFile(activityMsg.id, childReport);
+    expect(sameBotActivity.statusCode).toBe(200);
+    expect(sameBotActivity.body).toBe("# Child Report\n");
+
+    // Another bot's task workspace and app-data files remain strictly refused.
+    expect((await callFile(linkedMsg.id, otherSecret)).statusCode).toBe(403);
+    expect((await callFile(linkedMsg.id, appSecret)).statusCode).toBe(403);
+  });
 });

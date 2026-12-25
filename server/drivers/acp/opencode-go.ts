@@ -31,9 +31,9 @@ import {
   type OpenCodeRefreshSchedule,
 } from "./opencode-model-refresh.ts";
 import { openCodePromptUnreachedModel } from "./opencode-unreached.ts";
+import { carryModelReadMarks, forgetStartupModelCache, modelReadFailed, unconfirmedModelCatalog } from "../../startup-model-catalog.ts";
 import { openCodeLoginsFingerprint, openCodeSignIns, storedAuthPaths } from "./opencode-sign-ins.ts";
 import { readOpenCodeGoUsage } from "./opencode-usage.ts";
-import { forgetStartupModelCache, unconfirmedModelCatalog } from "../../startup-model-catalog.ts";
 import { parseOpenCodeLogLine } from "./quiet-status.ts";
 import type { ModelCatalog, ModelVariantOption, ProviderDriver, ProviderErrorCode } from "../../contracts.ts";
 import { execCliBoxed, resolveCli } from "../../procs.ts";
@@ -359,6 +359,8 @@ function withHeldGoModels(catalog: ModelCatalog, previous: ModelCatalog, goLogin
   if (!held.length) return catalog;
   // The startup cache asks about the very object it is handed, so the merged copy is the one marked.
   const merged = { ...catalog, options: [...catalog.options, ...held] };
+  const prices = catalogPrices.get(catalog);
+  if (prices) catalogPrices.set(merged, prices);
   unconfirmedModelCatalog(merged);
   return merged;
 }
@@ -409,7 +411,14 @@ export async function discoverOpenCodeModels(
   }
   if (context.superseded || context.cache !== cache) return NO_MODELS;
   const previous = cache.lastSuccessfulCatalog;
-  if (!catalog) return previous ? { ...previous } : NO_MODELS;
+  if (!catalog) {
+    const stoodIn = previous ? { ...previous } : { ...NO_MODELS };
+    const prices = previous && catalogPrices.get(previous);
+    if (prices) catalogPrices.set(stoodIn, prices);
+    modelReadFailed(stoodIn);
+    unconfirmedModelCatalog(stoodIn);
+    return stoodIn;
+  }
   const enriched = enrichOpenCodeCatalog(catalog, environment);
   const prices = catalogPrices.get(catalog);
   if (prices && enriched !== catalog) catalogPrices.set(enriched, prices);
@@ -494,6 +503,9 @@ function withholdProviderKeysWhenManaged(
   }
 }
 
+function openCodeConfigMtimeMs(env: Record<string, string | undefined>): number | undefined {
+  try { return statSync(join(opencodeConfigDir(env), "opencode.json")).mtimeMs; } catch { return undefined; }
+}
 /** Upsert an openai-compatible provider so OpenCode can select host/model. */
 export function ensureOpenCodeInjectModel(
   modelId: string,
@@ -847,13 +859,7 @@ const support = (
     promptUnreachedModel: openCodePromptUnreachedModel,
     limitFacts: (text, model) => openCodeLimitFacts(text, model, priceCatalog, currentCache()?.lastSuccessfulCatalog),
     describeAccountError: describeOpenCodeAccountError,
-    modelConfigMtimeMs: (env) => {
-      try {
-        return statSync(join(opencodeConfigDir(env), "opencode.json")).mtimeMs;
-      } catch {
-        return undefined;
-      }
-    },
+    modelConfigMtimeMs: openCodeConfigMtimeMs,
     resolveModels: async (environment, config, instanceId, fresh, allowEnv) => {
       priceCatalog = undefined;
       const started = ++generation;
@@ -867,7 +873,9 @@ const support = (
         environment.OPENCODE_CONFIG_CONTENT = preparedContexts.get(environment)!.config;
         declareLiveOpenCodeModels(environment, sources.liveLists);
         catalog = await loadCatalog(environment, config.cli, { refresh: fresh === true, allowEnv });
-        return mergeLocalInject(catalog, environment);
+        const merged = await mergeLocalInject(catalog, environment);
+        carryModelReadMarks(catalog, merged);
+        return merged;
       } finally {
         if (started === generation && cache === currentCache()) {
           generation++;
@@ -958,11 +966,19 @@ export function createOpenCodeDriver(
     ...driver,
     async create(input) {
       const ownAccess = new Map<string, boolean>();
-      const hooks = support(loadCatalog, ownAccess, schedule);
+      let disposed = false;
+      const discover: OpenCodeCatalogLoader = async (...args) => {
+        if (disposed) throw new Error("OpenCode instance is disposed");
+        const catalog = await loadCatalog(...args);
+        if (disposed) throw new Error("OpenCode instance is disposed");
+        return catalog;
+      };
+      const hooks = support(discover, ownAccess, schedule);
       const instance = await createAcpDriver(hooks).create(input);
       const dispose = instance.dispose.bind(instance);
-      instance.dispose = async () => { hooks.disposeCatalog(); await dispose(); };
-      keepOpenCodeModelsFresh(instance, input.instanceId, schedule);
+      instance.dispose = async () => { disposed = true; hooks.disposeCatalog(); await dispose(); };
+      instance.prepareModelList = keepOpenCodeModelsFresh(instance, input.instanceId, { ...schedule,
+        configMtimeMs: () => openCodeConfigMtimeMs({ ...process.env, ...input.environment }) });
       const read = instance.snapshot.bind(instance);
       instance.snapshot = async () => {
         const snapshot = await read();

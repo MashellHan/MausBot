@@ -51,7 +51,7 @@ export function ThreadChip({ message, threadId }: { message: Message; threadId?:
       >
         {bot && <BotAvatar bot={bot} state="happy" size={14} animated={false} />}
         <span dir="auto" className="max-w-[240px] truncate">{exchange.helper.name}</span>
-        <ChevronRight size={12} aria-hidden="true" className="shrink-0 opacity-60 transition-opacity motion-reduce:transition-none group-hover/hint:opacity-100" />
+        <ChevronRight size={12} aria-hidden="true" className="shrink-0 opacity-60 transition-opacity motion-reduce:transition-none group-hover/hint:opacity-100 group-focus-within/hint:opacity-100 touch:opacity-100" />
       </button>
     ) : (
       <button
@@ -63,7 +63,7 @@ export function ThreadChip({ message, threadId }: { message: Message; threadId?:
       >
         {pictured ? <BotAvatar bot={pictured} state="happy" size={14} animated={false} /> : <MessagesSquare size={12} aria-hidden="true" className="shrink-0" />}
         <span className="max-w-[480px] truncate">{label}</span>
-        <ChevronRight size={12} aria-hidden="true" className="shrink-0 opacity-60 transition-opacity motion-reduce:transition-none group-hover/hint:opacity-100" />
+        <ChevronRight size={12} aria-hidden="true" className="shrink-0 opacity-60 transition-opacity motion-reduce:transition-none group-hover/hint:opacity-100 group-focus-within/hint:opacity-100 touch:opacity-100" />
       </button>
     )}
     {message.handoff && <HandoffStatusChip line={message.handoff} />}

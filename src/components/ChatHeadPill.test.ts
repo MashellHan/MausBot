@@ -70,4 +70,34 @@ it("explains the elsewhere activity dot in the pill and dot tooltips when anothe
   expect(markup).toContain('data-chathead-elsewhere="true" title="Other activity (2)"');
   expect(pill(bot("main"), null)).toContain('title="Details and conversations"');
   expect(pill(withUnread, null, "60 lines are not being loaded")).toContain('title="60 lines are not being loaded"');
+
+  const singleWorking: Bot = {
+    ...bot("main"),
+    tasks: [
+      { threadId: "main", title: "Main", createdAt: 1, unread: false },
+      { threadId: "own", title: "Audit Mini Apps", createdAt: 2, unread: false, busy: true, activity: "working" },
+    ],
+  };
+  const singleMarkup = pill(singleWorking, null);
+  expect(singleMarkup).toContain('data-chathead-elsewhere="true" title="Other activity (1) · Audit Mini Apps"');
+});
+
+it("splits into a back-to-main button and a side-thread trigger when inside a side thread", () => {
+  const pillWithBack = (of: Bot) => renderToStaticMarkup(createElement(StoreContext.Provider,
+    { value: { state: { ...initialState, settingsOpen: false } as AppState, dispatch: vi.fn(), flushBotPatches: vi.fn(), refreshInstances: vi.fn(), refreshModels: vi.fn() } as never },
+    createElement(ChatHeadPill, { bot: of, avatar: { state: "idle", motion: "none", motionKey: 0, animated: false } as never, privacy: null, onToggle: vi.fn(), onBackToMain: vi.fn() })));
+
+  const onMain = pillWithBack(bot("main"));
+  expect(onMain).not.toContain("data-chathead-back");
+  expect(onMain).not.toContain("data-chathead-side-thread");
+  expect(onMain).toContain("<button type=\"button\" data-chathead-pill");
+
+  const inThread = pillWithBack(bot("own", "Quarter numbers"));
+  expect(inThread).toContain('data-chathead-side-thread="true"');
+  expect(inThread).toContain("data-chathead-back");
+  expect(inThread).toContain('aria-label="Back to your chat · Rooms"');
+  expect(inThread).toContain('data-chathead-thread-indicator="true"');
+  expect(inThread).toContain("data-chathead-thread-trigger");
+  expect(inThread).toContain("Quarter numbers");
+  expect(inThread).toContain("rtl:-scale-x-100");
 });

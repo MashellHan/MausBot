@@ -244,7 +244,7 @@ describe("the header's right side", () => {
       const { markup, controls } = header(pwaBot);
       expect(markup).not.toContain("data-pwa-quick-bots");
       expect(markup).not.toContain("data-background-activity");
-      expect(markup).not.toContain("data-chathead-back");
+      expect(markup).toContain("data-chathead-back");
       expect(markup).not.toContain("data-chathead-role");
       expect(markup).toContain("data-chathead-pill");
       expect(controls).not.toContain("data-pwa-pin-bot");
@@ -275,20 +275,29 @@ describe("the header's right side", () => {
 });
 
 describe("the Simple header", () => {
-  it("is one pill: the avatar and name, with a dot for another busy conversation and no title, role or way back", () => {
+  it("is one pill: the avatar and name, with a dot for another busy conversation and breadcrumb back in a side thread", () => {
     const busyElsewhere: Bot = { ...bot, title: "Research", mainThreadId: "other", tasks: [...bot.tasks!, { threadId: "other", title: "Other", createdAt: 0, busy: true, activity: "working" }] };
+    const busyOnMain: Bot = { ...busyElsewhere, threadId: "other" };
     fixture.advanced = false;
     try {
+      const mainSimple = renderToStaticMarkup(createElement(ChatView, { bot: busyOnMain }));
+      const mainIdentity = mainSimple.slice(mainSimple.indexOf("data-chathead-identity"), mainSimple.indexOf("data-chathead-controls"));
+      const mainPill = mainIdentity.match(/<button[^>]*data-chathead-pill="true"[^>]*>([\s\S]*?)<\/button>/)!;
+      expect(mainIdentity.replace(mainPill[0], "").replace(/<span role="status"[^>]*>[^<]*<\/span>/, "")).not.toMatch(/<(button|a|span)[\s>]/);
+      expect(mainPill[1]).toContain(">Pepper</span>");
+      expect(mainPill[0].match(/class="([^"]*)"/)![1]!.split(" ")).toEqual(expect.arrayContaining(["rounded-full", "bg-composer", "ring-[0.5px]", "shadow-(--shadow-float)", "py-[5.5px]", "pl-[5.5px]", "pr-[13.5px]"]));
+      expect(mainSimple).not.toContain("data-chathead-back");
+
       const simple = renderToStaticMarkup(createElement(ChatView, { bot: busyElsewhere }));
       const identity = simple.slice(simple.indexOf("data-chathead-identity"), simple.indexOf("data-chathead-controls"));
-      const pill = identity.match(/<button[^>]*data-chathead-pill="true"[^>]*>([\s\S]*?)<\/button>/)!;
-      expect(identity.replace(pill[0], "").replace(/<span role="status"[^>]*>[^<]*<\/span>/, "")).not.toMatch(/<(button|a|span)[\s>]/);
-      expect(pill[1]).toContain(">Pepper</span>");
-      expect(pill[1]).toContain('data-chathead-elsewhere="true"');
-      expect(pill[0].match(/class="([^"]*)"/)![1]!.split(" ")).toEqual(expect.arrayContaining(["rounded-full", "bg-composer", "ring-[0.5px]", "shadow-(--shadow-float)", "py-[5.5px]", "pl-[5.5px]", "pr-[13.5px]"]));
-      // Away from the bot's main conversation, the pill names the one on screen.
-      expect(pill[1]).toContain("data-chathead-conversation");
-      for (const gone of ["data-chathead-role", "data-background-activity", "data-chathead-back", 'data-testid="chat-more"']) {
+      expect(identity).toContain('data-chathead-pill="true"');
+      expect(identity).toContain('data-chathead-side-thread="true"');
+      expect(identity).toContain(">Pepper</span>");
+      expect(identity).toContain('data-chathead-elsewhere="true"');
+      // Away from the bot's main conversation, the pill names the one on screen and offers a back button to main.
+      expect(identity).toContain("data-chathead-conversation");
+      expect(identity).toContain("data-chathead-back");
+      for (const gone of ["data-chathead-role", "data-background-activity", 'data-testid="chat-more"']) {
         expect(simple, gone).not.toContain(gone);
       }
       window.ogb = { remoteClient: { active: true } } as NonNullable<Window["ogb"]>;
@@ -399,20 +408,47 @@ describe("header name", () => {
     fixture.advanced = true;
   });
 
-  it("marks the computer button live while a turn works in the browser, so a closed panel still shows it", () => {
-    const working = (computer: Bot["computer"], busy: boolean) => renderToStaticMarkup(createElement(ChatView, {
-      bot: { ...bot, computer, busy, tasks: (bot.tasks ?? []).map((task) => ({ ...task, busy })) },
+  it("marks the computer button live only while a running screen tool or sign-in help is active, not merely when busy on browser", () => {
+    const working = (computer: Bot["computer"], busy: boolean, messages: Bot["messages"] = []) => renderToStaticMarkup(createElement(ChatView, {
+      bot: {
+        ...bot,
+        computer,
+        busy,
+        turnStartedAt: 1,
+        tasks: (bot.tasks ?? []).map((task) => ({ ...task, busy, turnStartedAt: 1 })),
+        messages,
+      },
     }));
     const button = (markup: string) => markup.match(/<button[^>]*data-tour="computer"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? "";
-    expect(button(working("browser", true))).toContain('data-testid="computer-button-live"');
-    expect(button(working("browser", true))).toContain('aria-label="Bot&#x27;s screen, In use now"');
-    expect(button(working("browser", false))).toContain('aria-label="Bot&#x27;s screen"');
+    const browserLiveMsg: Bot["messages"] = [
+      { id: "ask", role: "user", kind: "text", at: 1, text: "Check the site" },
+      { id: "tool", role: "bot", kind: "activity", at: 2, tool: { name: "mcp__browser__browser_snapshot" } },
+    ];
+    const shellOnlyMsg: Bot["messages"] = [
+      { id: "ask", role: "user", kind: "text", at: 1, text: "List files" },
+      { id: "tool", role: "bot", kind: "activity", at: 2, tool: { name: "Bash" } },
+    ];
+    // Busy on browser surface with no running browser tool must NOT show a false live dot.
+    expect(button(working("browser", true, shellOnlyMsg))).not.toContain("computer-button-live");
+    expect(button(working("browser", true))).not.toContain("computer-button-live");
     expect(button(working("browser", false))).not.toContain("computer-button-live");
-    expect(button(working("local", true))).not.toContain("computer-button-live");
-    const pinned = renderToStaticMarkup(createElement(ChatView, {
-      bot: { ...bot, computer: undefined, busy: true, tasks: (bot.tasks ?? []).map((task) => ({ ...task, busy: true, surface: "browser" as const })) },
+    expect(button(working("local", true, shellOnlyMsg))).not.toContain("computer-button-live");
+
+    // Active browser tool lights up the dot with a specific tool reason.
+    const liveBrowser = button(working("browser", true, browserLiveMsg));
+    expect(liveBrowser).toContain('data-testid="computer-button-live"');
+    expect(liveBrowser).toContain("Use the browser");
+    const pinnedWithBrowserTool = renderToStaticMarkup(createElement(ChatView, {
+      bot: {
+        ...bot,
+        computer: undefined,
+        busy: true,
+        turnStartedAt: 1,
+        tasks: (bot.tasks ?? []).map((task) => ({ ...task, busy: true, turnStartedAt: 1, surface: "browser" as const })),
+        messages: browserLiveMsg,
+      },
     }));
-    expect(button(pinned)).toContain('data-testid="computer-button-live"');
+    expect(button(pinnedWithBrowserTool)).toContain('data-testid="computer-button-live"');
   });
 
   it("offers a Watch button only while a running tool uses the bot's screen", () => {
@@ -926,5 +962,21 @@ describe("the way back to the bot's own conversation", () => {
     expect(header(true, visiting)).not.toContain("data-chathead-back");
     expect(header(false, { ...visiting, threadId: "main" })).not.toContain("data-chathead-back");
     expect(header(false, { ...visiting, mainThreadId: "unknown" })).not.toContain("data-chathead-back");
+  });
+
+  it("offers the breadcrumb back button inside Simple mode ChatHeadPill when viewing a side thread, and keeps main thread as a single pill", () => {
+    fixture.advanced = false;
+    try {
+      const sideMarkup = renderToStaticMarkup(createElement(ChatView, { bot: visiting }));
+      expect(sideMarkup).toContain('data-chathead-side-thread="true"');
+      expect(sideMarkup).toContain("data-chathead-back");
+      expect(sideMarkup).toContain("data-chathead-thread-trigger");
+      expect(sideMarkup).toContain("Routine report");
+      const mainMarkup = renderToStaticMarkup(createElement(ChatView, { bot: { ...visiting, threadId: "main" } }));
+      expect(mainMarkup).not.toContain("data-chathead-back");
+      expect(mainMarkup).not.toContain("data-chathead-side-thread");
+    } finally {
+      fixture.advanced = true;
+    }
   });
 });

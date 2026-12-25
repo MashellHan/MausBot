@@ -45,9 +45,11 @@ function makeFixture(options: {
   const patches: Array<{ threadId: string; messageId: string; text: string; card: PublishedPageCard }> = [];
   let seq = 0;
 
+  const clientConfirmCreatedPage = vi.fn<PagesClient["confirmCreatedPage"]>().mockResolvedValue({ ok: false, reason: "unavailable", message: "unavailable" });
   const clientPublish = vi.fn<PagesClient["publish"]>();
   const clientUnpublish = vi.fn<PagesClient["unpublish"]>();
   const client: PagesClient = {
+    confirmCreatedPage: clientConfirmCreatedPage,
     publish: clientPublish,
     unpublish: clientUnpublish,
   };
@@ -72,7 +74,7 @@ function makeFixture(options: {
     return messageId;
   };
 
-  return { work, data, store, files, cards, patches, clientPublish, clientUnpublish, publisher, post };
+  return { work, data, store, files, cards, patches, clientConfirmCreatedPage, clientPublish, clientUnpublish, publisher, post };
 }
 
 const PAGE_ID_1 = "page0000000000000001";
