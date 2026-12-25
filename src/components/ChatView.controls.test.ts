@@ -244,7 +244,7 @@ describe("the header's right side", () => {
       const { markup, controls } = header(pwaBot);
       expect(markup).not.toContain("data-pwa-quick-bots");
       expect(markup).not.toContain("data-background-activity");
-      expect(markup).not.toContain("data-chathead-back");
+      expect(markup).toContain("data-chathead-back");
       expect(markup).not.toContain("data-chathead-role");
       expect(markup).toContain("data-chathead-pill");
       expect(controls).not.toContain("data-pwa-pin-bot");
@@ -275,20 +275,29 @@ describe("the header's right side", () => {
 });
 
 describe("the Simple header", () => {
-  it("is one pill: the avatar and name, with a dot for another busy conversation and no title, role or way back", () => {
+  it("is one pill: the avatar and name, with a dot for another busy conversation and breadcrumb back in a side thread", () => {
     const busyElsewhere: Bot = { ...bot, title: "Research", mainThreadId: "other", tasks: [...bot.tasks!, { threadId: "other", title: "Other", createdAt: 0, busy: true, activity: "working" }] };
+    const busyOnMain: Bot = { ...busyElsewhere, threadId: "other" };
     fixture.advanced = false;
     try {
+      const mainSimple = renderToStaticMarkup(createElement(ChatView, { bot: busyOnMain }));
+      const mainIdentity = mainSimple.slice(mainSimple.indexOf("data-chathead-identity"), mainSimple.indexOf("data-chathead-controls"));
+      const mainPill = mainIdentity.match(/<button[^>]*data-chathead-pill="true"[^>]*>([\s\S]*?)<\/button>/)!;
+      expect(mainIdentity.replace(mainPill[0], "").replace(/<span role="status"[^>]*>[^<]*<\/span>/, "")).not.toMatch(/<(button|a|span)[\s>]/);
+      expect(mainPill[1]).toContain(">Pepper</span>");
+      expect(mainPill[0].match(/class="([^"]*)"/)![1]!.split(" ")).toEqual(expect.arrayContaining(["rounded-full", "bg-composer", "ring-[0.5px]", "shadow-(--shadow-float)", "py-[5.5px]", "pl-[5.5px]", "pr-[13.5px]"]));
+      expect(mainSimple).not.toContain("data-chathead-back");
+
       const simple = renderToStaticMarkup(createElement(ChatView, { bot: busyElsewhere }));
       const identity = simple.slice(simple.indexOf("data-chathead-identity"), simple.indexOf("data-chathead-controls"));
-      const pill = identity.match(/<button[^>]*data-chathead-pill="true"[^>]*>([\s\S]*?)<\/button>/)!;
-      expect(identity.replace(pill[0], "").replace(/<span role="status"[^>]*>[^<]*<\/span>/, "")).not.toMatch(/<(button|a|span)[\s>]/);
-      expect(pill[1]).toContain(">Pepper</span>");
-      expect(pill[1]).toContain('data-chathead-elsewhere="true"');
-      expect(pill[0].match(/class="([^"]*)"/)![1]!.split(" ")).toEqual(expect.arrayContaining(["rounded-full", "bg-composer", "ring-[0.5px]", "shadow-(--shadow-float)", "py-[5.5px]", "pl-[5.5px]", "pr-[13.5px]"]));
-      // Away from the bot's main conversation, the pill names the one on screen.
-      expect(pill[1]).toContain("data-chathead-conversation");
-      for (const gone of ["data-chathead-role", "data-background-activity", "data-chathead-back", 'data-testid="chat-more"']) {
+      expect(identity).toContain('data-chathead-pill="true"');
+      expect(identity).toContain('data-chathead-side-thread="true"');
+      expect(identity).toContain(">Pepper</span>");
+      expect(identity).toContain('data-chathead-elsewhere="true"');
+      // Away from the bot's main conversation, the pill names the one on screen and offers a back button to main.
+      expect(identity).toContain("data-chathead-conversation");
+      expect(identity).toContain("data-chathead-back");
+      for (const gone of ["data-chathead-role", "data-background-activity", 'data-testid="chat-more"']) {
         expect(simple, gone).not.toContain(gone);
       }
       window.ogb = { remoteClient: { active: true } } as NonNullable<Window["ogb"]>;
@@ -926,5 +935,21 @@ describe("the way back to the bot's own conversation", () => {
     expect(header(true, visiting)).not.toContain("data-chathead-back");
     expect(header(false, { ...visiting, threadId: "main" })).not.toContain("data-chathead-back");
     expect(header(false, { ...visiting, mainThreadId: "unknown" })).not.toContain("data-chathead-back");
+  });
+
+  it("offers the breadcrumb back button inside Simple mode ChatHeadPill when viewing a side thread, and keeps main thread as a single pill", () => {
+    fixture.advanced = false;
+    try {
+      const sideMarkup = renderToStaticMarkup(createElement(ChatView, { bot: visiting }));
+      expect(sideMarkup).toContain('data-chathead-side-thread="true"');
+      expect(sideMarkup).toContain("data-chathead-back");
+      expect(sideMarkup).toContain("data-chathead-thread-trigger");
+      expect(sideMarkup).toContain("Routine report");
+      const mainMarkup = renderToStaticMarkup(createElement(ChatView, { bot: { ...visiting, threadId: "main" } }));
+      expect(mainMarkup).not.toContain("data-chathead-back");
+      expect(mainMarkup).not.toContain("data-chathead-side-thread");
+    } finally {
+      fixture.advanced = true;
+    }
   });
 });
