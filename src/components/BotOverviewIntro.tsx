@@ -81,6 +81,7 @@ export function BotOverviewIntro({ bot, routines, runs, defaultRunOn, onOpenApps
   const elsewhereTasks = botElsewhereActivityTasks(bot, state.pendingQueued ?? {});
   const { markAllRead, reading, readError, hasUnread } = useMarkBotRead(bot, dispatch);
   const hasActivity = elsewhereTasks.length > 0 || unreadCount > 0 || reading || Boolean(readError);
+  const visibleThreadCount = (bot.tasks ?? []).filter((task) => !task.routineRunId && task.archivedAt === undefined).length;
   const [activityOpen, setActivityOpen] = useState(false);
   const activityPopoverId = useId();
   const activityAnchorRef = useRef<HTMLElement>(null);
@@ -167,6 +168,16 @@ export function BotOverviewIntro({ bot, routines, runs, defaultRunOn, onOpenApps
     <header ref={activityAnchorRef} className="relative flex min-w-0 items-center gap-3 border-b border-hairline/50 pb-5 pt-4">
       <BotAvatar bot={bot} size={52} state="happy" animated={false} />
       <h1 className="min-w-0 flex-1 truncate text-[19px] font-semibold leading-7 text-ink" title={bot.name}>{bot.name}</h1>
+      {!hasActivity && onOpenThreads && visibleThreadCount > 1 && (
+        <button
+          type="button"
+          data-overview-view-threads
+          onClick={onOpenThreads}
+          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-hairline/60 bg-card px-2.5 py-1 text-[12px] font-medium text-ink-secondary transition-colors hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <span>{t("sidebar.bot.simple.viewThreads")}</span>
+        </button>
+      )}
       {hasActivity && (
         <button
           ref={activityTriggerRef}

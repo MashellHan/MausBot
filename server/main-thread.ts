@@ -8,6 +8,23 @@ interface MainThreadCandidate {
   askedAt?: number;
   archivedAt?: number;
   routineRunId?: string;
+  openedBy?: {
+    botId?: string;
+    threadId?: string;
+    kind?: string;
+  };
+}
+
+function isDelegatedSideThread(
+  task: MainThreadCandidate,
+  openIds: ReadonlySet<string>,
+  botId?: string,
+): boolean {
+  const opener = task.openedBy;
+  if (!opener) return false;
+  if (opener.kind === "work") return true;
+  if (botId && opener.botId === botId) return true;
+  return Boolean(opener.threadId && opener.threadId !== task.threadId && openIds.has(opener.threadId));
 }
 
 export function oldestThread(tasks: readonly MainThreadCandidate[]): string | undefined {
@@ -23,15 +40,24 @@ export function wasOldestThread(tasks: readonly MainThreadCandidate[], threadId:
   return saved !== undefined && !tasks.some((task) => !task.routineRunId && task.archivedAt === undefined && task.createdAt < saved.createdAt);
 }
 
-/** The thread a bot opens to when threads are hidden: the one the person chose (while it is open), else the open thread
- * they last wrote in, else the selected one, else the oldest. */
-export function mainThread(tasks: readonly MainThreadCandidate[], selectedId?: string, chosenId?: string): string | undefined {
+/** The thread a bot opens to when threads are hidden: the one the person chose (while it is open), else the open
+ * primary thread they last wrote in (excluding bot-spawned child and delegated work threads while a primary open
+ * thread exists), else the selected one, else the oldest. */
+export function mainThread(
+  tasks: readonly MainThreadCandidate[],
+  selectedId?: string,
+  chosenId?: string,
+  botId?: string,
+): string | undefined {
   const open = tasks.filter((task) => !task.routineRunId && task.archivedAt === undefined);
   if (chosenId && open.some((task) => task.threadId === chosenId)) return chosenId;
-  const asked = open.reduce<MainThreadCandidate | undefined>(
+  const openIds = new Set(open.map((task) => task.threadId));
+  const primary = open.filter((task) => !isDelegatedSideThread(task, openIds, botId));
+  const pool = primary.length > 0 ? primary : open;
+  const asked = pool.reduce<MainThreadCandidate | undefined>(
     (latest, task) => ((task.askedAt ?? -1) > (latest?.askedAt ?? -1) ? task : latest), undefined,
   );
-  return asked?.threadId ?? open.find((task) => task.threadId === selectedId)?.threadId ?? oldestThread(tasks);
+  return asked?.threadId ?? pool.find((task) => task.threadId === selectedId)?.threadId ?? oldestThread(pool.length > 0 ? pool : tasks);
 }
 
 interface TitledThread {
