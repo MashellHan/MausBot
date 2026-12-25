@@ -266,14 +266,24 @@ describe("surfacePrompt", () => {
     expect(surfacePrompt({ computer: "local", browser: false })).toMatch(/tell them it is on this computer/);
   });
 
-  it("on the person's own computer, sends web work to a connected app or this computer's signed-in browser first, keeping the built-in browser as fallback", () => {
+  it("on the person's own computer, sends web work to a connected app, routing rules, or this computer's signed-in browser first, keeping the built-in browser available", () => {
     const beside = surfacePrompt({ computer: "local", browser: true });
     expect(beside).not.toMatch(/Web tasks → the built-in browser/);
     expect(beside).toContain("This computer is the person's own: their screen, their apps and the default browsers they are already signed in to (Chrome, Edge, Safari, etc.).");
-    expect(beside).toContain("Prefer this computer's own default browser and screen tools over the built-in browser.");
-    expect(beside).toContain("use, in this order: a connected app that does it, this computer (their own signed-in default browser and screen — always prefer this computer over the built-in browser), and the built-in browser or a cloud computer (if select_computer offers one) only as a fallback when this computer is unavailable, the person declines, or they ask for it.");
+    expect(beside).toContain("Prefer this computer's own default browser and screen tools over the built-in browser unless a user preference or site routing rule directs the site to the built-in browser.");
+    expect(beside).toContain("use, in this order: a connected app that does it, any configured browser routing rule or explicit user preference for the site, this computer (their own signed-in default browser and screen — the default when no routing rule or user preference says otherwise), and the built-in browser or a cloud computer (if select_computer offers one) as a fallback when this computer is unavailable, the person declines, or they ask for it.");
     expect(beside).toContain("OpenMausBot asks them once whether you may, at every approval level except Full access");
     expect(beside).toContain("never mention DevTools, CDP, debugging ports, profiles, grants, binding, attaching, endpoints or drivers");
+    const routed = surfacePrompt(
+      { computer: "local", browser: true },
+      { browserRouting: { noLogin: "built-in", rules: [{ match: "public.example", target: "built-in" }, { match: "*.corp.example", target: "local" }] } },
+    );
+    expect(routed).toContain("Configured browser routing rules apply before the general default:");
+    expect(routed).toContain("Built-in browser sites: public.example.");
+    expect(routed).toContain("This computer's browser sites: *.corp.example.");
+    expect(routed).toContain("Public, no-login, and local loopback preview pages route to the built-in browser.");
+    expect(routed).toContain("Never silently fall back to the other browser");
+    expect(routed).toContain("This computer remains available for native desktop apps, local files, shell work");
     const alone = surfacePrompt({ computer: "local", browser: false });
     expect(alone).not.toMatch(/web pages included/);
     expect(alone).toContain("use, in this order: a connected app that does it, this computer (their own signed-in default browser and screen), web search and fetching pages, or a cloud computer if select_computer offers one as a fallback.");

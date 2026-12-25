@@ -3,6 +3,7 @@ import { canWorkOnCloud, type CloudEngine } from "../shared/cloud-computer.ts";
 import { canUseMcpServer } from "../shared/tool-scope.ts";
 import { placeRowText, type PlaceRow, type PlaceSource } from "../shared/place-view.ts";
 import { PLAIN_WORDS } from "./local-computer-guidance.ts";
+import { browserRoutingPromptSection, hasActiveBrowserRouting, type BrowserRoutingConfig } from "./browser-routing.ts";
 import { deviceWord, theirComputer, type LentPlatform } from "./lent-computers.ts";
 export type { Surface, PlaceSource };
 
@@ -189,7 +190,7 @@ const WEB_WORK_ORDER = "For web work such as finding, booking or looking somethi
 const YOUR_COMPUTER_CONFIRMATION =
   " Before your first action on it in a request, OpenMausBot asks them once whether you may, at every approval level except Full access: do not ask in chat yourself, and if they say no, finish another way. " + PLAIN_WORDS;
 const YOUR_COMPUTER_BESIDE_BROWSER =
-  ` This computer is the person's own: their screen, their apps and the default browsers they are already signed in to (Chrome, Edge, Safari, etc.). ${WEB_WORK_ORDER} a connected app that does it, this computer (their own signed-in default browser and screen — always prefer this computer over the built-in browser), and the built-in browser or a cloud computer (if select_computer offers one) only as a fallback when this computer is unavailable, the person declines, or they ask for it.${YOUR_COMPUTER_CONFIRMATION}`;
+  ` This computer is the person's own: their screen, their apps and the default browsers they are already signed in to (Chrome, Edge, Safari, etc.). ${WEB_WORK_ORDER} a connected app that does it, any configured browser routing rule or explicit user preference for the site, this computer (their own signed-in default browser and screen — the default when no routing rule or user preference says otherwise), and the built-in browser or a cloud computer (if select_computer offers one) as a fallback when this computer is unavailable, the person declines, or they ask for it.${YOUR_COMPUTER_CONFIRMATION}`;
 const YOUR_COMPUTER_ALONE =
   ` Everything you do on screen happens on this computer, which is the person's own: their screen, their apps and the default browsers they are already signed in to; there is no built-in browser of yours this turn. ${WEB_WORK_ORDER} a connected app that does it, this computer (their own signed-in default browser and screen), web search and fetching pages, or a cloud computer if select_computer offers one as a fallback.${YOUR_COMPUTER_CONFIRMATION} If you need the user to sign in, tell them it is on this computer.`;
 
@@ -287,7 +288,7 @@ const CLOUD_HOME_WORDING: ReadonlyArray<readonly [string, string]> = [
   ["this computer is the user's host, Local VM is an isolated desktop, the cloud computer is remote, and the built-in browser is a separate browser",
     `the cloud computer is remote, the built-in browser is a separate browser, and ${UNREACHABLE_OWN}`],
   [" or describe a host window as a VM", ""],
-  [" Prefer this computer when available; built-in Browser is only a fallback. When Browser is mounted and the task needs the person's own default browser, desktop apps, or capabilities Browser lacks, select this computer (local) or an available Local VM without asking the user to switch it manually.",
+  [" Prefer this computer when available unless configured browser routing or the user asks for the built-in browser. When Browser is mounted and the task needs the person's own default browser, desktop apps, or capabilities Browser lacks, select this computer (local) or an available Local VM without asking the user to switch it manually.",
     " When Browser is mounted and the task needs desktop apps or capabilities Browser lacks, select an available cloud computer without asking the user to switch it manually."],
   ["select this computer (local) or an available Local VM without asking", "select an available cloud computer without asking"],
   [" Never silently replace an explicitly requested VM with the host desktop.", ""],
@@ -302,7 +303,7 @@ function ownComputerSentence(lent: ReadonlyArray<{ name: string; platform: LentP
 
 /** How to choose a computer on a turn that may: the same for every such turn, so it can sit in the cached half of the
  * system prompt (computerSelectionPrompt) while a turn says only that it may (SELECTION_HERE). */
-const SELECTION_RULES = " For a screen task, use select_computer with no arguments when you need to see the actual available targets, and pick the requested place from its result; if the user left the place open, use a suitable available target or surface auto instead of asking them to operate the menu. Prefer this computer when available; built-in Browser is only a fallback. When Browser is mounted and the task needs the person's own default browser, desktop apps, or capabilities Browser lacks, select this computer (local) or an available Local VM without asking the user to switch it manually. Choose before acting, and do not repeat completed actions if the task continues elsewhere. OpenMausBot can start an existing configured computer and highlight the selected target; if the right tools are already mounted, use them directly. On a pending switch, end this turn: the original request resumes automatically with the new tools, and then you must carry out the task. Ask for input only for a genuine blocker (missing setup, a required sign-in, an approval). Never silently replace an explicitly requested VM with the host desktop. If no suitable computer is running but its provider is configured, select_computer can provision one for this computer task; reuse existing resources first, and never provision just for ordinary chat or inspection.";
+const SELECTION_RULES = " For a screen task, use select_computer with no arguments when you need to see the actual available targets, and pick the requested place from its result; if the user left the place open, use a suitable available target or surface auto instead of asking them to operate the menu. Prefer this computer when available unless configured browser routing or the user asks for the built-in browser. When Browser is mounted and the task needs the person's own default browser, desktop apps, or capabilities Browser lacks, select this computer (local) or an available Local VM without asking the user to switch it manually. Choose before acting, and do not repeat completed actions if the task continues elsewhere. OpenMausBot can start an existing configured computer and highlight the selected target; if the right tools are already mounted, use them directly. On a pending switch, end this turn: the original request resumes automatically with the new tools, and then you must carry out the task. Ask for input only for a genuine blocker (missing setup, a required sign-in, an approval). Never silently replace an explicitly requested VM with the host desktop. If no suitable computer is running but its provider is configured, select_computer can provision one for this computer task; reuse existing resources first, and never provision just for ordinary chat or inspection.";
 const SELECTION_HERE = " This turn you may choose where to work with select_computer, by your rules for choosing a computer.";
 
 /** The standing half of choosing a computer, for a bot whose turns may choose; SELECTION_HERE says which turns do. */
@@ -359,27 +360,31 @@ export function surfacePrompt(
     ownComputer?: ReadonlyArray<{ name: string; platform: LentPlatform | null }>;
     lentToServer?: ReadonlyArray<{ name: string; platform: LentPlatform | null }>;
     pinnedSharedComputer?: PinnedSharedComputerTarget;
+    /** Optional configured per-site / no-login browser routing rules. */
+    browserRouting?: BrowserRoutingConfig;
     /** This computer can be picked for this bot here: its name, and the platform this server runs on. */
     thisComputer?: { bot: string; botId?: string; platform: NodeJS.Platform } } = {},
 ): string {
   const reportBack = opts.botOpened && !opts.canSelect;
   const computer = mounted.computer ? surfaceLabel(mounted.computer) : null;
+  const routingNote = (computer || mounted.browser) ? browserRoutingPromptSection(opts.browserRouting) : "";
+  const routingActive = hasActiveBrowserRouting(opts.browserRouting);
   let text = "";
   if (mounted.computer === "local" && !opts.cloudHome) {
     text = mounted.browser
-      ? ` Two surfaces are mounted this turn: this computer (the computer server's tools — the person's screen, desktop apps, files, shell and signed-in default browser, which is primary) and the built-in browser (the browser server's browser_navigate, browser_snapshot, browser_click, browser_fill and friends — strictly a fallback when this computer cannot be used, the person declines, or fill_login needs it). Prefer this computer's own default browser and screen tools over the built-in browser. ${BOTH_IN_ONE_TASK} If you need the user to sign in, say which surface — this computer or the Browser tab.${YOUR_COMPUTER_BESIDE_BROWSER}`
-      : YOUR_COMPUTER_ALONE;
+      ? ` Two surfaces are mounted this turn: this computer (the computer server's tools — the person's screen, desktop apps, files, shell and signed-in default browser, which is primary for desktop work and default web tasks) and the built-in browser (the browser server's browser_navigate, browser_snapshot, browser_click, browser_fill and friends — used for sites routed to it by browser routing or user request, or when this computer is unavailable, the person declines, or fill_login needs it).${routingNote} ${routingActive ? "Follow the configured browser routing rules above first; for unmatched web sites, prefer this computer's default browser." : "Prefer this computer's own default browser and screen tools over the built-in browser unless a user preference or site routing rule directs the site to the built-in browser."} ${BOTH_IN_ONE_TASK} If you need the user to sign in, say which surface — this computer or the Browser tab.${YOUR_COMPUTER_BESIDE_BROWSER}`
+      : `${YOUR_COMPUTER_ALONE}${routingNote}`;
   } else if (computer && mounted.browser) {
     // The two browsers usually share no cookies: "Web tasks → the built-in browser" alone sent a bot whose site was
     // signed in on the computer to a signed-out tab, where it asked the person to sign in again.
     text =
-      ` Two surfaces are mounted this turn: the built-in browser (the browser server's browser_navigate, browser_snapshot, browser_click, browser_fill and friends) and ${computer} (the computer server's tools). Web tasks → the built-in browser. Desktop apps, files and shell → ${computer} tools. ${BOTH_IN_ONE_TASK} If you need the user to sign in, say which surface — the Browser tab or ${computer}. The built-in browser and ${computer} may not share sign-ins. When you pick the surface for a new task and the user did not name a place, if you already saw its site signed in on ${computer} with the account it needs, pick ${computer} instead of the Browser tab, unless the task needs something already in the Browser tab, such as a cart; if the site turns out signed out on ${computer}, use the Browser tab when it is signed in there.`;
+      ` Two surfaces are mounted this turn: the built-in browser (the browser server's browser_navigate, browser_snapshot, browser_click, browser_fill and friends) and ${computer} (the computer server's tools).${routingNote} Web tasks → the built-in browser. Desktop apps, files and shell → ${computer} tools. ${BOTH_IN_ONE_TASK} If you need the user to sign in, say which surface — the Browser tab or ${computer}. The built-in browser and ${computer} may not share sign-ins. When you pick the surface for a new task and the user did not name a place, if you already saw its site signed in on ${computer} with the account it needs, pick ${computer} instead of the Browser tab, unless the task needs something already in the Browser tab, such as a cart; if the site turns out signed out on ${computer}, use the Browser tab when it is signed in there.`;
   } else if (computer) {
     text =
-      ` Everything you do on screen happens on ${computer}, web pages included, through its own browser; there is no separate built-in browser this turn. If you need the user to sign in, tell them it is on ${computer}.`;
+      ` Everything you do on screen happens on ${computer}, web pages included, through its own browser; there is no separate built-in browser this turn.${routingNote} If you need the user to sign in, tell them it is on ${computer}.`;
   } else if (mounted.browser) {
     text =
-      " Everything you do on screen happens in the built-in browser tab; there is no desktop computer this turn, but your own shell and file tools still work for ordinary code and file tasks, if you have them. If you need the user to sign in, tell them it is in the Browser tab of the Screen panel.";
+      ` Everything you do on screen happens in the built-in browser tab; there is no desktop computer this turn, but your own shell and file tools still work for ordinary code and file tasks, if you have them.${routingNote} If you need the user to sign in, tell them it is in the Browser tab of the Screen panel.`;
   }
   if (text) text += RESTATE_SENTENCE + (opts.canSelect
     ? SURFACE_AUTHORITY.replace(ASK_TO_SWITCH, "inspect connected choices with select_computer and select the requested available place; on a pending result end this turn so OpenMausBot can reconnect the correct tools and continue the original request")

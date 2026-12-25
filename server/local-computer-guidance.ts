@@ -3,6 +3,7 @@
 // names only those two, so a bot relays them to the person, who has no way to act on either.
 import { typeOneCharacterAtATime, typesInOneBurst } from "../electron/paced-typing.mjs";
 import { describeComputerCall } from "../shared/your-computer.ts";
+import { extractLocalComputerCallUrl } from "./browser-routing-guard.ts";
 import { HOST_FILE_TOOL_NAMES } from "./host-file-tools.ts";
 import type { ChildCalls, ToolCall } from "./mcp-bridge.ts";
 import { CLICK_TOOLS, unconfirmedClickResult } from "./unconfirmed-click.ts";
@@ -26,7 +27,7 @@ export const PLAIN_WORDS =
   "When you tell the person about any of this, use plain words: say what you could not do and what they can do, and never mention DevTools, CDP, debugging ports, profiles, grants, binding, attaching, endpoints or drivers.";
 
 export const OWN_PROFILE_UNAVAILABLE =
-  "Computer control on this computer cannot attach directly to the person's own signed-in browser profile by debugging, and nothing the person can turn on changes that: do not retry strategy existing_profile, and never ask them to grant it or to start anything with a flag. Prefer this computer's own default browser and screen tools first: use launch_app with urls to open the page in their own default browser (Chrome, Edge, Safari, etc.), read it with get_window_state, act with click, type_text and press_key, and call request_sign_in when the site needs them to sign in. Only as a fallback if screen control is unavailable or declined, use your own browser (if select_computer offers browser, select it and end your turn — in the person's own Chrome when this bot's browser profile is My Chrome, and fill_login can sign in there with the person's saved logins, 1Password included), a cloud computer if select_computer offers one, or a connected app. " +
+  "Computer control on this computer cannot attach directly to the person's own signed-in browser profile by debugging, and nothing the person can turn on changes that: do not retry strategy existing_profile, and never ask them to grant it or to start anything with a flag. Unless configured browser routing rules or the user direct this site to the built-in browser, prefer this computer's own default browser and screen tools first: use launch_app with urls to open the page in their own default browser (Chrome, Edge, Safari, etc.), read it with get_window_state, act with click, type_text and press_key, and call request_sign_in when the site needs them to sign in. When browser routing routes the site to the built-in browser, or as a fallback if screen control is unavailable or declined, use your own browser (if select_computer offers browser, select it and end your turn — in the person's own Chrome when this bot's browser profile is My Chrome, and fill_login can sign in there with the person's saved logins, 1Password included), a cloud computer if select_computer offers one, or a connected app. " +
   PLAIN_WORDS;
 
 /** On Omarchy, Cua's Hyprland plugin gives bots their own seats; Chromium and Electron bind only the person's seat, so
@@ -75,12 +76,14 @@ export function localComputerResultLine(line: string): string {
   return JSON.stringify({ ...frame, result: { ...frame.result, content } });
 }
 
-/** The query a screen call carries to the gate: the app and site it would open, for the person's one-time question. */
+/** The query a screen call carries to the gate: the app and site it would open, for the person's one-time question,
+ * plus `targetUrl` (scheme + host[:port] only) when the call opens a URL so browser routing can match ports and loopback addresses. */
 export function localComputerCallQuery(frame: unknown): Record<string, string> {
   const name = (frame as { params?: { name?: unknown } } | null)?.params?.name;
   if (typeof name === "string" && HOST_FILE_TOOL_NAMES.has(name)) return { files: "1" };
   const { app, site } = describeComputerCall(frame);
-  return { ...(app ? { app } : {}), ...(site ? { site } : {}) };
+  const targetUrl = extractLocalComputerCallUrl(frame);
+  return { ...(app ? { app } : {}), ...(site ? { site } : {}), ...(targetUrl ? { targetUrl } : {}) };
 }
 
 /** The calls this computer's driver gets in a form of its own. Only on Windows: there foreground text is typed one

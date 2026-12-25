@@ -89,12 +89,12 @@ function bot(fields: Partial<BotRecord> & { id: string; name: string }): BotReco
 }
 
 describe("configEntries", () => {
-  it("registers all 29 unique writable config entries with metadata", () => {
+  it("registers all 30 unique writable config entries with metadata", () => {
     const h = makeHarness();
     const ids = h.entries.map((entry) => entry.id);
 
-    expect(ids).toHaveLength(29);
-    expect(new Set(ids).size).toBe(29);
+    expect(ids).toHaveLength(30);
+    expect(new Set(ids).size).toBe(30);
     for (const entry of h.entries) {
       expect(entry.label.length).toBeGreaterThan(0);
       expect(entry.help.length).toBeGreaterThan(0);
