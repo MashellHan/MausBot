@@ -22,7 +22,7 @@ const selectBar = () => document.body.querySelector<HTMLElement>('[data-testid="
 const box = (top: number, height: number): DOMRect =>
   ({ top, bottom: top + height, height, left: 8, right: 48, width: 40, x: 8, y: top, toJSON() { return {}; } }) as DOMRect;
 
-const pointer = (type: string, target: Element, pointerType: string, coords?: { clientX?: number; clientY?: number }) =>
+const pointer = (type: string, target: Element, pointerType: string, coords?: { clientX?: number; clientY?: number; relatedTarget?: EventTarget | null }) =>
   act(async () => {
     target.dispatchEvent(new PointerEvent(type, {
       bubbles: type !== "pointerenter" && type !== "pointerleave",
@@ -86,18 +86,56 @@ afterEach(async () => {
 });
 
 describe("message actions row", () => {
-  it("shows while the pointer is over the message and hides when it leaves", async () => {
+  it("shows while the pointer is over the message bubble and ignores blank row whitespace", async () => {
     await render();
     expect(shown()).toBe(false);
+    // Hovering empty row space beside the bubble must not open the action tray.
     await pointer("pointerenter", row(), "mouse");
+    expect(shown()).toBe(false);
+    await pointer("pointerenter", host.querySelector("[data-outside]")!, "mouse");
+    expect(shown()).toBe(false);
+
+    // Hovering the actual bubble reveals the tray; moving onto the tray keeps it open; leaving into row whitespace hides it.
+    await pointer("pointerenter", bubble(), "mouse");
     expect(shown()).toBe(true);
-    await pointer("pointerleave", row(), "mouse");
+    await pointer("pointerleave", bubble(), "mouse", { relatedTarget: tray() });
+    await pointer("pointerenter", tray(), "mouse", { relatedTarget: bubble() });
+    expect(shown()).toBe(true);
+    await pointer("pointerleave", tray(), "mouse", { relatedTarget: row() });
+    expect(shown()).toBe(false);
+  });
+
+  it("keeps hover active when MessageActions sits inside [data-chat-bubble] and pointer moves from bubble to tray", async () => {
+    await act(async () => {
+      root.render(
+        createElement("div", { [MESSAGE_ROW]: "" },
+          createElement("div", { "data-bubble-row": "" },
+            createElement("div", { "data-chat-bubble": "simple" },
+              createElement(MessageActions, {
+                side: "bot",
+                menu: [{ key: "pin", icon: null, label: "Pin message", onSelect: () => {} }],
+                children: createElement("button", { type: "button" }, "reply"),
+              }),
+              createElement("p", null, "short reply"),
+            ),
+          ),
+        ),
+      );
+    });
+    expect(shown()).toBe(false);
+    await pointer("pointerenter", row(), "mouse");
+    expect(shown()).toBe(false);
+    await pointer("pointerenter", host.querySelector("[data-bubble-row]")!, "mouse");
+    expect(shown()).toBe(false);
+    await pointer("pointerenter", bubble(), "mouse");
+    expect(shown()).toBe(true);
+    await pointer("pointerleave", bubble(), "mouse", { relatedTarget: row() });
     expect(shown()).toBe(false);
   });
 
   it("does not treat a touch passing over as a hover", async () => {
     await render();
-    await pointer("pointerenter", row(), "touch");
+    await pointer("pointerenter", bubble(), "touch");
     expect(shown()).toBe(false);
   });
 
@@ -261,12 +299,12 @@ describe("message actions row", () => {
 
   it("opens the more menu with the moved actions and closes it on a pick", async () => {
     await render();
-    await pointer("pointerenter", row(), "mouse");
+    await pointer("pointerenter", bubble(), "mouse");
     expect(items()).toHaveLength(0);
     await act(async () => more().click());
     expect(more().getAttribute("aria-expanded")).toBe("true");
     expect(items().map((item) => item.textContent)).toEqual(["Pin message", "Show raw markdown"]);
-    await pointer("pointerleave", row(), "mouse");
+    await pointer("pointerleave", bubble(), "mouse");
     expect(shown()).toBe(true);
     await act(async () => items()[0]!.click());
     expect(picked).toEqual(["pin"]);
@@ -343,7 +381,7 @@ describe("message actions row", () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ message: { id: "m1", at: 1, role: "bot", kind: "text", text: "an answer", reactions: [{ emoji: "👍", by: "user", at: 2 }] } })));
     vi.stubGlobal("fetch", fetchMock);
     await render(false, true);
-    await pointer("pointerenter", row(), "mouse");
+    await pointer("pointerenter", bubble(), "mouse");
     expect(tray().dataset.panelPosition).toBe("bottom");
     const quickButtons = [...tray().querySelectorAll<HTMLButtonElement>("[data-quick-reaction]")];
     expect(quickButtons.map((btn) => btn.dataset.quickReaction)).toEqual(["👍", "👎"]);
@@ -394,7 +432,7 @@ describe("message actions row", () => {
 
   it("omits inline reactions and divider when reactionTarget is absent", async () => {
     await render(false, false);
-    await pointer("pointerenter", row(), "mouse");
+    await pointer("pointerenter", bubble(), "mouse");
     expect(tray().querySelector("[data-quick-reactions]")).toBeNull();
     expect(tray().querySelector("[data-action-divider]")).toBeNull();
   });
@@ -402,7 +440,7 @@ describe("message actions row", () => {
   it("keeps a row that must stay reachable out", async () => {
     await render(true);
     expect(shown()).toBe(true);
-    await pointer("pointerleave", row(), "mouse");
+    await pointer("pointerleave", bubble(), "mouse");
     expect(shown()).toBe(true);
   });
 

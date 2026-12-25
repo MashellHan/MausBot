@@ -292,7 +292,7 @@ describe("Bot overview suggestions", () => {
 });
 
 describe("Bot overview unread banner", () => {
-  it("shows unread thread count with View threads and Mark all as read actions, and clears all unread threads", async () => {
+  it("collapses unread threads into a header pill trigger by default and expands the popover on click", async () => {
     const selected: Bot = {
       ...bot(),
       unread: true,
@@ -310,28 +310,65 @@ describe("Bot overview unread banner", () => {
     });
 
     await render(selected, true);
-    const banner = host.querySelector("[data-overview-unread]");
-    expect(banner).not.toBeNull();
-    expect(banner!.textContent).toContain("Unread threads (2)");
+    const trigger = host.querySelector<HTMLButtonElement>("header [data-overview-activity-trigger]");
+    expect(trigger).not.toBeNull();
+    expect(trigger!.getAttribute("aria-expanded")).toBe("false");
+    expect(trigger!.textContent).toContain("Unread threads (2)");
+    // Collapsed by default: popover is not rendered in the DOM.
+    expect(host.querySelector("[data-overview-activity]")).toBeNull();
+    expect(host.querySelector("[data-overview-unread]")).toBeNull();
 
+    // Open popover by clicking trigger.
+    await act(async () => { trigger!.click(); });
+    expect(trigger!.getAttribute("aria-expanded")).toBe("true");
+    const popover = host.querySelector("[data-overview-unread]");
+    expect(popover).not.toBeNull();
+    expect(popover!.getAttribute("id")).toBe(trigger!.getAttribute("aria-controls"));
+    expect(popover!.textContent).toContain("Unread threads (2)");
+
+    // Clicking View threads invokes callback and closes the popover.
     await act(async () => { host.querySelector<HTMLButtonElement>("[data-overview-view-threads]")!.click(); });
     expect(onOpenThreads).toHaveBeenCalledOnce();
+    expect(host.querySelector("[data-overview-activity]")).toBeNull();
 
+    // Re-open and verify Mark all as read clears every unread thread.
+    await act(async () => { trigger!.click(); });
     await act(async () => { host.querySelector<HTMLButtonElement>("[data-overview-mark-read]")!.click(); });
     const readCalls = fixture.api.mock.calls.filter(([path]) => path === "/api/bots/scout/read");
     expect(readCalls.map(([, init]) => JSON.parse(String(init?.body)).threadId)).toEqual(["bg-1", "bg-2", "run-1"]);
     expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "botPatched" }));
   });
 
-  it("hides the unread banner when every visible conversation is read", async () => {
+  it("hides the activity trigger and popover when every visible conversation is read and idle", async () => {
     const quiet = bot();
     fixture.api.mockResolvedValue(response(quiet));
     await render(quiet, true);
+    expect(host.querySelector("[data-overview-activity-trigger]")).toBeNull();
     expect(host.querySelector("[data-overview-unread]")).toBeNull();
     expect(host.querySelector("[data-overview-activity]")).toBeNull();
+    expect(host.querySelector("[data-overview-view-threads]")).toBeNull();
   });
 
-  it("explains non-unread background activity threads from the header dot and jumps directly on click", async () => {
+  it("shows a header View threads button when a bot has multiple open threads even with no unread or background activity", async () => {
+    const multi: Bot = {
+      ...bot(),
+      unread: false,
+      tasks: [
+        { threadId: "scout-task", title: "Main", createdAt: 1, unread: false },
+        { threadId: "side-1", title: "Side investigation", createdAt: 2, unread: false },
+      ],
+    };
+    fixture.api.mockResolvedValue(response(multi));
+    await render(multi, true);
+    expect(host.querySelector("[data-overview-activity-trigger]")).toBeNull();
+    const viewThreads = host.querySelector<HTMLButtonElement>("[data-overview-view-threads]");
+    expect(viewThreads).not.toBeNull();
+    expect(viewThreads!.textContent).toContain("View threads");
+    await act(async () => { viewThreads!.click(); });
+    expect(onOpenThreads).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes the activity popover on outside click, Escape key, thread jump, and bot switch", async () => {
     const active: Bot = {
       ...bot(),
       unread: false,
@@ -344,6 +381,13 @@ describe("Bot overview unread banner", () => {
     fixture.api.mockResolvedValue(response(active));
 
     await render(active, true);
+    const trigger = host.querySelector<HTMLButtonElement>("[data-overview-activity-trigger]")!;
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(trigger.textContent).toContain("Other activity (2)");
+    expect(host.querySelector("[data-overview-activity]")).toBeNull();
+
+    // Open popover and verify background threads are listed.
+    await act(async () => { trigger.click(); });
     const card = host.querySelector("[data-overview-activity]");
     expect(card).not.toBeNull();
     expect(host.querySelector("[data-overview-unread]")).toBeNull();
@@ -351,6 +395,24 @@ describe("Bot overview unread banner", () => {
     expect(card!.textContent).toContain("Approve deploy");
     expect(card!.textContent).toContain("Audit Mini Apps");
 
+    // Outside pointerdown closes the popover.
+    await act(async () => {
+      document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    });
+    expect(host.querySelector("[data-overview-activity]")).toBeNull();
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+
+    // Re-open, then Escape closes the popover and returns focus to the trigger.
+    await act(async () => { trigger.click(); });
+    expect(host.querySelector("[data-overview-activity]")).not.toBeNull();
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(host.querySelector("[data-overview-activity]")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+
+    // Re-open and jump to a waiting thread (dispatches focusWait: true and closes popover).
+    await act(async () => { trigger.click(); });
     await act(async () => {
       host.querySelector<HTMLButtonElement>('[data-overview-activity-thread="bg-wait"]')!.click();
     });
@@ -360,7 +422,10 @@ describe("Bot overview unread banner", () => {
       threadId: "bg-wait",
       focusWait: true,
     });
+    expect(host.querySelector("[data-overview-activity]")).toBeNull();
 
+    // Re-open and jump to a working thread.
+    await act(async () => { trigger.click(); });
     await act(async () => {
       host.querySelector<HTMLButtonElement>('[data-overview-activity-thread="bg-work"]')!.click();
     });
@@ -369,5 +434,24 @@ describe("Bot overview unread banner", () => {
       botId: "scout",
       threadId: "bg-work",
     });
+    expect(host.querySelector("[data-overview-activity]")).toBeNull();
+
+    // Re-open and switch to a different bot -> popover resets to collapsed.
+    await act(async () => { trigger.click(); });
+    expect(host.querySelector("[data-overview-activity]")).not.toBeNull();
+    const otherBot: Bot = {
+      ...active,
+      id: "other",
+      name: "Other",
+      threadId: "other-main",
+      tasks: [
+        { threadId: "other-main", title: "Main", createdAt: 1, unread: false },
+        { threadId: "other-bg", title: "Other task", createdAt: 2, unread: true },
+      ],
+    };
+    fixture.api.mockResolvedValue(response(otherBot));
+    await render(otherBot, true);
+    expect(host.querySelector("[data-overview-activity]")).toBeNull();
+    expect(host.querySelector("[data-overview-activity-trigger]")!.getAttribute("aria-expanded")).toBe("false");
   });
 });

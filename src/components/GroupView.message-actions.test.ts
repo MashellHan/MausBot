@@ -24,7 +24,6 @@ vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/lib/cloud-guest", () => ({ useCanWriteIn: () => fixture.canWrite, useReactor: () => "user", useSpeakerViewer: () => null }));
 
 const { Transcript } = await import("./GroupView");
-const { MESSAGE_ROW } = await import("./MessageActions");
 const { MessageBoundary } = await import("./ChatView");
 
 const lead = { id: "lead", name: "Lead", color: "blue", voice: "verse" } as Bot;
@@ -49,7 +48,7 @@ const markup = (messages: Message[]) => {
   return host.innerHTML;
 };
 const hover = () => {
-  for (const row of host.querySelectorAll(`[${MESSAGE_ROW}]`)) flushSync(() => row.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" })));
+  for (const bubble of host.querySelectorAll("[data-chat-bubble]")) flushSync(() => bubble.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" })));
 };
 
 function Boom(): ReactNode {
