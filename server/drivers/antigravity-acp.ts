@@ -22,7 +22,10 @@
 //     SSH_CONNECTION value that keeps each profile's sign-in in its own file).
 //   - apps/server/src/provider/acp/AntigravityAcpSupport.ts:64-87 at
 //     167c6ee632 (a second prompt steers the running turn from 1.5.0 on, by
-//     the version initialize reports; here only Google's native CLI).
+//     the version initialize reports; here only Google's native CLI);
+//   - apps/server/src/provider/acp/AntigravityAcpSupport.ts:91-92, 111-128 at
+//     6764796ffcc (eagerMcpServers from 1.5.26 on, here only `"agents"` when
+//     mounted on Google's native CLI).
 // The temp folder stays one per instance, the redirect can go through a relay into a boxed runtime, and startup waits
 // while a Windows unpack is still growing.
 import { execFile } from "node:child_process";
@@ -35,7 +38,16 @@ import { delimiter, isAbsolute, join, resolve } from "node:path";
 
 import { DATA_DIR, stripWorkspaceCredentialEnv } from "../config.ts";
 import { writeFileAtomic } from "../atomic.ts";
-import { ANTIGRAVITY_CLI_TOOL_BUDGET } from "../tool-list-budget.ts";
+import {
+  ANTIGRAVITY_EAGER_MCP_RELEASE,
+  ANTIGRAVITY_PROMPT_STEER_RELEASE,
+  antigravityCliTakesHttpMcp,
+  antigravityCliToolBudget,
+  antigravitySessionSetup,
+  antigravitySteersWithPrompt,
+  antigravityTakesSystemPrompt,
+  runtimeVersion,
+} from "./antigravity-session-setup.ts";
 import { modelContextWindow } from "../model-context-window.ts";
 import { configuredLoopbackOriginRoute, configuredProviderRoute, loopbackOriginTag } from "../model-provider-routes.ts";
 import { killCliTree, spawnCli } from "../procs.ts";
@@ -48,7 +60,6 @@ import type { AntigravityRuntime } from "./antigravity-runtime.ts";
 import { applyAntigravityAgentsHome } from "./antigravity-agents-home.ts";
 import { ANTIGRAVITY_CLI_TOKEN_FILE } from "./antigravity-cli-install.ts";
 import { acpVariantOption, surveyModelVariants } from "./acp/config-options.ts";
-import { versionAtLeast } from "./acp/version-probe.ts";
 import { StderrTail, exitDetail } from "./acp/exit-report.ts";
 import { ANTIGRAVITY_APP_DATA_DIR, antigravityProfileBox, ensureAntigravitySkillsDirectory } from "./antigravity-profile-paths.ts";
 import { antigravityLocalAppDataSegments, antigravityLocalLaunchArgs, prepareLocalAntigravityScope } from "./antigravity-local.ts";
@@ -854,40 +865,15 @@ export async function probeAntigravityModels(input: {
   }
 }
 
-const runtimeVersion = (value: unknown) => typeof value === "string" ? value.replace(/^agy_acp_server_/u, "").trim() : "";
-
-/** agy_acp_server 1.4.2 to 1.4.5 create or overwrite skills/system/run-workflow/SKILL.md in the session's folder unless
- * the session turns its `run_workflow` tool off. Sent with session/new, session/load and session/resume. */
-export function antigravitySessionSetup(
-  initialized: any,
-  system?: string,
-): { _meta?: { antigravity: { disabledTools?: string[]; systemPrompt?: { append: string } } } } {
-  const match = /^1\.4\.(\d+)(?!\d)/u.exec(runtimeVersion(initialized?.agentInfo?.version));
-  const patch = match ? Number(match[1]) : -1;
-  const antigravity = {
-    ...(patch >= 2 && patch <= 5 ? { disabledTools: ["run_workflow"] } : {}),
-    ...(system === undefined ? {} : { systemPrompt: { append: system } }),
-  };
-  return Object.keys(antigravity).length > 0 ? { _meta: { antigravity } } : {};
-}
-
-/** The native CLI (1.5.14) advertises `_meta.antigravity.systemPrompt.append` in initialize: session/new, session/load and
- * session/resume then take the system prompt there, kept with the conversation, and it never reaches the scan that turns
- * a `/word` anywhere in a prompt's first text block into that command. */
-export function antigravityTakesSystemPrompt(initialized: any): boolean {
-  return initialized?.agentCapabilities?._meta?.antigravity?.systemPrompt?.append === true;
-}
-
-/** Antigravity's native CLI (1.5.x over ACP) supports HTTP MCP servers without advertising `mcpCapabilities.http`. */
-export function antigravityCliTakesHttpMcp(initialized: unknown): boolean {
-  return (initialized as { agentInfo?: { name?: unknown } } | null | undefined)?.agentInfo?.name === "Antigravity ACP Server";
-}
-
-/** The native CLI shows the model every MCP tool of a session and, past one budget for all their definitions, leaves out
- * the largest silently (google-antigravity/antigravity-cli#1530); agy_acp_server lists them lazily and has none. */
-export function antigravityCliToolBudget(initialized: unknown): number | undefined {
-  return antigravityCliTakesHttpMcp(initialized) ? ANTIGRAVITY_CLI_TOOL_BUDGET : undefined;
-}
+export {
+  ANTIGRAVITY_EAGER_MCP_RELEASE,
+  ANTIGRAVITY_PROMPT_STEER_RELEASE,
+  antigravityCliTakesHttpMcp,
+  antigravityCliToolBudget,
+  antigravitySessionSetup,
+  antigravitySteersWithPrompt,
+  antigravityTakesSystemPrompt,
+};
 
 /** The agy CLI has no harness sibling and serves ACP through its `acp` subcommand. It joins `--app-data-dir` beneath
  * `--gemini-dir`, including when the value is absolute. */
@@ -897,21 +883,6 @@ export function antigravityLaunchArgs(runtime: Pick<AntigravityRuntime, "harness
 }
 
 export { antigravityCliSessionMode } from "./antigravity-approval.ts";
-
-/** The first CLI release that takes a `session/prompt` sent during a running turn as a steer: it answers the running
- * prompt `end_turn` and carries the turn on under the new one, its tools and subagents left running. 1.4 queued it. */
-export const ANTIGRAVITY_PROMPT_STEER_RELEASE = [1, 5, 0] as const;
-
-/** Whether this process steers with a second prompt: Google's native CLI, by the version its `initialize` reports. A
- * version that names no release does not, since a steer it queued would run as a turn of its own after this one; nor does
- * the packaged `agy_acp_server`, whose 1.5.2 restarts the reply on a second prompt and stops answering Stop. */
-export function antigravitySteersWithPrompt(initialized: unknown): boolean {
-  if (!antigravityCliTakesHttpMcp(initialized)) return false;
-  const version = (initialized as { agentInfo?: { version?: unknown } } | null)?.agentInfo?.version;
-  const match = typeof version === "string" ? /^v?(\d+)\.(\d+)\.(\d+)/u.exec(version.trim()) : null;
-  if (!match) return false;
-  return versionAtLeast([Number(match[1]), Number(match[2]), Number(match[3])], [...ANTIGRAVITY_PROMPT_STEER_RELEASE]);
-}
 
 export function isValidAntigravityInitializeResult(
   initialized: any,
