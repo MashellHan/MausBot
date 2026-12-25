@@ -317,7 +317,7 @@ const TOOL_DEFINITIONS = [
   {
     name: "start_thread",
     description:
-      "Use for separate jobs asked for, or a second model's opinion. Opens a job on yourself: one conversation with its own history and its own run, shown to the person as a row under you, without switching the person's selected conversation. Each job is its own (one review per pull request); for a second opinion, model_selection from list_models, report_back true. The title becomes the row's name, so make it short and specific, and write it as #Title when you mention it to the person; give complete instructions, since the run will not see this conversation. You can open at most five per turn; a self-opened job cannot open more jobs. This is not a teammate handoff: use coordinate_bots for teammates (thread \"new\" opens a fresh thread on them) and their automatic replies. If a call is refused, do not retry it: say what you still wanted opened.",
+      "Use for separate jobs asked for, or a second model's opinion. Opens a job on yourself: one conversation with its own history and its own run, shown to the person as a row under you, without switching the person's selected conversation. Each job is its own (one review per PR); pass model_selection from list_models for any job (report_back true for a second opinion). The title becomes the row's name, so make it short and specific, and write it as #Title when you mention it to the person; give complete instructions, since the run will not see this conversation. You can open at most five per turn; a self-opened job cannot open more jobs. This is not a teammate handoff: use coordinate_bots for teammates (thread \"new\" opens a fresh thread on them) and their automatic replies. If a call is refused, do not retry it: say what you still wanted opened.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -330,7 +330,7 @@ const TOOL_DEFINITIONS = [
           additionalProperties: false,
           properties: { instanceId: { type: "string", minLength: 1 }, model: { type: "string", minLength: 1 }, effort: { type: "string", minLength: 1 } },
           required: ["instanceId", "model"],
-          description: "Optional: ids (and effort) exactly as list_models gives them. Default: this conversation's model.",
+          description: "Optional: ids (and effort) from list_models; need not match this conversation's model.",
         },
         report_back: { type: "boolean", description: "True: its result resumes you here; end your turn. Not in a room." },
       },
