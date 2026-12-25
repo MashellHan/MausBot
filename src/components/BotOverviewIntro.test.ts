@@ -547,7 +547,21 @@ describe("Bot overview thread origin and model ownership", () => {
       threadId: "main-1",
       mainThreadId: "main-1",
       messages: [
-        { id: "m1", role: "bot", kind: "activity", at: 1, subagents: [{ id: "sa-1", description: "Internal check", status: "done", startedAt: 1, endedAt: 2, toolCount: 1, activity: [] }] },
+        {
+          id: "m1",
+          role: "bot",
+          kind: "subagent",
+          at: 1,
+          subagent: {
+            agentId: "sa-1",
+            parentItemId: "item-1",
+            description: "Internal check",
+            status: "done",
+            startedAt: 1,
+            completedAt: 2,
+            entries: [],
+          },
+        },
       ],
       tasks: [
         { threadId: "main-1", title: "Main", createdAt: 1, followsBotModel: true },
