@@ -7,6 +7,7 @@ import { cn } from "@/lib/cn";
 import { useMenuMotion } from "./MenuMotion";
 import { localizedEngineCliReason } from "@/lib/engine-cli-reason";
 import type { EngineCliReason } from "../../shared/engine-cli-reason";
+import { imeComposing } from "@/lib/send-key";
 import { t } from "@/lib/i18n";
 import { Select } from "./Select";
 
@@ -113,6 +114,7 @@ export function CustomPicker({ instance, cliDefault, onClose, onSaved }: {
         onKeyDown={(e) => {
           if (e.key !== "Enter") return;
           e.preventDefault();
+          if (e.nativeEvent && imeComposing(e.nativeEvent)) return;
           if (!value || !dirty) return;
           save();
         }}

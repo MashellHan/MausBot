@@ -151,6 +151,7 @@ export function useChatMoreItems(
     ? formatModelDisplay(
       state.instances.find((candidate) => candidate.instanceId === selection.instanceId),
       selection,
+      { includeAgentType: true },
     ).text
     : "";
   const unreadNotifications = remotePwa ? state.notifications.reduce((count, entry) => count + (entry.read ? 0 : 1), 0) : 0;

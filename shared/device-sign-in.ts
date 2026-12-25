@@ -1,12 +1,12 @@
 // Where a person enters the one-time code that signs an engine's CLI in on
 // the machine running OpenMausBot (`codex login --device-auth`, `grok login
-// --device-auth`, `kimi login`, `mcode login`), or, for a CLI that prints no code (`cursor-agent
+// --device-auth`, `kimi login`, `mcode login`, `copilot login`), or, for a CLI that prints no code (`cursor-agent
 // login`), the one link that finishes its sign-in. The server reads the page and
 // the code from the CLI's output with these rules, and the app checks them again
 // before it shows a link. Neither ever turns arbitrary output into a link, or lets
 // a token ride along in one.
 
-export type DeviceSignInProvider = "codex" | "grok" | "kimi" | "cursor" | "minimax";
+export type DeviceSignInProvider = "codex" | "grok" | "kimi" | "cursor" | "minimax" | "copilot";
 
 const CODEX_PAGE = "https://auth.openai.com/codex/device";
 
@@ -24,6 +24,8 @@ const RULES: Record<DeviceSignInProvider, {
   code: RegExp | null;
   /** The words a CLI prints before the page or the code on the same line. */
   label?: RegExp;
+  /** One line that holds both, the page as its first group and the code as its second. */
+  line?: RegExp;
 }> = {
   codex: {
     page: (value) => (/^https:\/\/auth\.openai\.com\/codex\/device\/?$/.test(value) ? CODEX_PAGE : null),
@@ -84,6 +86,16 @@ const RULES: Record<DeviceSignInProvider, {
     code: /^[A-Za-z0-9]{4,12}(?:-[A-Za-z0-9]{2,12}){0,3}$/,
     label: /^(?:open|code):\s+/i,
   },
+  copilot: {
+    // github.com, or a GitHub Enterprise Cloud address with its own sign-in (<name>.ghe.com, picked with GH_HOST).
+    // Copilot CLI 1.0.129 prints "To authenticate, visit <page> and enter code <code>".
+    page: (value) => {
+      const url = providerPage(value, /^(github\.com|[a-z0-9-]+\.ghe\.com)$/);
+      return url && url.pathname === "/login/device" && !url.search ? url.href : null;
+    },
+    code: /^[A-Z0-9]{4}-[A-Z0-9]{4}$/,
+    line: /^To authenticate, visit (\S+) and enter code (\S+)$/,
+  },
 };
 
 /** Whether this provider's CLI prints a code to enter, or only a link that finishes the sign-in. */
@@ -112,10 +124,16 @@ export function isDeviceSignInCode(provider: DeviceSignInProvider, value: string
  * pair when its code expires (kimi-code 2.4.1 does). `text` is already free
  * of terminal styling. */
 export function deviceSignInPrompt(provider: DeviceSignInProvider, text: string): { authorizationUrl: string; userCode?: string } | null {
-  const { page, label } = RULES[provider];
+  const { page, label, line: both } = RULES[provider];
   const lines = text.split(/\r?\n/).slice(0, -1).map((line) => (label ? line.trim().replace(label, "") : line.trim()));
   let prompt: { authorizationUrl: string; userCode?: string } | null = null;
   for (const [at, line] of lines.entries()) {
+    if (both) {
+      const [, address, userCode] = both.exec(line) ?? [];
+      const authorizationUrl = isDeviceSignInCode(provider, userCode) ? deviceSignInLink(provider, address, userCode) : null;
+      if (authorizationUrl) prompt = { authorizationUrl, userCode };
+      continue;
+    }
     if (page(line) === null) continue;
     if (!deviceSignInHasCode(provider)) {
       prompt = { authorizationUrl: page(line)! };

@@ -9,7 +9,9 @@ import { roomContextWarnings } from "@/lib/context-warning";
 import { effectiveDefaultResponder, jevRoomRoutingOn } from "@/lib/group-routing";
 import { t } from "@/lib/i18n";
 import { normalizeState } from "@/lib/mascot";
-import { effectivePlace, isComputerPlace, placeLabelKey } from "@/lib/place";
+import { effectivePlace, liveScreenTool, placeLabelKey } from "@/lib/place";
+import { useLiveToolIds } from "@/hooks/use-live-tool-ids";
+import { toolStepLabel } from "@/lib/tool-step-label";
 import { isRemoteClientSession, isRemotePwaMode } from "@/lib/pwa-transport";
 import { MOBILE_DRAWER_HEADER_PADDING_CLASS } from "@/lib/pwa-header-status";
 import { closeRoomPanel, openRoomPanel } from "@/lib/room-panel";
@@ -202,7 +204,11 @@ export function RoomHeader({
   const busyBot = group.busyBotId ? members.find((member) => member.id === group.busyBotId) : undefined;
   const busyTask = busyBot?.tasks?.find((candidate) => candidate.threadId === group.threadId);
   const busyEffective = busyBot ? effectivePlace(busyBot, busyTask) : "off";
-  const computerLive = Boolean(busyBot && (isComputerPlace(busyEffective) || busyEffective === "browser"));
+  const roomLiveTools = useLiveToolIds(group.messages, { busy: Boolean(busyBot), turnStartedAt: group.turnStartedAt });
+  const activeScreen = busyBot ? liveScreenTool(group.messages, roomLiveTools, busyEffective) : null;
+  const busySignInHelp = busyBot ? state.computerControl?.[busyBot.id]?.help ?? null : null;
+  const computerLive = Boolean(activeScreen || busySignInHelp);
+  const computerLiveReason = activeScreen ? toolStepLabel(activeScreen.tool) : busySignInHelp ? t("signIn.title") : null;
   const computerLabel = t("botPanel.tab.computer");
   const computerButton = !remote && (
     <button
@@ -211,7 +217,8 @@ export function RoomHeader({
       onClick={(event) => {
         if (!state.computerOpen) {
           closeRoomPanel();
-          rememberComputerPanelOpen({ botId: `group:${group.id}`, opener: event.currentTarget, tabs: event.detail === 0 });
+          const openBrowser = activeScreen?.place === "browser" || busySignInHelp?.place === "browser";
+          rememberComputerPanelOpen({ botId: `group:${group.id}`, opener: event.currentTarget, tabs: event.detail === 0, browser: openBrowser });
         }
         dispatch({ type: "toggleComputer" });
       }}
@@ -220,8 +227,8 @@ export function RoomHeader({
         "relative flex size-8 shrink-0 items-center justify-center rounded-full", ELEVATED_FLOAT, ELEVATED_HOVER,
         state.computerOpen ? "text-accent" : "text-ink-secondary hover:text-ink",
       )}
-      title={computerLabel}
-      aria-label={computerLive ? `${computerLabel}, ${t("place.live")}` : computerLabel}
+      title={computerLiveReason ? `${computerLabel} · ${computerLiveReason}` : computerLabel}
+      aria-label={computerLiveReason ? `${computerLabel}, ${computerLiveReason}` : computerLabel}
       aria-pressed={state.computerOpen}
     >
       <Monitor size={16} aria-hidden="true" />

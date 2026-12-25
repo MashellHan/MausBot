@@ -9,6 +9,7 @@ import type { AutoVerdict } from "./auto-approve.ts";
 import { DATA_DIR, type AppConfig } from "./config.ts";
 import type { ProviderAdapter } from "./contracts.ts";
 import { appendDecision } from "./decision-log.ts";
+import { shellCwdOfToolCall } from "./safety-floor-cwd.ts";
 import { floorReading, type FloorRule } from "./safety-floor.ts";
 
 /** Off by default. config.json `safetyFloor.enabled` or OMB_SAFETY_FLOOR=1 turns it on; the variable cannot turn it off. */
@@ -57,11 +58,11 @@ function blockOf(rule: FloorBlock["rule"], label: string, advice: string): Floor
 let unreadableLogged = false;
 
 /** A command the floor could not read is neither blocked nor clear. Off, or with no command, everything is clear. */
-function finding(command: string | undefined): { state: "clear" } | { state: "blocked" | "unreadable"; block: FloorBlock } {
+function finding(command: string | undefined, cwd?: string): { state: "clear" } | { state: "blocked" | "unreadable"; block: FloorBlock } {
   if (!command || !safetyFloorOn()) return { state: "clear" };
   let reading: ReturnType<typeof floorReading>;
   try {
-    reading = read(command, host, homedir());
+    reading = read(command, host, homedir(), cwd);
   } catch {
     reading = { read: false };
   }
@@ -79,24 +80,25 @@ function finding(command: string | undefined): { state: "clear" } | { state: "bl
 }
 
 /** The never-list block a command meets, or null; null for an unreadable command too. */
-export function safetyFloorBlock(command: string | undefined): FloorBlock | null {
-  const found = finding(command);
+export function safetyFloorBlock(command: string | undefined, cwd?: string): FloorBlock | null {
+  const found = finding(command, cwd);
   return found.state === "blocked" ? found.block : null;
 }
 
 /** False for a never-list command and for one that could not be read. */
-export function safetyFloorClears(command: string | undefined): boolean {
-  return finding(command).state === "clear";
+export function safetyFloorClears(command: string | undefined, cwd?: string): boolean {
+  return finding(command, cwd).state === "clear";
 }
 
 type PermissionRequest = Pick<Extract<RuntimeEvent, { type: "request.opened" }>, "threadId" | "tool" | "summary" | "command" | "commandLine"> & { turnId?: string };
 
 /** Never the display summary: cut at 200 characters, a path can read as the directory above it. */
 const commandLineOf = (event: PermissionRequest): string | undefined => event.commandLine ?? event.command?.command;
+const commandCwdOf = (event: PermissionRequest): string | undefined => event.command?.cwd;
 
 /** An automatic allow for a command the floor could not read becomes no answer, so a person decides on a card. */
 export function heldAtSafetyFloor(event: PermissionRequest, verdict: AutoVerdict): AutoVerdict {
-  return verdict.approve && finding(commandLineOf(event)).state === "unreadable" ? { approve: null, source: "safety-floor" } : verdict;
+  return verdict.approve && finding(commandLineOf(event), commandCwdOf(event)).state === "unreadable" ? { approve: null, source: "safety-floor" } : verdict;
 }
 
 /** Call after a grant decides to allow and before the allow is delivered. True when the command is on the never-list:
@@ -113,7 +115,7 @@ export function denyAtSafetyFloor(input: {
   release: () => void;
 }): boolean {
   const { event, requestId, bot, adapter } = input;
-  const block = safetyFloorBlock(commandLineOf(event));
+  const block = safetyFloorBlock(commandLineOf(event), commandCwdOf(event));
   if (!block) return false;
   input.say({ role: "bot", kind: "activity", tool: { name: `notice: ${block.line}`, ok: true } });
   appendDecision(DATA_DIR, {
@@ -162,7 +164,7 @@ export function floorBlockForToolCall(call: {
   summary?: string;
   input: Record<string, unknown>;
 }): FloorBlock | null {
-  const found = finding(shellCommandOfToolCall(call.input));
+  const found = finding(shellCommandOfToolCall(call.input), shellCwdOfToolCall(call.input));
   if (found.state === "clear") return null;
   appendDecision(DATA_DIR, {
     threadId: call.threadId,

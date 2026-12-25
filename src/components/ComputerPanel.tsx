@@ -9,7 +9,9 @@ import { ChevronDown, Columns2, Globe, Hand, Loader2, Maximize2, Monitor, Moon, 
 import { api, ApiError, currentTaskBot, useStore, type Bot, type BotSettingsSection, type ConfigStatus } from "@/state/store";
 import { setAdvancedMode, useAdvancedMode } from "@/lib/interface-mode";
 import { ComputerPanelInfoTab } from "./ComputerPanelInfoTab";
-import { effectivePlace, isComputerPlace, personPin, placeLabelKey, placeOffered } from "@/lib/place";
+import { effectivePlace, isComputerPlace, liveScreenTool, personPin, placeLabelKey, placeOffered } from "@/lib/place";
+import { useLiveToolIds } from "@/hooks/use-live-tool-ids";
+import { toolStepLabel } from "@/lib/tool-step-label";
 import type { CloudBackend } from "../../shared/wire";
 import { KeyRow } from "./keys/KeyRow"; import { openKeySettings } from "./keys/key-focus";
 import { cn } from "@/lib/cn";
@@ -55,7 +57,7 @@ import {
   type LocalVmStatus,
   type VpsComputerStatus,
 } from "@/lib/local-computer";
-import { moveBetweenTabs, PANEL_TABS, panelTabProps, revealSelectedTab, scrollTabsWithWheel, TAB_PANEL_FOCUS, tabPanelProps, useAndroidTabFallback } from "./computer-panel-tabs";
+import { computerTabLiveIndicator, moveBetweenTabs, PANEL_TABS, panelTabProps, revealSelectedTab, scrollTabsWithWheel, TAB_PANEL_FOCUS, tabPanelProps, useAndroidTabFallback } from "./computer-panel-tabs";
 import { COMPUTER_PANEL_ID, releaseComputerPanelFocus, useComputerPanelEntry } from "@/lib/computer-panel-focus";
 import { COMPUTER_PANEL_DEFAULT_WIDTH, PANEL_MIN_WIDTH, useComputerPanelResize } from "./computer-panel-resize";
 import { PanelLeftResizeHandle } from "./PanelLeftResizeHandle";
@@ -121,7 +123,8 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
   viewerConnection.current = viewerConnectionKey;
   const desktopJoin = useRef<AbortController | null>(null);
   useEffect(() => () => desktopJoin.current?.abort(), [viewerConnectionKey]);
-  const placeLive = Boolean(bot.busy);
+  const liveTools = useLiveToolIds(bot.messages, bot);
+  const activeScreen = liveScreenTool(bot.messages, liveTools, livePlace);
   const threadPath = useCallback((suffix: string) =>
     `/api/bots/${profileBot.id}/${suffix}?threadId=${encodeURIComponent(profileBot.threadId)}`,
   [profileBot.id, profileBot.threadId]);
@@ -1197,11 +1200,11 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
     <div ref={tabListRef} className={cn(advanced ? "mx-9" : "max-w-full", "flex min-w-0 touch-pan-x gap-0.5 overflow-x-auto whitespace-nowrap rounded-full bg-inset p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden")} data-tour="computer-tabs" data-testid="computer-tabs" role="tablist" aria-label={t("computer.tabsAria")} onWheel={scrollTabsWithWheel} onKeyDown={(event) => moveBetweenTabs(event, panelTabs, chooseTab)}>
       {panelTabs.map((view) => {
         const { Icon, label, tour } = PANEL_TABS[view];
-        const live = !placeLive ? undefined : view === "computer" && isComputerPlace(livePlace) ? "computer-tab-live" : view === "browser" && livePlace === "browser" ? "browser-tab-live" : undefined;
+        const live = computerTabLiveIndicator(view, activeScreen, signInHelp?.place);
         return (
-          <button key={view} type="button" data-tour={tour} {...panelTabProps(view, view === panelView)} title={t(label)} onClick={() => chooseTab(view)} className={tabClass(view === panelView)}>
+          <button key={view} type="button" data-tour={tour} {...panelTabProps(view, view === panelView)} title={live ? `${t(label)} · ${live.reason}` : t(label)} onClick={() => chooseTab(view)} className={tabClass(view === panelView)}>
             <Icon size={13} /> {t(label)}
-            {live && <span className="size-1.5 animate-pulse rounded-full bg-success" role="img" aria-label={t("place.live")} data-testid={live} />}
+            {live && <span className="size-1.5 animate-pulse rounded-full bg-success" role="img" aria-label={live.reason} title={live.reason} data-testid={live.id} />}
           </button>
         );
       })}
@@ -1251,6 +1254,7 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
       ) : panelView === "browser" && browserEnabled ? (
         <div {...tabPanelProps("browser")} className={cn("flex min-h-0 flex-1 flex-col px-4 pb-4", TAB_PANEL_FOCUS)}>
           {browserSwitchRow}
+          {activeScreen?.place === "browser" && <div data-browser-live-status className="-mt-1 mb-2.5 flex items-center gap-2 rounded-lg border border-success/25 bg-success/8 px-3 py-1.5 text-[12px] text-ink"><span className="size-1.5 shrink-0 animate-pulse rounded-full bg-success" aria-hidden="true" /><span className="min-w-0 truncate">{t("place.live")} · {toolStepLabel(activeScreen.tool)}</span></div>}
           {signInHelp?.place === "browser" && <div className="-mt-1 mb-3">{signInBanner()}</div>}
           <BrowserPanel bot={bot} signIn={signInRequest} page={pageRequest} />
           {errorText && (
@@ -1304,6 +1308,7 @@ export function ComputerPanel({ bot: profileBot, onOpenVmWorkspace, panelWidth: 
           {!computerExpanded && control.held && <button type="button" onClick={() => void handBack()} disabled={controlPending || takeover.handingBack} className="mt-1 rounded-lg bg-control px-3 py-1.5 text-[12px] font-medium text-ink hover:bg-raised-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50">{t("computer.handBack")}</button>}
           {signInHelp?.place !== "browser" && signInBanner(bannerTakesControl && !control.held
             ? () => phase === "vm" || cloudPreviewReady ? void takeControl() : void controlAction("take") : undefined)}
+          {activeScreen && isComputerPlace(activeScreen.place) && <div data-computer-live-status className="mt-1.5 flex items-center gap-2 rounded-lg border border-success/25 bg-success/8 px-3 py-1.5 text-[12px] text-ink"><span className="size-1.5 shrink-0 animate-pulse rounded-full bg-success" aria-hidden="true" /><span className="min-w-0 truncate">{t("place.live")} · {toolStepLabel(activeScreen.tool)}</span></div>}
           <div id="bot-overview-screen" hidden={!computerExpanded} className="pt-1">{computerExpanded && <>
           <div className="mb-1.5 mt-2 flex items-center justify-between text-[13px] text-ink-secondary">
             <span>{advanced && t("computer.screenOf", { name: bot.name })}</span>

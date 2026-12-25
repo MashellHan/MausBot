@@ -4688,8 +4688,6 @@
   "task.mainThread": "Haupt-Thread",
   "automations.search": "Automatisierungen durchsuchen",
   "automations.searchEmpty": "Keine Automatisierungen passen zu „{query}“.",
-  "chat.notice.acpQuietConnectionOpen": "{name} hat seit {quiet} nichts gesendet, hält aber noch eine Verbindung offen: möglicherweise wartet es auf sein Modell, einen Timer oder einen Hintergrundbefehl.",
-  "chat.notice.acpQuietConnectionOpenStop": "{name} hat seit {quiet} nichts gesendet, hält aber noch eine Verbindung offen: möglicherweise wartet es auf sein Modell, einen Timer oder einen Hintergrundbefehl; ohne aktives Tool oder offene Frage kann der Durchlauf nach {stop} ohne Aktivität beendet werden.",
   "browser.cookieImport.menu": "Anmeldung importieren…",
   "browser.cookieImport.title": "Anmeldung importieren",
   "browser.cookieImport.looking": "Suche nach deinen Browsern…",

@@ -271,4 +271,20 @@ describe("bounded Markdown content", () => {
     await vi.waitFor(() => expect(preview()?.textContent).toContain("Weekly review"));
     expect(preview()?.querySelector('[role="alert"]')).toBeNull();
   });
+
+  it("surfaces the server's own refusal reason on 403/404 instead of a generic load failure", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: "that message does not share this file" }), {
+        status: 403,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    render();
+    await vi.waitFor(() =>
+      expect(preview()?.querySelector('[role="alert"]')?.textContent).toContain("that message does not share this file"),
+    );
+    expect(button("Retry")).toBeDefined();
+    click(button("Retry"));
+    await vi.waitFor(() => expect(preview()?.textContent).toContain("Weekly review"));
+  });
 });

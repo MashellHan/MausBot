@@ -7672,8 +7672,6 @@
   "task.mainThread": "Główny",
   "automations.search": "Szukaj automatyzacji",
   "automations.searchEmpty": "Żadna automatyzacja nie pasuje do „{query}”.",
-  "chat.notice.acpQuietConnectionOpen": "{name} nie wysłał nic od {quiet}, ale nadal ma otwarte połączenie: może czekać na model, minutnik lub polecenie w tle.",
-  "chat.notice.acpQuietConnectionOpenStop": "{name} nie wysłał nic od {quiet}, ale nadal ma otwarte połączenie: może czekać na model, minutnik lub polecenie w tle; bez aktywnego narzędzia ani pytania tura może zostać zatrzymana po {stop} ciszy.",
   "browser.cookieImport.menu": "Importuj logowanie…",
   "browser.cookieImport.title": "Importuj logowanie",
   "browser.cookieImport.looking": "Szukanie Twoich przeglądarek…",

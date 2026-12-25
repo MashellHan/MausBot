@@ -190,7 +190,7 @@ jobs:
         # about 70 minutes, once its shards had found a runner.
         env:
           OMB_VITEST_WORKERS: 4
-        run: pnpm exec vitest run src/locales/ scripts/upstream-sync-audit.test.ts scripts/testing/file-size-ratchet.test.ts scripts/testing/index-route-ratchet.test.ts scripts/testing/tighten-ratchets.test.ts scripts/testing/comment-history.test.ts scripts/testing/lazy-server-modules.test.ts scripts/testing/duration-sequencer.test.ts scripts/testing/host-e2e.test.ts scripts/testing/ci-retry-list.test.ts scripts/testing/workflow-permissions.test.ts src/lib/copy-text.guard.test.ts src/components/Select.guard.test.ts --reporter=default --reporter=github-actions
+        run: pnpm exec vitest run src/locales/ scripts/upstream-sync-audit.test.ts scripts/testing/file-size-ratchet.test.ts scripts/testing/index-route-ratchet.test.ts scripts/testing/tighten-ratchets.test.ts scripts/testing/comment-history.test.ts scripts/testing/lazy-server-modules.test.ts scripts/testing/duration-sequencer.test.ts scripts/testing/host-e2e.test.ts scripts/testing/ci-retry-list.test.ts scripts/testing/workflow-permissions.test.ts scripts/testing/dependency-advisories.test.ts scripts/testing/no-shell-spawn.test.ts src/lib/copy-text.guard.test.ts src/components/Select.guard.test.ts --reporter=default --reporter=github-actions
       - if: steps.scope.outputs.build == 'true' && steps.scope.outputs.fast_pr != 'true' && steps.scope.outputs.focused_push != 'true'
         run: pnpm check:electron
       - name: production UI build
@@ -210,15 +210,16 @@ jobs:
 
   vitest:
     # Admit the expensive runner fan-out only after the quick checks pass, and
-    # wait for electron-smokes with max-parallel: 2 so macOS runner waves stay
-    # within the 2-runner pool without 15-minute queue cancellations.
+    # wait for electron-smokes with max-parallel: 1 so macOS arm64 shards claim
+    # one runner at a time instead of saturating the hosted pool and hitting
+    # 15-minute runner acquisition timeouts.
     needs: [static, electron-smokes]
     if: ${{ !cancelled() && needs.static.result == 'success' && contains(needs.static.outputs.jobs, '"vitest"') }}
     # Full validation runs every portable and host E2E file on macOS. An ordinary PR's
     # bounded Ubuntu core and affected files run in static without adding this job.
     name: vitest (${{ matrix.os }}, ${{ matrix.part }})
     strategy:
-      max-parallel: 2
+      max-parallel: 1
       fail-fast: false
       matrix: ${{ fromJSON(needs.static.outputs.vitest_matrix) }}
     runs-on: ${{ matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.os }}
@@ -685,7 +686,7 @@ jobs:
           retention-days: 7
 
   browser-identity:
-    needs: [static, vitest]
+    needs: [static, vitest, ui-smoke]
     if: ${{ !cancelled() && needs.static.result == 'success' && contains(needs.static.outputs.jobs, '"browser-identity"') }}
     # Advisory, outside the required gate: the pinned agent-browser drives a
     # real Chrome for Testing through OMB's launcher and identity connection
@@ -725,7 +726,7 @@ jobs:
           retention-days: 7
 
   browser-driver:
-    needs: [static, vitest, ui-smoke]
+    needs: [static, vitest, ui-smoke, browser-identity]
     if: ${{ !cancelled() && needs.static.result == 'success' && contains(needs.static.outputs.jobs, '"browser-driver"') }}
     # Advisory, outside the CI gate until it has run green for a while: the
     # omb-cdp S4 conformance suites and the new browser's checklist and viewer

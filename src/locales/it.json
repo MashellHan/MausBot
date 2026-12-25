@@ -12003,8 +12003,6 @@
   "task.mainThread": "Principale",
   "automations.search": "Cerca automazioni",
   "automations.searchEmpty": "Nessuna automazione corrisponde a “{query}”.",
-  "chat.notice.acpQuietConnectionOpen": "{name} non invia nulla da {quiet} ma ha ancora una connessione aperta: potrebbe essere in attesa del suo modello, di un timer o di un comando in background.",
-  "chat.notice.acpQuietConnectionOpenStop": "{name} non invia nulla da {quiet} ma ha ancora una connessione aperta: potrebbe essere in attesa del suo modello, di un timer o di un comando in background; se non ci sono strumenti o domande attivi, il turno potrebbe interrompersi dopo {stop} di silenzio.",
   "browser.cookieImport.menu": "Importa un accesso…",
   "browser.cookieImport.title": "Importa un accesso",
   "browser.cookieImport.looking": "Ricerca dei browser in corso…",

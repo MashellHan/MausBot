@@ -28,7 +28,7 @@ import { githubRefFromProps, remarkGithubRefs } from "@/lib/github-refs";
 import { remarkInlineCodeUrls } from "@/lib/inline-code-urls";
 import { GITHUB_REF_ICONS, LinkHoverCard } from "@/components/LinkHoverCard";
 import { useThreadLinkMenu } from "@/components/ThreadLinkMenu";
-import { looksLikeThreadRefUrl, parseThreadRefUrl, resolveThreadRefAddress, remarkThreadRefs } from "../lib/thread-refs";
+import { looksLikeThreadRefUrl, parseThreadRefUrl, resolveThreadRefAddress, remarkThreadRefs, textHasCrossBotThreadRef } from "../lib/thread-refs";
 import { MarkdownImagePreview, MessageFolderFiles, OutsideWorkspaceFile, saveFailureText, useLocalFileSave, type MessageAttachmentContext } from "./AttachmentPreview";
 import { useMessageFileOutsideWorkspace } from "./outside-workspace-probe";
 import { OutsideFileSaveButton } from "./OutsideWorkspacePreview";
@@ -806,7 +806,7 @@ const MARKDOWN_COMPONENTS: Components = {
   },
   blockquote({ node, children }: BlockProps) {
     return (
-      <blockquote dir={blockDirection(node)} className="border-s-2 border-hairline ps-3 text-ink-secondary">{children}</blockquote>
+      <blockquote dir={blockDirection(node)} className="border-s-2 border-hairline ps-3 text-ink-secondary [&>:where(:not(:first-child))]:mt-2">{children}</blockquote>
     );
   },
   del({ children }: { children?: ReactNode }) {
@@ -921,7 +921,8 @@ function ChatMarkdownComponent({ text, sourceStart, message, mentionPeers = NO_M
   const linksThreads = threads.length > 0;
   const parse = (source: string, cacheKey: string | null, loose = false, joined?: () => ReactElement | null) => {
     const mentions = source.includes("@");
-    const variant = `${mathPlugin ? "math" : ""}\u0003${mentions ? `${peerSignature(mentionPeers)}\u0001${everyone ? 1 : 0}\u0001${mentionPerson?.profileName ?? ""}` : ""}\u0003${linksThreads ? `${threadListId(threads)}\u0001${currentBotId ?? ""}` : ""}`;
+    const botScopedRef = linksThreads && textHasCrossBotThreadRef(source, threads);
+    const variant = `${mathPlugin ? "math" : ""}\u0003${mentions ? `${peerSignature(mentionPeers)}\u0001${everyone ? 1 : 0}\u0001${mentionPerson?.profileName ?? ""}` : ""}\u0003${linksThreads ? `${threadListId(threads)}${botScopedRef ? `\u0001${currentBotId ?? ""}` : ""}` : ""}`;
     // Markdown is a plain function of its options (no hooks), so its elements can be kept and drawn again.
     const render = () => {
       const remarkPlugins = [...BASE_REMARK_PLUGINS];

@@ -138,4 +138,25 @@ describe("ChatMarkdown rendered once per message", () => {
     expect(parses(() => draw("Nothing to link.", {}, before))).toBe(1);
     expect(parses(() => draw("Nothing to link.", {}, after))).toBe(0);
   });
+
+  it("keeps markdownCache warm across bot switches (A -> B -> A) unless the text has a cross-bot ambiguous #title", () => {
+    const sharedList = [
+      qa,
+      { botId: "scout", botName: "Scout", threadId: "scout-sync", title: "Weekly Sync", activeAt: 1 },
+      { botId: "ada", botName: "Ada", threadId: "ada-sync", title: "Weekly Sync", activeAt: 2 },
+    ];
+    const onScout: ThreadRefsValue = { threads: sharedList, currentBotId: "scout" };
+    const onAda: ThreadRefsValue = { threads: sharedList, currentBotId: "ada" };
+
+    const uniqueRef = "Tracked in #QA PR 245 with #999 and #not-a-thread.";
+    expect(parses(() => draw(uniqueRef, {}, onScout))).toBe(1);
+    // Switching selectedId to another bot and back keeps the exact same threads reference and hits cache (0 re-parses).
+    expect(parses(() => { draw(uniqueRef, {}, onAda); draw(uniqueRef, {}, onScout); })).toBe(0);
+
+    // An ambiguous cross-bot #title still re-resolves when switching bots so currentBotId wins.
+    const ambiguousRef = "Notes in #Weekly Sync.";
+    expect(parses(() => draw(ambiguousRef, {}, onScout))).toBe(1);
+    expect(parses(() => draw(ambiguousRef, {}, onAda))).toBe(1);
+    expect(parses(() => draw(ambiguousRef, {}, onAda))).toBe(0);
+  });
 });

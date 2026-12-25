@@ -74,4 +74,16 @@ describe("ThreadRefsProvider", () => {
     expect(view.seen.length).toBe(renders);
     expect(view.latest()).toBe(before);
   });
+
+  it("keeps the exact same threads array reference when switching bots", () => {
+    const view = mounted();
+    const initialThreads = view.latest().threads;
+    view.act({ type: "select", id: "ada" });
+    expect(view.latest().currentBotId).toBe("ada");
+    expect(view.latest().threads).toBe(initialThreads);
+
+    view.act({ type: "select", id: "scout" });
+    expect(view.latest().currentBotId).toBe("scout");
+    expect(view.latest().threads).toBe(initialThreads);
+  });
 });

@@ -110,7 +110,7 @@ export const SidebarBotTile = memo(function SidebarBotTile({ primary = false, ra
           motionKey={mascotMotion?.nonce ?? 0}
           animated={working || noticing || (mascotMotion?.kind ?? "none") !== "none"}
         />
-        {primary && bot.chiefOfStaff && (
+        {bot.chiefOfStaff && (
           <span data-testid="chief-badge" className={cn("absolute -bottom-px -end-px flex size-4 items-center justify-center rounded-full bg-accent text-accent-ink", RING)}>
             <Crown size={10} strokeWidth={1.5} fill="currentColor" aria-hidden="true" />
           </span>

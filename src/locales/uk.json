@@ -4653,8 +4653,6 @@
   "task.mainThread": "Основний",
   "automations.search": "Пошук автоматизацій",
   "automations.searchEmpty": "Немає автоматизацій, що відповідають «{query}».",
-  "chat.notice.acpQuietConnectionOpen": "{name} нічого не надсилав протягом {quiet}, але з'єднання все ще відкрите: можливо, він чекає на відповідь моделі, таймер або фонову команду.",
-  "chat.notice.acpQuietConnectionOpenStop": "{name} нічого не надсилав протягом {quiet}, але з'єднання все ще відкрите: можливо, він чекає на відповідь моделі, таймер або фонову команду; за відсутності активного інструмента чи запитання хід може зупинитися після {stop} тиші.",
   "browser.cookieImport.menu": "Імпортувати вхід…",
   "browser.cookieImport.title": "Імпортувати вхід",
   "browser.cookieImport.looking": "Пошук ваших браузерів…",

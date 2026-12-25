@@ -11979,8 +11979,6 @@
   "task.mainThread": "メイン",
   "automations.search": "自動化を検索",
   "automations.searchEmpty": "「{query}」に一致する自動化はありません。",
-  "chat.notice.acpQuietConnectionOpen": "{name} は {quiet} の間何も送っていませんが、接続は開いたままです：モデル、タイマー、またはバックグラウンドのコマンドを待っているのかもしれません。",
-  "chat.notice.acpQuietConnectionOpenStop": "{name} は {quiet} の間何も送っていませんが、接続は開いたままです：モデル、タイマー、またはバックグラウンドのコマンドを待っているのかもしれません。実行中のツールや質問がない場合、{stop} 無音が続くとターンが停止することがあります。",
   "browser.cookieImport.menu": "サインイン情報をインポート…",
   "browser.cookieImport.title": "サインイン情報をインポート",
   "browser.cookieImport.looking": "ブラウザーを探しています…",

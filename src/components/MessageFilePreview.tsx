@@ -49,7 +49,7 @@ function MarkdownFileContent({ file }: { file: PreviewFile }) {
   const fileKey = `${file.message.threadId}:${file.message.messageId}:${file.path}`;
   const [attempt, setAttempt] = useState(0);
   const [source, setSource] = useState<string | null>(null);
-  const [error, setError] = useState<"size" | "format" | "load" | "outside_workspace" | null>(null);
+  const [error, setError] = useState<"size" | "format" | "load" | "outside_workspace" | { reason: string } | null>(null);
   const [canOpenOutside, setCanOpenOutside] = useState(false);
   const [allowOutsideFor, setAllowOutsideFor] = useState<string | null>(null);
   const allowOutside = allowOutsideFor === fileKey;
@@ -59,8 +59,10 @@ function MarkdownFileContent({ file }: { file: PreviewFile }) {
     setError(null);
     setCanOpenOutside(false);
     void (async () => {
+      let answered = false;
       try {
         const response = await requestMessageFile(file.path, file.message, controller.signal, allowOutside ? { allowOutsideWorkspace: true } : undefined);
+        answered = true;
         const text = await readTableResponse(response, controller.signal, MARKDOWN_PREVIEW_MAX_BYTES);
         if (text.includes("\0")) throw new Error("format");
         if (!controller.signal.aborted) setSource(text);
@@ -69,6 +71,8 @@ function MarkdownFileContent({ file }: { file: PreviewFile }) {
         if (refusedAsOutsideWorkspace(reason)) {
           setCanOpenOutside(canOpenOutsideWorkspace(reason));
           setError("outside_workspace");
+        } else if (!answered && reason instanceof Error && !(reason instanceof TypeError) && reason.message.trim() && reason.message.trim() !== t("attach.downloadFailed")) {
+          setError({ reason: reason.message.trim() });
         } else {
           setError(reason instanceof Error && (reason.message === "size" || reason.message === "format") ? reason.message : "load");
         }
@@ -78,8 +82,8 @@ function MarkdownFileContent({ file }: { file: PreviewFile }) {
   }, [file.path, file.message.threadId, file.message.messageId, attempt, allowOutside]);
   if (error === "outside_workspace") return <OutsideWorkspacePreview filePath={file.path} onOpenOutside={canOpenOutside ? () => setAllowOutsideFor(fileKey) : undefined} />;
   if (error) return <div className="py-6 text-[13px] text-ink-secondary">
-    <p role="alert">{t(error === "size" ? "file.tooLarge" : error === "format" ? "file.invalid" : "file.loadFailed")}</p>
-    {error === "load" && <button type="button" className="ui-button ui-button-sm mt-3" onClick={() => setAttempt((value) => value + 1)}>{t("chat.retry")}</button>}
+    <p role="alert">{typeof error === "object" ? t("markdown.refused", { reason: error.reason }) : t(error === "size" ? "file.tooLarge" : error === "format" ? "file.invalid" : "file.loadFailed")}</p>
+    {(error === "load" || typeof error === "object") && <button type="button" className="ui-button ui-button-sm mt-3" onClick={() => setAttempt((value) => value + 1)}>{t("chat.retry")}</button>}
   </div>;
   if (source === null) return <div role="status" className="flex items-center gap-2 py-6 text-[13px] text-ink-secondary">
     <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />{t("file.loading")}

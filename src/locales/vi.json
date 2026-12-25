@@ -6634,8 +6634,6 @@
   "task.mainThread": "Chính",
   "automations.search": "Tìm kiếm tự động hóa",
   "automations.searchEmpty": "Không có tự động hóa nào khớp với “{query}”.",
-  "chat.notice.acpQuietConnectionOpen": "{name} đã không gửi gì trong {quiet} nhưng vẫn giữ kết nối mở: có thể đang chờ mô hình, bộ hẹn giờ hoặc một lệnh chạy nền.",
-  "chat.notice.acpQuietConnectionOpenStop": "{name} đã không gửi gì trong {quiet} nhưng vẫn giữ kết nối mở: có thể đang chờ mô hình, bộ hẹn giờ hoặc một lệnh chạy nền; nếu không có công cụ hoặc câu hỏi nào đang hoạt động, lượt chạy có thể dừng sau {stop} im lặng.",
   "browser.cookieImport.menu": "Nhập phiên đăng nhập…",
   "browser.cookieImport.title": "Nhập phiên đăng nhập",
   "browser.cookieImport.looking": "Đang tìm trình duyệt của bạn…",

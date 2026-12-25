@@ -1,8 +1,27 @@
 import { useEffect, type KeyboardEvent, type WheelEvent } from "react";
 import { AppWindow, CalendarClock, Database, FolderOpen, Globe, Monitor, Smartphone, type LucideIcon } from "lucide-react";
 import { readComputerPanelView, writeComputerPanelView, type ComputerPanelView } from "@/lib/computer-panel-view";
+import { t } from "@/lib/i18n";
+import { isComputerPlace, type LiveScreenTool } from "@/lib/place";
+import { toolStepLabel } from "@/lib/tool-step-label";
 import type { AndroidUsbDevicesStatus } from "./AndroidDevicePanel";
 import type { LocaleKey } from "@/locales";
+
+export function computerTabLiveIndicator(
+  view: ComputerPanelView,
+  activeScreen: LiveScreenTool | null,
+  signInPlace: string | null | undefined,
+): { id: "computer-tab-live" | "browser-tab-live"; reason: string } | undefined {
+  if (view === "browser") {
+    const reason = activeScreen?.place === "browser" ? toolStepLabel(activeScreen.tool) : signInPlace === "browser" ? t("signIn.title") : null;
+    return reason ? { id: "browser-tab-live", reason } : undefined;
+  }
+  if (view === "computer") {
+    const reason = activeScreen && isComputerPlace(activeScreen.place) ? toolStepLabel(activeScreen.tool) : signInPlace && signInPlace !== "browser" ? t("signIn.title") : null;
+    return reason ? { id: "computer-tab-live", reason } : undefined;
+  }
+  return undefined;
+}
 
 export const PANEL_TABS: Record<ComputerPanelView, { Icon: LucideIcon; label: LocaleKey; tour?: string }> = {
   computer: { Icon: Monitor, label: "botPanel.avatar.tabBot" },
