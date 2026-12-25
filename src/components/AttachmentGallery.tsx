@@ -508,7 +508,7 @@ export function useUserMessageAttachments(
   }, [active, text, outboxRecord]);
 }
 
-export function AttachedFilesCard({ threadId, messages, eager }: { threadId: string; messages: ReadonlyArray<{ id: string; attachments?: readonly MessageAttachmentEntry[] }>; eager?: boolean }) {
+export function AttachedFilesCard({ threadId, messages, eager, inline = false }: { threadId: string; messages: ReadonlyArray<{ id: string; attachments?: readonly MessageAttachmentEntry[] }>; eager?: boolean; inline?: boolean }) {
   const all = useMemo(() => {
     const parts = messages.map((message) => ({ ...splitMessageAttachments(message.attachments), message: { threadId, messageId: message.id } }));
     return {
@@ -517,7 +517,7 @@ export function AttachedFilesCard({ threadId, messages, eager }: { threadId: str
       originals: Object.assign({}, ...parts.map((part) => part.originals)) as AttachmentOriginals,
     };
   }, [threadId, messages]);
-  return <AttachmentGallery {...all} message={{ threadId, messageId: messages[0]!.id }} eager={eager} beneath card />;
+  return <AttachmentGallery {...all} message={{ threadId, messageId: messages[0]!.id }} eager={eager} beneath card={!inline} />;
 }
 
 export function AttachmentGallery({ images = [], files = [], originals, message, wholePictures, eager = false, beneath = false, card = false, className }: {
