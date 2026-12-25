@@ -33,6 +33,7 @@ import type { queuedSteerSnapshot } from "../steer-queue.ts";
 import type { BotRecord, GroupRecord, Message, Store } from "../store.ts";
 import { answerAsleep, backgroundWhileAsleep } from "../cloud-power.ts";
 import { heldTail } from "../host/snapshot-tail.ts";
+import { TASK_WORKSPACES_DIR } from "../workspace.ts";
 import { createJobRoutes } from "./jobs.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
@@ -465,7 +466,18 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
         roots = [ATTACHMENTS_DIR];
       } else if (botAttachment) {
         downloadName = botAttachment.kind === "file" ? botAttachment.name : undefined;
-        roots = [ATTACHMENTS_DIR];
+        const senderId = directBot?.id ?? message.from?.botId;
+        const ownedTaskWorkspaceRoots = senderId
+          ? (store.tasks(senderId) ?? [])
+            .filter((task) => !hidesThread(visible, task.threadId))
+            .flatMap((task) => {
+              const ownFolder = /^[A-Za-z0-9_-]{1,128}$/.test(senderId) && /^[A-Za-z0-9_-]{1,128}$/.test(task.threadId)
+                ? join(TASK_WORKSPACES_DIR, senderId, task.threadId)
+                : null;
+              return ownFolder ? [ownFolder] : [];
+            })
+          : [];
+        roots = [...new Set([ATTACHMENTS_DIR, ...ownedTaskWorkspaceRoots])];
       } else if (message.kind === "activity") {
         // Activity handoff rows may serve only files explicitly listed in their own attachments.
         return json(res, 403, { error: "that message does not share this file" });
@@ -480,7 +492,18 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
         }
         const runThread = message.automation?.executionThreadId;
         const fromRun = runThread && store.botByThread(runThread)?.id === senderId ? messageFileRootsForThread(senderId, runThread) : [];
-        roots = [...new Set([...messageFileRootsForThread(senderId, threadId), ...fromRun])];
+        // Allow read-only preview of files created in the same bot's own task-workspace threads
+        // (e.g. a child thread's report linked in the parent thread), while keeping other bots and
+        // sensitive DATA_DIR files strictly outside the roots.
+        const ownedTaskWorkspaceRoots = (store.tasks(senderId) ?? [])
+          .filter((task) => !hidesThread(visible, task.threadId))
+          .flatMap((task) => {
+            const ownFolder = /^[A-Za-z0-9_-]{1,128}$/.test(senderId) && /^[A-Za-z0-9_-]{1,128}$/.test(task.threadId)
+              ? join(TASK_WORKSPACES_DIR, senderId, task.threadId)
+              : null;
+            return ownFolder ? [ownFolder] : [];
+          });
+        roots = [...new Set([...messageFileRootsForThread(senderId, threadId), ...fromRun, ...ownedTaskWorkspaceRoots])];
       }
 
       const folderEntry = mediaGrant

@@ -408,5 +408,20 @@ describe("groupTranscript", () => {
     const reactedReply = assistant("Done.", "turn-r", true, 6_500);
     const reactedMerged = mergeTurnReplyFiles(groupTranscript([reactedFile, reactedReply]), false);
     expect(reactedMerged.map((item) => item.kind)).toEqual(["message", "message"]);
+
+    // Post-reply attach_file rows in the same turn (even across hidden tool steps) also merge into the preceding reply bubble.
+    const postReply = assistant("Here is the analysis.", "turn-post", true, 7_000);
+    const postStep = step("attach_file", "turn-post", 7_100);
+    const postFile1 = fileRow("pf1", "analysis.md", 7_200, "turn-post");
+    const postFile2 = fileRow("pf2", "chart.png", 7_300, "turn-post");
+    const postOtherTurn = fileRow("pf3", "other.md", 7_400, "turn-other");
+    const postMerged = mergeTurnReplyFiles(groupTranscript([postReply, postStep, postFile1, postFile2, postOtherTurn]), false);
+    expect(postMerged.map((item) => item.kind === "bundle"
+      ? `bundle:${item.message.id}[${item.fileMessages.map((m) => m.id).join(",")}]`
+      : item.kind === "message" ? `msg:${item.message.id}` : item.kind)).toEqual([
+      `bundle:${postReply.id}[pf1,pf2]`,
+      `msg:${postStep.id}`,
+      "msg:pf3",
+    ]);
   });
 });

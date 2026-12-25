@@ -32,7 +32,7 @@ import { formatQuietLimit, lastSeenPhrase, LIMIT_WORDS, promptIdleTimeoutMs, typ
 import { acpMissingSession, transientEntityNotFoundBackoff } from "./rpc-error.ts"; import { busyOf } from "../../harness/probe-hold.ts"; import { sessionNewRetried } from "./busy-start.ts";import { readSessionReport } from "./session-reports.ts";
 import { extractPlanInput, isPlanToolName, normalizeTurnPlan } from "../../turn-plan.ts";
 import { promptTokenUsage } from "./prompt-usage.ts";
-import { advertisedCommands, deliverAcpImageSteer, turnSteering, type AcpSteerSupport } from "./steer.ts";
+import { advertisedCommands, deliverAcpImageSteer, SteerTextBoundary, turnSteering, type AcpSteerSupport } from "./steer.ts";
 import { pickSessionModel, receiveConfigOptionUpdate, SessionModelControls, type AcpModelSelection } from "./session-model-controls.ts";
 import { currentModeUpdateId, readSessionModes, withSessionMode, type AcpSessionModes } from "./session-modes.ts";
 import { probeAcpVersion } from "./version-probe.ts"; import { engineHomes } from "../../engine-homes/engine-homes.ts"; import { apiKeyAccount } from "./api-key-account.ts";
@@ -759,7 +759,8 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                   alt: "Generated image",
                 });
               } else if (typeof delta === "string" && delta) {
-                const messageId = typeof u.messageId === "string" ? u.messageId : null;
+                const messageId = typeof u.messageId === "string" && u.messageId ? u.messageId : null;
+                if (current.steerBoundary?.shouldFlushForMessageChunk(messageId)) current.flushAssistantText();
                 if (support.resendsReasoningReply && messageId && messageId === current.state.textMessageId
                     && isHermesReasoningReplay(delta, current.state.text)) break;
                 current.state.textMessageId = messageId;
@@ -785,6 +786,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             }
             case "agent_thought_chunk": {
               const delta = u.content?.text;
+              if (current.steerBoundary?.isArmed()) current.flushAssistantText();
               if (typeof delta === "string" && delta) trackThoughtAfterTool(current.state);
               if (typeof delta === "string" && delta) emit({ ...base(threadId, current.turnId), type: "content.delta", streamKind: "reasoning_text", delta });
               break;
@@ -1054,8 +1056,10 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         const requestedVariantOption = () => modelControls.variant(variant);
 
         const thoughtStream = new ThoughtTagStreamParser();
+        const steerBoundary = new SteerTextBoundary();
         const delivered = support.retainsAssistantText === false ? new DeliveredOutputCollector() : null;
         const flushAssistantText = () => {
+          steerBoundary.clear();
           const tail = thoughtStream.flush();
           if (tail.reasoning) {
             trackThoughtAfterTool(state);
@@ -1085,6 +1089,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           interruptTimer: null,
           stopQuietWatch: null,
           flushAssistantText,
+          steerBoundary,
           receiveModelVariants,
           steering: support.steer && turnSteering(support.steer, {
             open: () => state.promptSent && !state.settled && !state.stopped && !session.closing,
@@ -1401,7 +1406,10 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               );
             const harnessFailed = stderrFailureOf(session.host); if (harnessFailed) throw harnessFailed;
             const steersOut = current.steering?.promptAnswered();
-            if (steersOut && !state.stopped) { current.flushAssistantText(); await steersOut; }
+            if (steersOut && !state.stopped) {
+              if (!steerBoundary.arm(state.textMessageId)) current.flushAssistantText();
+              await steersOut;
+            }
             const failure = state.failedChunk?.failure;
             persistPromptSplitReceipt({ driverKind: DRIVER_KIND, threadId, source: SOURCE, failure, pendingSplitReceipt, continuationSplitKey, usage: { compacted: state.usageCompacted, last: state.usageLast, peak: state.usagePeak } });
             const answers = [result, ...(current.steering?.replies ?? [])];

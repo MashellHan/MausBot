@@ -6979,8 +6979,6 @@
   "task.mainThread": "Principal",
   "automations.search": "Buscar automatizaciones",
   "automations.searchEmpty": "Ninguna automatización coincide con “{query}”.",
-  "chat.notice.acpQuietConnectionOpen": "{name} no ha enviado nada en {quiet}, pero aún mantiene una conexión abierta: puede estar esperando a su modelo, a un temporizador o a un comando en segundo plano.",
-  "chat.notice.acpQuietConnectionOpenStop": "{name} no ha enviado nada en {quiet}, pero aún mantiene una conexión abierta: puede estar esperando a su modelo, a un temporizador o a un comando en segundo plano; sin ninguna herramienta o pregunta activa, el turno puede detenerse tras {stop} de silencio.",
   "browser.cookieImport.menu": "Importar un inicio de sesión…",
   "browser.cookieImport.title": "Importar un inicio de sesión",
   "browser.cookieImport.looking": "Buscando tus navegadores…",

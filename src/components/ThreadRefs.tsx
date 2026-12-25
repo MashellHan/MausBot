@@ -1,5 +1,6 @@
 import { groupDisplayName } from "@/lib/group-name";
 import { MentionText } from "./MentionText";
+import { LINK_CLASS } from "./ChatLinks";
 import type { MentionPeer } from "@/lib/mentions";
 import { createContext, Fragment, useContext, useMemo, type ReactNode } from "react";
 import { botOpensTo, openBot, openThread, type Action, type AppState, type Bot, type Group, type ThreadTarget } from "@/state/store";
@@ -39,17 +40,97 @@ export function collectThreadRefs(
   return refs;
 }
 
-const signatureOf = (refs: ThreadRefCandidate[]) =>
-  refs.map((ref) => `${ref.botId}\u0000${ref.threadId}\u0000${ref.title}\u0000${ref.activeAt ?? ""}\u0000${ref.botName}`).join("\u0001");
+interface OwnerRefSlice {
+  id: string;
+  name: string;
+  tasks: ReadonlyArray<{ threadId: string; title: string; createdAt?: number }> | undefined;
+  refs: ThreadRefCandidate[];
+}
+
+const botSliceCache = new WeakMap<object, OwnerRefSlice>();
+const groupSliceCache = new WeakMap<object, OwnerRefSlice>();
+
+function sameTaskRefs(
+  a: ReadonlyArray<{ threadId: string; title: string; createdAt?: number }> | undefined,
+  b: ReadonlyArray<{ threadId: string; title: string; createdAt?: number }> | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const left = a[i]!;
+    const right = b[i]!;
+    if (left === right) continue;
+    if (left.threadId !== right.threadId || left.title !== right.title || left.createdAt !== right.createdAt) return false;
+  }
+  return true;
+}
+
+function ownerSlicesMatch(a: readonly OwnerRefSlice[], b: readonly OwnerRefSlice[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const left = a[i]!;
+    const right = b[i]!;
+    if (left === right) continue;
+    if (left.id !== right.id || left.name !== right.name || !sameTaskRefs(left.tasks, right.tasks)) return false;
+  }
+  return true;
+}
+
+function sliceForBot(bot: Pick<Bot, "id" | "name" | "tasks">): OwnerRefSlice {
+  const cached = botSliceCache.get(bot);
+  if (cached) return cached;
+  const refs: ThreadRefCandidate[] = [];
+  for (const task of bot.tasks ?? []) {
+    refs.push({ botId: bot.id, botName: bot.name, threadId: task.threadId, title: task.title, activeAt: task.createdAt });
+  }
+  const slice: OwnerRefSlice = { id: bot.id, name: bot.name, tasks: bot.tasks, refs };
+  botSliceCache.set(bot, slice);
+  return slice;
+}
+
+function sliceForGroup(group: Pick<Group, "id" | "name" | "tasks" | "dm" | "defaultKind">): OwnerRefSlice {
+  const cached = groupSliceCache.get(group);
+  if (cached) return cached;
+  const name = groupDisplayName(group);
+  const refs: ThreadRefCandidate[] = [];
+  for (const task of group.tasks ?? []) {
+    refs.push({ botId: group.id, botName: name, threadId: task.threadId, title: task.title, activeAt: task.createdAt });
+  }
+  const slice: OwnerRefSlice = { id: group.id, name, tasks: group.tasks, refs };
+  groupSliceCache.set(group, slice);
+  return slice;
+}
+
+interface ThreadRefsSelection {
+  bots: AppState["bots"];
+  groups: AppState["groups"];
+  botSlices: OwnerRefSlice[];
+  groupSlices: OwnerRefSlice[];
+  threads: ThreadRefCandidate[];
+}
+
+function buildThreadRefsSelection(state: AppState): ThreadRefsSelection {
+  const botSlices: OwnerRefSlice[] = [];
+  for (const bot of state.bots) botSlices.push(sliceForBot(bot));
+  const groupSlices: OwnerRefSlice[] = [];
+  for (const group of state.groups) {
+    if (!group.dm) groupSlices.push(sliceForGroup(group));
+  }
+  const threads: ThreadRefCandidate[] = [];
+  for (const slice of botSlices) threads.push(...slice.refs);
+  for (const slice of groupSlices) threads.push(...slice.refs);
+  return { bots: state.bots, groups: state.groups, botSlices, groupSlices, threads };
+}
+
+function sameThreadRefsSelection(a: ThreadRefsSelection, b: ThreadRefsSelection): boolean {
+  if (a.bots === b.bots && a.groups === b.groups) return true;
+  return ownerSlicesMatch(a.botSlices, b.botSlices) && ownerSlicesMatch(a.groupSlices, b.groupSlices);
+}
 
 export function ThreadRefsProvider({ children }: { children: ReactNode }) {
-  const { threads, currentBotId } = useStoreSelector(
-    (state) => {
-      const next = collectThreadRefs(state.bots, state.groups);
-      return { signature: signatureOf(next), threads: next, currentBotId: state.selectedId };
-    },
-    (a, b) => a.signature === b.signature && a.currentBotId === b.currentBotId,
-  );
+  const { threads } = useStoreSelector(buildThreadRefsSelection, sameThreadRefsSelection);
+  const currentBotId = useStoreSelector((state) => state.selectedId);
   const value = useMemo(() => ({ threads, currentBotId }), [threads, currentBotId]);
   return <ThreadRefsContext.Provider value={value}>{children}</ThreadRefsContext.Provider>;
 }
@@ -134,12 +215,14 @@ export function ThreadRefText({ text, peers, everyone = false }: {
   const spans = useMemo(() => splitThreadRefsForDisplay(text, threads, currentBotId), [text, threads, currentBotId]);
   const plain = (run: string, key: number) =>
     peers ? <MentionText key={key} text={run} peers={peers} everyone={everyone} /> : <Fragment key={key}>{run}</Fragment>;
-  if (!spans.some((span) => span.ref)) return plain(text, 0);
+  if (!spans.some((span) => span.ref || span.href)) return plain(text, 0);
   return (
     <>
       {spans.map((span, index) => (span.ref
         ? <ThreadLink key={index} target={span.ref} ambiguous={span.ref.ambiguous}>{span.text}</ThreadLink>
-        : plain(span.text, index)))}
+        : span.href
+          ? <a key={index} href={span.href} target="_blank" rel="noreferrer" dir="auto" title={span.href} className={LINK_CLASS}>{span.text}</a>
+          : plain(span.text, index)))}
     </>
   );
 }

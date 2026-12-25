@@ -9,6 +9,7 @@ import {
   splitThreadRefsForDisplay,
   takePwaNotificationTargetFromLocation,
   takeThreadLinkFromLocation,
+  textHasCrossBotThreadRef,
   threadLinkServer,
   threadRefUrl,
   threadWebRefUrl,
@@ -298,23 +299,52 @@ describe("canonical thread links", () => {
       .toBe(`[Release notes](${link}) and \`#Release notes\``);
   });
 
+  it("reads a backtick with no closing match as literal text, and still reads what follows it", () => {
+    expect(splitThreadRefsForDisplay("A literal ` character before [brief](https://example.com)", threads)).toEqual([
+      { text: "A literal ` character before " },
+      { text: "brief", href: "https://example.com" },
+    ]);
+    const link = threadRefUrl({ botId: "ada", threadId: "release" });
+    expect(serializeThreadRefs("a ` then #Release notes", threads)).toBe(`a \` then [Release notes](${link})`);
+    expect(serializeThreadRefs("`` one `#Release notes` ``", threads), "a closed span still guards its text").toBe("`` one `#Release notes` ``");
+    expect(serializeThreadRefs("```\n#Release notes", threads), "an open fence still runs to the end").toBe("```\n#Release notes");
+  });
+
   it("leaves quoted titles as text on display too", () => {
     expect(splitThreadRefsForDisplay("run `#Release notes` now", threads))
       .toEqual([{ text: "run " }, { text: "`#Release notes`" }, { text: " now" }]);
   });
 
   it("protects balanced-paren, titled, and angle-bracket link destinations", () => {
-    const forms = [
-      "[see #Release notes](https://example.test/a_(b))",
-      "[see #Release notes](https://example.test/a_(b_(c))_(d))",
-      "[see #Release notes](https://example.test/a \"Official\")",
-      "[see #Release notes](https://example.test/a (Official))",
-      "[see #Release notes](<https://example.test/a b>)",
+    const forms: Array<[string, ReturnType<typeof splitThreadRefsForDisplay>]> = [
+      ["[see #Release notes](https://example.test/a_(b))", [{ text: "see #Release notes", href: "https://example.test/a_(b)" }]],
+      ["[see #Release notes](https://example.test/a_(b_(c))_(d))", [{ text: "see #Release notes", href: "https://example.test/a_(b_(c))_(d)" }]],
+      ["[see #Release notes](https://example.test/a \"Official\")", [{ text: "see #Release notes", href: "https://example.test/a" }]],
+      ["[see #Release notes](https://example.test/a (Official))", [{ text: "see #Release notes", href: "https://example.test/a" }]],
+      ["[see #Release notes](<https://example.test/a b>)", [{ text: "[see #Release notes](<https://example.test/a b>)" }]],
     ];
-    for (const form of forms) {
+    for (const [form, display] of forms) {
       expect(serializeThreadRefs(form, threads)).toBe(form);
-      expect(splitThreadRefsForDisplay(form, threads)).toEqual([{ text: form }]);
+      expect(splitThreadRefsForDisplay(form, threads)).toEqual(display);
     }
+  });
+
+  it("shows a web link's label and keeps its address, with escaped brackets read back", () => {
+    expect(splitThreadRefsForDisplay("Read the [project \\[v2\\] brief](https://example.com/brief%28draft%29) today", threads)).toEqual([
+      { text: "Read the " },
+      { text: "project [v2] brief", href: "https://example.com/brief%28draft%29" },
+      { text: " today" },
+    ]);
+  });
+
+  it.each([
+    "[click](javascript:alert(1))",
+    "[mail](mailto:someone@example.com)",
+    "[file](file:///etc/passwd)",
+    "[](https://example.com)",
+    "[relative](/brief)",
+  ])("keeps a link that is not an http or https address with a label as raw text: %s", (form) => {
+    expect(splitThreadRefsForDisplay(form, threads)).toEqual([{ text: form }]);
   });
 
   it("treats an unterminated inline link as a plain run instead of hanging", () => {
@@ -332,4 +362,45 @@ describe("canonical thread links", () => {
     }
   });
 
+  it("reuses a compiled bucketed title index across 2,800+ candidates and 150 hash nodes well within interactive frame budget", () => {
+    const large: ThreadRefCandidate[] = [];
+    for (let i = 0; i < 2_800; i++) {
+      const botId = `bot-${i % 15}`;
+      large.push({
+        botId,
+        botName: `Bot ${i % 15}`,
+        threadId: `t-${i}`,
+        title: i % 5 === 0 ? `Routine digest run ${i}` : `Task topic ${i} alpha`,
+        activeAt: i,
+      });
+    }
+    large.push(
+      { botId: "bot-0", botName: "Bot 0", threadId: "shared-a", title: "Weekly Sync", activeAt: 10 },
+      { botId: "bot-1", botName: "Bot 1", threadId: "shared-b", title: "Weekly Sync", activeAt: 20 },
+      { botId: "bot-2", botName: "Bot 2", threadId: "unique-1", title: "Launch Checklist", activeAt: 30 },
+    );
+    const nodes = Array.from({ length: 150 }, (_, i) =>
+      i % 3 === 0
+        ? `Check #Task topic ${i * 10 + 1} alpha and #12345 plus #MissingTitle`
+        : i % 3 === 1
+          ? `Follow up on #Launch Checklist (#unknown-${i}) and #Routine digest run ${i * 5}`
+          : `Unmatched hashes #nope1 #nope2 #heading_not_found`,
+    );
+
+    const started = performance.now();
+    let matchedRefs = 0;
+    for (const line of nodes) {
+      const spans = resolveThreadRefs(line, large, "bot-0");
+      matchedRefs += spans.filter((span) => span.ref).length;
+    }
+    const elapsedMs = performance.now() - started;
+
+    expect(matchedRefs).toBe(150);
+    expect(elapsedMs).toBeLessThan(100);
+    expect(textHasCrossBotThreadRef("See #Weekly Sync now", large)).toBe(true);
+    expect(textHasCrossBotThreadRef("See #Launch Checklist now", large)).toBe(false);
+    expect(textHasCrossBotThreadRef("See #NotARealThread now", large)).toBe(false);
+    expect(resolveThreadRefs("See #Weekly Sync now", large, "bot-0")[1]?.ref?.threadId).toBe("shared-a");
+    expect(resolveThreadRefs("See #Weekly Sync now", large, "bot-1")[1]?.ref?.threadId).toBe("shared-b");
+  });
 });

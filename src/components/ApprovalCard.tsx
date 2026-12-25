@@ -124,7 +124,7 @@ export function approvalCardOutcome(card: OptionCardData): string | undefined {
   return t("approval.status.allowed");
 }
 
-const COMPACT_RECEIPT = "flex w-full min-w-0 flex-wrap items-baseline justify-center gap-x-2 gap-y-1 px-2 text-center text-[12px] leading-5 text-ink-secondary";
+const COMPACT_RECEIPT = "flex w-full max-w-[840px] min-w-0 flex-wrap items-baseline justify-start gap-x-2 gap-y-1 text-start text-[12px] leading-5 text-ink-secondary";
 
 function CompactRoutineReceipt({ request, card }: { request: RoutineRequestCardData; card: OptionCardData }) {
   const { state, dispatch } = useStore();
@@ -139,7 +139,7 @@ function CompactRoutineReceipt({ request, card }: { request: RoutineRequestCardD
     <div data-routine-receipt={operation.action} className={COMPACT_RECEIPT}>
       <span>{label}</span>
       {bot ? (
-        <button type="button" className="inline-flex min-w-0 max-w-full items-baseline gap-1 rounded px-1 text-start hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+        <button type="button" className="-mx-1 inline-flex min-w-0 max-w-full items-baseline gap-1 rounded px-1 text-start hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
           onClick={(event) => {
             if (window.ogb?.remoteClient?.active) {
               dispatch({ type: "showRoutines", section: "schedule", view: "list", botId, routineId: routine?.id });

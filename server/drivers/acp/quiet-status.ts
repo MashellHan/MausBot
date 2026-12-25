@@ -27,7 +27,7 @@ export const formatQuietLimit = (ms: number): string =>
   ms >= 120_000 && ms % 60_000 === 0 ? `${ms / 60_000} min` : `${Math.round(ms / 1000)} s`;
 
 /** Silence before the first "what is it doing" notice (OMB_ACP_QUIET_NOTICE_MS overrides). */
-export const DEFAULT_QUIET_NOTICE_MS = 30_000;
+export const DEFAULT_QUIET_NOTICE_MS = 60_000;
 /** How often a quiet turn or a long tool call is looked at again (OMB_ACP_QUIET_TICK_MS overrides). */
 export const DEFAULT_QUIET_TICK_MS = 15_000;
 
