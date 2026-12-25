@@ -8203,8 +8203,6 @@
   "task.mainThread": "메인",
   "automations.search": "자동화 검색",
   "automations.searchEmpty": "“{query}”와 일치하는 자동화가 없습니다.",
-  "chat.notice.acpQuietConnectionOpen": "{name}이(가) {quiet} 동안 아무것도 보내지 않았지만 연결은 아직 열려 있습니다. 모델, 타이머 또는 백그라운드 명령을 기다리고 있을 수 있습니다.",
-  "chat.notice.acpQuietConnectionOpenStop": "{name}이(가) {quiet} 동안 아무것도 보내지 않았지만 연결은 아직 열려 있습니다. 모델, 타이머 또는 백그라운드 명령을 기다리고 있을 수 있으며, 활성 도구 또는 질문이 없으면 {stop} 동안 응답이 없을 때 턴이 중지될 수 있습니다.",
   "browser.cookieImport.menu": "로그인 가져오기…",
   "browser.cookieImport.title": "로그인 가져오기",
   "browser.cookieImport.looking": "브라우저를 찾는 중…",

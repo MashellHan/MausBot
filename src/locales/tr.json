@@ -6473,8 +6473,6 @@
   "task.mainThread": "Ana",
   "automations.search": "Arama otomasyonları",
   "automations.searchEmpty": "“{query}” ile eşleşen otomasyon yok.",
-  "chat.notice.acpQuietConnectionOpen": "{name}, {quiet} için hiçbir şey göndermedi ancak hâlâ açık bir bağlantısı var: modelini, bir zamanlayıcıyı veya bir arka plan komutunu bekliyor olabilir.",
-  "chat.notice.acpQuietConnectionOpenStop": "{name}, {quiet} boyunca çıktı vermedi ancak bağlantısı hâlâ açık. Modelini, bir zamanlayıcıyı veya bir arka plan komutunu bekliyor olabilir. Etkin bir araç veya soru yoksa {stop} boyunca çıktı gelmediğinde tur durabilir.",
   "browser.cookieImport.menu": "Oturumu içe aktar…",
   "browser.cookieImport.title": "Oturumu içe aktar",
   "browser.cookieImport.looking": "Tarayıcılarınız aranıyor…",
