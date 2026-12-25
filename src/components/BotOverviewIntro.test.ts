@@ -455,3 +455,122 @@ describe("Bot overview unread banner", () => {
     expect(host.querySelector("[data-overview-activity-trigger]")!.getAttribute("aria-expanded")).toBe("false");
   });
 });
+
+describe("Bot overview thread origin and model ownership", () => {
+  it("shows the Subagent badge beside the bot name and own-model ownership for a same-bot child thread in English and Chinese, and clears them on switch", async () => {
+    const model = "raven::gpt-6.3-astra";
+    fixture.instances = [{
+      instanceId: "codex", displayName: "Codex", driverKind: "codex", access: "subscription",
+      snapshot: { state: "available", version: "0.169.0" }, capabilities: { effortLevels: ["high", "xhigh"] },
+      models: { default: model, options: [{ id: model, label: "gpt-6.3-astra", custom: true,
+        providerRoute: { id: "configured:raven", label: "Raven", provenance: "configured" } }] },
+    }];
+    const botId = "0a053f00-e750-4f24-b026-2c3826811429";
+    const mainThreadId = "9537fe4c-2031-4221-be9f-4f8d59b8713b";
+    const childThreadId = "22bfbf12-6e2e-4f4e-a60e-4d51703e2e64";
+    const subagentBot: Bot = {
+      ...bot(botId),
+      name: "头号狗腿",
+      threadId: childThreadId,
+      mainThreadId,
+      modelSelection: { instanceId: "codex", model, effort: "xhigh" },
+      tasks: [
+        { threadId: mainThreadId, title: "Main", createdAt: 1, unread: false, followsBotModel: true },
+        {
+          threadId: childThreadId,
+          title: "Snow width verification",
+          createdAt: 2,
+          unread: false,
+          followsBotModel: false,
+          modelSelection: { instanceId: "codex", model, effort: "xhigh" },
+          openedBy: { botId, name: "头号狗腿", threadId: mainThreadId, at: 1_798_175_457_998 },
+        },
+        { threadId: "bg-unread", title: "Other chat", createdAt: 3, unread: true, followsBotModel: true },
+      ],
+    };
+    fixture.api.mockResolvedValue(response(subagentBot));
+
+    await render(subagentBot, true);
+    const badge = host.querySelector<HTMLElement>('[data-overview-thread-origin="subagent"]');
+    expect(badge).not.toBeNull();
+    expect(badge!.textContent).toBe("Subagent");
+    expect(badge!.getAttribute("title")).toBe("Same-bot worker thread spawned from the main conversation");
+    expect(badge!.getAttribute("aria-label")).toContain("Same-bot worker thread spawned from the main conversation");
+    expect(host.querySelector("[data-overview-activity-trigger]")).not.toBeNull();
+    const ownTag = host.querySelector<HTMLElement>('[data-overview-model-ownership="own"]');
+    expect(ownTag?.textContent).toBe("This conversation's own model");
+
+    // Chinese locale copy
+    setLocale("zh");
+    await render(subagentBot, true);
+    expect(host.querySelector('[data-overview-thread-origin="subagent"]')?.textContent).toBe("子任务");
+    expect(host.querySelector('[data-overview-thread-origin="subagent"]')?.getAttribute("title")).toBe("由主对话派生的同 Bot 工作线程");
+    expect(host.querySelector('[data-overview-model-ownership="own"]')?.textContent).toBe("当前对话自己的模型");
+
+    // Switch back to the main thread -> Subagent badge disappears without residue and ownership switches to inherits-bot
+    const mainBot: Bot = { ...subagentBot, threadId: mainThreadId };
+    fixture.api.mockResolvedValue(response(mainBot));
+    await render(mainBot, true);
+    expect(host.querySelector("[data-overview-thread-origin]")).toBeNull();
+    expect(host.querySelector('[data-overview-model-ownership="follows-bot"]')?.textContent).toBe("继承 Bot 模型");
+
+    setLocale("en");
+    await render(mainBot, true);
+    expect(host.querySelector('[data-overview-model-ownership="follows-bot"]')?.textContent).toBe("Inherits bot model");
+  });
+
+  it("does not show Subagent badge for coordinate_bots work threads, manual chats, or missing-source tasks, and omits ownership when followsBotModel is absent", async () => {
+    const botId = "scout";
+    const workBot: Bot = {
+      ...bot(botId),
+      threadId: "work-1",
+      mainThreadId: "main-1",
+      tasks: [
+        { threadId: "main-1", title: "Main", createdAt: 1 },
+        {
+          threadId: "work-1",
+          title: "@scout · work",
+          createdAt: 2,
+          openedBy: { botId, name: "scout", threadId: "main-1", kind: "work", at: 2 },
+        },
+      ],
+    };
+    fixture.api.mockResolvedValue(response(workBot));
+    await render(workBot, true);
+    expect(host.querySelector("[data-overview-thread-origin]")).toBeNull();
+    expect(host.querySelector("[data-overview-model-ownership]")).toBeNull();
+
+    // Parent thread that only ran internal engine subagent messages (no openedBy) is never marked as a Subagent thread
+    const parentWithInternalSubagents: Bot = {
+      ...bot(botId),
+      name: "Very Long Bot Name That Must Truncate Cleanly Beside Badges And Activity Pills",
+      threadId: "main-1",
+      mainThreadId: "main-1",
+      messages: [
+        { id: "m1", role: "bot", kind: "activity", at: 1, subagents: [{ id: "sa-1", description: "Internal check", status: "done", startedAt: 1, endedAt: 2, toolCount: 1, activity: [] }] },
+      ],
+      tasks: [
+        { threadId: "main-1", title: "Main", createdAt: 1, followsBotModel: true },
+        { threadId: "child-1", title: "Child", createdAt: 2, unread: true, followsBotModel: false, openedBy: { botId, name: "scout", parentThreadId: "main-1", at: 2 } },
+      ],
+    };
+    fixture.api.mockResolvedValue(response(parentWithInternalSubagents));
+    await render(parentWithInternalSubagents, true);
+    expect(host.querySelector("[data-overview-thread-origin]")).toBeNull();
+    expect(host.querySelector('[data-overview-model-ownership="follows-bot"]')).not.toBeNull();
+
+    // Switch to child-1 with long bot name and unread activity pill -> heading truncates, badge stays shrink-0, and switching to another bot clears both
+    const childWithLongName: Bot = { ...parentWithInternalSubagents, threadId: "child-1" };
+    fixture.api.mockResolvedValue(response(childWithLongName));
+    await render(childWithLongName, true);
+    expect(host.querySelector("header h1")?.className).toContain("truncate");
+    expect(host.querySelector('[data-overview-thread-origin="subagent"]')?.className).toContain("shrink-0");
+    expect(host.querySelector('[data-overview-model-ownership="own"]')).not.toBeNull();
+
+    const otherBot = bot("other");
+    fixture.api.mockResolvedValue(response(otherBot));
+    await render(otherBot, true);
+    expect(host.querySelector("[data-overview-thread-origin]")).toBeNull();
+    expect(host.querySelector("[data-overview-model-ownership]")).toBeNull();
+  });
+});

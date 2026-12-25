@@ -127461,7 +127461,11 @@
       "skillsFinder.collision.assignExisting": "a0c09fc6ef605c98ca61f271a89cfe69552cf21d2a57e6edd3b07046881dee71",
       "skillsFinder.collision.replaceExisting": "c72a3c56ffad61576583f803df07fc275187186cd0d4a44654ec6f5e874a3124",
       "skillsFinder.collision.keepBoth": "029680050dd471c5b6759981624a63ec513da8b214bad1214ab6570b6d6d7f2a",
-      "native.update.restartDeferred": "d8621a4d6907a636cb68b98e0397f3d9950c4da797cb0aca02f5c454fe6d9d0f"
+      "native.update.restartDeferred": "d8621a4d6907a636cb68b98e0397f3d9950c4da797cb0aca02f5c454fe6d9d0f",
+      "botOverview.subagent.badge": "d6cb4188b8fa57aae3e4ca3a1210c9afe7ca995375c2fb36d90a1fa73529a44e",
+      "botOverview.subagent.description": "a1cc961a49162c052cfeeb7a3e996021f20383a0dafc5afb825acae5f41ac407",
+      "botOverview.model.ownThread": "c46dada5eb7e20e86411f3cc6c3565ee683dbd0178cd4fa909ed9e5772eafd2e",
+      "botOverview.model.inheritsBot": "03e27f6a84fd1299b59ce959869af7bfbba782d4dfff56b6d9dcad157ea0b5ea"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -140322,7 +140326,11 @@
       "skillsFinder.collision.assignExisting": "a0c09fc6ef605c98ca61f271a89cfe69552cf21d2a57e6edd3b07046881dee71",
       "skillsFinder.collision.replaceExisting": "c72a3c56ffad61576583f803df07fc275187186cd0d4a44654ec6f5e874a3124",
       "skillsFinder.collision.keepBoth": "029680050dd471c5b6759981624a63ec513da8b214bad1214ab6570b6d6d7f2a",
-      "native.update.restartDeferred": "d8621a4d6907a636cb68b98e0397f3d9950c4da797cb0aca02f5c454fe6d9d0f"
+      "native.update.restartDeferred": "d8621a4d6907a636cb68b98e0397f3d9950c4da797cb0aca02f5c454fe6d9d0f",
+      "botOverview.subagent.badge": "d6cb4188b8fa57aae3e4ca3a1210c9afe7ca995375c2fb36d90a1fa73529a44e",
+      "botOverview.subagent.description": "a1cc961a49162c052cfeeb7a3e996021f20383a0dafc5afb825acae5f41ac407",
+      "botOverview.model.ownThread": "c46dada5eb7e20e86411f3cc6c3565ee683dbd0178cd4fa909ed9e5772eafd2e",
+      "botOverview.model.inheritsBot": "03e27f6a84fd1299b59ce959869af7bfbba782d4dfff56b6d9dcad157ea0b5ea"
     }
   }
 }

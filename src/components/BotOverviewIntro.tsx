@@ -10,6 +10,7 @@ import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { usePageVisible } from "@/lib/page-visible";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { api, useStore, type Bot } from "@/state/store";
+import { activeBotTask, isSameBotSubagentThread, threadModelOwnership } from "@/lib/bot-thread-origin";
 import { localizedTaskTitle } from "@/lib/task-title";
 import { BotAvatar } from "./Avatar";
 import { attentionJump, attentionRowStatus, botElsewhereActivityTasks } from "./SidebarBotActivity";
@@ -22,7 +23,7 @@ import { MiniAppIcon, iconKindForApp } from "./mini-apps/MiniAppIcon";
 import { miniAppDisplayName } from "./mini-apps/mini-app-display";
 import { miniAppNativeFrameGuard } from "./mini-apps/native-frame-guard";
 
-function OverviewModel({ bot }: { bot: Bot }) {
+function OverviewModel({ bot, ownership }: { bot: Bot; ownership: "own" | "follows-bot" | null }) {
   const { state } = useStore();
   const [expanded, setExpanded] = useState(false);
   const selection = bot.modelSelection;
@@ -37,13 +38,29 @@ function OverviewModel({ bot }: { bot: Bot }) {
     ? `${t("model.simple.reasoning")} · ${display.tier}` : null;
   const primary = hasVariants ? display.text : display.base;
   const tooltip = effortReasoning ? `${primary} · ${effortReasoning}` : primary;
+  const ownershipLabel = ownership === "own"
+    ? t("botOverview.model.ownThread")
+    : ownership === "follows-bot"
+      ? t("botOverview.model.inheritsBot")
+      : null;
 
   return <section data-panel-card="model">
     <button type="button" aria-expanded={expanded} aria-controls="bot-overview-model-content" onClick={() => setExpanded((open) => !open)}
       className="flex w-full min-w-0 items-center gap-3 rounded-lg px-1 py-2 text-left hover:bg-inset focus-visible:outline-2 focus-visible:outline-accent">
       <RowIcon icon={Sparkles} />
       <span className="min-w-0 flex-1">
-        <span data-panel-model-title="" className="block text-[15px] font-semibold text-ink">{t("model.simple.model")}</span>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+          <span data-panel-model-title="" className="text-[15px] font-semibold text-ink">{t("model.simple.model")}</span>
+          {ownershipLabel && (
+            <span
+              data-overview-model-ownership={ownership ?? undefined}
+              title={ownershipLabel}
+              className="inline-flex max-w-full shrink-0 items-center truncate rounded-full border border-hairline/60 bg-inset px-2 py-0.5 text-[11px] font-normal leading-4 text-ink-secondary"
+            >
+              {ownershipLabel}
+            </span>
+          )}
+        </span>
         <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-ink-secondary">
           <span className="min-w-0 truncate" title={tooltip}>{primary}</span>
           {effortReasoning && <span className="shrink-0">· {effortReasoning}</span>}
@@ -82,6 +99,9 @@ export function BotOverviewIntro({ bot, routines, runs, defaultRunOn, onOpenApps
   const { markAllRead, reading, readError, hasUnread } = useMarkBotRead(bot, dispatch);
   const hasActivity = elsewhereTasks.length > 0 || unreadCount > 0 || reading || Boolean(readError);
   const visibleThreadCount = (bot.tasks ?? []).filter((task) => !task.routineRunId && task.archivedAt === undefined).length;
+  const currentTask = activeBotTask(bot);
+  const subagentThread = isSameBotSubagentThread(bot, currentTask);
+  const modelOwnership = threadModelOwnership(currentTask);
   const [activityOpen, setActivityOpen] = useState(false);
   const activityPopoverId = useId();
   const activityAnchorRef = useRef<HTMLElement>(null);
@@ -167,7 +187,19 @@ export function BotOverviewIntro({ bot, routines, runs, defaultRunOn, onOpenApps
   return <div className="space-y-6" data-testid="bot-overview-intro">
     <header ref={activityAnchorRef} className="relative flex min-w-0 items-center gap-3 border-b border-hairline/50 pb-5 pt-4">
       <BotAvatar bot={bot} size={52} state="happy" animated={false} />
-      <h1 className="min-w-0 flex-1 truncate text-[19px] font-semibold leading-7 text-ink" title={bot.name}>{bot.name}</h1>
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <h1 className="min-w-0 truncate text-[19px] font-semibold leading-7 text-ink" title={bot.name}>{bot.name}</h1>
+        {subagentThread && (
+          <span
+            data-overview-thread-origin="subagent"
+            title={t("botOverview.subagent.description")}
+            aria-label={`${t("botOverview.subagent.badge")}: ${t("botOverview.subagent.description")}`}
+            className="inline-flex shrink-0 items-center rounded-full border border-hairline/60 bg-inset px-2 py-0.5 text-[11px] font-medium leading-4 text-ink-secondary"
+          >
+            {t("botOverview.subagent.badge")}
+          </span>
+        )}
+      </div>
       {!hasActivity && onOpenThreads && visibleThreadCount > 1 && (
         <button
           type="button"
@@ -270,7 +302,7 @@ export function BotOverviewIntro({ bot, routines, runs, defaultRunOn, onOpenApps
         </div>
       )}
     </header>
-    <OverviewModel key={`model:${bot.id}`} bot={bot} />
+    <OverviewModel key={`model:${bot.id}:${bot.threadId}`} bot={bot} ownership={modelOwnership} />
     <div className="border-t border-hairline/50 pt-4">
       <RoutinesSection key={bot.id} bot={bot} routines={routines} runs={runs} defaultRunOn={defaultRunOn} compact upcoming={!advanced} />
     </div>
