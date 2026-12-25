@@ -125,6 +125,7 @@ export function view(a: Assignment, parent?: Assignment): HandoffView {
   if (a.batchKey !== undefined) node.requestBatchKey = a.batchKey;
   if (a.statusOnly) node.statusOnly = true;
   if (a.startedAt !== undefined) node.startedAt = a.startedAt;
+  if (a.finishedAt !== undefined) node.finishedAt = a.finishedAt;
   const origin = legacyOrigin(a.origin);
   if (origin) node.origin = origin;
   if (a.restart !== undefined) node.restart = a.restart;

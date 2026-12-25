@@ -3,6 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RawPresentation } from "@/lib/raw-presentation";
+import { setLocale } from "@/lib/i18n";
 import type { Bot, Task } from "@/state/store";
 import type { RuntimeEvent } from "../../shared/runtime-events";
 
@@ -36,7 +37,7 @@ vi.mock("@/state/store", async (importOriginal) => {
   };
 });
 
-const { ActiveWorkersStrip, sameActiveWorkers, selectActiveWorkers, workersHeading } = await import("./ActiveWorkersStrip");
+const { ActiveWorkersStrip, WorkerRow, sameActiveWorkers, selectActiveWorkers, workersHeading } = await import("./ActiveWorkersStrip");
 const { noteTurnEvent, resetTurnLive } = await import("@/state/turn-status");
 
 let host: HTMLDivElement;
@@ -64,6 +65,7 @@ const makeBot = (id: string, name: string, tasks: Task[]): Bot => ({
 });
 
 beforeEach(() => {
+  setLocale("en");
   resetTurnLive();
   fixture.bots = [];
   fixture.dispatched = [];
@@ -77,6 +79,8 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  vi.useRealTimers();
+  setLocale("en");
 });
 
 describe("ActiveWorkersStrip", () => {
@@ -254,5 +258,177 @@ describe("ActiveWorkersStrip", () => {
     fixture.bots = [makeBot("b1", "Goutui", [makeTask({ threadId: "main", title: "Main" })])];
     act(() => root.render(createElement(ActiveWorkersStrip, { botId: "b1", threadId: "main" })));
     expect(host.querySelector("[data-active-workers-strip]")).toBeNull();
+  });
+
+  it("ticks MM:SS and H:MM:SS from server startedAt without resetting on step updates, expand/collapse, remount, or re-rendering parent", () => {
+    vi.useFakeTimers();
+    const baseNow = 1_700_000_000_000;
+    vi.setSystemTime(baseNow + 754_000); // 12m 34s after baseNow
+
+    const parent = makeBot("b1", "Goutui", [
+      makeTask({ threadId: "main", title: "Main chat", busy: false }),
+      makeTask({
+        threadId: "w-live",
+        title: "Snow trail map alignment",
+        busy: true,
+        activity: "working",
+        handoff: { id: "assign-live", state: "working", at: baseNow + 1_000, startedAt: baseNow },
+        openedBy: { botId: "b1", name: "Goutui", threadId: "main", at: baseNow },
+      }),
+      makeTask({
+        threadId: "w-long",
+        title: "Long multi-hour audit",
+        busy: true,
+        activity: "working",
+        handoff: { id: "assign-long", state: "working", at: baseNow, startedAt: baseNow - 3_000_000 }, // 1h 02m 34s
+        openedBy: { botId: "b1", name: "Goutui", threadId: "main", at: baseNow - 3_000_000 },
+      }),
+    ]);
+    fixture.bots = [parent];
+
+    let parentRenders = 0;
+    function Harness() {
+      parentRenders += 1;
+      return createElement(ActiveWorkersStrip, { botId: "b1", threadId: "main" });
+    }
+
+    setLocale("zh");
+    act(() => root.render(createElement(Harness)));
+    expect(parentRenders).toBe(1);
+    const liveTimer = () => host.querySelector<HTMLElement>('[data-active-worker-timer="w-live"]');
+    const longTimer = () => host.querySelector<HTMLElement>('[data-active-worker-timer="w-long"]');
+    expect(liveTimer()?.textContent).toBe("已用 12:34");
+    expect(longTimer()?.textContent).toBe("已用 1:02:34");
+
+    // Advance 5 seconds: timers advance directly via DOM ref with zero parent React re-renders.
+    act(() => { vi.advanceTimersByTime(5_000); });
+    expect(liveTimer()?.textContent).toBe("已用 12:39");
+    expect(longTimer()?.textContent).toBe("已用 1:02:39");
+    expect(parentRenders).toBe(1);
+
+    // Plan step updates & expand/collapse keep the same cumulative elapsed clock (no reset).
+    act(() => {
+      noteTurnEvent({
+        eventId: "step-1",
+        provider: "harness",
+        threadId: "w-live",
+        turnId: "t-live",
+        createdAt: new Date(baseNow + 759_000).toISOString(),
+        type: "turn.progress",
+        activity: "tool",
+        plan: [
+          { label: "Step 1", status: "completed" },
+          { label: "Step 2", status: "in_progress" },
+        ],
+      } as RuntimeEvent);
+    });
+    expect(liveTimer()?.textContent).toBe("已用 12:39");
+    const toggleBtn = host.querySelector<HTMLButtonElement>('[data-active-worker-toggle="w-live"]');
+    act(() => toggleBtn?.click());
+    expect(host.querySelector('[data-active-worker-plan="w-live"]')).not.toBeNull();
+    expect(liveTimer()?.textContent).toBe("已用 12:39");
+    act(() => { vi.advanceTimersByTime(2_000); });
+    expect(liveTimer()?.textContent).toBe("已用 12:41");
+    act(() => toggleBtn?.click());
+    expect(liveTimer()?.textContent).toBe("已用 12:41");
+
+    // Unmount and remount (conversation switch / reload / SSE reconnect) resumes from real startedAt.
+    act(() => root.unmount());
+    vi.advanceTimersByTime(10_000);
+    root = createRoot(host);
+    act(() => root.render(createElement(Harness)));
+    expect(liveTimer()?.textContent).toBe("已用 12:51");
+    expect(longTimer()?.textContent).toBe("已用 1:02:51");
+  });
+
+  it("freezes elapsed time on done, failed, and cancelled terminal workers and omits stop button", () => {
+    vi.useFakeTimers();
+    const start = 1_700_000_000_000;
+    vi.setSystemTime(start + 500_000);
+
+    setLocale("zh");
+    const rows = [
+      {
+        botId: "b1", botName: "Goutui", own: true, threadId: "w-done", title: "Done job", state: "done" as const,
+        handoff: { id: "a-done", state: "done" as const, at: start + 125_000, startedAt: start, endedAt: start + 125_000 },
+      },
+      {
+        botId: "b1", botName: "Goutui", own: true, threadId: "w-fail", title: "Failed job", state: "failed" as const,
+        handoff: { id: "a-fail", state: "failed" as const, at: start + 65_000, startedAt: start, endedAt: start + 65_000, why: "Timeout" },
+      },
+      {
+        botId: "b1", botName: "Goutui", own: true, threadId: "w-cancel", title: "Cancelled job", state: "cancelled" as const,
+        openedAt: start, endedAt: start + 19_000,
+      },
+    ];
+
+    act(() => root.render(createElement("ul", null,
+      ...rows.map((worker) => createElement(WorkerRow, { key: worker.threadId, worker, parentThreadId: "main", canStop: true })),
+    )));
+
+    expect(host.querySelector('[data-active-worker-timer="w-done"]')?.textContent).toBe("已用 02:05");
+    expect(host.querySelector('[data-active-worker-timer="w-fail"]')?.textContent).toBe("已用 01:05");
+    expect(host.querySelector('[data-active-worker-timer="w-cancel"]')?.textContent).toBe("已用 00:19");
+    expect(host.querySelector('[data-active-worker-timer="w-done"]')?.getAttribute("data-timer-frozen")).toBe("true");
+    expect(host.querySelector('[data-active-worker-stop="w-done"]')).toBeNull();
+    expect(host.querySelector('[data-active-worker-stop="w-fail"]')).toBeNull();
+    expect(host.querySelector('[data-active-worker-stop="w-cancel"]')).toBeNull();
+
+    // Advancing clock must not change frozen terminal elapsed values.
+    act(() => { vi.advanceTimersByTime(60_000); });
+    expect(host.querySelector('[data-active-worker-timer="w-done"]')?.textContent).toBe("已用 02:05");
+    expect(host.querySelector('[data-active-worker-timer="w-fail"]')?.textContent).toBe("已用 01:05");
+    expect(host.querySelector('[data-active-worker-timer="w-cancel"]')?.textContent).toBe("已用 00:19");
+  });
+
+  it("isolates repeated runs on the same thread, omits timer when timestamps are missing, and keeps narrow/long-title controls intact", () => {
+    vi.useFakeTimers();
+    const t0 = 1_700_000_000_000;
+    vi.setSystemTime(t0 + 40_000);
+
+    // Run 1 starts at t0 -> Elapsed 00:40; missing-timestamp worker renders no timer.
+    fixture.bots = [makeBot("b1", "Goutui", [
+      makeTask({ threadId: "main", title: "Main chat", busy: false }),
+      makeTask({
+        threadId: "w-repeat",
+        title: "Very Long Task Title That Should Truncate Cleanly On Narrow Mobile Screens Without Covering Controls",
+        busy: true,
+        activity: "working",
+        handoff: { id: "run-1", state: "working", at: t0, startedAt: t0 },
+        openedBy: { botId: "b1", name: "Goutui", threadId: "main", at: t0 },
+      }),
+      makeTask({
+        threadId: "w-missing",
+        title: "No timestamp task",
+        createdAt: 0,
+        busy: true,
+        activity: "working",
+        openedBy: { botId: "b1", name: "Goutui", threadId: "main", at: 0 },
+      }),
+    ])];
+
+    act(() => root.render(createElement(ActiveWorkersStrip, { botId: "b1", threadId: "main" })));
+    const repeatTimer = host.querySelector<HTMLElement>('[data-active-worker-timer="w-repeat"]');
+    expect(repeatTimer?.textContent).toBe("Elapsed 00:40");
+    expect(repeatTimer?.className).toContain("shrink-0");
+    expect(repeatTimer?.className).toContain("tabular-nums");
+    expect(host.querySelector('[data-active-worker-stop="w-repeat"]')).not.toBeNull();
+    expect(host.querySelector('[data-active-worker-timer="w-missing"]')).toBeNull();
+
+    // Run 2 on the same thread with a new assignment startedAt uses Run 2's own start time.
+    const t1 = t0 + 35_000;
+    fixture.bots = [makeBot("b1", "Goutui", [
+      makeTask({ threadId: "main", title: "Main chat", busy: false }),
+      makeTask({
+        threadId: "w-repeat",
+        title: "Very Long Task Title That Should Truncate Cleanly On Narrow Mobile Screens Without Covering Controls",
+        busy: true,
+        activity: "working",
+        handoff: { id: "run-2", state: "working", at: t1, startedAt: t1 },
+        openedBy: { botId: "b1", name: "Goutui", threadId: "main", at: t0 },
+      }),
+    ])];
+    act(() => root.render(createElement(ActiveWorkersStrip, { botId: "b1", threadId: "main" })));
+    expect(host.querySelector('[data-active-worker-timer="w-repeat"]')?.textContent).toBe("Elapsed 00:05");
   });
 });

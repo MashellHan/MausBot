@@ -26,7 +26,7 @@ const trackedSchema = z.object({ id, threadId: id, messageId: id, workThreadId: 
 const fileSchema = z.object({ version: z.literal(1), lines: z.array(trackedSchema) });
 type Tracked = z.infer<typeof trackedSchema> & { line?: HandoffStatusLine };
 
-export type HandoffNode = Pick<HandoffView, "id" | "status" | "recovering" | "continuation" | "restart" | "botId" | "threadId" | "parentId" | "question" | "cards" | "outcome" | "outcomeDetail" | "result" | "origin">;
+export type HandoffNode = Pick<HandoffView, "id" | "status" | "recovering" | "continuation" | "restart" | "botId" | "threadId" | "parentId" | "question" | "cards" | "outcome" | "outcomeDetail" | "result" | "origin"> & Partial<Pick<HandoffView, "createdAt" | "startedAt" | "finishedAt">>;
 
 export interface HandoffLineFacts {
   /** The bots it waits on, by name. */
@@ -53,15 +53,37 @@ function whyFailed(node: HandoffNode): string {
   return oneLine(node.outcomeDetail || node.result || (node.status === "cancelled" ? "Cancelled" : "Failed"), WHY_MAX);
 }
 
+const validEpochMs = (value: number | undefined): value is number =>
+  typeof value === "number" && Number.isFinite(value) && value > 0;
+
 /** The status line for one hand-off, from its record and what the host knows around it. */
 export function handoffLine(node: HandoffNode, facts: HandoffLineFacts, at: number): HandoffStatusLine {
   const onPerson = Boolean(node.question || node.cards?.length);
   const queued = node.status === "queued" || node.status === "resume";
+  const startedAt = validEpochMs(node.createdAt) && validEpochMs(node.startedAt)
+    ? Math.min(node.createdAt, node.startedAt)
+    : validEpochMs(node.startedAt)
+      ? node.startedAt
+      : validEpochMs(node.createdAt)
+        ? node.createdAt
+        : undefined;
   if (node.recovering || (queued && (node.restart === "rerun" || node.continuation?.note === ENGINE_RECOVERY))) {
-    return { id: node.id, at, state: "claimed", recovering: true, ...(facts.forPerson ? { forPerson: facts.forPerson } : {}) };
+    return {
+      id: node.id,
+      at,
+      state: "claimed",
+      recovering: true,
+      ...(startedAt !== undefined ? { startedAt } : {}),
+      ...(facts.forPerson ? { forPerson: facts.forPerson } : {}),
+    };
   }
   const state = stateOf(node) === "waiting" && !onPerson && facts.waitingBots.length === 0 ? "working" : stateOf(node);
   const line: HandoffStatusLine = { id: node.id, state, at };
+  if (startedAt !== undefined) line.startedAt = startedAt;
+  if (state === "done" || state === "failed") {
+    if (validEpochMs(node.finishedAt)) line.endedAt = node.finishedAt;
+    else if (startedAt !== undefined && validEpochMs(at)) line.endedAt = at;
+  }
   if (state === "waiting") {
     line.waitingOn = onPerson
       ? { kind: "person", ...(facts.askedPerson ? { name: facts.askedPerson } : {}) }
@@ -74,7 +96,9 @@ export function handoffLine(node: HandoffNode, facts: HandoffLineFacts, at: numb
 }
 
 const sameLine = (a: HandoffStatusLine | undefined, b: HandoffStatusLine) =>
-  a !== undefined && a.state === b.state && a.recovering === b.recovering && a.stopped === b.stopped && a.why === b.why && JSON.stringify(a.waitingOn) === JSON.stringify(b.waitingOn)
+  a !== undefined && a.state === b.state && a.recovering === b.recovering && a.stopped === b.stopped && a.why === b.why
+  && a.startedAt === b.startedAt && a.endedAt === b.endedAt
+  && JSON.stringify(a.waitingOn) === JSON.stringify(b.waitingOn)
   && JSON.stringify(a.forPerson) === JSON.stringify(b.forPerson);
 
 const ended = (line: HandoffStatusLine) => line.state === "done" || line.state === "failed";
@@ -157,6 +181,10 @@ export function createHandoffStatus(deps: HandoffStatusDeps) {
         continue;
       }
       const next = handoffLine(node, facts(node, row), now());
+      if (row.line?.startedAt !== undefined) {
+        next.startedAt = next.startedAt !== undefined ? Math.min(row.line.startedAt, next.startedAt) : row.line.startedAt;
+        if (ended(next) && next.endedAt === undefined && validEpochMs(next.at)) next.endedAt = next.at;
+      }
       if (sameLine(row.line, next)) continue;
       if (row.line && row.line.state === next.state) next.at = row.line.at;
       row.line = next;
