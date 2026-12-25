@@ -151,7 +151,7 @@ describe("CI concurrency", () => {
     expect(workflow.jobs.gate.strategy).toBeUndefined();
     expect(workflow.permissions).toEqual({ contents: "read" });
     expect(workflow.jobs.vitest.strategy.matrix).toBe("${{ fromJSON(needs.static.outputs.vitest_matrix) }}");
-    expect(workflow.jobs.vitest.strategy["max-parallel"]).toBe(2);
+    expect(workflow.jobs.vitest.strategy["max-parallel"]).toBe(1);
     const timeout = workflow.jobs.vitest["timeout-minutes"];
     const fullMac = { os: "macos-latest", files: "" };
     const pr = { event_name: "pull_request" };
@@ -483,8 +483,8 @@ describe("CI concurrency", () => {
     const staggeredMacosWaves: Record<string, string[]> = {
       vitest: ["static", "electron-smokes"],
       "ui-smoke": ["static", "vitest"],
-      "browser-identity": ["static", "vitest"],
-      "browser-driver": ["static", "vitest", "ui-smoke"],
+      "browser-identity": ["static", "vitest", "ui-smoke"],
+      "browser-driver": ["static", "vitest", "ui-smoke", "browser-identity"],
     };
     for (const [name, job] of Object.entries(workflow.jobs) as [string, { needs?: string | string[]; if?: string }][]) {
       if (["static", "gate", "shadow"].includes(name)) continue;
@@ -554,7 +554,7 @@ describe("CI concurrency", () => {
       byWave.set(wave, (byWave.get(wave) ?? 0) + macosJobParallelism[id]!);
     }
     for (const [wave, concurrency] of byWave.entries()) {
-      expect(concurrency, `macOS wave ${wave} concurrency`).toBeLessThanOrEqual(2);
+      expect(concurrency, `macOS wave ${wave} concurrency`).toBeLessThanOrEqual(1);
     }
     // ci-scope selects exactly the jobs the workflow has.
     expect(Object.keys(workflow.jobs).filter((name) => !["static", "gate", "shadow", "deploy-composio-broker"].includes(name)).sort())
@@ -702,9 +702,21 @@ describe("trusted CI follow-up", () => {
     }
   });
 
-  it("schedules overnight isolated UI + security QA at 02:30 CST with minimal permissions", () => {
+  it("schedules overnight isolated UI + security QA staggered ahead of CI's 17:00 UTC full macOS lane with minimal permissions", () => {
     const overnight = parse(readFileSync(new URL("../.github/workflows/overnight-qa.yml", import.meta.url), "utf8"));
-    expect(overnight.on.schedule).toEqual([{ cron: "30 18 * * *" }]);
+    expect(overnight.on.schedule).toEqual([{ cron: "0 16 * * *" }]);
+    // Keep at least 60 minutes between Overnight UI QA (20m timeout) and any CI full-lane cron
+    // so both macOS workflows never compete for hosted arm64 runner capacity.
+    const toMinuteOfDay = (cron: string): number => {
+      const [minute, hour] = cron.trim().split(/\s+/).map(Number);
+      return hour * 60 + minute;
+    };
+    const overnightMin = toMinuteOfDay(overnight.on.schedule[0].cron);
+    for (const entry of workflow.on.schedule as Array<{ cron: string }>) {
+      const ciMin = toMinuteOfDay(entry.cron);
+      const diff = Math.min(Math.abs(overnightMin - ciMin), 1440 - Math.abs(overnightMin - ciMin));
+      expect(diff, `gap between overnight-qa and CI ${entry.cron}`).toBeGreaterThanOrEqual(60);
+    }
     expect(overnight.on).toHaveProperty("workflow_dispatch");
     expect(overnight.permissions).toEqual({});
     const job = overnight.jobs["overnight-qa"];
