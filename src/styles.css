@@ -4035,6 +4035,7 @@ button:disabled.bg-danger {
 [data-mini-app-maximized],
 [data-mini-app-fullscreen],
 [data-mini-app-surface]:fullscreen,
+[data-panel-resize-shield],
 [data-window-drag] [data-frame-tabs-room] {
   -webkit-app-region: no-drag;
 }
