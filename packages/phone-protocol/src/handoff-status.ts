@@ -17,6 +17,10 @@ export interface HandoffStatusLine {
   forPerson?: { name: string; private?: true };
   /** When the state last changed, epoch ms. */
   at: number;
+  /** When the assignment started, epoch ms; preserved across steps, resumes and reconnects. */
+  startedAt?: number;
+  /** Terminal state end time, epoch ms; present once the assignment finishes or fails. */
+  endedAt?: number;
 }
 
 /** `WireMessage.handoff` and `WireTask.handoff`. */

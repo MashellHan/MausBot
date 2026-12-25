@@ -54,6 +54,7 @@ export interface HandoffView {
   reported: boolean;
   executions: number;
   startedAt?: number;
+  finishedAt?: number;
   lastProgressAt?: number;
   approvalGranted?: boolean;
   kind: "work" | "assignment";

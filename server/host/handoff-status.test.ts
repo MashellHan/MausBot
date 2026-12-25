@@ -146,4 +146,33 @@ describe("createHandoffStatus", () => {
     h.status.track("a1", "chat", "m1");
     expect(h.rows.get("m1")!.handoff).toEqual({ id: "a1", state: "waiting", waitingOn: { kind: "person" }, at: 100 });
   });
+
+  it("preserves the first real startedAt across resume steps and freezes endedAt on terminal states", () => {
+    const h = harness();
+    h.nodes.set("a1", node({ status: "running", createdAt: 1000, startedAt: 1050 }));
+    h.rows.set("m1", { id: "m1" });
+    h.status.track("a1", "chat", "m1");
+    expect(h.rows.get("m1")!.handoff).toMatchObject({ state: "working", startedAt: 1000 });
+    expect(h.rows.get("m1")!.handoff?.endedAt).toBeUndefined();
+
+    // Resumed turn writes a newer Assignment.startedAt: the status line keeps the original start.
+    h.nodes.set("a1", node({ status: "running", createdAt: 1000, startedAt: 2500 }));
+    h.tick(50);
+    h.status.refresh();
+    expect(h.rows.get("m1")!.handoff?.startedAt).toBe(1000);
+
+    // Terminal state carries finishedAt as endedAt and keeps startedAt intact.
+    h.nodes.set("a1", node({ status: "completed", createdAt: 1000, startedAt: 2500, finishedAt: 4200 }));
+    h.tick(50);
+    h.status.refresh();
+    expect(h.rows.get("m1")!.handoff).toMatchObject({ state: "done", startedAt: 1000, endedAt: 4200 });
+  });
+
+  it("sets endedAt on failed and cancelled handoffs using finishedAt", () => {
+    const failed = handoffLine(node({ status: "failed", createdAt: 100, startedAt: 120, finishedAt: 900, outcomeDetail: "boom" }), { waitingBots: [] }, 950);
+    expect(failed).toMatchObject({ state: "failed", startedAt: 100, endedAt: 900, why: "boom" });
+
+    const stopped = handoffLine(node({ status: "cancelled", outcome: "stopped", createdAt: 100, startedAt: 150, finishedAt: 600 }), { waitingBots: [] }, 650);
+    expect(stopped).toMatchObject({ state: "failed", stopped: true, startedAt: 100, endedAt: 600, why: "Stopped" });
+  });
 });

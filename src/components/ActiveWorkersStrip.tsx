@@ -1,12 +1,21 @@
 // Live parallel worker progress strip shown inside a parent chat whenever child worker threads
 // opened from this conversation are actively running, queued, or waiting on input.
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Square } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { activePlanSummary } from "@/lib/chat-live-status";
 import { useRawPresentation } from "@/lib/raw-presentation";
+import {
+  elapsedMsForWorker,
+  formatTaskElapsedClock,
+  isTerminalWorkerState,
+  isValidEpochMs,
+  resolveWorkerTiming,
+  type ResolvedWorkerTiming,
+  type WorkerTimerState,
+} from "@/lib/task-elapsed";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { api, openThread, type Bot, type Task } from "@/state/store";
 import { useStoreRef } from "@/state/store-ref";
@@ -21,9 +30,11 @@ export interface ActiveWorkerItem {
   own: boolean;
   threadId: string;
   title: string;
-  state: "working" | "waiting" | "queued";
+  state: WorkerTimerState;
   handoff?: Task["handoff"];
-  openedAt: number;
+  turnStartedAt?: number;
+  openedAt?: number;
+  endedAt?: number;
 }
 
 const ACTIVE_HANDOFF_STATES = new Set(["claimed", "working", "waiting"]);
@@ -49,6 +60,13 @@ export function selectActiveWorkers(bots: readonly Bot[], parentBotId: string, p
       if (!matchesParent) continue;
       const state = workerState(task);
       if (!state && !(task.handoff && ACTIVE_HANDOFF_STATES.has(task.handoff.state))) continue;
+      const realOpenedAt = isValidEpochMs(opener.at)
+        ? opener.at
+        : isValidEpochMs(task.createdAt)
+          ? task.createdAt
+          : undefined;
+      const realTurnStartedAt = isValidEpochMs(task.turnStartedAt) ? task.turnStartedAt : undefined;
+      const realEndedAt = isValidEpochMs(task.closedBy?.at) ? task.closedBy.at : undefined;
       items.push({
         botId: candidate.id,
         botName: candidate.name,
@@ -57,11 +75,13 @@ export function selectActiveWorkers(bots: readonly Bot[], parentBotId: string, p
         title: task.title,
         state: state ?? "working",
         handoff: task.handoff,
-        openedAt: opener.at ?? task.createdAt,
+        ...(realTurnStartedAt !== undefined ? { turnStartedAt: realTurnStartedAt } : {}),
+        ...(realOpenedAt !== undefined ? { openedAt: realOpenedAt } : {}),
+        ...(realEndedAt !== undefined ? { endedAt: realEndedAt } : {}),
       });
     }
   }
-  items.sort((a, b) => a.openedAt - b.openedAt);
+  items.sort((a, b) => (a.openedAt ?? 0) - (b.openedAt ?? 0));
   return items;
 }
 
@@ -69,12 +89,16 @@ const DOT_TONE: Record<ActiveWorkerItem["state"], string> = {
   working: "bg-accent animate-pulse motion-reduce:animate-none",
   waiting: "bg-warning",
   queued: "bg-ink-tertiary",
+  done: "bg-success",
+  failed: "bg-danger",
+  cancelled: "bg-ink-tertiary",
 };
 
 function sameHandoff(a: Task["handoff"], b: Task["handoff"]): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
   return a.id === b.id && a.state === b.state && a.why === b.why && a.at === b.at
+    && a.startedAt === b.startedAt && a.endedAt === b.endedAt
     && a.waitingOn?.kind === b.waitingOn?.kind && a.waitingOn?.name === b.waitingOn?.name
     && a.forPerson?.name === b.forPerson?.name && a.forPerson?.private === b.forPerson?.private;
 }
@@ -85,11 +109,71 @@ export function sameActiveWorkers(a: readonly ActiveWorkerItem[], b: readonly Ac
     const other = b[index]!;
     return item.botId === other.botId && item.botName === other.botName && item.own === other.own
       && item.threadId === other.threadId && item.title === other.title && item.state === other.state
-      && item.openedAt === other.openedAt && sameHandoff(item.handoff, other.handoff);
+      && item.turnStartedAt === other.turnStartedAt && item.openedAt === other.openedAt
+      && item.endedAt === other.endedAt && sameHandoff(item.handoff, other.handoff);
   });
 }
 
-function WorkerRow({
+/** Leaf elapsed timer that writes directly to its DOM node once per second so parent rows and the
+ * surrounding chat transcript never re-render on timer ticks. Freezes with no interval on terminal states. */
+export function WorkerElapsedTimer({
+  timing,
+  threadId,
+  className,
+}: {
+  timing: ResolvedWorkerTiming | null;
+  threadId: string;
+  className?: string;
+}) {
+  const nodeRef = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    if (!timing) return;
+    const renderAt = (now: number) => {
+      const formatted = formatTaskElapsedClock(elapsedMsForWorker(timing, now));
+      const label = t("chat.workers.elapsed", { time: formatted });
+      const el = nodeRef.current;
+      if (!el) return;
+      el.textContent = label;
+      el.title = label;
+      el.setAttribute("aria-label", label);
+    };
+    renderAt(Date.now());
+    if (timing.frozen) return;
+    const tick = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      renderAt(Date.now());
+    };
+    const timer = setInterval(tick, 1000);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") renderAt(Date.now());
+    };
+    if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      clearInterval(timer);
+      if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [timing?.startedAt, timing?.endedAt, timing?.frozen]);
+
+  if (!timing) return null;
+  const initial = t("chat.workers.elapsed", {
+    time: formatTaskElapsedClock(elapsedMsForWorker(timing, Date.now())),
+  });
+  return (
+    <span
+      ref={nodeRef}
+      data-active-worker-timer={threadId}
+      data-timer-frozen={timing.frozen ? "true" : undefined}
+      title={initial}
+      aria-label={initial}
+      className={cn("shrink-0 whitespace-nowrap text-[12px] tabular-nums text-ink-tertiary", className)}
+    >
+      {initial}
+    </span>
+  );
+}
+
+export function WorkerRow({
   worker,
   parentThreadId,
   canStop,
@@ -106,13 +190,21 @@ function WorkerRow({
   const [expanded, setExpanded] = useState(false);
   const [stopping, setStopping] = useState(false);
 
-  const plan = live.ended ? undefined : live.plan;
+  const terminal = isTerminalWorkerState(worker.state);
+  const timing = resolveWorkerTiming(worker);
+  const plan = terminal || live.ended ? undefined : live.plan;
   const planSummary = activePlanSummary(plan);
   const fallbackStatus = worker.handoff
     ? handoffStatusText(worker.handoff)
-    : worker.state === "queued"
-      ? t("chat.workers.queued")
-      : t("chat.workers.working");
+    : worker.state === "done"
+      ? t("chat.handoff.done")
+      : worker.state === "failed"
+        ? t("chat.handoff.failed")
+        : worker.state === "cancelled"
+          ? t("chat.workers.cancelled")
+          : worker.state === "queued"
+            ? t("chat.workers.queued")
+            : t("chat.workers.working");
   const statusText = planSummary?.text ?? fallbackStatus;
   const hasPlan = Boolean(plan && plan.length > 0);
 
@@ -150,6 +242,7 @@ function WorkerRow({
             {statusText}
           </span>
         </button>
+        <WorkerElapsedTimer timing={timing} threadId={worker.threadId} />
         {hasPlan && (
           <button
             type="button"
@@ -163,7 +256,7 @@ function WorkerRow({
             <ChevronDown size={13} className={cn("transition-transform motion-reduce:transition-none", expanded && "rotate-180")} aria-hidden="true" />
           </button>
         )}
-        {canStop && (
+        {canStop && !terminal && (
           <button
             type="button"
             data-active-worker-stop={worker.threadId}
@@ -208,7 +301,9 @@ export function workersHeading(workers: readonly ActiveWorkerItem[]): string {
 
 function RawSummaryStatus({ worker }: { worker: ActiveWorkerItem }) {
   const live = useTurnLive(worker.threadId);
-  const plan = live.ended ? undefined : live.plan;
+  const terminal = isTerminalWorkerState(worker.state);
+  const timing = resolveWorkerTiming(worker);
+  const plan = terminal || live.ended ? undefined : live.plan;
   const planSummary = activePlanSummary(plan);
   const fallbackStatus = worker.handoff
     ? handoffStatusText(worker.handoff)
@@ -217,9 +312,12 @@ function RawSummaryStatus({ worker }: { worker: ActiveWorkerItem }) {
       : t("chat.workers.working");
   const title = worker.own ? worker.title : `${worker.botName} · ${worker.title}`;
   return (
-    <span dir="auto" data-active-workers-summary-detail className="min-w-0 flex-1 truncate text-[12px] text-ink-secondary">
-      {planSummary?.text ? `${title} · ${planSummary.text}` : `${title} · ${fallbackStatus}`}
-    </span>
+    <>
+      <span dir="auto" data-active-workers-summary-detail className="min-w-0 flex-1 truncate text-[12px] text-ink-secondary">
+        {planSummary?.text ? `${title} · ${planSummary.text}` : `${title} · ${fallbackStatus}`}
+      </span>
+      <WorkerElapsedTimer timing={timing} threadId={worker.threadId} />
+    </>
   );
 }
 
