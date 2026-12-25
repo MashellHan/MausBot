@@ -110,6 +110,19 @@ export class TurnResources {
   free(resource: string): boolean {
     return !this.owners.has(resource);
   }
+
+  /** True when `resource` itself or any scoped resource under `${prefix}` is held by a turn. */
+  hasPrefix(prefix: string): boolean {
+    for (const key of this.owners.keys()) if (key.startsWith(prefix)) return true;
+    return false;
+  }
+
+  /** All current turn owners holding a resource starting with `prefix`. */
+  holdersWithPrefix(prefix: string): TurnOwner[] {
+    const out: TurnOwner[] = [];
+    for (const [key, owner] of this.owners) if (key.startsWith(prefix)) out.push(owner);
+    return out;
+  }
 }
 
 function sameOwner(a: TurnOwner, b: TurnOwner): boolean {

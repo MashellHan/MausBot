@@ -72,7 +72,7 @@ export interface BrowserHostDeps {
   language?(): string | undefined;
   /** The store is built after this host, so it is read when used. */
   store(): Pick<Store, "bots" | "bot" | "botByThread">;
-  turnResources: Pick<TurnResources, "free" | "holder" | "onClaim">;
+  turnResources: Pick<TurnResources, "free" | "holder" | "onClaim"> & Partial<Pick<TurnResources, "hasPrefix" | "holdersWithPrefix">>;
   activeInternalGenerationByThread: ReadonlyMap<string, string>;
   mintInternalCapability(capability: {
     botId: string; threadId: string; generation: string; browserSession: string; kind: "browser";
@@ -120,6 +120,12 @@ const BOT_SESSION = /^bot-[A-Za-z0-9_.-]+$/;
 
 export function createBrowserHost(deps: BrowserHostDeps) {
   const { cfg, turnResources, activeInternalGenerationByThread, mintInternalCapability, DESKTOP_MANAGED, CLOUD_HOME, PORT } = deps;
+  const sessionHeld = (session: string): boolean => !turnResources.free(`browser:${session}`) || turnResources.hasPrefix?.(`browser:${session}:thread:`) === true;
+  const sessionHolders = (session: string): TurnOwner[] => {
+    const direct = turnResources.holder(`browser:${session}`);
+    const scoped = turnResources.holdersWithPrefix?.(`browser:${session}:thread:`) ?? [];
+    return direct ? [direct, ...scoped] : scoped;
+  };
   chromeLauncher.setLanguageProvider(deps.language);
   const store: Pick<Store, "bots" | "bot" | "botByThread"> = { get bots() { return deps.store().bots; }, bot: (id: string) => deps.store().bot(id),
     botByThread: (threadId: string) => deps.store().botByThread(threadId) };
@@ -171,7 +177,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     egressNotice: (key) => browserEgress.takeNotice(key),
     idleMs,
     language: deps.language,
-    held: (session) => !turnResources.free(`browser:${session}`),
+    held: (session) => sessionHeld(session),
     log: (line) => console.warn(line),
   });
   const lendRefusal = deps.lendRefusal ?? ((): LendRefusal => "unproven");
@@ -276,7 +282,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   const usedBrowserSessions = new Map<string, Spec>();
   const audiences = new AudienceBrowsers(join(DATA_DIR, "browser", "audiences.json"));
   const browserAudience = (threadId: string | undefined): Audience => (threadId && deps.audienceOf ? deps.audienceOf(threadId) : "team");
-  const device = deps.device && lentDevice(deps.device, (session) => turnResources.holder(`browser:${session}`), mayLend);
+  const device = deps.device && lentDevice(deps.device, (session) => sessionHolders(session)[0], mayLend);
   const egressHost = DESKTOP_MANAGED ? "desktop" : CLOUD_HOME ? "cloud" : "server";
   // Self-hosted servers only: the owner's switch for this server's own sites and its local network. A shared company
   // workspace's network is the operator's, so its stored switch and allow-list are ignored, like MausBot Cloud's.
@@ -428,8 +434,8 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   function browserPageUrl(bot: { id: string; browserProfile?: string }): string | null {
     const session = bot.browserProfile === "guest" ? temporaryBrowserSessions.get(bot.id) : sessionFor(bot.id, bot.browserProfile, "");
     if (!session || !chromeTarget(session, usedBrowserSessions.get(session))) return null;
-    const turn = turnResources.holder(`browser:${session}`);
-    return turn && store.botByThread(turn.threadId)?.id === bot.id ? chromeEngine.service.pageUrl(session) : null;
+    const heldByBot = sessionHolders(session).some((turn) => store.botByThread(turn.threadId)?.id === bot.id);
+    return heldByBot ? chromeEngine.service.pageUrl(session) : null;
   }
   async function forgetTemporaryBrowser(botId: string): Promise<void> {
     await Promise.all(audiences.variants().map((suffix) => forgetTemporaryKey(botId + suffix)));
@@ -582,9 +588,9 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     return { session, spec: browserSessionSpec(engine.binaryPath, session, profileId, usesMyChrome(profileId) ? undefined : await browserEgress.open(session), cdpUrl) };
   }
   /** fill_login's reads and typing, on whichever engine runs the session. */
-  function loginInput(session: string, spec: Spec, env: NodeJS.ProcessEnv): LoginBrowserInput {
+  function loginInput(session: string, spec: Spec, env: NodeJS.ProcessEnv, threadId?: string): LoginBrowserInput {
     if (chromeTarget(session, spec)) {
-      const deps = chromeEngine.loginDeps(session);
+      const deps = chromeEngine.loginDeps(session, threadId);
       if (deps) return deps;
     }
     const engine: LoginBrowserInput["engine"] = (args) => inRunningBrowser(spec.command, env, args);
@@ -631,7 +637,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   /** Tried until no turn holds the browser and no call runs in it, or for 30 s: the stopped turn may still be settling. */
   async function closeForMemory(session: string, spec: Spec): Promise<void> {
     for (let attempt = 0; attempt < 15 && browserRunning(session, spec); attempt++) {
-      if (turnResources.free(`browser:${session}`) && await browserRuntime.closeUnused(session, spec)) {
+      if (!sessionHeld(session) && await browserRuntime.closeUnused(session, spec)) {
         console.info(`browser ${session}: closed to free memory after its bot was stopped`);
         return;
       }
@@ -644,7 +650,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
       const busySessions = new Set(busy.flatMap((threadId) => threadBrowser(threadId)?.session ?? []));
       return [...usedBrowserSessions].map(([session, spec]) => {
         const working = agentBrowserRuntime.working(session), spare = agentBrowserRuntime.spare(session);
-        return { session, held: !turnResources.free(`browser:${session}`), working, running: browserRunning(session, spec),
+        return { session, held: sessionHeld(session), working, running: browserRunning(session, spec),
           attached: Boolean(chromeTarget(session, spec)) || attachesToChrome(spec.env), watched: spare === null && !working, turnRunning: busySessions.has(session),
           savesSignIns: spare?.savesSignIns ?? spec.env.AGENT_BROWSER_RESTORE_SAVE === "auto" };
       });

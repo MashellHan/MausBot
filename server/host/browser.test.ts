@@ -121,6 +121,38 @@ describe("the bots' browser host with browserEngine.engine set to chrome", () =>
     }
   });
 
+  it("keeps Chrome open while any thread holds a scoped per-thread claim and reports browserPageUrl for that bot", async () => {
+    const backend = new FakeBackend();
+    const open = vi.spyOn(LocalBackend.prototype, "open").mockImplementation((request) => backend.open(request));
+    try {
+      const resources = new TurnResources();
+      const { host } = setup("chrome", { turnResources: resources });
+      const turnA = { threadId: "thread-a", generation: "gen-a" };
+      const turnB = { threadId: "thread-b", generation: "gen-b" };
+      const browser = (await host.browserIntegration("scout", undefined, turnA))!;
+      const stepCtx = (t: { threadId: string; generation: string }) => ({ botId: "scout", botName: "scout", threadId: t.threadId, generation: t.generation, turnId: () => null, record: false });
+      await Promise.all([
+        host.browserRuntime.agentRpc(browser.session, browser.spec, "tools/call", { name: "agent_browser_open", arguments: { url: "https://example.com/a" } }, () => {
+          expect(resources.claim(`browser:${browser.session}:thread:${turnA.threadId}`, turnA)).toBe(true);
+        }, stepCtx(turnA)),
+        host.browserRuntime.agentRpc(browser.session, browser.spec, "tools/call", { name: "agent_browser_open", arguments: { url: "https://example.com/b" } }, () => {
+          expect(resources.claim(`browser:${browser.session}:thread:${turnB.threadId}`, turnB)).toBe(true);
+        }, stepCtx(turnB)),
+      ]);
+      expect(await host.browserRuntime.closeUnused(browser.session, browser.spec)).toBe(false);
+      expect(host.browserPageUrl({ id: "scout" })).toMatch(/^https:\/\/example\.com\/[ab]$/);
+      resources.release(turnA);
+      host.browserRuntime.releaseThread(turnA.threadId);
+      expect(await host.browserRuntime.closeUnused(browser.session, browser.spec)).toBe(false);
+      resources.release(turnB);
+      host.browserRuntime.releaseThread(turnB.threadId);
+      expect(await host.browserRuntime.closeUnused(browser.session, browser.spec)).toBe(true);
+      expect(host.browserPageUrl({ id: "scout" })).toBeNull();
+    } finally {
+      open.mockRestore();
+    }
+  });
+
   it("tells the Team map the page of a bot's own team browser only while a turn of that bot holds it", async () => {
     const backend = new FakeBackend();
     const open = vi.spyOn(LocalBackend.prototype, "open").mockImplementation((request) => backend.open(request));

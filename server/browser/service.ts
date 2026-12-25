@@ -30,6 +30,7 @@ import type { HoldLimits } from "./hold.ts";
 import { loginFrames } from "./login-frames.ts";
 import { errorResult, shapeResult, textResult, withParts, type ToolResult } from "./shape.ts";
 import { TabRegistry, type Tab } from "./tabs.ts";
+import { ThreadTabCoordinator } from "./thread-tabs.ts";
 import { parseToolCall, RESTART_TOOL, TOOL_LIST } from "./tools.ts";
 import { ViewerHub, type Viewer, type ViewerOptions, type ViewerOutput } from "./viewers/core.ts";
 
@@ -97,6 +98,7 @@ export class ProfileState {
   readonly hub: ViewerHub;
   readonly downloadDir: string;
   readonly shown = new WeakMap<Tab, HealthShown>();
+  readonly threadTabs: ThreadTabCoordinator;
   run: Running | null = null;
   starting: Promise<Running> | null = null;
   /** The Chrome the pending start is opening; a stop waits for it. */
@@ -113,6 +115,7 @@ export class ProfileState {
   constructor(target: BrowserTarget, dataDir: string, hub: (profile: ProfileState) => ViewerHub, takeoverMs: number) {
     this.key = target.key;
     this.session = target.session;
+    this.threadTabs = new ThreadTabCoordinator(this.tabs);
     this.control = new ProfileControl<Tab>(() => this.tabs.list(), { takeoverMs });
     this.downloadDir = join(browserRoot(dataDir), "downloads", profileHash(workspaceId(dataDir), target.key));
     this.hub = hub(this);
@@ -122,7 +125,8 @@ export class ProfileState {
     return profileKind(this.key) === "temp";
   }
 
-  active(): Tab | null {
+  active(threadId?: string): Tab | null {
+    if (threadId) return this.threadTabs.activeTab(threadId);
     const page = this.run?.browser.activePage;
     return (page && this.tabs.byPage(page)) ?? this.tabs.list().at(-1) ?? null;
   }
@@ -240,7 +244,7 @@ export class BrowserService {
       if (page.closed || run.closing) return;
       const opener = page.openerId ? profile.tabs.list().find((tab) => tab.page.targetId === page.openerId) : undefined;
       const known = profile.tabs.byPage(page);
-      const tab = known ?? profile.tabs.add(page, opener ? "page" : origin, opener?.id ?? null);
+      const tab = known ?? profile.tabs.add(page, opener ? "page" : origin, opener?.id ?? null, opener?.ownerThreadId ?? null);
       if (known) return;
       profile.control.adopt(tab);
       page.auth.answerable = () => profile.hub.answersAuth();
@@ -263,7 +267,11 @@ export class BrowserService {
     run.offs.push(browser.onPage((page) => adopt(page, "agent")));
     run.offs.push(browser.onPageClosed((page) => {
       this.#holds.drop(profile.session, page.targetId);
-      if (profile.tabs.remove(page.targetId)) profile.hub.tabsChanged();
+      const removed = profile.tabs.remove(page.targetId);
+      if (removed) {
+        profile.threadTabs.forgetTab(removed.id);
+        profile.hub.tabsChanged();
+      }
     }));
     if (browser.downloads) run.offs.push(browser.downloads.onChange((download) => profile.hub.downloaded(download)));
     if (opened.onPersonInput) {
@@ -336,6 +344,7 @@ export class BrowserService {
     profile.run = null;
     this.#holds.drop(profile.session);
     profile.tabs.clear();
+    profile.threadTabs.clearTabs();
     this.#lastCookieSnapshot.delete(profile.key);
     if (run.closing) return;
     void Promise.resolve(this.#options.releaseEgress?.(profile.key, { forget: profile.temporary })).catch(() => undefined);
@@ -381,6 +390,7 @@ export class BrowserService {
           profile.run = null;
         }
         profile.tabs.clear();
+        profile.threadTabs.clearTabs();
         if (reopened) profile.reopened = reopened;
         if (run || opening || erase) {
           await Promise.resolve(this.#options.releaseEgress?.(profile.key, { forget: erase || profile.temporary })).catch(() => undefined);
@@ -429,7 +439,7 @@ export class BrowserService {
 
   #unused(profile: ProfileState, idleMs: number): boolean {
     return profile.run !== null && !profile.starting && !profile.stopping && profile.calls === 0
-      && profile.control.owner === null && profile.control.agents === 0 && !this.#lanes.held(profile.key)
+      && profile.control.owner === null && profile.control.agents === 0 && !this.#lanes.heldAny(profile.key)
       && !this.#options.held?.(profile.session) && Date.now() - profile.lastUsed >= idleMs;
   }
 
@@ -496,21 +506,28 @@ export class BrowserService {
     await Promise.all(this.profiles().map((profile) => this.#stop(profile, null)));
   }
 
+  /** Marks a finished thread's turn as inactive so its tabs can be reclaimed under the tab limit while preserving affinity while room remains. */
+  releaseThread(threadId: string): void {
+    for (const profile of this.#profiles.values()) profile.threadTabs.release(threadId);
+  }
+
   // Bot calls.
 
-  async agentRpc(target: BrowserTarget, method: "tools/list" | "tools/call", params: unknown, beforeDispatch?: () => void, botId?: string): Promise<unknown> {
+  async agentRpc(target: BrowserTarget, method: "tools/list" | "tools/call", params: unknown, beforeDispatch?: () => void, botId?: string, threadId?: string): Promise<unknown> {
     if (method === "tools/list") return { tools: TOOL_LIST.map((tool) => ({ ...tool })) };
     if (method !== "tools/call") throw new Error("Unsupported browser method.");
     const profile = this.profile(target);
     for (let stopping = profile.stopping; stopping; stopping = profile.stopping) await stopping;
     profile.calls++;
+    if (threadId) profile.threadTabs.markActive(threadId);
     const name = toolNameOf(params) ?? "browser";
     const deadline = Date.now() + this.#options.callBudgetMs;
     const started = performance.now();
+    const laneKey = threadId ? `${profile.key}::${threadId}` : profile.key;
     let result: ToolResult | null;
     try {
-      const work = () => this.#call(profile, params, deadline, beforeDispatch, botId);
-      const call = name === RESTART_TOOL || profile.control.uncertain ? work() : this.#lanes.run(profile.key, work, this.#options.laneWaitMs);
+      const work = () => this.#call(profile, params, deadline, beforeDispatch, botId, threadId);
+      const call = name === RESTART_TOOL || profile.control.uncertain ? work() : this.#lanes.run(laneKey, work, this.#options.laneWaitMs);
       result = await this.#withinBudget(profile, name, call, deadline);
     } finally {
       profile.calls--;
@@ -539,7 +556,7 @@ export class BrowserService {
     return profile.control.lostCall === null ? errorResult(BROWSER_STUCK) : lostCallResult(call);
   }
 
-  async #call(profile: ProfileState, params: unknown, deadline: number, beforeDispatch?: () => void, botId?: string): Promise<ToolResult> {
+  async #call(profile: ProfileState, params: unknown, deadline: number, beforeDispatch?: () => void, botId?: string, threadId?: string): Promise<ToolResult> {
     const name = toolNameOf(params);
     const control = profile.control;
     if (name === RESTART_TOOL) {
@@ -567,9 +584,12 @@ export class BrowserService {
     }
     beforeDispatch?.();
     if (control.owner !== null) throw new Error(BROWSER_CONTROL_REFUSAL);
+    if (threadId && parsed.call.name === "agent_browser_open" && !parsed.call.input.tab) {
+      await profile.threadTabs.claimDefault(threadId, () => this.#openTabLocked(profile, "agent", threadId));
+    }
     control.call = parsed.call.name;
     try {
-      const result = await executeTool(this.#context(profile, run, deadline, botId), parsed.call);
+      const result = await executeTool(this.#context(profile, run, deadline, botId, threadId), parsed.call);
       if (
         !profile.temporary &&
         !run.closing &&
@@ -619,16 +639,33 @@ export class BrowserService {
     }
   }
 
-  #context(profile: ProfileState, run: Running, deadline: number, botId?: string): ToolContext {
+  #context(profile: ProfileState, run: Running, deadline: number, botId?: string, threadId?: string): ToolContext {
     return {
       control: profile.control,
       tabs: profile.tabs,
       browser: run.browser,
       deadline,
-      active: () => profile.active(),
-      openTab: () => this.#openTab(profile, "agent"),
+      ...(threadId ? { threadId } : {}),
+      active: () => profile.active(threadId),
+      openTab: () => this.#openTab(profile, "agent", threadId),
       closeTab: (tab) => this.#closeTab(profile, tab),
       closeBrowser: () => this.#stop(profile, null),
+      ...(threadId ? {
+        focusTab: (tab: Tab) => {
+          if (!profile.threadTabs.ownedByOtherActive(tab, threadId)) profile.threadTabs.focus(threadId, tab);
+        },
+        canTarget: (tab: Tab) => !profile.threadTabs.ownedByOtherActive(tab, threadId),
+        closeThreadTabs: async (): Promise<string[] | null> => {
+          if (!profile.threadTabs.hasOtherActive(threadId)) return null;
+          const closed: string[] = [];
+          for (const tab of profile.tabs.byOwner(threadId)) {
+            await this.#closeTab(profile, tab);
+            closed.push(tab.id);
+          }
+          profile.threadTabs.forgetThread(threadId);
+          return closed;
+        },
+      } : {}),
       pointer: (tab) => profile.hub.pointer(tab),
       paused: (tab, work) => profile.hub.paused(tab, work),
       health: (tab) => this.#health(profile, tab, botId),
@@ -671,13 +708,26 @@ export class BrowserService {
     } catch {}
   }
 
-  async #openTab(profile: ProfileState, origin: Tab["origin"]): Promise<Tab> {
+  async #openTab(profile: ProfileState, origin: Tab["origin"], threadId?: string): Promise<Tab> {
+    return profile.threadTabs.serialize(() => this.#openTabLocked(profile, origin, threadId));
+  }
+
+  async #openTabLocked(profile: ProfileState, origin: Tab["origin"], threadId?: string): Promise<Tab> {
     const run = await this.running(profile);
+    if (profile.tabs.list().length >= PROFILE_TAB_LIMIT) {
+      const reclaimable = profile.threadTabs.reclaimable(threadId);
+      if (reclaimable) {
+        await run.browser.closePage(reclaimable.page).catch(() => undefined);
+        const removed = profile.tabs.remove(reclaimable.page.targetId);
+        if (removed) profile.threadTabs.forgetTab(removed.id);
+      }
+    }
     if (profile.tabs.list().length >= PROFILE_TAB_LIMIT) throw new Error(`This browser already has ${PROFILE_TAB_LIMIT} tabs open, the most it keeps. Close one with agent_browser_tabs first.`);
     const open = this.profiles().reduce((sum, other) => sum + other.tabs.list().length, 0);
     if (open >= SERVER_TAB_LIMIT) throw new Error(`The browsers on this computer have ${SERVER_TAB_LIMIT} tabs open, the most they keep. Close a tab first.`);
     const page = await run.browser.newPage();
-    const tab = profile.tabs.byPage(page) ?? profile.tabs.add(page, origin, null);
+    const tab = profile.tabs.byPage(page) ?? profile.tabs.add(page, origin, null, threadId ?? null);
+    if (threadId && tab.ownerThreadId === null) profile.tabs.setOwner(tab, threadId);
     profile.hub.tabsChanged();
     return tab;
   }
@@ -726,7 +776,7 @@ export class BrowserService {
     const profile = this.#bySession(session);
     const tab = profile?.run ? profile.active() : null;
     if (!profile || !tab) throw new Error("the browser has no open page to picture");
-    if (profile.control.agents > 0 || this.#lanes.held(profile.key)) throw new Error("The browser is busy with an agent action.");
+    if (profile.control.agents > 0 || this.#lanes.heldAny(profile.key)) throw new Error("The browser is busy with an agent action.");
     if (profile.control.owner !== null) throw new Error("a person holds the browser");
     return profile.control.agent(tab, async () => {
       if (tab.page.dialogs.pending) throw new Error("a dialog is open on the page");
@@ -741,12 +791,13 @@ export class BrowserService {
   }
 
   /** Runs in the browser's lane, so no capture or read happens while a secret is typed; a hold it leaves is the typing tab's. */
-  async withSecretInput<T extends { ok: boolean; text: string; held?: SecretHold }>(target: BrowserTarget, fn: () => Promise<T>): Promise<T> {
+  async withSecretInput<T extends { ok: boolean; text: string; held?: SecretHold }>(target: BrowserTarget, fn: () => Promise<T>, threadId?: string): Promise<T> {
     const profile = this.profile(target);
-    const outcome = await this.#lanes.run(profile.key, async () => {
+    const laneKey = threadId ? `${profile.key}::${threadId}` : profile.key;
+    const outcome = await this.#lanes.run(laneKey, async () => {
       await this.running(profile);
       return profile.control.agent(null, async () => {
-        const tab = profile.active();
+        const tab = profile.active(threadId);
         return this.#holds.typing(profile.session, async () => {
           const filled = await fn();
           if (filled.held && (!tab || profile.tabs.byPage(tab.page))) this.#holds.hold(profile.session, { ...filled.held, ...(tab ? { tab: tab.page.targetId } : {}) });
@@ -758,12 +809,12 @@ export class BrowserService {
     return outcome;
   }
 
-  /** fill_login's reads and typing, on the tab in front. */
-  loginDeps(target: BrowserTarget): LoginBrowserInput {
+  /** fill_login's reads and typing, on the caller thread's tab (or the tab in front). */
+  loginDeps(target: BrowserTarget, threadId?: string): LoginBrowserInput {
     const profile = this.profile(target);
-    const original = profile.run ? profile.active() : null;
+    const original = profile.run ? profile.active(threadId) : null;
     const tab = () => {
-      if (!original || profile.active() !== original) throw new Error("The login tab is no longer active.");
+      if (!original || profile.active(threadId) !== original) throw new Error("The login tab is no longer active.");
       return original;
     };
     return {
@@ -801,7 +852,7 @@ export class BrowserService {
   /** A bot call or a person's hold is under way in this session's browser. */
   working(session: string): boolean {
     const profile = this.#bySession(session);
-    return Boolean(profile && (profile.calls > 0 || profile.control.owner !== null || profile.control.agents > 0 || this.#lanes.held(profile.key)));
+    return Boolean(profile && (profile.calls > 0 || profile.control.owner !== null || profile.control.agents > 0 || this.#lanes.heldAny(profile.key)));
   }
 
   /** Whether the page's open picker was offered to `owner`'s view as `chooserId`: an upload for any other is refused unread. */

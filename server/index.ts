@@ -466,6 +466,7 @@ import { vpsContainerExec } from "./vps-exec.ts";
 import { ROUTINE_RESTARTED, RoutineManager, type Routine, type RoutineRun, type RoutineRunOn, type RoutineRunTrigger } from "./routines.ts"; import { routineRunModel, routineThreadModel, type RoutineModelChecks } from "./routine-input.ts"; import { runTurnLive } from "./routine-turn-live.ts"; import { batchSaves, flushLaterSaves } from "./save-batch.ts"; import { restartCutStop } from "./memory-freeze-restart.ts";
 import { CalendarCallManager, type CalendarCall } from "./calendar-calls.ts";
 import { BROWSER_UPLOAD_TOOL, browserRuntimeEnv } from "./browser-runtime.ts";
+import { chromeTarget } from "./browser/engines.ts";
 import { BrowserUploadRefusal, uploadableFiles } from "./browser-upload.ts";
 import { listSignedInSites, signOutOfSites } from "./browser-sites.ts";
 import { HeldSecrets, TEAM_READER, VaultStore } from "./vault-store.ts";
@@ -2165,6 +2166,7 @@ function releaseTurnResources(owner: TurnOwner | undefined): void {
   if (settlingResourceOwners.get(owner.threadId) === owner.generation) settlingResourceOwners.delete(owner.threadId);
   cloudComputerPower.released(owner);
   turnResources.release(owner);
+  browserRuntime.releaseThread(owner.threadId);
   if (turnResourceOwners.get(owner.threadId)?.generation === owner.generation) turnResourceOwners.delete(owner.threadId);
   if (turnComputerResources.get(owner.threadId)?.owner.generation === owner.generation) turnComputerResources.delete(owner.threadId);
   const teamTurn = teamComputerTurns.get(owner.threadId);
@@ -2176,6 +2178,7 @@ function releaseTurnResources(owner: TurnOwner | undefined): void {
 
 function releaseTurnComputer(owner: TurnOwner): void {
   turnResources.release(owner);
+  browserRuntime.releaseThread(owner.threadId);
   if (turnComputerResources.get(owner.threadId)?.owner.generation === owner.generation) turnComputerResources.delete(owner.threadId);
   if (teamComputerTurns.get(owner.threadId)?.owner.generation === owner.generation) teamComputerTurns.delete(owner.threadId);
 }
@@ -8296,8 +8299,8 @@ async function beginTurn(
       if (browser) {
         integrations.browser = browser.integration;
         const spec = browser.spec, session = browser.session;
-        // The preview shares the profile with tool calls: claim the same browser:<session> resource, and skip the frame while another thread holds it.
-        browserCapture = async () => { const owner = turnResourceOwners.get(threadId); if (!owner || !claimTurnResource(owner, `browser:${session}`)) throw new Error("another thread is using this browser"); return browserRuntime.previewFrame(session, () => relayFrame(spec, session), spec); };
+        const resource = chromeTarget(session, spec) ? `browser:${session}:thread:${threadId}` : `browser:${session}`;
+        browserCapture = async () => { const owner = turnResourceOwners.get(threadId); if (!owner || !claimTurnResource(owner, resource)) throw new Error("another thread is using this browser"); return browserRuntime.previewFrame(session, () => relayFrame(spec, session), spec); };
       }
       if (autoPinAllowed()) {
         const claimSlot = autoVmClaims.get(threadId);
@@ -11691,7 +11694,7 @@ const { fillLoginForTurn } = createFillLoginTurn({
   mailCodes: loginMailCodes, turnActive: (turn) => internalCapabilityIsActive(turn as InternalCapability),
   place: signInPlace, current: (bot, threadId) => botForThread(bot.id, threadId) ?? bot, builtInBrowserOn: () => builtInBrowserEnabled(cfg),
   browserSelectable, moveToBrowser: (turn) => selectTurnPlace(turn, "browser"), myChrome: (bot) => usesMyChrome(bot.browserProfile),
-  target: botBrowserTarget, claim: claimTurnResource, withSecretInput: (session, spec, fill, ctx) => browserRuntime.withSecretInput(session, spec, fill, ctx),
+  target: botBrowserTarget, claim: claimTurnResource, resource: (session, spec, threadId) => chromeTarget(session, spec) ? `browser:${session}:thread:${threadId}` : `browser:${session}`, withSecretInput: (session, spec, fill, ctx) => browserRuntime.withSecretInput(session, spec, fill, ctx),
   logins: botLogins, onePasswordTrouble: () => botLogins.onePassword.status().error, loginInput, remember: (value, kind, bots) => heldSecrets.remember(value, kind, bots),
   stepContext: (bot, turn) => stepContext(bot, turn, () => liveTurnByThread.get(turn.threadId) ?? null),
 });
@@ -13037,7 +13040,9 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         if (body?.method !== "tools/list" && body?.method !== "tools/call") {
           return json(res, 400, { error: "unsupported browser method" });
         }
-        if (body.method === "tools/call") {
+        const multiTab = chromeTarget(browser.session, browser.spec) !== null;
+        const resource = multiTab ? `browser:${browser.session}:thread:${internalCapability.threadId}` : `browser:${browser.session}`;
+        if (body.method === "tools/call" && !multiTab) {
           const abort = new AbortController(); res.once("close", () => { if (!res.writableEnded) abort.abort(); });
           const refused = await browserSeats.take(internalCapability, browser.session, abort.signal); requireActiveInternalCapability();
           if (refused) return json(res, 200, { result: { isError: true, content: [{ type: "text", text: refused }] } });
@@ -13059,11 +13064,11 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
               currentBrowserSession(current.id, current.browserProfile, teamHost.browserAudience(internalCapability.threadId)) !== browser.session) {
             throw Object.assign(new Error("Browser access changed while connecting."), { status: 409 });
           }
-          if (body.method === "tools/call" && !claimTurnResource(internalCapability, `browser:${browser.session}`)) {
+          if (body.method === "tools/call" && !claimTurnResource(internalCapability, resource)) {
             throw Object.assign(new Error("another thread is using this browser — pause browser work until that thread finishes"), { status: 409 });
           }
         }, stepContext(bot, internalCapability, () => liveTurnByThread.get(internalCapability.threadId) ?? null));
-        requireActiveInternalCapability(); if (body.method === "tools/call") browserSeats.used(internalCapability, browser.session);
+        requireActiveInternalCapability(); if (body.method === "tools/call" && !multiTab) browserSeats.used(internalCapability, browser.session);
         if (body.method === "tools/call") browserViews.record(internalCapability, bot.id, bot.browserProfile, browser, result);
         return json(res, 200, { result });
       }

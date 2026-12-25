@@ -27,11 +27,13 @@ export interface FillLoginTurnDeps {
   /** Null while the browser engine is not installed. */
   target(bot: BotRecord, threadId: string): Promise<{ session: string; spec: Spec; env: NodeJS.ProcessEnv } | null>;
   claim(turn: Turn, resource: string): boolean;
+  /** Resource key for this browser session; defaults to `browser:${session}`, or per-thread on multi-tab Chrome. */
+  resource?(session: string, spec: Spec, threadId: string): string;
   withSecretInput(session: string, spec: Spec, fill: () => Promise<FillLoginOutcome>, ctx: StepContext): Promise<FillLoginOutcome>;
   logins: Pick<BotLogins, "candidates" | "sitesFor" | "markUsed"> & { hasAutofillLogins?(botId: string): boolean };
   /** Why 1Password's logins may be missing just now. */
   onePasswordTrouble(): string | undefined;
-  loginInput(session: string, spec: Spec, env: NodeJS.ProcessEnv): LoginBrowserInput;
+  loginInput(session: string, spec: Spec, env: NodeJS.ProcessEnv, threadId?: string): LoginBrowserInput;
   remember: FillLoginDeps["remember"];
   stepContext(bot: BotRecord, turn: Turn): StepContext;
   /** Absent where no mailbox can be read for a sign-in. */
@@ -85,7 +87,8 @@ export function createFillLoginTurn(deps: FillLoginTurnDeps) {
     const browser = await deps.target(current, threadId);
     if (!browser) return { ok: false, text: "The browser is not available on this computer right now. Call request_sign_in instead." };
     const { session, spec, env } = browser;
-    if (!deps.claim(capability, `browser:${session}`)) {
+    const resource = deps.resource?.(session, spec, threadId) ?? `browser:${session}`;
+    if (!deps.claim(capability, resource)) {
       return { ok: false, text: "Another conversation is using this browser. Wait until it finishes, then call fill_login again." };
     }
     const username = typeof rawUsername === "string" ? rawUsername.slice(0, 512) : undefined;
@@ -99,7 +102,7 @@ export function createFillLoginTurn(deps: FillLoginTurnDeps) {
         available: async () => deps.logins.sitesFor(bot.id),
         trouble: deps.onePasswordTrouble,
       }, {
-        ...deps.loginInput(session, spec, env),
+        ...deps.loginInput(session, spec, env, threadId),
         remember: deps.remember,
         turnActive: () => deps.turnActive?.(capability) !== false,
         ...(deps.mailCodes ? { emailCode: (ask) => deps.mailCodes!.find(current, capability, ask, () => deps.turnActive?.(capability) !== false) } : {}),

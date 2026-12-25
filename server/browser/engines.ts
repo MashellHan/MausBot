@@ -200,9 +200,9 @@ export class ChromeEngine {
   }
 
   /** fill_login's reads and typing on the new engine. */
-  loginDeps(session: string): LoginBrowserInput | null {
+  loginDeps(session: string, threadId?: string): LoginBrowserInput | null {
     const target = this.target(session);
-    return target ? this.service.loginDeps(target) : null;
+    return target ? this.service.loginDeps(target, threadId) : null;
   }
 }
 
@@ -276,7 +276,7 @@ export class RuntimeRouter {
     } : beforeDispatch;
     let result: unknown;
     try {
-      result = await (target ? this.#chrome.service.agentRpc(target, method, params, dispatch, ctx?.botId) : this.#old.agentRpc(session, spec, method, params, dispatch, ctx));
+      result = await (target ? this.#chrome.service.agentRpc(target, method, params, dispatch, ctx?.botId, ctx?.threadId) : this.#old.agentRpc(session, spec, method, params, dispatch, ctx));
     } catch (error) {
       if (error instanceof ClaimRefused) return refuse(error.message);
       const reason = botReason(error instanceof Error ? error.message : "");
@@ -295,7 +295,11 @@ export class RuntimeRouter {
 
   withSecretInput<T extends { ok: boolean; text: string; held?: { url: string; ms: number } }>(session: string, spec: Spec, fn: () => Promise<T>, ctx?: StepContext): Promise<T> {
     const target = chromeTarget(session, spec);
-    return target ? this.#chrome.service.withSecretInput(target, fn) : this.#old.withSecretInput(session, spec, fn, ctx);
+    return target ? this.#chrome.service.withSecretInput(target, fn, ctx?.threadId) : this.#old.withSecretInput(session, spec, fn, ctx);
+  }
+
+  releaseThread(threadId: string): void {
+    this.#chrome.service.releaseThread(threadId);
   }
 
   heldBy(session: string): string | null {

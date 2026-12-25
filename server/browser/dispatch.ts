@@ -50,10 +50,16 @@ export interface ToolContext {
   readonly tabs: TabRegistry;
   readonly browser: CdpBrowser;
   readonly deadline: number;
+  readonly threadId?: string;
   active(): Tab | null;
   openTab(url?: string): Promise<Tab>;
   closeTab(tab: Tab): Promise<void>;
   closeBrowser(): Promise<void>;
+  focusTab?(tab: Tab): void;
+  /** Checks whether this thread may target `tab` when another thread may own it. */
+  canTarget?(tab: Tab): boolean;
+  /** Closes only this thread's tabs when other threads are active; returns closed tab ids, or null to close the browser. */
+  closeThreadTabs?(): Promise<string[] | null>;
   pointer(tab: Tab): PointerReporter | undefined;
   /** Viewers' screencasts stop while a scaled capture renders, or they would show it. */
   paused<T>(tab: Tab, work: () => Promise<T>): Promise<T>;
@@ -98,6 +104,9 @@ function tabOf(context: ToolContext, id: string | undefined): Tab {
   if (id) {
     const tab = context.tabs.get(id);
     if (!tab) throw new DriverError("not-found", `There is no tab ${id}. agent_browser_tabs lists the open ones.`);
+    if (context.canTarget && !context.canTarget(tab)) {
+      throw new DriverError("refused", `Tab ${id} is in use by another conversation. Use your own tab or open a new one with agent_browser_open.`);
+    }
     return tab;
   }
   const active = context.active();
@@ -256,6 +265,7 @@ export async function executeTool(context: ToolContext, call: ToolCall): Promise
       const address = url !== undefined && url.trim() !== "" ? agentUrl(url) : null;
       const existing = which === "new" ? null : which ? tabOf(context, which) : context.active();
       const tab = existing ?? await context.control.agent(null, () => context.openTab());
+      context.focusTab?.(tab);
       return context.control.agent(tab, async () => {
         await tab.page.bringToFront();
         const opened = address ? await tab.page.navigate(address, { readiness: "load", timeoutMs: remaining(context) }) : null;
@@ -437,6 +447,7 @@ export async function executeTool(context: ToolContext, call: ToolCall): Promise
       if (action === "new") {
         const address = url !== undefined && url.trim() !== "" ? agentUrl(url) : null;
         const tab = await context.control.agent(null, () => context.openTab());
+        context.focusTab?.(tab);
         return act(context, tab, async () => {
           await tab.page.bringToFront();
           if (address) await tab.page.navigate(address, { readiness: "load", timeoutMs: remaining(context) });
@@ -446,6 +457,7 @@ export async function executeTool(context: ToolContext, call: ToolCall): Promise
       if (!which) return errorResult(`Pass tab for ${action}.`);
       const tab = tabOf(context, which);
       if (action === "close") return context.control.agent(null, async () => { await context.closeTab(tab); return textResult(`Closed ${tab.id}.`); });
+      context.focusTab?.(tab);
       return context.control.agent(tab, async () => {
         await tab.page.bringToFront();
         return textResult(`${tab.id} is in front: ${pageLabel(describe(tab))}. Take a snapshot to act on it.`);
@@ -456,7 +468,16 @@ export async function executeTool(context: ToolContext, call: ToolCall): Promise
         const tab = tabOf(context, call.input.tab);
         return context.control.agent(null, async () => { await context.closeTab(tab); return textResult(`Closed ${tab.id}.`); });
       }
-      return context.control.agent(null, async () => { await context.closeBrowser(); return textResult("Closed the browser. Saved sign-ins are kept; agent_browser_open starts it again."); });
+      return context.control.agent(null, async () => {
+        const closed = context.closeThreadTabs ? await context.closeThreadTabs() : null;
+        if (closed !== null) {
+          return textResult(closed.length
+            ? `Closed your tab${closed.length === 1 ? "" : "s"} (${closed.join(", ")}) while another conversation continues using this browser.`
+            : "Another conversation is using this browser, so it stayed open. Close only your own tab with agent_browser_tabs if needed.");
+        }
+        await context.closeBrowser();
+        return textResult("Closed the browser. Saved sign-ins are kept; agent_browser_open starts it again.");
+      });
     }
     case "restart_browser":
       return errorResult("restart_browser is handled before a call reaches its tab.");
