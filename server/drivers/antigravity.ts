@@ -76,6 +76,7 @@ import { ANTIGRAVITY_NATIVE_CLI } from "./antigravity-cli-install.ts";
 import {
   antigravityAllowsAlone,
   antigravityModeControl,
+  antigravityModeOptionValues,
   antigravityPermissionMode,
   antigravityReportedModeIsAuto,
   antigravitySessionMode,
@@ -448,7 +449,7 @@ const support: AcpSupport & Required<Pick<AcpSupport, "configureSession">> = {
       return;
     }
     const localCli = launched.get(instanceId)?.localCli === true;
-    const offered = localCli && modeControl.kind === "configOption" ? modeControl.offeredValues : undefined;
+    const offered = localCli && modeControl.kind === "configOption" ? antigravityModeOptionValues(configOptions) : undefined;
     const level = antigravityPermissionMode(config.fullAuto, turn.approvalMode, offered?.length ? offered : undefined);
     const wanted = antigravitySessionMode(level, { nativeCli, autoAvailable: modeControl.autoAvailable });
     if (modeControl.kind === "sessionModes") {

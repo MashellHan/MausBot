@@ -23,7 +23,7 @@ import { acpCarriesCommand, acpFileEditWithin } from "./permission-command.ts";
 export type AntigravityPermissionMode = "yolo" | "auto_edit" | "accept-edits" | "auto" | "default";
 
 export type AntigravityModeControl =
-  | { kind: "configOption"; configId: string; autoAvailable: boolean; offeredValues?: string[] }
+  | { kind: "configOption"; configId: string; autoAvailable: boolean }
   | { kind: "sessionModes"; autoAvailable: boolean };
 
 const SAFE_BUILTIN_MCP_SERVERS = [
@@ -141,6 +141,12 @@ function findModeConfigOption(configOptions: readonly unknown[]): Record<string,
   return byCategory;
 }
 
+/** Offered mode option values for local `agy` CLIs that advertise `accept-edits` instead of `yolo`/`auto_edit`. */
+export function antigravityModeOptionValues(configOptions: readonly unknown[]): string[] {
+  const modeOption = findModeConfigOption(configOptions);
+  return modeOption ? selectOptionValues(modeOption.options) : [];
+}
+
 /** Resolves the session's active permission mode control so advertisement and application always agree. */
 export function antigravityModeControl(
   configOptions: readonly unknown[],
@@ -148,12 +154,10 @@ export function antigravityModeControl(
 ): AntigravityModeControl | null {
   const modeOption = findModeConfigOption(configOptions);
   if (modeOption) {
-    const offeredValues = selectOptionValues(modeOption.options);
     return {
       kind: "configOption",
       configId: modeOption.id as string,
       autoAvailable: configOptionOffersAuto(modeOption),
-      ...(offeredValues.length ? { offeredValues } : {}),
     };
   }
   if (sessionModes && sessionModes.availableModes.length > 0) {
