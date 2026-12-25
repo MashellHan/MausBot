@@ -9,6 +9,7 @@ import {
   splitThreadRefsForDisplay,
   takePwaNotificationTargetFromLocation,
   takeThreadLinkFromLocation,
+  textHasCrossBotThreadRef,
   threadLinkServer,
   threadRefUrl,
   threadWebRefUrl,
@@ -361,4 +362,45 @@ describe("canonical thread links", () => {
     }
   });
 
+  it("reuses a compiled bucketed title index across 2,800+ candidates and 150 hash nodes well within interactive frame budget", () => {
+    const large: ThreadRefCandidate[] = [];
+    for (let i = 0; i < 2_800; i++) {
+      const botId = `bot-${i % 15}`;
+      large.push({
+        botId,
+        botName: `Bot ${i % 15}`,
+        threadId: `t-${i}`,
+        title: i % 5 === 0 ? `Routine digest run ${i}` : `Task topic ${i} alpha`,
+        activeAt: i,
+      });
+    }
+    large.push(
+      { botId: "bot-0", botName: "Bot 0", threadId: "shared-a", title: "Weekly Sync", activeAt: 10 },
+      { botId: "bot-1", botName: "Bot 1", threadId: "shared-b", title: "Weekly Sync", activeAt: 20 },
+      { botId: "bot-2", botName: "Bot 2", threadId: "unique-1", title: "Launch Checklist", activeAt: 30 },
+    );
+    const nodes = Array.from({ length: 150 }, (_, i) =>
+      i % 3 === 0
+        ? `Check #Task topic ${i * 10 + 1} alpha and #12345 plus #MissingTitle`
+        : i % 3 === 1
+          ? `Follow up on #Launch Checklist (#unknown-${i}) and #Routine digest run ${i * 5}`
+          : `Unmatched hashes #nope1 #nope2 #heading_not_found`,
+    );
+
+    const started = performance.now();
+    let matchedRefs = 0;
+    for (const line of nodes) {
+      const spans = resolveThreadRefs(line, large, "bot-0");
+      matchedRefs += spans.filter((span) => span.ref).length;
+    }
+    const elapsedMs = performance.now() - started;
+
+    expect(matchedRefs).toBe(150);
+    expect(elapsedMs).toBeLessThan(100);
+    expect(textHasCrossBotThreadRef("See #Weekly Sync now", large)).toBe(true);
+    expect(textHasCrossBotThreadRef("See #Launch Checklist now", large)).toBe(false);
+    expect(textHasCrossBotThreadRef("See #NotARealThread now", large)).toBe(false);
+    expect(resolveThreadRefs("See #Weekly Sync now", large, "bot-0")[1]?.ref?.threadId).toBe("shared-a");
+    expect(resolveThreadRefs("See #Weekly Sync now", large, "bot-1")[1]?.ref?.threadId).toBe("shared-b");
+  });
 });

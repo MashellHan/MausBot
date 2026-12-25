@@ -1079,26 +1079,37 @@ function reduceApp(state: AppState, action: Action): AppState {
         };
       }
       const opened = state.bots.find((b) => b.id === action.id);
-      const clearedManual = opened && state.manualUnreadThreads
+      const clearedManual = opened && state.manualUnreadThreads && opened.threadId in state.manualUnreadThreads
         ? Object.fromEntries(Object.entries(state.manualUnreadThreads).filter(([tid]) => tid !== opened.threadId))
         : state.manualUnreadThreads;
-      return updateBot(
-        withMascotMotion(
-          {
-            ...(action.id === state.selectedId && state.activeView === "chat" ? state : closeUnpinnedTray(state)),
-            ...(clearedManual !== state.manualUnreadThreads ? { manualUnreadThreads: clearedManual } : {}),
-            unreadDivider: opened
-              ? openedUnreadDivider(state, opened.threadId, threadOpensUnread(opened), visibleMessages(opened), threadReadCursor(opened), opened.hasMore)
-              : state.unreadDivider,
-            activeView: "chat",
-            selectedId: action.id,
-            forkPanel: action.keepPanel && state.forkPanel?.ownerId === action.id ? state.forkPanel : null,
-          },
-          action.id,
-          "switch",
-        ),
+      const nextBase = withMascotMotion(
+        {
+          ...(action.id === state.selectedId && state.activeView === "chat" ? state : closeUnpinnedTray(state)),
+          ...(clearedManual !== state.manualUnreadThreads ? { manualUnreadThreads: clearedManual } : {}),
+          unreadDivider: opened
+            ? openedUnreadDivider(state, opened.threadId, threadOpensUnread(opened), visibleMessages(opened), threadReadCursor(opened), opened.hasMore)
+            : state.unreadDivider,
+          activeView: "chat",
+          selectedId: action.id,
+          forkPanel: action.keepPanel && state.forkPanel?.ownerId === action.id ? state.forkPanel : null,
+        },
         action.id,
-        (b) => ({ ...b, unread: Boolean(b.tasks?.some((task) => task.threadId !== b.threadId && task.unread)), tasks: b.tasks?.map((task) => task.threadId === b.threadId ? { ...task, unread: false } : task) }),
+        "switch",
+      );
+      if (!opened) return nextBase;
+      const nextUnread = Boolean(opened.tasks?.some((task) => task.threadId !== opened.threadId && task.unread));
+      const activeTaskUnread = Boolean(opened.tasks?.some((task) => task.threadId === opened.threadId && task.unread));
+      if (opened.unread === nextUnread && !activeTaskUnread) return nextBase;
+      return updateBot(
+        nextBase,
+        action.id,
+        (b) => ({
+          ...b,
+          unread: nextUnread,
+          tasks: activeTaskUnread
+            ? b.tasks?.map((task) => task.threadId === b.threadId && task.unread ? { ...task, unread: false } : task)
+            : b.tasks,
+        }),
       );
     }
     case "answerCard": {

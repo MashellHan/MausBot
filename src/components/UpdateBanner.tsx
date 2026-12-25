@@ -88,7 +88,7 @@ export function UpdateBanner({ sidebarIndicator = false }: UpdateBannerProps) {
           ? `${updaterMessage(s) ? `${updaterMessage(s)} ` : ""}${s.terminalOpened ? t("update.banner.copiedOpened") : t("update.banner.copiedPaste")}`
           : manualReleaseUrl
             ? t("settings.updates.manualFailed")
-            : s.retryable === false
+            : s.retryable === false && s.messageKey !== "native.update.restartDeferred"
               ? t("update.banner.quitReopen", { error: friendlyError(updaterMessage(s, { restart: false })?.split(" Quit and reopen ")[0]), app: productName() })
               : friendlyError(updaterMessage(s));
 

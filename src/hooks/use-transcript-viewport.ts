@@ -265,8 +265,15 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
     const range = resolveTranscriptWindow(messages, transcriptWindow.start, TRANSCRIPT_WINDOW_SIZE, transcriptWindow.end, isRowVisible);
     return { ...range, visible: withRestingCard(messages, range.visible, range.startIndex, rests) };
   }, [messages, transcriptWindow.start, transcriptWindow.end, rests, isRowVisible]);
-  // A switch that opens at the end draws the newest rows first; the rows above them follow after that frame is painted.
-  const [firstFrame, setFirstFrame] = useState<{ key: string; from: string } | null>(null);
+  // A switch or fresh mount that opens at the end draws the newest rows first; the rows above them follow after that frame is painted.
+  // Skip first-frame truncation on a server-side render where no paint callback will ever expand the rest.
+  const [firstFrame, setFirstFrame] = useState<{ key: string; from: string } | null>(() => {
+    if (typeof document === "undefined") return null;
+    const jumping = Boolean(focusMessage && !focusMessage.consumed && focusMessage.threadId === threadId);
+    if (visit.restore || jumping) return null;
+    const from = firstFrameRow(resolveTranscriptWindow(messages, tailStart, TRANSCRIPT_WINDOW_SIZE, null, isRowVisible).visible, isRowVisible);
+    return from ? { key: transcriptKey, from } : null;
+  });
   if (switched) {
     const jumping = Boolean(focusMessage && !focusMessage.consumed && focusMessage.threadId === threadId);
     const from = current.restore || jumping

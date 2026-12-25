@@ -152,6 +152,7 @@ class Scroller {
 
 /** The mounted rows, each `heightOf` tall (ROW unless a test says otherwise), laid out from the scroller's top. */
 const transcriptOf = (shown: readonly Row[]) => ({
+  ownerDocument: { getSelection: () => null },
   querySelectorAll: () => {
     let below = 0;
     return shown.map((row) => {
@@ -1140,6 +1141,28 @@ describe("a switch draws the newest rows first", () => {
     store.state.focusMessage = { threadId: "third", messageId: "m900", nonce: 7, consumed: false };
     view.rerender({ threadId: "third", messages: rows(80, 900) });
     expect(view.current.drawFrom).toBeUndefined();
+  });
+
+  it("caps a fresh mount to FIRST_FRAME_ROWS and expands after paint, while skipping capping on focus jumps", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.stubGlobal("document", { addEventListener: () => {}, removeEventListener: () => {}, getSelection: () => null });
+    try {
+      const fresh = mount({ messages: rows(80) });
+      expect(fresh.current.drawFrom).toBe("m60");
+      fresh.act(() => {});
+      vi.advanceTimersByTime(0);
+      fresh.rerender({});
+      expect(fresh.current.drawFrom).toBeUndefined();
+
+      fresh.unmount();
+      react.runtime.slots = [];
+      scroller = new Scroller();
+      store.state.focusMessage = { threadId: "thread", messageId: "m10", nonce: 9, consumed: false };
+      const jumped = mount({ messages: rows(80) });
+      expect(jumped.current.drawFrom).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

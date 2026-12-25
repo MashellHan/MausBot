@@ -4,13 +4,15 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { ELEVATED_FLOAT, ELEVATED_HOVER } from "./elevated";
 
-export function ChatComputerButton({ rawDirect, open, live, onClick }: {
+export function ChatComputerButton({ rawDirect, open, live, liveReason, onClick }: {
   rawDirect: boolean;
   open: boolean;
   live: boolean;
+  liveReason?: string | null;
   onClick: (event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   const label = t(rawDirect ? "botPanel.tab.computer" : "chat.computer");
+  const detail = live ? (liveReason?.trim() || t("place.live")) : null;
   return <button
     data-tour="computer"
     onClick={onClick}
@@ -21,8 +23,8 @@ export function ChatComputerButton({ rawDirect, open, live, onClick }: {
         : cn("size-8", ELEVATED_FLOAT, ELEVATED_HOVER, open ? "text-accent" : "text-ink-secondary hover:text-ink"),
       rawDirect && open && "border-ink/25 bg-raised",
     )}
-    title={label}
-    aria-label={live ? `${label}, ${t("place.live")}` : label}
+    title={detail ? `${label} · ${detail}` : label}
+    aria-label={detail ? `${label}, ${detail}` : label}
     aria-expanded={open}
   >
     <Monitor size={16} />{rawDirect && <span>{label}</span>}

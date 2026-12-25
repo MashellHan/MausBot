@@ -13,7 +13,7 @@ import { createHash } from "node:crypto";
 
 import { PROVIDER_CREDENTIAL_ENV, stripControlPlaneEnv, stripCredentialEnv, WORKSPACE_CREDENTIAL_ENV } from "../../config.ts";
 import { openStartupModelCatalog, startupRefreshNow } from "../../startup-model-catalog.ts";
-import { acpModelCatalog, acpModelCatalogSource, type CatalogContext } from "./model-catalog.ts";
+import { acpModelCatalog, acpModelCatalogSource, type CatalogContext } from "./model-catalog.ts"; import { createTargetedModelVariantDiscovery, type AcpModelVariantResolver } from "./targeted-model-variant-discovery.ts";
 import { acpDiscoveryProblem } from "./custom-model-catalog.ts";
 import { skipSubscriptionAuthForLocalInject } from "../local-inject.ts";
 import { DeviceAuthController, deviceAuthInstanceSurface, type DeviceSignIn } from "../device-auth.ts";
@@ -32,7 +32,7 @@ import { formatQuietLimit, lastSeenPhrase, LIMIT_WORDS, promptIdleTimeoutMs, typ
 import { acpMissingSession, transientEntityNotFoundBackoff } from "./rpc-error.ts"; import { busyOf } from "../../harness/probe-hold.ts"; import { sessionNewRetried } from "./busy-start.ts";import { readSessionReport } from "./session-reports.ts";
 import { extractPlanInput, isPlanToolName, normalizeTurnPlan } from "../../turn-plan.ts";
 import { promptTokenUsage } from "./prompt-usage.ts";
-import { advertisedCommands, deliverAcpImageSteer, turnSteering, type AcpSteerSupport } from "./steer.ts";
+import { advertisedCommands, deliverAcpImageSteer, SteerTextBoundary, turnSteering, type AcpSteerSupport } from "./steer.ts";
 import { pickSessionModel, receiveConfigOptionUpdate, SessionModelControls, type AcpModelSelection } from "./session-model-controls.ts";
 import { currentModeUpdateId, readSessionModes, withSessionMode, type AcpSessionModes } from "./session-modes.ts";
 import { probeAcpVersion } from "./version-probe.ts"; import { engineHomes } from "../../engine-homes/engine-homes.ts"; import { apiKeyAccount } from "./api-key-account.ts";
@@ -125,7 +125,7 @@ export interface AcpSupport extends AcpDriverHooks, QuietHints {
     environment: Record<string, string | undefined>,
     config: AcpConfig,
     instanceId: string, fresh?: boolean, allowEnv?: readonly string[],
-  ): ModelCatalog | Promise<ModelCatalog>;
+  ): ModelCatalog | Promise<ModelCatalog>; resolveModelVariants?: AcpModelVariantResolver<AcpConfig>;
   /** Some managed agents are not probed at app startup; their Refresh is the only lookup. */
   resolveModelsOnCreate?: boolean;
   /** Lifetime of the account whose last-good models may stand in for a failed read. */
@@ -381,9 +381,8 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         fixed: support.models,
         startFromSaved: Boolean(support.resolveModels) && support.resolveModelsOnCreate === false,
         resolve: support.resolveModels && ((fresh, env = childEnv()) => support.resolveModels!(env, config, instanceId, fresh, spawnAllowEnv(input.environment, env, support.credentialEnv))),
-        explain: (error) => acpDiscoveryProblem(error, support.classifyError),
-      });
-      const refreshModels = (fresh?: boolean) => catalog.refresh(fresh);
+        explain: (error) => acpDiscoveryProblem(error, support.classifyError) });
+      const refreshModels = (fresh?: boolean) => catalog.refresh(fresh); const targetedVariants = createTargetedModelVariantDiscovery({ resolve: support.resolveModelVariants, environment: () => childEnv(), config, instanceId, catalog, agentDefault: support.selectModel?.agentDefault });
       let startupModelRefresh: Promise<void> | null = null, startupSaved = false;
       if (support.resolveModels && support.resolveModelsOnCreate !== false) {
         startupModelRefresh = (await openStartupModelCatalog({
@@ -760,7 +759,8 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                   alt: "Generated image",
                 });
               } else if (typeof delta === "string" && delta) {
-                const messageId = typeof u.messageId === "string" ? u.messageId : null;
+                const messageId = typeof u.messageId === "string" && u.messageId ? u.messageId : null;
+                if (current.steerBoundary?.shouldFlushForMessageChunk(messageId)) current.flushAssistantText();
                 if (support.resendsReasoningReply && messageId && messageId === current.state.textMessageId
                     && isHermesReasoningReplay(delta, current.state.text)) break;
                 current.state.textMessageId = messageId;
@@ -786,6 +786,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             }
             case "agent_thought_chunk": {
               const delta = u.content?.text;
+              if (current.steerBoundary?.isArmed()) current.flushAssistantText();
               if (typeof delta === "string" && delta) trackThoughtAfterTool(current.state);
               if (typeof delta === "string" && delta) emit({ ...base(threadId, current.turnId), type: "content.delta", streamKind: "reasoning_text", delta });
               break;
@@ -1055,8 +1056,10 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         const requestedVariantOption = () => modelControls.variant(variant);
 
         const thoughtStream = new ThoughtTagStreamParser();
+        const steerBoundary = new SteerTextBoundary();
         const delivered = support.retainsAssistantText === false ? new DeliveredOutputCollector() : null;
         const flushAssistantText = () => {
+          steerBoundary.clear();
           const tail = thoughtStream.flush();
           if (tail.reasoning) {
             trackThoughtAfterTool(state);
@@ -1086,6 +1089,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           interruptTimer: null,
           stopQuietWatch: null,
           flushAssistantText,
+          steerBoundary,
           receiveModelVariants,
           steering: support.steer && turnSteering(support.steer, {
             open: () => state.promptSent && !state.settled && !state.stopped && !session.closing,
@@ -1402,7 +1406,10 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               );
             const harnessFailed = stderrFailureOf(session.host); if (harnessFailed) throw harnessFailed;
             const steersOut = current.steering?.promptAnswered();
-            if (steersOut && !state.stopped) { current.flushAssistantText(); await steersOut; }
+            if (steersOut && !state.stopped) {
+              if (!steerBoundary.arm(state.textMessageId)) current.flushAssistantText();
+              await steersOut;
+            }
             const failure = state.failedChunk?.failure;
             persistPromptSplitReceipt({ driverKind: DRIVER_KIND, threadId, source: SOURCE, failure, pendingSplitReceipt, continuationSplitKey, usage: { compacted: state.usageCompacted, last: state.usageLast, peak: state.usagePeak } });
             const answers = [result, ...(current.steering?.replies ?? [])];
@@ -1573,7 +1580,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         get models() { return catalog.models; },
         get modelsUnconfirmed() { return catalog.unconfirmed; },
         get modelsUnreadable() { return catalog.unreadable; },
-        refreshModels: support.resolveModels ? () => refreshModels(true) : undefined,
+        refreshModels: support.resolveModels ? () => refreshModels(true) : undefined, ...(targetedVariants.discover ? { discoverModelVariants: targetedVariants.discover } : {}),
         ...(startupModelRefresh ? { startupModelRefresh } : {}),
         ...(support.deviceSignIn && deviceSignIn ? deviceAuthInstanceSurface(deviceSignIn, support.deviceSignIn) : {}), ...(support.browserSignIn && browserSignIn ? acpBrowserAuthInstanceSurface(browserSignIn, support.browserSignIn) : {}), ...(support.readPlanUsage ? { readPlanUsage: () => { const env = childEnv(); return support.readPlanUsage!(env, config, instanceId, spawnAllowEnv(input.environment, env, support.credentialEnv)); } } : {}),
         snapshot,
@@ -1606,7 +1613,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           },
         },
         dispose: async () => {
-          disposing = true;
+          disposing = true; targetedVariants.dispose();
           const disposingSessions = Array.from(sessions), stoppingTurns = Array.from(active.values());
           for (const { stop } of stoppingTurns) stop();
           for (const [threadId, session] of disposingSessions) {

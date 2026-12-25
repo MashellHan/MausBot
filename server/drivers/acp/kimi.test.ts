@@ -40,16 +40,16 @@ describe("Kimi credential and device sign-in helpers", () => {
 
   it("recognizes kimi.com and kimi.ai env-hashed token files while ignoring unrelated files", () => {
     const env = { KIMI_CODE_HOME: scratch };
-    expect(KIMI_DEVICE_SIGN_IN.signedIn!(env)).toBe(false);
+    expect(KIMI_DEVICE_SIGN_IN.signedIn!(env, "kimi")).toBe(false);
     expect(KIMI_DEVICE_SIGN_IN.signInState!(env)).toBe("signed-out");
     expect(kimiSignInRefused(env)).toBe(false);
 
     writeToken(scratch, "other.json", JSON.stringify({ access_token: "at-other", refresh_token: "rt-other" }));
-    expect(KIMI_DEVICE_SIGN_IN.signedIn!(env)).toBe(false);
+    expect(KIMI_DEVICE_SIGN_IN.signedIn!(env, "kimi")).toBe(false);
     expect(KIMI_DEVICE_SIGN_IN.signInState!(env)).toBe("signed-out");
 
     writeToken(scratch, "kimi-code-env-deadbeef.json", JSON.stringify({ access_token: "at-global", refresh_token: "rt-global" }));
-    expect(KIMI_DEVICE_SIGN_IN.signedIn!(env)).toBe(true);
+    expect(KIMI_DEVICE_SIGN_IN.signedIn!(env, "kimi")).toBe(true);
     expect(KIMI_DEVICE_SIGN_IN.signInState!(env)).toBe("signed-in");
     expect(kimiSignInRefused(env)).toBe(false);
   });
@@ -57,12 +57,12 @@ describe("Kimi credential and device sign-in helpers", () => {
   it("treats unparseable or non-object token files as signed-out without flagging refused", () => {
     const env = { KIMI_CODE_HOME: scratch };
     writeToken(scratch, "kimi-code.json", "{not-json");
-    expect(KIMI_DEVICE_SIGN_IN.signedIn!(env)).toBe(false);
+    expect(KIMI_DEVICE_SIGN_IN.signedIn!(env, "kimi")).toBe(false);
     expect(KIMI_DEVICE_SIGN_IN.signInState!(env)).toBe("signed-out");
     expect(kimiSignInRefused(env)).toBe(false);
 
     writeToken(scratch, "kimi-code.json", "null");
-    expect(KIMI_DEVICE_SIGN_IN.signedIn!(env)).toBe(false);
+    expect(KIMI_DEVICE_SIGN_IN.signedIn!(env, "kimi")).toBe(false);
     expect(kimiSignInRefused(env)).toBe(false);
   });
 
@@ -70,12 +70,12 @@ describe("Kimi credential and device sign-in helpers", () => {
     const env = { KIMI_CODE_HOME: scratch };
     writeToken(scratch, "kimi-code.json", JSON.stringify({ access_token: "", refresh_token: "" }));
     expect(kimiSignInRefused(env)).toBe(true);
-    expect(KIMI_DEVICE_SIGN_IN.signedIn!(env)).toBe(false);
+    expect(KIMI_DEVICE_SIGN_IN.signedIn!(env, "kimi")).toBe(false);
     expect(KIMI_DEVICE_SIGN_IN.signInState!(env)).toBe("signed-out");
 
     // A valid regional login alongside a tombstone still counts as signed in and not refused.
     writeToken(scratch, "kimi-code-env-0123abcd.json", JSON.stringify({ access_token: "at-live", refresh_token: "" }));
-    expect(KIMI_DEVICE_SIGN_IN.signedIn!(env)).toBe(true);
+    expect(KIMI_DEVICE_SIGN_IN.signedIn!(env, "kimi")).toBe(true);
     expect(kimiSignInRefused(env)).toBe(false);
   });
 

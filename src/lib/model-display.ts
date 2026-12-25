@@ -10,6 +10,57 @@ import { modelOptionLabel } from "./model-label";
 
 type ModelOption = InstanceInfo["models"]["options"][number];
 
+export const AGENT_TYPE_LABELS: Readonly<Record<string, string>> = {
+  antigravityAgent: "Antigravity",
+  cerebras: "Cerebras",
+  claudeAgent: "Claude",
+  clineAgent: "Cline",
+  codex: "Codex",
+  commandCodeAgent: "Command Code",
+  copilotAgent: "GitHub Copilot",
+  cursorAgent: "Cursor",
+  customAcp: "Custom (ACP)",
+  deepseekAgent: "DeepSeek Harness",
+  devinAgent: "Devin",
+  droidAgent: "Droid",
+  freehandAgent: "Freehand",
+  geminiAgent: "Gemini",
+  greenference: "Greenference",
+  grok: "Grok (API)",
+  grokAgent: "Grok",
+  groq: "Groq",
+  hermesAgent: "Hermes",
+  kimiAgent: "Kimi",
+  kiroAgent: "Kiro",
+  meta: "Meta Muse (API)",
+  minimax: "MiniMax (API)",
+  minimaxCodeAgent: "MiniMax Code",
+  mistral: "Mistral (API)",
+  mistralVibeAgent: "Mistral (Vibe)",
+  modelgo: "ModelGo (API)",
+  museCode: "Muse Code",
+  ompAgent: "OMP",
+  "openai-compat": "OpenAI-compatible",
+  opencodeGo: "OpenCode",
+  piAgent: "pi",
+  qoderAgent: "Qoder",
+  qwenAgent: "Qwen",
+};
+
+/** Human-readable Agent Type label for a driver kind, or undefined when unknown. */
+export function agentTypeLabel(driverKind: string | undefined): string | undefined {
+  if (!driverKind) return undefined;
+  return Object.hasOwn(AGENT_TYPE_LABELS, driverKind) ? AGENT_TYPE_LABELS[driverKind] : undefined;
+}
+
+function startsWithAgentType(text: string, agentType: string): boolean {
+  const normalizedText = text.trim().toLowerCase();
+  const normalizedType = agentType.trim().toLowerCase();
+  if (!normalizedText || !normalizedType || !normalizedText.startsWith(normalizedType)) return false;
+  if (normalizedText.length === normalizedType.length) return true;
+  return /[\s·/(-]/u.test(normalizedText.charAt(normalizedType.length));
+}
+
 const CHAT_ENGINE_VARIANTS: Readonly<Record<string, LocaleKey>> = {
   off: "model.effort.off",
   on: "model.variant.on",
@@ -175,19 +226,23 @@ export function resolveModelVariantLabel(
 }
 
 export interface FormattedModelDisplay {
+  /** Agent Type label for `instance.driverKind` (e.g. "Antigravity", "OpenCode", "Codex"), when known. */
+  agentType?: string;
   /** Normalized route name for custom/configured routes (e.g. "Raven"), when distinct from the engine's own provider. */
   route?: string;
   /** Clean model display name without driver-specific route wrappers or tier suffixes. */
   model: string;
-  /** Combined `Route · Model` (or just `Model` when no custom route applies). */
+  /** Combined `[AgentType · ][Route · ]Model` (`AgentType` only when `includeAgentType` is true and non-redundant). */
   base: string;
   /** Active or default variant/effort tier label (e.g. "Medium", "High", "X-High"). */
   tier?: string;
-  /** Canonical full display string (`[Route · ]Model[ · Tier]`). */
+  /** Canonical full display string (`[AgentType · ][Route · ]Model[ · Tier]`). */
   text: string;
 }
 
 export interface ModelDisplayOptions {
+  /** Prefix the Agent Type label (e.g. "Antigravity · Raven · Gemini 4 Hydrogen") unless already present (default: false). */
+  includeAgentType?: boolean;
   /** Include the resolved model/driver default variant when `selection.variant` is omitted (default: true). */
   includeDefaultVariant?: boolean;
   /** Include explicit `selection.effort` as the tier when the model does not use `variants` (default: true). */
@@ -202,10 +257,19 @@ export function formatModelDisplay(
   selection: Pick<ModelSelection, "model" | "variant" | "effort">,
   options: ModelDisplayOptions = {},
 ): FormattedModelDisplay {
-  const { includeDefaultVariant = true, includeEffort = true, includeDefaultEffort = false } = options;
+  const { includeAgentType = false, includeDefaultVariant = true, includeEffort = true, includeDefaultEffort = false } = options;
+  const agentType = agentTypeLabel(instance?.driverKind);
   const option = instance?.models?.options?.find((candidate) => candidate.id === selection.model);
   if (!instance || !option) {
-    return { model: selection.model, base: selection.model, text: selection.model };
+    const base = includeAgentType && agentType && !startsWithAgentType(selection.model, agentType)
+      ? `${agentType} · ${selection.model}`
+      : selection.model;
+    return {
+      ...(includeAgentType && agentType ? { agentType } : {}),
+      model: selection.model,
+      base,
+      text: base,
+    };
   }
 
   const rawLabel = modelOptionLabel(option);
@@ -213,7 +277,14 @@ export function formatModelDisplay(
   const { name: stripped, parsedRoute } = stripEmbeddedModelRoute(rawLabel, routeHint);
   const route = resolveRoute(instance, option, parsedRoute);
   const model = displayModelLabel(stripped, providerNameOf(instance), option.custom || Boolean(route));
-  const base = route ? `${route} · ${model}` : model;
+  const routeAndModel = route ? `${route} · ${model}` : model;
+  const showAgentType = Boolean(
+    includeAgentType
+    && agentType
+    && !(route && sameText(route, agentType))
+    && !startsWithAgentType(routeAndModel, agentType),
+  );
+  const base = showAgentType ? `${agentType} · ${routeAndModel}` : routeAndModel;
 
   const hasVariants = Boolean(option.variants?.length) || Boolean(instance.capabilities?.modelVariants);
   let tier: string | undefined;
@@ -229,6 +300,7 @@ export function formatModelDisplay(
   }
 
   return {
+    ...(includeAgentType && agentType ? { agentType } : {}),
     ...(route ? { route } : {}),
     model,
     base,
