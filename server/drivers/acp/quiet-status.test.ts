@@ -116,7 +116,9 @@ describe("describeQuiet", () => {
 
   it("does not name the model when an open connection may be the agent's own timer", () => {
     const text = describeQuiet("Antigravity", { kind: "waiting-model", nearFullContext: false }, 60_000, 900_000, "unknown");
-    expect(text).toBe("Antigravity has sent nothing for 60 s but still has a connection open: it may be waiting on its model, a timer or a background command; with no tool or question active, the turn may stop after 15 min of silence.");
+    expect(text).toBe("Antigravity has been quiet for 60 s (still connected; may stop after 15 min).");
+    expect(describeQuiet("Antigravity", { kind: "waiting-model", nearFullContext: false }, 60_000, 0, "unknown"))
+      .toBe("Antigravity has been quiet for 60 s (still connected).");
     expect(lastSeenPhrase({ kind: "waiting-model", nearFullContext: false }, "unknown")).toBe("a connection open, maybe its model, a timer or a background command");
     expect(lastSeenPhrase({ kind: "waiting-model", nearFullContext: false })).toBe("waiting on its model with a request open");
   });
@@ -315,7 +317,7 @@ describe("ending a quiet turn early", () => {
     expect(quietVerdict({ ...base, next: { kind: "provider-error", message: other.message }, logged: { signal: other, at: 0 } }).stop).toBeNull();
   });
 
-  it("starts probing a quiet ACP turn after 30 seconds by default", () => {
-    expect(DEFAULT_QUIET_NOTICE_MS).toBe(30_000);
+  it("starts probing a quiet ACP turn after 60 seconds by default", () => {
+    expect(DEFAULT_QUIET_NOTICE_MS).toBe(60_000);
   });
 });
