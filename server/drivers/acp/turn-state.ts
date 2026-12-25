@@ -9,7 +9,7 @@ import type { ThoughtTagStreamParser } from "../../../shared/thought-tags.ts";
 import type { AcpConfig } from "./core.ts";
 import type { AcpDriverHooks } from "./driver-hooks.ts";
 import type { AcpHost, AcpLink } from "./host.ts"; import type { AppliedConfig } from "./applied-config.ts";
-import type { AcpTurnSteering } from "./steer.ts";
+import type { AcpTurnSteering, SteerTextBoundary } from "./steer.ts";
 import { isOwnScreenToolName } from "../../mcp-tool-images.ts";
 import type { ToolCallDetails } from "./tool-call-details.ts";
 import type { AcpToolTracker } from "./tool-items.ts";
@@ -58,6 +58,7 @@ export interface AcpTurn {
   interruptTimer: ReturnType<typeof setTimeout> | null;
   stopQuietWatch: (() => void) | null;
   flushAssistantText: () => void;
+  steerBoundary?: SteerTextBoundary;
   thoughtStream?: ThoughtTagStreamParser;
   receiveModelVariants: (result: any) => void;
   steering?: AcpTurnSteering;
