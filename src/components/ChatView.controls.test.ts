@@ -408,20 +408,47 @@ describe("header name", () => {
     fixture.advanced = true;
   });
 
-  it("marks the computer button live while a turn works in the browser, so a closed panel still shows it", () => {
-    const working = (computer: Bot["computer"], busy: boolean) => renderToStaticMarkup(createElement(ChatView, {
-      bot: { ...bot, computer, busy, tasks: (bot.tasks ?? []).map((task) => ({ ...task, busy })) },
+  it("marks the computer button live only while a running screen tool or sign-in help is active, not merely when busy on browser", () => {
+    const working = (computer: Bot["computer"], busy: boolean, messages: Bot["messages"] = []) => renderToStaticMarkup(createElement(ChatView, {
+      bot: {
+        ...bot,
+        computer,
+        busy,
+        turnStartedAt: 1,
+        tasks: (bot.tasks ?? []).map((task) => ({ ...task, busy, turnStartedAt: 1 })),
+        messages,
+      },
     }));
     const button = (markup: string) => markup.match(/<button[^>]*data-tour="computer"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? "";
-    expect(button(working("browser", true))).toContain('data-testid="computer-button-live"');
-    expect(button(working("browser", true))).toContain('aria-label="Bot&#x27;s screen, In use now"');
-    expect(button(working("browser", false))).toContain('aria-label="Bot&#x27;s screen"');
+    const browserLiveMsg: Bot["messages"] = [
+      { id: "ask", role: "user", kind: "text", at: 1, text: "Check the site" },
+      { id: "tool", role: "bot", kind: "activity", at: 2, tool: { name: "mcp__browser__browser_snapshot" } },
+    ];
+    const shellOnlyMsg: Bot["messages"] = [
+      { id: "ask", role: "user", kind: "text", at: 1, text: "List files" },
+      { id: "tool", role: "bot", kind: "activity", at: 2, tool: { name: "Bash" } },
+    ];
+    // Busy on browser surface with no running browser tool must NOT show a false live dot.
+    expect(button(working("browser", true, shellOnlyMsg))).not.toContain("computer-button-live");
+    expect(button(working("browser", true))).not.toContain("computer-button-live");
     expect(button(working("browser", false))).not.toContain("computer-button-live");
-    expect(button(working("local", true))).not.toContain("computer-button-live");
-    const pinned = renderToStaticMarkup(createElement(ChatView, {
-      bot: { ...bot, computer: undefined, busy: true, tasks: (bot.tasks ?? []).map((task) => ({ ...task, busy: true, surface: "browser" as const })) },
+    expect(button(working("local", true, shellOnlyMsg))).not.toContain("computer-button-live");
+
+    // Active browser tool lights up the dot with a specific tool reason.
+    const liveBrowser = button(working("browser", true, browserLiveMsg));
+    expect(liveBrowser).toContain('data-testid="computer-button-live"');
+    expect(liveBrowser).toContain("Use the browser");
+    const pinnedWithBrowserTool = renderToStaticMarkup(createElement(ChatView, {
+      bot: {
+        ...bot,
+        computer: undefined,
+        busy: true,
+        turnStartedAt: 1,
+        tasks: (bot.tasks ?? []).map((task) => ({ ...task, busy: true, turnStartedAt: 1, surface: "browser" as const })),
+        messages: browserLiveMsg,
+      },
     }));
-    expect(button(pinned)).toContain('data-testid="computer-button-live"');
+    expect(button(pinnedWithBrowserTool)).toContain('data-testid="computer-button-live"');
   });
 
   it("offers a Watch button only while a running tool uses the bot's screen", () => {

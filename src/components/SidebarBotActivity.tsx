@@ -14,17 +14,33 @@ import { localizedTaskTitle } from "@/lib/task-title";
 import { endedOnFailure } from "@/lib/mascot";
 import { handoffStatusText } from "./HandoffStatusChip";
 
-export function sidebarBotActivityTasks(bot: Bot, queued: Record<string, unknown[]>, archivedApprovals = false): Array<Task & { queued: boolean }> {
+export function sidebarBotActivityTasks(bot: Bot, queued: Record<string, unknown[]> | undefined, archivedApprovals = false): Array<Task & { queued: boolean }> {
   const tasks = bot.tasks ?? [{
     threadId: bot.threadId, title: t("task.newShort"), createdAt: 0,
     busy: bot.busy, activity: bot.activity, unread: bot.unread,
     waitingForTeammates: bot.waitingForTeammates,
   }];
-  return tasks.map((task) => ({ ...task, queued: Boolean(queued[task.threadId]?.length) }))
+  return tasks.map((task) => ({ ...task, queued: Boolean(queued?.[task.threadId]?.length) }))
     .filter((task) => !task.routineRunId)
     .filter((task) => isWorking(task) || (isArchived(task)
       ? archivedApprovals && isBlockingWait(task)
       : isBlockingWait(task) || task.waitingForTeammates === true || task.queued || task.unread));
+}
+
+/** Other threads of the same bot that need attention (waiting, unread, running, waiting on teammates, queued),
+ * ordered by urgency so the header dot and Bot overview card always share one authoritative list. */
+export function botElsewhereActivityTasks(bot: Bot, queued: Record<string, unknown[]> | undefined): Array<Task & { queued: boolean }> {
+  const rank = (task: Task & { queued: boolean }) => (
+    isBlockingWait(task) ? 0
+      : task.unread ? 1
+      : isWorking(task) ? 2
+      : task.waitingForTeammates === true ? 3
+      : task.queued ? 4
+      : 5
+  );
+  return sidebarBotActivityTasks(bot, queued)
+    .filter((task) => task.threadId !== bot.threadId)
+    .sort((a, b) => rank(a) - rank(b) || threadRecency(b) - threadRecency(a));
 }
 
 /** A routine run's thread stays out of the thread tree, but gets an activity row while it runs, so the person can open it and watch. */
