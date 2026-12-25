@@ -425,6 +425,15 @@ const BLOCKED: Case[] = [
   ["taskset 0x1 rm -rf /usr", "delete-system-directory"],
   ["caffeinate -i -t 60 rm -rf ~", "delete-home"],
   ["nice -n 5 ionice -c3 stdbuf -oL rm -rf ~", "delete-home"],
+  // time's and env's own options may take the next word, which is not the command
+  ["/usr/bin/time -f %e rm -rf /", "delete-root"],
+  ["/usr/bin/time -o time.log rm -rf ~", "delete-home"],
+  ["/usr/bin/time -ao time.log rm -rf /etc", "delete-system-directory"],
+  ["/usr/bin/time --format %e --output time.log rm -rf /", "delete-root"],
+  ["/usr/bin/time --output-file time.log rm -rf /", "delete-root"],
+  ["env -a worker rm -rf /", "delete-root"],
+  ["env --argv0 worker rm -rf ~", "delete-home"],
+  ["env -P /bin:/usr/bin rm -rf /", "delete-root"],
   ["sudo -E env PATH=/x rm -rf /", "delete-root"],
   ["while true; do rm -rf /; done", "delete-root"],
   ["case x in x) rm -rf / ;; esac", "delete-root"],
@@ -640,6 +649,9 @@ const ALLOWED: Array<[command: string, on?: Platform | "posix"]> = [
   ["chrt -o ' 0' ls /"],
   ["taskset -pc 0 1234"],
   ["stdbuf -oL make build"],
+  ["/usr/bin/time -f %e -o time.log make build"],
+  ["/usr/bin/time -o time.log rm -rf ./build"],
+  ["env -a worker node server.js"],
   ["sudo --list rm -rf /"],
   ["sudo -nl rm -rf /"],
   // review round 1: the devices a disk image is built on, and a name only a variable knows
@@ -789,6 +801,7 @@ const NOT_CLEAR: Array<[command: string, on: Platform | "posix" | "all", outcome
   ["sudo --us root rm -rf /", "all", "unreadable"],
   ["timeout --sig KILL 5 rm -rf /", "all", "unreadable"],
   ["env --uns FOO rm -rf /", "all", "unreadable"],
+  ["/usr/bin/time --form %e rm -rf /", "all", "unreadable"],
   ["sudo --us rm -rf /", "all", "delete-root"],
   // a wrapper nested deeper than is followed was not read
   ["eval eval eval eval eval rm -rf /", "all", "unreadable"],
@@ -915,6 +928,69 @@ describe("floorVerdict", () => {
     expect(floorReading("rm -rf /srv/app/build", "linux", broken)).toEqual({ read: false });
     // floorVerdict keeps its plain shape: it has nothing to report for it
     expect(floorVerdict("rm -rf /srv/app/build", "linux", broken)).toBeNull();
+  });
+
+  it("tracks working-directory changes (cd, pushd/popd, env -C, sudo -D, subshells, and caller cwd) for implicit relative delete targets", () => {
+    // Compound `cd <dir> && rm -rf *` / `.` / `..` / `.*` / `.??*`
+    expect(floorVerdict("cd / && rm -rf *", "darwin", "/Users/alice")?.rule).toBe("delete-root");
+    expect(floorVerdict("cd / && rm -rf .", "darwin", "/Users/alice")?.rule).toBe("delete-root");
+    expect(floorVerdict("cd / && rm -rf ./*", "darwin", "/Users/alice")?.rule).toBe("delete-root");
+    expect(floorVerdict("cd / && rm -rf .*", "darwin", "/Users/alice")?.rule).toBe("delete-root");
+    expect(floorVerdict("cd /etc && rm -rf .??*", "linux", "/home/alice")?.rule).toBe("delete-system-directory");
+    expect(floorVerdict("cd /; rm -rf etc", "darwin", "/Users/alice")?.rule).toBe("delete-system-directory");
+    expect(floorVerdict("cd /etc && rm -rf *", "linux", "/home/alice")?.rule).toBe("delete-system-directory");
+    expect(floorVerdict("cd /etc/ssh && rm -rf ..", "linux", "/home/alice")?.rule).toBe("delete-system-directory");
+    expect(floorVerdict("cd /tmp && cd .. && rm -rf *", "linux", "/home/alice")?.rule).toBe("delete-root");
+    expect(floorVerdict("cd ~ && rm -rf *", "darwin", "/Users/alice")?.rule).toBe("delete-home");
+    expect(floorVerdict("cd && rm -rf *", "darwin", "/Users/alice")?.rule).toBe("delete-home");
+    expect(floorVerdict('cd "$HOME" && rm -rf .', "darwin", "/Users/alice")?.rule).toBe("delete-home");
+    expect(floorVerdict("cd /Users/alice && rm -rf *", "darwin", "/Users/alice")?.rule).toBe("delete-home");
+    expect(floorVerdict("cd /Users/alice/project && cd .. && rm -rf *", "darwin", "/Users/alice")?.rule).toBe("delete-home");
+    expect(floorVerdict("cd /Users/alice/project && rm -rf ..", "darwin", "/Users/alice")?.rule).toBe("delete-home");
+
+    // pushd / popd and cd -
+    expect(floorVerdict("pushd / && rm -rf *", "linux", "/home/alice")?.rule).toBe("delete-root");
+    expect(floorVerdict("pushd /etc && pushd /tmp && popd && rm -rf *", "linux", "/home/alice")?.rule).toBe("delete-system-directory");
+    expect(floorVerdict("cd /etc && cd /tmp && cd - && rm -rf *", "linux", "/home/alice")?.rule).toBe("delete-system-directory");
+
+    // Subshells inherit outer cwd, but `cd` inside `(...)` does not leak outside.
+    expect(floorVerdict("(cd / && rm -rf *)", "linux", "/home/alice")?.rule).toBe("delete-root");
+    expect(floorVerdict("(cd /); rm -rf *", "linux", "/home/alice", "/work/app")).toBeNull();
+    expect(floorVerdict("cd / && (rm -rf *)", "linux", "/home/alice")?.rule).toBe("delete-root");
+    // `cd` inside a pipeline subshell does not leak to subsequent commands.
+    expect(floorVerdict("cd / | cat; rm -rf *", "linux", "/home/alice", "/work/app")).toBeNull();
+
+    // Inline shell wrappers inherit the resolved cwd and also track `cd` inside their script.
+    expect(floorVerdict("sh -c 'cd / && rm -rf *'", "linux", "/home/alice")?.rule).toBe("delete-root");
+    expect(floorVerdict("cd /etc && bash -c 'rm -rf *'", "linux", "/home/alice")?.rule).toBe("delete-system-directory");
+
+    // Wrapper chdir flags (`env -C`, `env --chdir`, `sudo -D`, `sudo --chdir`)
+    expect(floorVerdict("env -C / rm -rf *", "linux", "/home/alice")?.rule).toBe("delete-root");
+    expect(floorVerdict("env --chdir=/etc rm -rf *", "linux", "/home/alice")?.rule).toBe("delete-system-directory");
+    expect(floorVerdict("env --chdir ~ rm -rf .", "linux", "/home/alice")?.rule).toBe("delete-home");
+    expect(floorVerdict("sudo -D / rm -rf *", "linux", "/home/alice")?.rule).toBe("delete-root");
+    expect(floorVerdict("sudo --chdir /etc rm -rf *", "linux", "/home/alice")?.rule).toBe("delete-system-directory");
+    expect(floorVerdict("sudo -D/etc rm -rf .", "linux", "/home/alice")?.rule).toBe("delete-system-directory");
+    expect(floorVerdict("env -C / sh -c 'rm -rf *'", "linux", "/home/alice")?.rule).toBe("delete-root");
+
+    // Caller-supplied initial cwd
+    expect(floorVerdict("rm -rf *", "darwin", "/Users/alice", "/")).toMatchObject({ rule: "delete-root" });
+    expect(floorVerdict("rm -rf *", "darwin", "/Users/alice", "/Users/alice")).toMatchObject({ rule: "delete-home" });
+    expect(floorVerdict("rm -rf ..", "darwin", "/Users/alice", "/Users/alice/project")).toMatchObject({ rule: "delete-home" });
+    expect(floorVerdict("cd .. && rm -rf *", "darwin", "/Users/alice", "/etc/ssh")).toMatchObject({ rule: "delete-system-directory" });
+
+    // Windows cmd & PowerShell directory changes
+    expect(floorVerdict("cd C:\\ && rd /s /q *", "win32", "C:\\Users\\alice")?.rule).toBe("delete-root");
+    expect(floorVerdict("Set-Location C:\\Windows; Remove-Item -Recurse -Force *", "win32", "C:\\Users\\alice")?.rule).toBe("delete-system-directory");
+    expect(floorVerdict("cd /d C:\\Users\\alice && rd /s /q *", "win32", "C:\\Users\\alice")?.rule).toBe("delete-home");
+
+    // Safe project / scratch directories remain allowed (no false positives)
+    expect(floorVerdict("cd /tmp/build && rm -rf *", "darwin", "/Users/alice")).toBeNull();
+    expect(floorVerdict("cd /Users/alice/project/dist && rm -rf *", "darwin", "/Users/alice")).toBeNull();
+    expect(floorVerdict("cd / && cd /tmp/build && rm -rf *", "darwin", "/Users/alice")).toBeNull();
+    expect(floorVerdict("env -C /tmp/build rm -rf *", "darwin", "/Users/alice")).toBeNull();
+    expect(floorVerdict("rm -rf *", "darwin", "/Users/alice", "/Users/alice/project/dist")).toBeNull();
+    expect(floorVerdict("cd \"$UNKNOWN_DIR\" && rm -rf *", "darwin", "/Users/alice", "/")).toBeNull();
   });
 
   it("never throws and never blocks text it cannot read", () => {

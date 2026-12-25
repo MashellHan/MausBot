@@ -164,6 +164,45 @@ describe("safetyFloorBlock", () => {
 });
 
 describe("denyAtSafetyFloor", () => {
+  it("uses request and tool-call cwd when evaluating relative delete targets", async () => {
+    bindSafetyFloor(() => ON, undefined, HOST);
+    const adapter = fakeAdapter();
+    const said: unknown[] = [];
+    let released!: () => void;
+    const settled = new Promise<void>((resolve) => { released = resolve; });
+    const blocked = denyAtSafetyFloor({
+      event: {
+        threadId: "thread-cwd-root",
+        turnId: "turn-1",
+        tool: "Bash",
+        summary: "rm -rf *",
+        command: { command: "rm -rf *", cwd: "/" },
+        commandLine: "rm -rf *",
+      },
+      requestId: "request-cwd-root",
+      bot: { id: "bot-1", name: "Ada" },
+      adapter,
+      isCurrent: () => true,
+      say: (message) => said.push(message),
+      release: () => released(),
+    });
+    expect(blocked).toBe(true);
+    await settled;
+    expect(adapter.answers[0]?.decision.behavior).toBe("deny");
+
+    expect(floorBlockForToolCall({
+      threadId: "thread-tool-cwd",
+      tool: "bash",
+      input: { command: "rm -rf *", cwd: "/etc" },
+    })?.rule).toBe("delete-system-directory");
+    expect(floorBlockForToolCall({
+      threadId: "thread-tool-cwd-safe",
+      tool: "bash",
+      input: { command: "rm -rf *", cwd: "/tmp/build" },
+    })).toBeNull();
+    expect(safetyFloorBlock("cd / && rm -rf *")?.rule).toBe("delete-root");
+  });
+
   it("leaves every request alone while the floor is off", async () => {
     const off = request("rm -rf /");
     expect(off.blocked).toBe(false);

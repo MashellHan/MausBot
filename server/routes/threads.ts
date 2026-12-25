@@ -411,7 +411,8 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
 
       const message = readMessage(threadId, m[2]!);
       if (!message || !msgVisible(visible, message)) return json(res, 404, { error: "no such message" });
-      if (message.kind !== "text" || (!message.text && !message.attachments?.length)) {
+      const hasActivityAttachments = message.kind === "activity" && message.role === "bot" && Boolean(message.attachments?.length);
+      if ((message.kind !== "text" && !hasActivityAttachments) || (!message.text && !message.attachments?.length)) {
         return json(res, 403, { error: "that message does not share this file" });
       }
       const messageText = message.text ?? "";
@@ -465,6 +466,9 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       } else if (botAttachment) {
         downloadName = botAttachment.kind === "file" ? botAttachment.name : undefined;
         roots = [ATTACHMENTS_DIR];
+      } else if (message.kind === "activity") {
+        // Activity handoff rows may serve only files explicitly listed in their own attachments.
+        return json(res, 403, { error: "that message does not share this file" });
       } else {
         if (!messageReferencesFile(messageText, href)) {
           return json(res, 403, { error: "that bot message does not link to this file" });
