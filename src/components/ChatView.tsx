@@ -737,6 +737,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
               avatar={{ state: stateForBot({ ...bot, messages }), motion: headerMotion, motionKey: mascotMotion?.nonce ?? 0, animated: headerAnimated }}
               privacy={privateChat ? { kind: "private" } : ownHelper ? { kind: "ownHelper" } : sharedChat && team ? { kind: "shared", team: team.name, onlyPeopleAdded: bot.onlyPeopleAdded, department: sharedDepartmentName(bot), sharedWith: currentTask?.sharedWith?.name } : null}
               remoteClient={remoteClient}
+              onBackToMain={() => openBot(dispatch, profile, false)}
               onToggle={remoteClient ? () => dispatch({ type: "toggleSettings", open: !state.settingsOpen, section: !state.settingsOpen && memoryAlert ? "memory" : undefined }) : openBotOverview}
             />
           ) : advanced ? (
