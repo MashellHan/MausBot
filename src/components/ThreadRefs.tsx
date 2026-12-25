@@ -1,5 +1,6 @@
 import { groupDisplayName } from "@/lib/group-name";
 import { MentionText } from "./MentionText";
+import { LINK_CLASS } from "./ChatLinks";
 import type { MentionPeer } from "@/lib/mentions";
 import { createContext, Fragment, useContext, useMemo, type ReactNode } from "react";
 import { botOpensTo, openBot, openThread, type Action, type AppState, type Bot, type Group, type ThreadTarget } from "@/state/store";
@@ -134,12 +135,14 @@ export function ThreadRefText({ text, peers, everyone = false }: {
   const spans = useMemo(() => splitThreadRefsForDisplay(text, threads, currentBotId), [text, threads, currentBotId]);
   const plain = (run: string, key: number) =>
     peers ? <MentionText key={key} text={run} peers={peers} everyone={everyone} /> : <Fragment key={key}>{run}</Fragment>;
-  if (!spans.some((span) => span.ref)) return plain(text, 0);
+  if (!spans.some((span) => span.ref || span.href)) return plain(text, 0);
   return (
     <>
       {spans.map((span, index) => (span.ref
         ? <ThreadLink key={index} target={span.ref} ambiguous={span.ref.ambiguous}>{span.text}</ThreadLink>
-        : plain(span.text, index)))}
+        : span.href
+          ? <a key={index} href={span.href} target="_blank" rel="noreferrer" dir="auto" title={span.href} className={LINK_CLASS}>{span.text}</a>
+          : plain(span.text, index)))}
     </>
   );
 }
