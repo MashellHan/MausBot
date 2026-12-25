@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { CheckCheck, ChevronDown, ChevronRight, Lightbulb, Loader2, Sparkles } from "lucide-react";
 import type { MiniAppSuggestionReason, MiniAppSuggestionsRequest, MiniAppSuggestionsResult } from "../../shared/mini-apps";
 import type { Routine, RoutineRun, RoutineRunOn } from "@/lib/routines";
@@ -80,6 +80,16 @@ export function BotOverviewIntro({ bot, routines, runs, defaultRunOn, onOpenApps
   const unreadCount = botVisibleUnreadCount(bot);
   const elsewhereTasks = botElsewhereActivityTasks(bot, state.pendingQueued ?? {});
   const { markAllRead, reading, readError, hasUnread } = useMarkBotRead(bot, dispatch);
+  const hasActivity = elsewhereTasks.length > 0 || unreadCount > 0 || reading || Boolean(readError);
+  const [activityOpen, setActivityOpen] = useState(false);
+  const activityPopoverId = useId();
+  const activityAnchorRef = useRef<HTMLElement>(null);
+  const activityTriggerRef = useRef<HTMLButtonElement>(null);
+  const activitySummary = unreadCount > 0
+    ? `${t("task.unreadMany")} (${unreadCount})`
+    : reading
+      ? t("sidebar.bot.markingAllRead")
+      : t("task.otherActivity", { count: elsewhereTasks.length });
   const advanced = useAdvancedMode();
   const nativeGuard = miniAppNativeFrameGuard();
   const visible = usePageVisible();
@@ -121,75 +131,134 @@ export function BotOverviewIntro({ bot, routines, runs, defaultRunOn, onOpenApps
     return () => { controller.abort(); clearTimeout(followUp); };
   }, [visible, owner, nativeGuard, waitingForTask, bot.id, bot.threadId, context]);
 
+  useEffect(() => {
+    setActivityOpen(false);
+  }, [bot.id, bot.threadId]);
+
+  useEffect(() => {
+    if (!hasActivity && activityOpen) setActivityOpen(false);
+  }, [hasActivity, activityOpen]);
+
+  useEffect(() => {
+    if (!activityOpen) return;
+    const onPointerDown = (event: PointerEvent | MouseEvent) => {
+      const target = event.target as Node | null;
+      if (target && activityAnchorRef.current?.contains(target)) return;
+      setActivityOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      setActivityOpen(false);
+      activityTriggerRef.current?.focus();
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("mousedown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("mousedown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [activityOpen]);
+
   return <div className="space-y-6" data-testid="bot-overview-intro">
-    <header className="flex min-w-0 items-center gap-3 border-b border-hairline/50 pb-5 pt-4">
+    <header ref={activityAnchorRef} className="relative flex min-w-0 items-center gap-3 border-b border-hairline/50 pb-5 pt-4">
       <BotAvatar bot={bot} size={52} state="happy" animated={false} />
-      <h1 className="min-w-0 truncate text-[19px] font-semibold leading-7 text-ink" title={bot.name}>{bot.name}</h1>
-    </header>
-    {(elsewhereTasks.length > 0 || unreadCount > 0 || reading || readError) && (
-      <div
-        data-overview-activity
-        data-overview-unread={unreadCount > 0 || reading || readError ? "" : undefined}
-        className="space-y-2 rounded-xl border border-hairline/60 bg-card px-3 py-2.5"
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="size-2 shrink-0 rounded-full bg-accent" aria-hidden="true" />
-          <span className="min-w-0 flex-1 text-[13px] font-medium text-ink">
-            {unreadCount > 0
-              ? `${t("task.unreadMany")} (${unreadCount})`
-              : reading
-                ? t("sidebar.bot.markingAllRead")
-                : t("task.otherActivity", { count: elsewhereTasks.length })}
-          </span>
-          {onOpenThreads && (
-            <button
-              type="button"
-              data-overview-view-threads
-              onClick={onOpenThreads}
-              className="shrink-0 rounded-md px-2 py-1 text-[12px] font-medium text-ink-secondary transition-colors hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
-            >
-              {t("sidebar.bot.simple.viewThreads")}
-            </button>
+      <h1 className="min-w-0 flex-1 truncate text-[19px] font-semibold leading-7 text-ink" title={bot.name}>{bot.name}</h1>
+      {hasActivity && (
+        <button
+          ref={activityTriggerRef}
+          type="button"
+          data-overview-activity-trigger
+          aria-expanded={activityOpen}
+          aria-haspopup="dialog"
+          aria-controls={activityPopoverId}
+          title={activitySummary}
+          onClick={() => setActivityOpen((open) => !open)}
+          className={cn(
+            "inline-flex max-w-[55%] shrink-0 items-center gap-1.5 rounded-full border border-hairline/60 bg-card px-2.5 py-1 text-[12px] font-medium text-ink transition-colors hover:bg-inset focus-visible:outline-2 focus-visible:outline-accent",
+            activityOpen && "bg-inset",
           )}
-          {(hasUnread || reading) && (
-            <button
-              type="button"
-              data-overview-mark-read
-              disabled={reading}
-              onClick={() => { void markAllRead(); }}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-accent/12 px-2.5 py-1 text-[12px] font-medium text-accent transition-colors hover:bg-accent/18 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
-            >
-              {reading ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <CheckCheck size={13} aria-hidden="true" />}
-              <span>{reading ? t("sidebar.bot.markingAllRead") : t("team.markAllRead")}</span>
-            </button>
-          )}
-        </div>
-        {elsewhereTasks.length > 0 && (
-          <div className="space-y-0.5 border-t border-hairline/40 pt-1.5" data-overview-activity-list>
-            {elsewhereTasks.slice(0, 5).map((task) => {
-              const status = attentionRowStatus(task);
-              const StatusIcon = status.Icon;
-              const title = localizedTaskTitle(task.title);
-              return (
-                <button
-                  key={task.threadId}
-                  type="button"
-                  data-overview-activity-thread={task.threadId}
-                  onClick={() => attentionJump(dispatch, { kind: "bot", botId: bot.id, botName: bot.name, task })}
-                  className="flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-inset focus-visible:outline-2 focus-visible:outline-accent"
-                >
-                  <StatusIcon size={13} aria-hidden="true" className={cn("shrink-0 text-ink-secondary", status.colorClass)} />
-                  <span dir="auto" className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-ink" title={title}>{title}</span>
-                  <span className="shrink-0 text-[11px] text-ink-secondary">{status.label}</span>
-                  <ChevronRight size={13} aria-hidden="true" className="shrink-0 text-ink-tertiary rtl:-scale-x-100" />
-                </button>
-              );
-            })}
+        >
+          <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
+          <span className="min-w-0 truncate">{activitySummary}</span>
+          <ChevronDown
+            size={13}
+            aria-hidden="true"
+            className={cn("shrink-0 text-ink-secondary transition-transform", activityOpen && "rotate-180")}
+          />
+        </button>
+      )}
+      {hasActivity && activityOpen && (
+        <div
+          id={activityPopoverId}
+          role="dialog"
+          aria-label={activitySummary}
+          data-overview-activity
+          data-overview-unread={unreadCount > 0 || reading || readError ? "" : undefined}
+          className="popover-surface absolute inset-x-0 top-full z-40 mt-2 space-y-2 rounded-xl border border-hairline/60 bg-card p-3 shadow-lg"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="size-2 shrink-0 rounded-full bg-accent" aria-hidden="true" />
+            <span className="min-w-0 flex-1 text-[13px] font-medium text-ink">{activitySummary}</span>
+            {onOpenThreads && (
+              <button
+                type="button"
+                data-overview-view-threads
+                onClick={() => {
+                  setActivityOpen(false);
+                  onOpenThreads();
+                }}
+                className="shrink-0 rounded-md px-2 py-1 text-[12px] font-medium text-ink-secondary transition-colors hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                {t("sidebar.bot.simple.viewThreads")}
+              </button>
+            )}
+            {(hasUnread || reading) && (
+              <button
+                type="button"
+                data-overview-mark-read
+                disabled={reading}
+                onClick={() => { void markAllRead(); }}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-accent/12 px-2.5 py-1 text-[12px] font-medium text-accent transition-colors hover:bg-accent/18 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+              >
+                {reading ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <CheckCheck size={13} aria-hidden="true" />}
+                <span>{reading ? t("sidebar.bot.markingAllRead") : t("team.markAllRead")}</span>
+              </button>
+            )}
           </div>
-        )}
-        {readError && <p role="alert" className="text-[12px] text-danger">{readError}</p>}
-      </div>
-    )}
+          {elsewhereTasks.length > 0 && (
+            <div className="max-h-72 space-y-0.5 overflow-y-auto border-t border-hairline/40 pt-1.5" data-overview-activity-list>
+              {elsewhereTasks.slice(0, 5).map((task) => {
+                const status = attentionRowStatus(task);
+                const StatusIcon = status.Icon;
+                const title = localizedTaskTitle(task.title);
+                return (
+                  <button
+                    key={task.threadId}
+                    type="button"
+                    data-overview-activity-thread={task.threadId}
+                    onClick={() => {
+                      setActivityOpen(false);
+                      attentionJump(dispatch, { kind: "bot", botId: bot.id, botName: bot.name, task });
+                    }}
+                    className="flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-start transition-colors hover:bg-inset focus-visible:outline-2 focus-visible:outline-accent"
+                  >
+                    <StatusIcon size={13} aria-hidden="true" className={cn("shrink-0 text-ink-secondary", status.colorClass)} />
+                    <span dir="auto" className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-ink" title={title}>{title}</span>
+                    <span className="shrink-0 text-[11px] text-ink-secondary">{status.label}</span>
+                    <ChevronRight size={13} aria-hidden="true" className="shrink-0 text-ink-tertiary rtl:-scale-x-100" />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {readError && <p role="alert" className="text-[12px] text-danger">{readError}</p>}
+        </div>
+      )}
+    </header>
     <OverviewModel key={`model:${bot.id}`} bot={bot} />
     <div className="border-t border-hairline/50 pt-4">
       <RoutinesSection key={bot.id} bot={bot} routines={routines} runs={runs} defaultRunOn={defaultRunOn} compact upcoming={!advanced} />
