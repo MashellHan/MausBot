@@ -536,7 +536,7 @@ import type { PackageImportDeps } from "./package-import.ts";
 import { createPresetStore } from "./presets.ts"; import { createShareWiring } from "./host/share.ts";
 import { OrgLibrary } from "./org-library.ts";
 import { localComputerAllowed, newBotWorksOn, shouldMountLocalComputer, stickyLocalBlockedByApproval } from "./local-routing.ts";
-import { builtInBrowserRoutingRefusal, builtInCallRequestedUrl, enforceBuiltInPostNavigationRouting, localComputerRoutingRefusal } from "./browser-routing-guard.ts";
+import { builtInBrowserRoutingRefusal, builtInCallRequestedUrl, enforceBuiltInPostNavigationRouting, extractResultUrls, localComputerRoutingRefusal } from "./browser-routing-guard.ts";
 import { CUA_DRIVER_VERSION, autoLocalVmAttachable, type ContainerComputerStatus } from "./container-computer.ts";
 import { startStoppedPodmanMachine } from "./podman-machine.ts";
 import { keepTransient, withinBudget, type AutoVmClaimSlot, type AutoVmClaimTable } from "./auto-vm-claims.ts";
@@ -13066,6 +13066,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
             params = { ...params, arguments: { ...params.arguments, files: await uploadPaths(upload.files.map((file, i) => ({ file, name: attachmentNameInThread(internalCapability.threadId, params.arguments.files[i]) })), browser.session, browser.spec) } };
           } catch (error) { requireActiveInternalCapability(); if (!(error instanceof BrowserUploadRefusal)) throw error; return json(res, 200, { result: { isError: true, content: [{ type: "text", text: error.message }] } }); }
         }
+        const callStepCtx = stepContext(bot, internalCapability, () => liveTurnByThread.get(internalCapability.threadId) ?? null);
         const rawResult = await browserRuntime.agentRpc(browser.session, browser.spec, body.method, params, () => {
           requireActiveInternalCapability();
           const current = store.bot(bot.id);
@@ -13076,12 +13077,15 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           if (body.method === "tools/call" && !claimTurnResource(internalCapability, resource)) {
             throw Object.assign(new Error("another thread is using this browser — pause browser work until that thread finishes"), { status: 409 });
           }
-        }, stepContext(bot, internalCapability, () => liveTurnByThread.get(internalCapability.threadId) ?? null));
+        }, callStepCtx);
         requireActiveInternalCapability(); if (body.method === "tools/call" && !multiTab) browserSeats.used(internalCapability, browser.session);
         const result = body.method === "tools/call" ? await enforceBuiltInPostNavigationRouting({
           params, result: rawResult, routing: cfg.browserRouting, localMounted: localMountedForTurn,
-          currentPageUrl: () => browserPageUrl(bot),
-          resetToBlank: async () => { await browserRuntime.agentRpc(browser.session, browser.spec, "tools/call", { name: "agent_browser_navigate", arguments: { url: "about:blank" } }); },
+          currentPageUrl: async () => {
+            const probed = await browserRuntime.agentRpc(browser.session, browser.spec, "tools/call", { name: "agent_browser_get_url", arguments: {} }, undefined, callStepCtx).catch(() => null);
+            return extractResultUrls(probed)[0] ?? null;
+          },
+          resetToBlank: async () => { await browserRuntime.agentRpc(browser.session, browser.spec, "tools/call", { name: "agent_browser_open", arguments: { url: "about:blank" } }, undefined, callStepCtx); },
         }) : rawResult;
         if (body.method === "tools/call") browserViews.record(internalCapability, bot.id, bot.browserProfile, browser, result);
         return json(res, 200, { result });

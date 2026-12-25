@@ -391,7 +391,7 @@ export function resolveBrowserTarget(input: ResolveBrowserTargetInput): ResolveB
 
   const address = parseTargetAddress(input.url);
   const noLogin = normalized?.noLogin;
-  if (noLogin && noLogin !== "default" && input.requiresLogin !== true && (address !== null || input.requiresLogin === false)) {
+  if (noLogin && noLogin !== "default" && (input.requiresLogin === false || (input.requiresLogin !== true && address?.isLoopback === true))) {
     const blocked = availabilityRefusal(noLogin, "no-login-rule", input);
     if (blocked) return blocked;
     return { allowed: true, target: noLogin, reason: "no-login-rule" };

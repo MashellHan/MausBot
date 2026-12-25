@@ -242,12 +242,48 @@ describe("Deliverable D.2 — corporate/work domain rules enforce local browser 
     expect(guarded.content[0]!.text).toMatch(/redirected to https:\/\/sso\.contoso-work\.example\/login/i);
     expect(guarded.content[0]!.text).toMatch(/local browser/i);
   });
+
+  it("blocks agent_browser_click / agent_browser_press navigation onto a local-routed domain and resets tab to about:blank", async () => {
+    const resetToBlank = vi.fn(async () => undefined);
+    const clickResult = {
+      content: [
+        { type: "text", text: "Clicked e12." },
+        { type: "text", text: "Page changed: navigated to https://portal.contoso-work.example/home" },
+      ],
+    };
+    const guardedClick = await enforceBuiltInPostNavigationRouting({
+      params: { name: "agent_browser_click", arguments: { ref: "e12" } },
+      result: clickResult,
+      routing: SYNTHETIC_ROUTING,
+      localMounted: true,
+      resetToBlank,
+    }) as { isError?: boolean; content: Array<{ text: string }> };
+
+    expect(resetToBlank).toHaveBeenCalledTimes(1);
+    expect(guardedClick.isError).toBe(true);
+    expect(guardedClick.content[0]!.text).toMatch(/portal\.contoso-work\.example\/home/i);
+    expect(guardedClick.content[0]!.text).toMatch(/local browser/i);
+
+    const resetPress = vi.fn(async () => undefined);
+    const guardedPress = await enforceBuiltInPostNavigationRouting({
+      params: { name: "agent_browser_press", arguments: { key: "Enter" } },
+      result: { content: [{ type: "text", text: "Pressed Enter." }] },
+      routing: SYNTHETIC_ROUTING,
+      localMounted: true,
+      currentPageUrl: async () => "https://sso.contoso-work.example/callback",
+      resetToBlank: resetPress,
+    }) as { isError?: boolean; content: Array<{ text: string }> };
+
+    expect(resetPress).toHaveBeenCalledTimes(1);
+    expect(guardedPress.isError).toBe(true);
+    expect(guardedPress.content[0]!.text).toMatch(/sso\.contoso-work\.example\/callback/i);
+  });
 });
 
 describe("Deliverable D.3 — no-login / public & local loopback preview pages never silently fall back to local", () => {
-  it("routes http://127.0.0.1:28641/, http://localhost:3000/, and public pages to built-in and refuses local when built-in is busy/unavailable", () => {
+  it("routes http://127.0.0.1:28641/, http://localhost:3000/, and explicit requiresLogin:false public pages to built-in and refuses local when built-in is busy/unavailable", () => {
     const routing: BrowserRoutingConfig = { noLogin: "built-in" };
-    for (const url of ["http://127.0.0.1:28641/", "http://localhost:3000/preview", "https://docs.public.example/guide"]) {
+    for (const url of ["http://127.0.0.1:28641/", "http://localhost:3000/preview"]) {
       const ok = resolveBrowserTarget({
         url,
         routing,
@@ -269,7 +305,7 @@ describe("Deliverable D.3 — no-login / public & local loopback preview pages n
       expect(busy, url).toMatchObject({ allowed: false, target: "built-in", reason: "no-login-rule" });
       if (!busy.allowed) expect(busy.message).toMatch(/busy/i);
 
-      // Local computer gate refuses even when built-in is busy or unmounted.
+      // Local computer gate refuses loopback previews even when built-in is busy or unmounted.
       const query = localComputerCallQuery({
         jsonrpc: "2.0",
         id: 10,
@@ -286,6 +322,55 @@ describe("Deliverable D.3 — no-login / public & local loopback preview pages n
       });
       expect(localBlockedBusy, url).toMatch(/refused/i);
       expect(localBlockedBusy, url).toMatch(/busy/i);
+    }
+
+    // Public pages explicitly marked requiresLogin: false route to built-in and refuse silent fallback when busy.
+    const publicUrl = "https://docs.public.example/guide";
+    expect(resolveBrowserTarget({
+      url: publicUrl,
+      routing,
+      requiresLogin: false,
+      mounted: { computer: "local", browser: true },
+      browserEnabled: true,
+      localAvailable: true,
+    })).toMatchObject({ allowed: true, target: "built-in", reason: "no-login-rule" });
+    const publicBusy = resolveBrowserTarget({
+      url: publicUrl,
+      routing,
+      requiresLogin: false,
+      mounted: { computer: "local", browser: true },
+      browserEnabled: true,
+      localAvailable: true,
+      builtInBusy: true,
+    });
+    expect(publicBusy).toMatchObject({ allowed: false, target: "built-in", reason: "no-login-rule" });
+    expect(localComputerRoutingRefusal({
+      targetUrl: publicUrl,
+      site: "docs.public.example",
+      routing,
+      requiresLogin: false,
+      browserEnabled: true,
+      browserMounted: true,
+      builtInBusy: true,
+    })).toMatch(/busy/i);
+
+    // Unlisted remote sites without requiresLogin: false (e.g. bank or signed-in work portal) are NOT falsely rejected by noLogin: "built-in".
+    for (const remoteUrl of ["https://bank.example/accounts", "https://work-portal.example/inbox"]) {
+      const host = new URL(remoteUrl).hostname;
+      expect(resolveBrowserTarget({
+        url: remoteUrl,
+        routing,
+        mounted: { computer: "local", browser: true },
+        browserEnabled: true,
+        localAvailable: true,
+      }), remoteUrl).toMatchObject({ allowed: true, target: "default", reason: "default" });
+      expect(localComputerRoutingRefusal({
+        targetUrl: `https://${host}`,
+        site: host,
+        routing,
+        browserEnabled: true,
+        browserMounted: true,
+      }), remoteUrl).toBeNull();
     }
   });
 });
@@ -438,7 +523,7 @@ describe("Deliverable D.7 — Main / New / start_thread / coordinate_bots thread
     const byId = new Map(bots.map((bot) => [bot.id, bot]));
     return createOwnThreads({
       store: {
-        bot: (id) => byId.get(id),
+        bot: (id) => byId.get(id) ?? null,
         taskByThread: (_botId, threadId) => tasks.get(threadId),
         projectBotForTask: (botId) => byId.get(botId) ?? null,
       },
@@ -451,7 +536,7 @@ describe("Deliverable D.7 — Main / New / start_thread / coordinate_bots thread
       proposalRefusal: () => null,
       givesWay: () => null,
       modelName: (selection) => selection.model,
-      hint: () => ({ title: "", detail: "" }),
+      hint: () => ({ why: "", connect: "" }),
       sourceLevel: () => "ask",
       mayRaise: () => true,
       bridged: () => false,

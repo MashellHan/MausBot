@@ -36,16 +36,29 @@ export function builtInCallRequestedUrl(params: unknown): string | null {
   return null;
 }
 
-/** Whether a built-in browser tool call may change the active page URL (including back/forward/click redirects). */
+const BUILTIN_NAVIGATING_TOOLS: ReadonlySet<string> = new Set([
+  ...BUILTIN_URL_TOOLS,
+  "agent_browser_tabs",
+  "agent_browser_back",
+  "agent_browser_forward",
+  "agent_browser_reload",
+  "agent_browser_click",
+  "agent_browser_press",
+  "agent_browser_fill",
+  "agent_browser_type",
+  "agent_browser_select",
+  "agent_browser_check",
+  "agent_browser_uncheck",
+  "agent_browser_upload",
+  "agent_browser_dialog",
+  "agent_browser_wait",
+  "agent_browser_eval",
+]);
+
+/** Whether a built-in browser tool call may change the active page URL (including click/key/form/script redirects). */
 export function builtInCallMayNavigate(params: unknown): boolean {
   if (!isRecord(params) || typeof params.name !== "string") return false;
-  return (
-    BUILTIN_URL_TOOLS.has(params.name)
-    || params.name === "agent_browser_tabs"
-    || params.name === "agent_browser_back"
-    || params.name === "agent_browser_forward"
-    || params.name === "agent_browser_reload"
-  );
+  return BUILTIN_NAVIGATING_TOOLS.has(params.name);
 }
 
 const URL_IN_TEXT_RE = /\bhttps?:\/\/[^\s"'<>)\]]+/giu;
@@ -146,6 +159,7 @@ export interface LocalComputerRoutingGuardInput {
   browserEnabled: boolean;
   browserMounted: boolean;
   builtInBusy?: boolean;
+  requiresLogin?: boolean;
   explicitOverride?: "built-in" | "local" | null;
 }
 
@@ -164,6 +178,7 @@ export function localComputerRoutingRefusal(input: LocalComputerRoutingGuardInpu
     browserEnabled: input.browserEnabled,
     localAvailable: true,
     builtInBusy: input.builtInBusy,
+    requiresLogin: input.requiresLogin,
     explicitOverride: input.explicitOverride ?? null,
   });
 
@@ -191,15 +206,18 @@ export async function enforceBuiltInPostNavigationRouting(input: {
   localMounted: boolean;
   localAvailable?: boolean;
   explicitOverride?: "built-in" | "local" | null;
-  currentPageUrl?: () => string | null;
+  currentPageUrl?: () => string | null | Promise<string | null>;
   resetToBlank?: () => Promise<void>;
 }): Promise<unknown> {
   if (!hasActiveBrowserRouting(input.routing) || !builtInCallMayNavigate(input.params)) return input.result;
   if (isRecord(input.result) && input.result.isError === true) return input.result;
 
   const candidates = new Set<string>(extractResultUrls(input.result));
-  const liveUrl = input.currentPageUrl?.();
-  if (liveUrl) candidates.add(liveUrl);
+  // Only probe the live page URL when the tool result itself did not already report a URL (avoid extra RPC on every click).
+  if (candidates.size === 0 && input.currentPageUrl) {
+    const liveUrl = await Promise.resolve(input.currentPageUrl()).catch(() => null);
+    if (liveUrl) candidates.add(liveUrl);
+  }
 
   for (const finalUrl of candidates) {
     const refusal = builtInBrowserRoutingRefusal({
