@@ -25,7 +25,7 @@ function OverviewModel({ bot }: { bot: Bot }) {
   const [expanded, setExpanded] = useState(false);
   const selection = bot.modelSelection;
   const instance = state.instances.find((candidate) => candidate.instanceId === selection.instanceId);
-  const display = formatModelDisplay(instance, selection, { includeDefaultEffort: true });
+  const display = formatModelDisplay(instance, selection, { includeAgentType: true, includeDefaultEffort: true });
   const hasVariants = Boolean(
     instance?.capabilities?.modelVariants
     || instance?.models.options.find((candidate) => candidate.id === selection.model)?.variants?.length,
