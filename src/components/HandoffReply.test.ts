@@ -80,4 +80,19 @@ describe("HandoffChip", () => {
     expect(withFiles(sent)).not.toContain("data-handoff-files");
     expect(render({ ...sent, attachments: undefined })).not.toContain("data-handoff-files");
   });
+
+  it("places handoff result files inside the same reply card container for both single-line and multi-line replies", () => {
+    const report = { kind: "file" as const, path: "/data/attachments/1f0c.md", mime: "text/markdown", name: "report.md" };
+    const single = renderToStaticMarkup(createElement(HandoffChip, {
+      message: { ...row("result", "Summary ready."), attachments: [report] },
+      bots: [], title: "Open Mira", onClick: () => {}, threadId: "chief-main",
+    }));
+    expect(single).toMatch(/data-handoff-reply-card[^>]*>[\s\S]*Summary ready\.[\s\S]*data-handoff-files[\s\S]*report\.md/);
+
+    const multiLine = renderToStaticMarkup(createElement(HandoffChip, {
+      message: { ...row("result", "Summary ready.\n\nDetailed breakdown."), attachments: [report] },
+      bots: [], title: "Open Mira", onClick: () => {}, threadId: "chief-main",
+    }));
+    expect(multiLine).toMatch(/data-handoff-reply-card[^>]*>[\s\S]*<details[\s\S]*<\/details>[\s\S]*data-handoff-files[\s\S]*report\.md/);
+  });
 });
