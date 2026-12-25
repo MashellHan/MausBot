@@ -12,10 +12,10 @@ function nonAudioAttachments(message: Message) {
 }
 
 /** The files a hand-off passed to a teammate, or a teammate returned with its result. */
-function HandoffFiles({ message, threadId }: { message: Message; threadId?: string }) {
+function HandoffFiles({ message, threadId, inline = false }: { message: Message; threadId?: string; inline?: boolean }) {
   if (!threadId || !nonAudioAttachments(message).length) return null;
   return (
-    <div data-handoff-files className="max-w-[min(38rem,100%)]">
+    <div data-handoff-files className={cn("max-w-[min(38rem,100%)]", inline && "border-t border-hairline/35 px-3 py-2")}>
       <MessageAttachmentGallery text="" attachments={message.attachments} message={{ threadId, messageId: message.id }} beneath className="mt-0" />
     </div>
   );
@@ -80,22 +80,29 @@ function HandoffRequestRow({ message, threadId, children }: { message: Message; 
 export function HandoffReply({ message, threadId, children }: { message: Message; threadId?: string; children: ReactNode }) {
   const result = handoffResult(message);
   if (!result) return <HandoffRequestRow message={message} threadId={threadId}>{children}</HandoffRequestRow>;
-  const files = <HandoffFiles message={message} threadId={threadId} />;
+  const hasFiles = Boolean(threadId && nonAudioAttachments(message).length > 0);
+  const inlineFiles = hasFiles ? <HandoffFiles message={message} threadId={threadId} inline /> : null;
   return (
     <div className="flex flex-col items-start gap-1" data-handoff-reply={message.roomRequest?.id}>
       {children}
       {result.more === null
-        ? <p className={"max-w-[min(38rem,100%)] rounded-xl border border-hairline/40 bg-panel px-3 py-1.5 text-[13px] break-words text-ink-secondary"}>{result.preview}</p>
-        : (
-          <details className="group/reply w-fit max-w-full rounded-xl border border-hairline/40 bg-panel text-[13px] open:w-[min(38rem,100%)]">
-            <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-1.5 text-ink-secondary hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
-              <span className="min-w-0 max-w-[34rem] truncate">{result.preview}</span>
-              <ChevronRight size={13} className="ml-auto shrink-0 group-open/reply:rotate-90" aria-hidden="true" />
-            </summary>
-            <p className="max-h-80 overflow-auto border-t border-hairline/40 px-3 py-2 whitespace-pre-wrap break-words text-ink">{result.more}</p>
-          </details>
+        ? (
+          <div data-handoff-reply-card className="max-w-[min(38rem,100%)] rounded-xl border border-hairline/40 bg-panel text-[13px] text-ink-secondary">
+            <p className="px-3 py-1.5 break-words">{result.preview}</p>
+            {inlineFiles}
+          </div>
+        ) : (
+          <div data-handoff-reply-card className="w-fit max-w-full rounded-xl border border-hairline/40 bg-panel text-[13px] has-[>details[open]]:w-[min(38rem,100%)]">
+            <details className="group/reply w-full">
+              <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-1.5 text-ink-secondary hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+                <span className="min-w-0 max-w-[34rem] truncate">{result.preview}</span>
+                <ChevronRight size={13} className="ml-auto shrink-0 group-open/reply:rotate-90" aria-hidden="true" />
+              </summary>
+              <p className="max-h-80 overflow-auto border-t border-hairline/40 px-3 py-2 whitespace-pre-wrap break-words text-ink">{result.more}</p>
+            </details>
+            {inlineFiles}
+          </div>
         )}
-      {files}
     </div>
   );
 }
@@ -118,7 +125,7 @@ export function HandoffChip({ message, bots, title, onClick, threadId }: { messa
       >
         <BotAvatar bot={withBot ?? { name: comm.withName, color: comm.withColor }} state="happy" size={14} animated={false} />
         <span className="max-w-[480px] truncate">{message.tool.name}</span>
-        <ChevronRight size={12} aria-hidden="true" className="shrink-0 opacity-60 transition-opacity motion-reduce:transition-none group-hover/hint:opacity-100" />
+        <ChevronRight size={12} aria-hidden="true" className="shrink-0 opacity-60 transition-opacity motion-reduce:transition-none group-hover/hint:opacity-100 group-focus-within/hint:opacity-100 touch:opacity-100" />
       </button>
     </HandoffReply>
   );
