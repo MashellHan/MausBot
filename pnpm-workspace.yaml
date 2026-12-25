@@ -22,7 +22,15 @@ onlyBuiltDependencies:
 # Transitive packages whose parents still allow a release with a published advisory: mermaid allows an older dompurify,
 # rehype-katex/mermaid allow katex@^0.16, ajv an older fast-uri, and postcss/tailwindcss an older source-map-js. Force the patched releases.
 overrides:
-  dompurify: 3.5.0
+  # DOMPurify 3.4.x lets a sanitized string turn back into a live template expression when it is reparsed
+  # (GHSA on the SAFE_FOR_TEMPLATES bypass). mermaid allows ^3.3.3, so the patched release is forced here.
+  dompurify: 3.5.1
   fast-uri: 3.1.9
   katex: 0.19.1
   source-map-js: 1.2.4
+  # tar 8 returns a Promise from extract. node-gyp 12 expects a writable stream instead.
+  "@electron/rebuild>node-gyp": 13.2.0
+  tar: 8.1.9
+  # cross-spawn 7.0.x passes a Windows batch file's arguments to cmd.exe in a way that lets them inject a command.
+  # Every dependent asks for ^7.0.x, so the patched release is forced here.
+  cross-spawn: 7.1.2
