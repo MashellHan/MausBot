@@ -215,7 +215,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
     const planRenewal = planTokenRenewal(() => readCliVersion(catalogEnv));
     let planGeneration = 0;
     let planSigningOut = false;
-    let disposed = false;
+    let disposed = false; const closing = new AbortController();
     let planWarning: string | undefined;
     let models = plan ? { default: "", options: [] } : routed ? { default: routed.models[0], options: routed.models.map(id => ({ id, label: id, ...(config.endpoint ? { custom: true } : {}) })) } : STATIC_CODEX_MODELS;
     const refreshEndpoint = endpointCatalogRefresh(config.endpoint, catalogEnv.OPENMAUSBOT_CODEX_API_KEY, catalog => { if (!disposed) models = catalog; });
@@ -622,7 +622,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         });
 
       let stopping: Promise<boolean> | undefined;
-      const terminate = () => stopping ??= windowsCaptureSettled(child).then(() => killCliTree(child)).then((stopped) => {
+      const terminate = () => stopping ??= windowsCaptureSettled(child, closing.signal).then(() => killCliTree(child)).then((stopped) => {
         if (!stopped) stopping = undefined;
         return stopped;
       });
@@ -1626,7 +1626,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       },
     },
     dispose: async () => {
-      disposed = true;
+      disposed = true; closing.abort();
       planGeneration++;
       await authentication.dispose();
       await planAuth?.dispose();
