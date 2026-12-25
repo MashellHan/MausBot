@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 import type { ModelListProblem } from "../../../shared/model-selection.ts";
-import type { ModelCatalog } from "../../contracts.ts";
+import type { ModelCatalog, ModelVariantOption } from "../../contracts.ts";
 import {
   carryModelReadMarks, modelReadFailed, readStartupModelCacheEntry, setStartupModelCacheSource,
   startupModelCacheSource, unconfirmedModelCatalog, writeStartupModelCache,
@@ -23,6 +23,8 @@ export interface AcpModelCatalog {
   readonly unreadable: ModelListProblem | undefined;
   /** A read already under way is shared; a fresh one waits for a cached one under way, then reads again. */
   refresh(fresh?: boolean): Promise<void>;
+  /** Merges variants confirmed for one exact model into the live catalog and its startup cache. */
+  mergeVariants(model: string, variants: ModelVariantOption[]): boolean;
   /** When the read under way began, or else when the last read began: a config edited after it is not covered by it. */
   readonly readBeganAt: number | undefined;
 }
@@ -55,6 +57,7 @@ export function acpModelCatalog(input: {
   let models = input.startFromSaved ? saved?.catalog ?? input.fixed : input.fixed;
   // A previous run's checkedAt only lets the file stand in. This process confirms the ids when its own read returns them.
   let readFromEngine = false;
+  let confirmedAt: number | null = null;
   let accountModels: ReadonlySet<string> | null = saved?.checkedAt && startupModelCacheSource(saved.catalog) === source
     ? idsOf(saved.catalog) : null;
   let current: { fresh: boolean; beganAt: number; cache?: object; done: Promise<void> } | null = null;
@@ -70,12 +73,16 @@ export function acpModelCatalog(input: {
       const resolved = await resolve(fresh, prepared?.env);
       if (stale()) return;
       if (resolved.options.length) {
+        // A read whose effort lookups stopped early keeps the efforts an earlier read found, and is read again at the
+        // next start instead of standing for hours. Variants a targeted one-model read confirmed survive any read
+        // that never looked this model up (a large catalog skips per-model effort lookups without being "cut short");
+        // an explicit ladder, even an empty one, always replaces them, and a model no longer advertised still drops out.
         const interrupted = interruptedVariantReads(resolved);
-        models = interrupted && startupModelCacheSource(models) === source
-          ? withEarlierVariants(resolved, models, interrupted) : { ...resolved };
+        models = startupModelCacheSource(models) === source
+          ? withEarlierVariants(resolved, models) : { ...resolved };
         carryModelReadMarks(resolved, models);
         setStartupModelCacheSource(models, source);
-        if (interrupted) unconfirmedModelCatalog(models);
+        if (interrupted) unconfirmedModelCatalog(models); else confirmedAt = readStartedAt;
         readFromEngine = true;
         accountModels = idsOf(resolved);
         problem = undefined;
@@ -105,6 +112,22 @@ export function acpModelCatalog(input: {
     set accountModels(ids) { accountModels = ids; },
     get unconfirmed() { return Boolean(resolve) && (!readFromEngine || context?.superseded === true); },
     get unreadable() { return Boolean(resolve) && !readFromEngine && !context?.superseded ? problem : undefined; },
+    mergeVariants(model, variants) {
+      if (context?.superseded) return false;
+      const index = models.options.findIndex((option) => option.id === model);
+      if (index < 0) return false;
+      const current = models.options[index];
+      if (sameVariants(current.variants, variants)) return false;
+      const nextOption = { ...current, variants };
+      const next = { ...models, options: models.options.map((option, at) => at === index ? nextOption : option) };
+      carryModelReadMarks(models, next);
+      const currentSource = startupModelCacheSource(models);
+      if (currentSource) setStartupModelCacheSource(next, currentSource);
+      if (!readFromEngine) unconfirmedModelCatalog(next);
+      models = next;
+      try { writeStartupModelCache(instanceId, models, confirmedAt === null ? {} : { observedAt: confirmedAt }); } catch {}
+      return true;
+    },
     refresh(fresh = false) {
       const prepared = input.prepare?.();
       const cache = prepared?.context.cache;
@@ -114,6 +137,7 @@ export function acpModelCatalog(input: {
         lastBeganAt = undefined;
         models = input.fixed;
         accountModels = null;
+        confirmedAt = null;
         readFromEngine = false;
         problem = undefined;
       } else if (current?.cache !== cache) current = null;
@@ -130,17 +154,22 @@ export function acpModelCatalog(input: {
   };
 }
 
-function withEarlierVariants(catalog: ModelCatalog, earlier: ModelCatalog, interrupted: ReadonlySet<string>): ModelCatalog {
+function withEarlierVariants(catalog: ModelCatalog, earlier: ModelCatalog): ModelCatalog {
   const earlierOptions = new Map(earlier.options.map((option) => [option.id, option]));
   return {
     ...catalog,
     options: catalog.options.map((option) => {
-      if (!interrupted.has(option.id)) return option;
+      if (option.variants !== undefined) return option;
       const previous = earlierOptions.get(option.id);
-      if (!previous?.variants?.length || previous.provider !== option.provider) return option;
+      if (previous?.variants === undefined || previous.provider !== option.provider) return option;
       return { ...option, variants: previous.variants };
     }),
   };
+}
+
+function sameVariants(left: readonly ModelVariantOption[] | undefined, right: readonly ModelVariantOption[]): boolean {
+  return left !== undefined && left.length === right.length
+    && right.every((variant, index) => left[index]?.id === variant.id && left[index]?.label === variant.label);
 }
 
 function idsOf(catalog: ModelCatalog): ReadonlySet<string> {
