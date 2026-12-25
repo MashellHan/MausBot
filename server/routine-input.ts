@@ -1,7 +1,7 @@
 // A routine as a person, a bot or an import asked for it, checked and cleaned before RoutineManager keeps it.
 import { approvalModeFor, type ApprovalMode } from "../shared/approval-mode.ts";
 import { runsOnce } from "../shared/limit-reset.ts";
-import { cleanAttachments, cleanTimeoutMinutes } from "./routine-attachments.ts";
+import { cleanAttachments, cleanMaxAiRunsPerDay, cleanTimeoutMinutes } from "./routine-attachments.ts";
 import { routineComputer } from "./routine-computer.ts";
 import { cleanRoutineBots, routineBots, updatedRoutineBots } from "./routine-lanes.ts";
 import { routinePushLine } from "./routine-push-line.ts";
@@ -104,6 +104,7 @@ export function sanitizeInput(input: RoutineInput, after: number, _kept?: unknow
   if (runOn !== "maus" && runOn !== "cloud") throw new Error("Choose where this routine runs");
   const attachments = cleanAttachments(input.attachments);
   const timeoutMinutes = cleanTimeoutMinutes(input.timeoutMinutes);
+  const maxAiRunsPerDay = cleanMaxAiRunsPerDay(input.maxAiRunsPerDay);
   if (roomTarget && runOn === "cloud") {
     throw new Error("Room routines can only run on this computer");
   }
@@ -168,6 +169,7 @@ export function sanitizeInput(input: RoutineInput, after: number, _kept?: unknow
     schedule,
     durationMinutes: Math.min(240, Math.max(5, Math.round(Number(input.durationMinutes) || 30))),
     ...(timeoutMinutes === undefined ? {} : { timeoutMinutes }),
+    ...(maxAiRunsPerDay === undefined ? {} : { maxAiRunsPerDay }),
     attachments,
     ...(continuity ? { continuity: true } : {}),
     ...(sameConversation ? { sameConversation: true } : {}),

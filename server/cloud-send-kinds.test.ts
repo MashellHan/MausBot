@@ -229,3 +229,26 @@ describe("skill extras", () => {
     expect(readSkillLibraryIndex().weekly).toMatchObject({ description: "Weekly, shorter.", reviewState: "approved" });
   });
 });
+describe("daily AI usage during a move", () => {
+  it("carries grants without run history, retaining destination grants across retries", async () => {
+    const now = Date.now();
+    const here = routinesHeld([routine({ maxAiRunsPerDay: 5, checkRunTimes: [now - 20, now - 20] })]);
+    const sent = kindRecord(deps(HERE, { routines: () => here }), "routine", "r1")!;
+    expect(sent.record).toMatchObject({ maxAiRunsPerDay: 5, checkRunTimes: [now - 20, now - 20] });
+    const held = routinesHeld([routine({ checkRunTimes: [now - 10] })]);
+    const cloud = deps("/data", { routines: () => held });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect(await ask(cloud, "PUT", "", { v: 2, key: "routine:r1", dataDir: HERE, ...sent })).toMatchObject({ status: 200, body: { v: 2, ok: true } });
+      expect(held.routines[0]).toMatchObject({ maxAiRunsPerDay: 5, checkRunTimes: [now - 20, now - 20, now - 10] });
+    }
+  });
+
+  it("rejects an invalid cap before adoption", async () => {
+    const held = routinesHeld();
+    const cloud = deps("/data", { routines: () => held });
+    for (const maxAiRunsPerDay of [0, 1.5, 1441]) {
+      expect((await take(cloud, "routine:r1", routine({ maxAiRunsPerDay }))).status).toBe(400);
+    }
+    expect(held.routines).toHaveLength(0);
+  });
+});

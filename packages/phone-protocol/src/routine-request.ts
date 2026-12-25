@@ -55,6 +55,7 @@ export interface RoutineRequestDefinition {
   durationMinutes: number;
   /** Optional limit on a run, 5 to 1,440 minutes. Missing means the default limit on its work (ROUTINE_RUN_LIMIT_MINUTES). */
   timeoutMinutes?: number;
+  maxAiRunsPerDay?: number;
   /** Carry the previous run's report into the next run. */
   continuity?: boolean;
   /** Skip by default, or keep at most one scheduled run waiting. */
@@ -66,11 +67,12 @@ export interface RoutineRequestDefinition {
 }
 
 export type RoutineRequestChanges =
-  & Omit<Partial<RoutineRequestDefinition>, "schedule" | "timeoutMinutes">
+  & Omit<Partial<RoutineRequestDefinition>, "schedule" | "timeoutMinutes" | "maxAiRunsPerDay">
   & {
     schedule?: RoutineRequestScheduleChanges;
     /** `null` removes an existing safety cap. */
     timeoutMinutes?: number | null;
+    maxAiRunsPerDay?: number | null;
   };
 
 /** Another bot in the proposer's section that this proposal targets: a

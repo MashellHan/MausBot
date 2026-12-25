@@ -1,4 +1,4 @@
-import { routineForViewer, routineRunVisible, routineVisible, type VisibleSet } from "../bot-visibility.ts";
+import { hasHiddenRoutineBots, routineForViewer, routineRunVisible, routineVisible, type VisibleSet } from "../bot-visibility.ts";
 import type { createCloudRoutineAuthors } from "../cloud-lending.ts";
 import { CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY } from "../cloud-sharing.ts";
 import { standInAmong } from "../host/stand-in-guard.ts";
@@ -83,9 +83,13 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
     if (path === "/api/routines/wake" && method === "GET") {
       return json(res, 200, deps.moveFrozen() ? { hold: false } : routines.wakeHold());
     }
+    const routineById = (id: string) => routines.listRoutines().find((candidate) => candidate.id === id);
+    const readOnly = (routine: Routine | undefined) => routine && hasHiddenRoutineBots(routine, visible);
+    const refuseChange = () => json(res, 403, { error: "This routine is read-only." });
 
     let routineMatch = path.match(/^\/api\/routines\/([\w-]+)\/run$/);
     if (routineMatch && method === "POST") {
+      if (readOnly(routineById(routineMatch[1]!))) return refuseChange();
       const run = routines.runNow(routineMatch[1]!);
       if (run && (deps.cloudHome ? deps.cloudOwnerSession(auth) : deps.ownerOrAdmin(auth))) {
         if (deps.ownerStartedRoutineRuns.size >= 2_000) {
@@ -100,10 +104,11 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
     if (routineMatch && method === "PATCH") {
       const routineId = routineMatch[1]!;
       const body = await readBody(req);
-      const refused = routineBodyRefusal(body, routines.listRoutines().find((candidate) => candidate.id === routineId));
+      const before = routineById(routineId);
+      if (readOnly(before)) return refuseChange();
+      const refused = routineBodyRefusal(body, before);
       if (refused) return json(res, refused.status, { error: refused.error });
       const authors = deps.cloudRoutineAuthors ?? deps.phoneRoutineAuthors;
-      const before = authors ? routines.listRoutines().find((candidate) => candidate.id === routineId) : undefined;
       const wasOwners = Boolean(before && authors?.authored(before.id, before));
       const previous = deps.cloudRoutineAuthors?.writer(routineId);
       // Security invariant: a fingerprint mismatch means someone else changed what the routine runs; only the owner rewriting its instructions renews it.
@@ -126,6 +131,7 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
 
     if (routineMatch && method === "DELETE") {
       const routineId = routineMatch[1]!;
+      if (readOnly(routineById(routineId))) return refuseChange();
       const removed = routines.remove(routineId);
       if (removed) (deps.cloudRoutineAuthors ?? deps.phoneRoutineAuthors)?.remove(routineId);
       return removed ? json(res, 200, { ok: true }) : json(res, 404, { error: "no such routine" });
@@ -137,6 +143,10 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
 
     const runMatch = path.match(/^\/api\/routine-runs\/([\w-]+)\/(cancel|seen)$/);
     if (runMatch && method === "POST") {
+      if (runMatch[2] === "cancel") {
+        const saved = routines.listRuns().find((candidate) => candidate.id === runMatch[1]!);
+        if (saved && readOnly(routineById(saved.routineId))) return refuseChange();
+      }
       const run = runMatch[2] === "cancel"
         ? await routines.cancelRun(runMatch[1]!)
         : routines.markSeen(runMatch[1]!);

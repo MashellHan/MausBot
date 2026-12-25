@@ -116,8 +116,12 @@ export function createMoveKinds({ localJson, localBytes, localSend, entry, persi
     const held = await localJson(`/api/cloud-send/kind?key=${encodeURIComponent(row.key)}`);
     if (!record(held) || !("record" in held)) throw Object.assign(new Error("It could not be read on this computer."), { code: "local" });
     const sent = row.kind === "routine" && ctx.ownMove ? await routineDefinition(ctx, row, held) : held.record;
-    const answer = await ctx.session.call("PUT", "/api/cloud-send/kind", { v: 1, key: row.key, dataDir: held.dataDir, record: sent, ...(Array.isArray(held.runs) ? { runs: held.runs } : {}) });
+    // A v1 receiver silently drops the cap. Usage travels with local history even if Cloud owns the definition.
+    const policy = row.kind === "routine" && (sent.maxAiRunsPerDay !== undefined || held.record.checkRunTimes?.length);
+    const payload = row.kind === "routine" ? { ...sent, checkRunTimes: held.record.checkRunTimes } : sent;
+    const answer = await ctx.session.call("PUT", "/api/cloud-send/kind", { v: policy ? 2 : 1, key: row.key, dataDir: held.dataDir, record: payload, ...(Array.isArray(held.runs) ? { runs: held.runs } : {}) });
     if (!answer.ok) throw Object.assign(new Error(refusal(answer, "My Cloud could not take it.")), answer.status === 400 || answer.status === 403 || answer.body?.final === true ? { final: true } : {});
+    if (policy && (answer.body?.v !== 2 || answer.body.ok !== true)) throw new Error("My Cloud did not confirm the daily AI limit.");
     if (AUTOMATIONS.has(row.kind) && record(held.record)) {
       entry(ctx.origin).on[row.key] = row.kind === "call" ? held.record.nextRunAt !== null && held.record.nextRunAt !== undefined : held.record.enabled === true;
       persist();

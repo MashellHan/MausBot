@@ -41,6 +41,7 @@ export const routineToolDefinitionSchema = z.object({
   schedule: routineToolScheduleSchema,
   runOn: z.enum(["maus", "cloud"]).optional(),
   durationMinutes: z.number().optional(),
+  maxAiRunsPerDay: z.number().int().min(1).max(1_440).optional(),
   timeoutMinutes: z.number().nullable().optional(),
   continuity: z.boolean().optional(),
   sameConversation: z.boolean().optional(),
@@ -51,7 +52,7 @@ export const routineToolDefinitionSchema = z.object({
 export const routineToolChangesSchema = routineToolDefinitionSchema
   .omit({ timeoutMinutes: true })
   .partial()
-  .extend({ timeoutMinutes: z.number().nullable().optional() })
+  .extend({ maxAiRunsPerDay: z.number().int().min(1).max(1_440).nullable().optional(), timeoutMinutes: z.number().nullable().optional() })
   .strict()
   .refine(
   (changes) => Object.values(changes).some((value) => value !== undefined),
@@ -114,6 +115,7 @@ export const storedDefinitionSchema = z.object({
   schedule: storedScheduleSchema,
   runOn: z.enum(["maus", "cloud"]),
   durationMinutes: z.number().int().min(5).max(240),
+  maxAiRunsPerDay: z.number().int().min(1).max(1_440).optional(),
   timeoutMinutes: z.number().int().min(5).max(1_440).optional(),
   continuity: z.boolean().optional(),
   sameConversation: z.boolean().optional(),
@@ -125,6 +127,7 @@ export const storedChangesSchema = storedDefinitionSchema
   .partial()
   .extend({
     schedule: storedScheduleChangesSchema.optional(),
+    maxAiRunsPerDay: z.number().int().min(1).max(1_440).nullable().optional(),
     timeoutMinutes: z.number().int().min(5).max(1_440).nullable().optional(),
   })
   .strict()

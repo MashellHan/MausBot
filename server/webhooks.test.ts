@@ -220,6 +220,7 @@ describe("WebhookManager", () => {
     expect(h.queued[0]?.prompt).toContain("[USER-CONFIGURED WEBHOOK INSTRUCTIONS]");
     expect(h.queued[0]?.prompt).toContain("[UNTRUSTED WEBHOOK EVENT DATA]");
     expect(h.queued[0]?.prompt).toContain('"lead": "Ada"');
+    expect(h.queued[0]?.ownInstructions).toBe(true);
     expect(h.manager.list()[0]).toMatchObject({ lastRunId: "run-1", deliveryCount: 1 });
   });
 
@@ -586,6 +587,7 @@ describe("WebhookManager", () => {
     expect(h.queued[0]?.prompt).toContain("[AUTHENTICATED WEBHOOK TASK]");
     expect(h.queued[0]?.prompt).toContain("Check the failed checkout test");
     expect(h.queued[0]?.prompt).toContain("[UNTRUSTED WEBHOOK EVENT DATA]");
+    expect(h.queued[0]).not.toHaveProperty("ownInstructions");
   });
 
   it("captures the first real request for verification without starting a task", () => {
