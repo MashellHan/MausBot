@@ -18,6 +18,7 @@ export interface BusyIntakeDecisionInput {
   fromCall?: boolean;
   pendingComputerSelection: boolean;
   followUp?: FollowUp;
+  ownTurn?: boolean;
   chose?: Exclude<FollowUp, "steer">;
   isSoftRedirect: boolean;
   personPresent: boolean;
@@ -88,6 +89,7 @@ export interface BusyIntakeClassificationInput {
   pendingComputerSelection?: boolean;
   engineCanSteer?: boolean;
   followUp?: FollowUp;
+  ownTurn?: boolean;
   /** How many live delegated child assignments exist for this parent thread. Multiple children are never blindly broadcast to. */
   activeDelegationCount?: number;
   hasActiveDelegation?: boolean;
@@ -136,6 +138,7 @@ export function classifyBusyIntake(input: BusyIntakeClassificationInput): BusyIn
     pendingComputerSelection: input.pendingComputerSelection,
     engineCanSteer: input.engineCanSteer,
     followUp: input.followUp,
+    ownTurn: input.ownTurn,
   });
 
   if (input.followUp === "queue" || input.pendingComputerSelection) {
@@ -311,6 +314,7 @@ export interface EarlyFoldDecisionInput {
   fromCall?: boolean;
   pendingComputerSelection: boolean;
   followUp?: FollowUp;
+  ownTurn?: boolean;
   personPresent: boolean;
   ownerSender?: ResolvedSender;
   sender?: ResolvedSender;
