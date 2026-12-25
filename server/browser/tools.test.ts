@@ -28,7 +28,10 @@ describe("the tool list", () => {
 describe("old tool names", () => {
   it.each([
     ["agent_browser_get_url", {}, { name: "agent_browser_status", input: {}, as: "url" }],
+    ["agent_browser_get_url", { tab: "t2" }, { name: "agent_browser_status", input: { tab: "t2" }, as: "url" }],
+    ["agent_browser_get_url", { tab: "3" }, { name: "agent_browser_status", input: { tab: "t3" }, as: "url" }],
     ["agent_browser_get_title", {}, { name: "agent_browser_status", input: {}, as: "title" }],
+    ["agent_browser_get_title", { tab: "t2" }, { name: "agent_browser_status", input: { tab: "t2" }, as: "title" }],
     ["agent_browser_tools_profiles", {}, { name: "agent_browser_status", input: {} }],
     ["agent_browser_back", {}, { name: "agent_browser_navigate", input: { action: "back" } }],
     ["agent_browser_forward", {}, { name: "agent_browser_navigate", input: { action: "forward" } }],

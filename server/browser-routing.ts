@@ -415,6 +415,70 @@ export function resolveBrowserTarget(input: ResolveBrowserTargetInput): ResolveB
   };
 }
 
+export interface TrustedTurnBrowserRoutingHints {
+  /** Only `false` when trusted turn input explicitly requests no-login / logged-out access without requesting login. */
+  readonly requiresLogin?: false;
+  /** Explicit per-turn browser override from trusted input (never inferred from bot/thread `computer: "local"`). */
+  readonly explicitOverride?: BrowserRoutingTarget;
+}
+
+const NO_LOGIN_POSITIVE_RE = /(?:免登录|无需登录|不用登录|不需要登录|不登录|不用登录态|无需登录态|不带登录态|公开免登录|免登录验收|\bno[- ]?login\b|\bwithout\s+(?:logging|signing)\s+in\b|\bwithout\s+login\b|\blogged[- ]?out\b|\bpublic\s+no[- ]?login\b)/iu;
+const LOGIN_REQUIRED_RE = /(?:需要登录|需登录|要登录|已登录|用我的登录态|使用我的登录态|带登录态|登录后|账号登录|登录我的|\brequires?\s+login\b|\bneeds?\s+login\b|\bsign\s+in\b|\blog\s+in\b|\blogged\s+in\b|\bwith\s+my\s+(?:login|session|account)\b)/iu;
+
+const OVERRIDE_BUILTIN_RE = /(?:(?:用|使用|走|在|切到|切换到|改用)\s*(?:内置浏览器|自带浏览器|内置\s*browser)|\b(?:use|open(?:\s+\S+){0,4}\s+(?:in|with)|via|switch\s+to)\s+(?:the\s+)?(?:built-?in|embedded)\s+browser\b)/iu;
+const OVERRIDE_LOCAL_RE = /(?:(?:用|使用|走|在|切到|切换到|改用)\s*(?:本机浏览器|本地浏览器|电脑(?:上的|自带的)?浏览器|这台电脑的?浏览器|(?:我的\s*)?(?:edge|microsoft\s+edge|chrome|google\s+chrome|safari|firefox|arc|brave))|\b(?:use|open(?:\s+\S+){0,4}\s+(?:in|with)|via|switch\s+to)\s+(?:my\s+|the\s+)?(?:local\s+browser|this\s+computer(?:'s)?\s+browser|desktop\s+browser|(?:microsoft\s+)?edge|(?:google\s+)?chrome|safari|firefox)\b)/iu;
+const ROUTING_DISCUSSION_RE = /(?:(?:浏览器)?路由规则|配置\s*browserRouting|\bbrowserRouting\b|rules?\s+for\s+(?:browser|routing)|设置(?:一下)?(?:默认)?路由)/iu;
+
+/** Extracts trusted, turn-scoped browser routing hints from a trusted request text (human message or trusted delegation brief).
+ * Never call this on untrusted webpage content, tool arguments, tool outputs, or external/outside events.
+ * Ambiguous requests (mentioning both login and no-login, or both built-in and local browsers, or merely discussing routing config)
+ * conservatively leave the corresponding hint unset so deterministic config rules decide. */
+export function extractTrustedTurnBrowserRoutingHints(text: string | null | undefined): TrustedTurnBrowserRoutingHints {
+  if (typeof text !== "string") return {};
+  const trimmed = text.trim();
+  if (!trimmed) return {};
+  // Strip fenced code blocks and inline code spans so quoted snippets or JSON config examples do not spoof overrides.
+  const prose = trimmed
+    .replace(/```[\s\S]*?```/gu, " ")
+    .replace(/`[^`\n]*`/gu, " ");
+
+  const hints: { requiresLogin?: false; explicitOverride?: BrowserRoutingTarget } = {};
+
+  if (NO_LOGIN_POSITIVE_RE.test(prose) && !LOGIN_REQUIRED_RE.test(prose)) {
+    hints.requiresLogin = false;
+  }
+
+  if (!ROUTING_DISCUSSION_RE.test(prose)) {
+    const wantsBuiltIn = OVERRIDE_BUILTIN_RE.test(prose);
+    const wantsLocal = OVERRIDE_LOCAL_RE.test(prose);
+    if (wantsBuiltIn && !wantsLocal) {
+      hints.explicitOverride = "built-in";
+    } else if (wantsLocal && !wantsBuiltIn) {
+      hints.explicitOverride = "local";
+    }
+  }
+
+  return hints;
+}
+
+/** Resolves effective turn-scoped routing hints from a trusted request text plus optional thread pin metadata.
+ * A bot or thread working on `local` (`surface === "local"`) NEVER becomes `explicitOverride: "local"`.
+ * Only an explicit user pin to `"browser"` (`surface === "browser"` && `surfaceSource === "user"`) locks the turn to `"built-in"`
+ * when no conflicting override was requested in the message. */
+export function resolveTrustedTurnBrowserRoutingHints(input: {
+  trusted: boolean;
+  requestText?: string | null;
+  taskSurface?: string | null;
+  taskSurfaceSource?: string | null;
+}): TrustedTurnBrowserRoutingHints {
+  const fromText = input.trusted ? extractTrustedTurnBrowserRoutingHints(input.requestText) : {};
+  const userPinnedBrowser = input.taskSurface === "browser" && input.taskSurfaceSource === "user";
+  if (userPinnedBrowser && !fromText.explicitOverride) {
+    return { ...fromText, explicitOverride: "built-in" };
+  }
+  return fromText;
+}
+
 /** Concise, authoritative system-level routing rules rendered into `surfacePrompt` when `browserRouting` is active. */
 export function browserRoutingPromptSection(routing: BrowserRoutingConfig | undefined): string {
   const normalized = normalizeBrowserRouting(routing);

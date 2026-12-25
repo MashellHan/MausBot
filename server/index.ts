@@ -536,7 +536,8 @@ import type { PackageImportDeps } from "./package-import.ts";
 import { createPresetStore } from "./presets.ts"; import { createShareWiring } from "./host/share.ts";
 import { OrgLibrary } from "./org-library.ts";
 import { localComputerAllowed, newBotWorksOn, shouldMountLocalComputer, stickyLocalBlockedByApproval } from "./local-routing.ts";
-import { builtInBrowserRoutingRefusal, builtInCallRequestedUrl, enforceBuiltInPostNavigationRouting, extractResultUrls, localComputerRoutingRefusal } from "./browser-routing-guard.ts";
+import { builtInBrowserRoutingRefusal, builtInCallRequestedUrl, createBuiltInTabProber, decodeTargetUrlsQuery, enforceBuiltInPostNavigationRouting, localComputerRoutingRefusal } from "./browser-routing-guard.ts";
+import { resolveTrustedTurnBrowserRoutingHints, type TrustedTurnBrowserRoutingHints } from "./browser-routing.ts";
 import { CUA_DRIVER_VERSION, autoLocalVmAttachable, type ContainerComputerStatus } from "./container-computer.ts";
 import { startStoppedPodmanMachine } from "./podman-machine.ts";
 import { keepTransient, withinBudget, type AutoVmClaimSlot, type AutoVmClaimTable } from "./auto-vm-claims.ts";
@@ -1688,6 +1689,7 @@ const INTERNAL_CAPABILITY_ORPHAN_MS = 30 * 24 * 60 * 60_000;
 const internalCapabilities = new Map<string, InternalCapability>(); const lateToolResults = createLateToolResults();
 const activeInternalGenerationByThread = new Map<string, string>();
 const activeParallelGenerations = new Set<string>();
+const turnBrowserRoutingHints = new Map<string, TrustedTurnBrowserRoutingHints>();
 const turnCallSignals = createTurnCallSignals(internalCapabilityIsActive);
 const internalGenerationByProviderTurn = new ProviderTurnGenerationRegistry();
 const computerSelectionTurns = new Map<string, ComputerSelection<Parameters<typeof startTurn>[2], DirectTurnOutcome, Message, DataContext>>();
@@ -1787,6 +1789,7 @@ function revokeInternalCapabilityGeneration(threadId: string, generation: string
   for (const [token, capability] of internalCapabilities) if (publicRoomThreadId(capability.threadId) === canonical && capability.generation === generation) { if (capability.kind === "hooks") lateToolResults.generationRevoked(generation, { threadId: canonical, botId: capability.botId, token }); internalCapabilities.delete(token); }
   if (activeInternalGenerationByThread.get(canonical) === generation) activeInternalGenerationByThread.delete(canonical);
   activeParallelGenerations.delete(`${canonical}:${generation}`);
+  turnBrowserRoutingHints.delete(`${canonical}:${generation}`);
   internalGenerationByProviderTurn.deleteGeneration(canonical, generation);
   turnCallSignals.sweep();
 }
@@ -7668,6 +7671,11 @@ async function beginTurn(
   const continued = continuedOrigin(previousRequest, requestMessageId, opts?.cardContinuation);
   const requestOrigin = requestWorkOrigin({ trigger: opts?.automationSource, guest: guestConfined, event: outsideLineage.eventRun(threadId), handed: opts?.origin, continued,
     line: !continuation && requestMessageId === userMessage.id ? userMessage : undefined });
+  const trustedRoutingText = opts?.coordination
+    ? coordinator.node(opts.coordination.id)?.text
+    : opts?.cardContinuation
+      ? (requestOrigin.kind === "user" ? requestOrigin.request : undefined)
+      : resolvedImages.text;
   directRequestOwners.set(threadId, { generation: dispatchClaimId, dispatchedSelection: turnSelection, messageId: requestMessageId, reportAnchor: opts?.reportAnchor,
     gmailDrafts: opts?.coordination ? gmailDrafts.forNode(opts.coordination.id) :
       continuation && previousRequest && !previousRequest.stopped && (!requestMessageId || previousRequest.messageId === requestMessageId)
@@ -7685,6 +7693,12 @@ async function beginTurn(
   directTurnDispatchClaims.set(threadId, { id: dispatchClaimId, botId, threadId, phase: "setup", instanceId: instance.instanceId }); liveTurns.dispatchStarted(threadId);
   directTurnBots.set(threadId, bot);
   beginInternalCapabilityGeneration(threadId, dispatchClaimId);
+  turnBrowserRoutingHints.set(`${threadId}:${dispatchClaimId}`, resolveTrustedTurnBrowserRoutingHints({
+    trusted: requestOrigin.kind === "user" && !guestConfined && !outsideLineage.eventRun(threadId),
+    requestText: trustedRoutingText,
+    taskSurface: task.surface,
+    taskSurfaceSource: task.surfaceSource,
+  }));
   if (!opts?.coordination && !opts?.compactOnly && (!opts?.cardContinuation || opts.goalRunId || opts.ownRoot)) {
     const opener = handoffOpener({ botId: bot.id, threadId }, threadId);
     coordinator.beginTurn({ id: dispatchClaimId, address: { botId: bot.id, threadId }, brief: resolvedImages.text,
@@ -9928,6 +9942,16 @@ async function runClaimedGroupMemberTurn(
       ...(orchestration?.goalRunId ? { goalRunId: orchestration.goalRunId } : {}),
     });
   }
+  const roomRoutingOrigin = orchestration?.roomHandoffId
+    ? (coordinator.node(coordinator.node(orchestration.roomHandoffId)?.rootId ?? "")?.origin ?? OUTSIDE)
+    : operation?.personStarted === false ? OUTSIDE : requestWorkOrigin({ line: latestUser });
+  const roomRoutingText = orchestration?.roomHandoffId
+    ? coordinator.node(orchestration.roomHandoffId)?.text
+    : latestUser?.text;
+  turnBrowserRoutingHints.set(`${publicRoomThreadId(execThreadId)}:${internalGeneration}`, resolveTrustedTurnBrowserRoutingHints({
+    trusted: roomRoutingOrigin.kind === "user" && !roomGuestConfined && !outsideLineage.eventRun(threadId),
+    requestText: roomRoutingText,
+  }));
   // Latch a stall during setup so dispatch completes the turn instead of launching one the person was told was stopped.
   setupStallReason = undefined;
   unregisterSetupStall = roomStallCompletions.register(execThreadId, (cause) => { setupStallReason = stoppedTurnText(execThreadId, undefined, cause); });
@@ -13053,8 +13077,12 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         const hostClaim = autoVmClaims.get(internalCapability.threadId);
         const localMountedForTurn = turnComputerResources.get(internalCapability.threadId)?.resource === "computer:host" ||
           (hostClaim?.owner.generation === internalCapability.generation && hostClaim.label === "this computer");
+        const turnRoutingHints = turnBrowserRoutingHints.get(`${publicRoomThreadId(internalCapability.threadId)}:${internalCapability.generation}`);
         if (requestedUrl) {
-          const routedRefusal = builtInBrowserRoutingRefusal({ url: requestedUrl, routing: cfg.browserRouting, localMounted: localMountedForTurn });
+          const routedRefusal = builtInBrowserRoutingRefusal({
+            url: requestedUrl, routing: cfg.browserRouting, localMounted: localMountedForTurn,
+            requiresLogin: turnRoutingHints?.requiresLogin, explicitOverride: turnRoutingHints?.explicitOverride,
+          });
           if (routedRefusal) return json(res, 200, { result: { isError: true, content: [{ type: "text", text: routedRefusal }] } });
         }
         if (body.method === "tools/call" && params?.name === BROWSER_UPLOAD_TOOL) {
@@ -13081,12 +13109,19 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         requireActiveInternalCapability(); if (body.method === "tools/call" && !multiTab) browserSeats.used(internalCapability, browser.session);
         const result = body.method === "tools/call" ? await enforceBuiltInPostNavigationRouting({
           params, result: rawResult, routing: cfg.browserRouting, localMounted: localMountedForTurn,
-          currentPageUrl: async () => {
-            const probed = await browserRuntime.agentRpc(browser.session, browser.spec, "tools/call", { name: "agent_browser_get_url", arguments: {} }, undefined, callStepCtx).catch(() => null);
-            return extractResultUrls(probed)[0] ?? null;
+          requiresLogin: turnRoutingHints?.requiresLogin, explicitOverride: turnRoutingHints?.explicitOverride,
+          probeTabs: createBuiltInTabProber({
+            multiTab,
+            rpc: (name, args) => browserRuntime.agentRpc(browser.session, browser.spec, "tools/call", { name, arguments: args }, undefined, callStepCtx),
+          }),
+          resetToBlank: async (tab) => {
+            await browserRuntime.agentRpc(browser.session, browser.spec, "tools/call", {
+              name: "agent_browser_open",
+              arguments: { url: "about:blank", ...(tab ? { tab } : {}) },
+            }, undefined, callStepCtx);
           },
-          resetToBlank: async () => { await browserRuntime.agentRpc(browser.session, browser.spec, "tools/call", { name: "agent_browser_open", arguments: { url: "about:blank" } }, undefined, callStepCtx); },
         }) : rawResult;
+        requireActiveInternalCapability();
         if (body.method === "tools/call") browserViews.record(internalCapability, bot.id, bot.browserProfile, browser, result);
         return json(res, 200, { result });
       }
@@ -14394,12 +14429,16 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           const hostClaim = autoVmClaims.get(internalCapability.threadId);
           const isHostComputerTurn = turnComputerResources.get(internalCapability.threadId)?.resource === "computer:host" ||
             (hostClaim?.owner.generation === internalCapability.generation && hostClaim.label === "this computer");
+          const turnRoutingHints = turnBrowserRoutingHints.get(`${publicRoomThreadId(internalCapability.threadId)}:${internalCapability.generation}`);
           const routingSession = currentBrowserSession(bot.id, bot.browserProfile, teamHost.browserAudience(internalCapability.threadId));
           const routingRefusal = isHostComputerTurn ? localComputerRoutingRefusal({
+            targetUrls: decodeTargetUrlsQuery(url.searchParams),
             targetUrl: url.searchParams.get("targetUrl"), site: url.searchParams.get("site"), routing: cfg.browserRouting,
             computerOff: bot.computer === "off", browserEnabled: builtInBrowserEnabled(cfg) && bot.browser !== false,
             browserMounted: builtInBrowserEnabled(cfg) && bot.browser !== false && bot.computer !== "off",
             builtInBusy: Boolean(routingSession && browserRuntime.working(routingSession)),
+            requiresLogin: turnRoutingHints?.requiresLogin,
+            explicitOverride: turnRoutingHints?.explicitOverride,
           }) : null;
           if (routingRefusal) return json(res, 200, { held: true, helpOpen: false, blockedReason: routingRefusal });
           const abort = new AbortController();
