@@ -161,7 +161,7 @@ describe("configEntries", () => {
     expect(backup.current(undefined)).toEqual({ enabled: false });
     expect(backup.describe?.({ enabled: false })).toEqual({ change: "Turn off automatic recovery" });
     expect(backup.describe?.({ enabled: true, backup: { instanceId: "claude", model: "sonnet" } })).toEqual({
-      change: "Turn on automatic recovery: a bot whose engine fails before any work starts tries once more on claude / sonnet",
+      change: "Set claude / sonnet as the default backup for bots without their own backup list",
     });
     expect(backup.value.safeParse({ enabled: true, backup: { instanceId: "claude", model: "sonnet" } }).success).toBe(true);
     await backup.write({ enabled: false });
