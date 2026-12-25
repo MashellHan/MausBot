@@ -297,6 +297,7 @@ export interface DataContext {
   validateVegaLite: VegaLiteValidator;
   renderer: ChartRenderer;
   exportRoots: () => string[];
+  cwd?: string;
   signal: AbortSignal;
   connection: DataConnection;
   by: DataCard["by"];
