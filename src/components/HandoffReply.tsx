@@ -44,7 +44,7 @@ function HandoffRequestRow({ message, threadId, children }: { message: Message; 
             aria-expanded={expanded}
             aria-controls={detailsId}
             onClick={() => setExpanded((open) => !open)}
-            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-hairline/40 bg-panel px-2 py-0.5 text-[11px] text-ink-secondary transition-colors motion-reduce:transition-none hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
+            className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-ink-tertiary transition-colors motion-reduce:transition-none hover:bg-ink/[0.04] hover:text-ink-secondary focus-visible:outline-2 focus-visible:outline-focus"
           >
             <Paperclip size={11} aria-hidden="true" />
             <span className="max-w-[160px] truncate">{fileLabel}</span>
@@ -107,10 +107,18 @@ export function HandoffChip({ message, bots, title, onClick, threadId }: { messa
   const withBot = bots.find((bot) => bot.id === comm.withBotId);
   return (
     <HandoffReply message={message} threadId={threadId}>
-      <button type="button" onClick={onClick} title={title} className={cn("ui-pill", message.tool.ok === false && "text-danger")}>
-        <BotAvatar bot={withBot ?? { name: comm.withName, color: comm.withColor }} state="happy" size={16} animated={false} />
+      <button
+        type="button"
+        onClick={onClick}
+        title={title}
+        className={cn(
+          "group/hint inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md px-1 py-0.5 text-[12px] leading-5 text-ink-tertiary transition-colors motion-reduce:transition-none hover:bg-ink/[0.04] hover:text-ink-secondary focus-visible:outline-2 focus-visible:outline-focus",
+          message.tool.ok === false && "text-danger hover:text-danger",
+        )}
+      >
+        <BotAvatar bot={withBot ?? { name: comm.withName, color: comm.withColor }} state="happy" size={14} animated={false} />
         <span className="max-w-[480px] truncate">{message.tool.name}</span>
-        <ChevronRight size={13} />
+        <ChevronRight size={12} aria-hidden="true" className="shrink-0 opacity-60 transition-opacity motion-reduce:transition-none group-hover/hint:opacity-100" />
       </button>
     </HandoffReply>
   );

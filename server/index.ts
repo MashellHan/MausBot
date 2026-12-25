@@ -18,8 +18,8 @@ import { authorizeExternalRuntime, externalRuntimeIsActive, type ExternalRuntime
 import { z } from "zod";
 import { DEFAULT_REBUILD_BYTES } from "./context-rebuild.ts";
 import { claudeCompactionDisabled, createConversationCompaction } from "./host/conversation-compaction.ts"; import { createResumeCheck, createSessionHandoffs, latestCompaction, codexSessionRoute } from "./host/resume-check.ts";
-import { compactionReading } from "./context-budget.ts";
-import { autoCompactWindow } from "./drivers/claude.ts";
+import { compactionReading, knownContextWindow } from "./context-budget.ts";
+import { accountCompactWindow } from "./drivers/claude-account-window.ts";
 import { RoomContextTracker, roomCompactTokens, roomResetNote } from "./room-context.ts";
 import { createRoomTranscript, GROUP_CONTEXT_MESSAGES } from "./host/room-transcript.ts"; import { roomPostThread, titlePostThread } from "./host/room-post-thread.ts"; import { createRoomPlanStore } from "./room-plan-store.ts"; import { createInternalRoomPlanRoutes } from "./routes/room-plan.ts";
 import { createRoomSessions } from "./host/room-sessions.ts"; import { createRoomSetupEngines, createRoomSpeakers, type RoomSpeaker } from "./host/room-speaker.ts"; import { createSubagentMessages } from "./host/subagent-messages.ts";
@@ -118,7 +118,7 @@ import { createDataRoutes } from "./data/routes.ts";
 import { DataSheetRegistry } from "./data/sheet.ts";
 import { DataFailure } from "./data/types.ts";
 import { TeamComputers, teamComputerOwner, teamComputerPrompt, type TeamComputerRecord } from "./team-computers.ts";
-import { isEffortLevel, type CardAnswerer, type ResolvedSender, type SignInRequestCardData, type WireBot, type WireGroup, type WireTask } from "../shared/wire.ts";
+import { isEffortLevel, type CardAnswerer, type MessageOrigin, type ResolvedSender, type SignInRequestCardData, type WireBot, type WireGroup, type WireTask } from "../shared/wire.ts";
 import { modelEffortLevels } from "../shared/model-selection.ts";
 import { isPersistentQuestionCard, shouldSettleRequestCard } from "../shared/ask-question.ts";
 import { parseToolScope } from "../shared/tool-scope.ts";
@@ -319,7 +319,7 @@ import { createRoomHoldsHost, GuestDrivenTurns, ParallelRoomSlots, parallelRoomT
 import { markGroupThreadUnreadAfterTurn } from "./group-task-state.ts";
 import { createDelegatedLevel } from "./host/delegated-level.ts";
 import { createLiveApprovalMode, createRecipientApprovalLevel } from "./host/live-approval.ts";
-import { CONSENT_RULE, continuedOrigin, escapeNotes, labelledLine, OUTSIDE, OUTSIDE_EVENT, peerLineText, peerProvenanceNote, quoteInNote, reportNote, requestWorkOrigin, workOrigin, type WorkOrigin } from "./peer-provenance.ts"; import { PROVENANCE_PROMPT } from "./provenance-label.ts"; import { openRoomThread } from "./host/room-new-thread.ts"; import { createLivePageWake } from "./host/live-page-wake.ts"; import { createLineLabels } from "./host/line-labels.ts";
+import { CONSENT_RULE, continuedOrigin, escapeNotes, labelledLine, OUTSIDE, OUTSIDE_EVENT, peerLineText, peerProvenanceNote, quoteInNote, reportNote, requestWorkOrigin, workOrigin, type WorkOrigin } from "./peer-provenance.ts"; import { PROVENANCE_PROMPT } from "./provenance-label.ts"; import { openRoomThread } from "./host/room-new-thread.ts"; import { createLivePageWake } from "./host/live-page-wake.ts"; import { createLineLabels } from "./host/line-labels.ts"; import { inputOrigin } from "./message-origin.ts";
 import { decideRoomPost, emptyRoomPostBudget, lastHumanRoomMessageAt, type RoomPostAttempt, type RoomPostBudget } from "./room-post-budget.ts";
 import { messagePages, pageSize } from "./host/message-pages.ts"; import { SUGGESTION_MAX_AGE_MS } from "./host/suggested-selection.ts"; import { otherProviderSelection } from "./checker-model.ts"; import { checkWorkFile, createCheckWork } from "./host/check-work.ts";
 import { coordinateResultMessage, createAsksActingPerson, createTeammatePrompts } from "./host/teammate-prompts.ts"; import { createPersonalReach } from "./host/personal-reach.ts"; import { createMausBotOwnChat } from "./host/mausbot-own-chat.ts"; import { moveMemoryLayer } from "./memory-move.ts"; import { createTurnPlanTracker } from "./turn-plan-store.ts"; import { routerModePrompt } from "./router-mode-prompt.ts";
@@ -414,7 +414,7 @@ import { skillExport } from "./skill-export.ts";
 import { newBotDefaultsSchema } from "./new-bot-defaults.ts";
 import { createBotDefaultsRoutes } from "./routes/bot-defaults.ts";
 import { expandLearnTurnText, learnSource } from "./skill-learn.ts";
-import { connectedAppsForSetup, expandSetupTurnText, setupModeActive, setupSystemPrompt, type SetupConnectedApps } from "./setup-mode.ts"; import { forgetSetupPresser, setupPresser, setupTurnText, takeSetupRequest } from "./setup-request.ts"; import { setupSuggestionsFor } from "./setup-suggestions.ts"; import { createSetupRequestRoutes } from "./routes/setup-request.ts";
+import { connectedAppsForSetup, setupModeActive, setupSystemPrompt, type SetupConnectedApps } from "./setup-mode.ts"; import { forgetSetupPresser, setupPresser, setupTurnText, takeSetupRequest } from "./setup-request.ts"; import { setupSuggestionsFor } from "./setup-suggestions.ts"; import { createSetupRequestRoutes } from "./routes/setup-request.ts";
 import { isSkillSwitchAction, type SkillRequestCardData } from "../shared/skill-request.ts"; import { createSkillSwitchHost } from "./host/skill-switch-host.ts"; import { createTeammateSkillsHost } from "./host/teammate-skills-host.ts"; import { teammateLibrarySkill, turnTeammateLibrarySkill } from "./teammate-library-skill.ts"; import { liveTeammateSkillsMode } from "./config-switches-live.ts";
 import { createSkillBatchHost } from "./host/skill-batch-host.ts";
 import { checkSoulDrift } from "./bot-folder.ts";
@@ -486,7 +486,7 @@ import { screenFrameHash, screenPictureTool, screenSurfaceForTool, screenTouchin
 import { asSchedule, RoutineRequestService } from "./routine-requests.ts"; import { sendRoutineResolution } from "./host/routine-resolution.ts"; import { ownerSpokeOnly } from "./cloud-routine-level.ts"; import { routineRunCard, routineRunFallbackText } from "./routine-run-card.ts"; import { isScheduledRun } from "./routine-occurrences.ts";
 import { activeRoutinesContext } from "./active-routines-context.ts";
 import { createRefusedHandoffs } from "./host/refused-handoffs.ts"; import { createRefusedLending } from "./host/refused-lending.ts"; import { automationContextText, createAutomationReports, newestAutomationLines, routineRunNeedsReview, routineRunPushLine } from "./automation-reports.ts"; import { createAutomationDestinations } from "./automation-destinations.ts"; import { createTeamRoutines } from "./host/team-routines.ts"; import { botOwner } from "../shared/bot-owner.ts"; import { forgetMember } from "./bot-owners.ts"; import { createProactive } from "./host/proactive.ts"; import { createFirstHourHooks, startFirstHour, welcomeDonePatch } from "./host/first-hour-host.ts"; import { greetingMessage } from "./host/first-hour.ts"; import { READ_AND_DRAFT_PARTS, READ_AND_DRAFT_REFUSAL, READ_AND_DRAFT_TOOLS, recordsAnswer } from "./read-and-draft.ts"; import { createPresenceRoutes } from "./routes/presence.ts"; import { needsYouNow } from "./today.ts"; import { createTeamPresenceHost } from "./host/team-presence-host.ts";
-import { engineLabel, LimitResetClock, nearLimitNote } from "./limit-resets.ts"; import { loadPlanUsage, planAccountsFromInstances, planUsageFromEngines } from "./plan-usage.ts"; import { LimitFailovers, limitBackupAllowed } from "./limit-failover.ts"; import { createLimitResetRoutes, type LimitResetRouteDeps } from "./routes/limit-resets.ts"; import { continueAfterLimitEnabled, createContinueAfterLimit } from "./host/continue-after-limit.ts";
+import { engineLabel, LimitResetClock, nearLimitNote } from "./limit-resets.ts"; import { loadPlanUsage, planAccountsFromInstances, planUsageFromEngines } from "./plan-usage.ts"; import { PendingProviderChanges, createFailoverRestoreScheduler, LimitFailovers, limitBackupAllowed } from "./limit-failover.ts"; import { createLimitResetRoutes, type LimitResetRouteDeps } from "./routes/limit-resets.ts"; import { continueAfterLimitEnabled, createContinueAfterLimit } from "./host/continue-after-limit.ts";
 import { parseTriggerRequest, triggerTarget } from "./trigger-tools.ts"; import { WebhookRequestError, WebhookRequestService } from "./webhook-requests.ts"; import { createAppTriggerHost } from "./app-trigger-host.ts"; import { activeChatTurn, automationStatus, publicChatStatus } from "./chat-live-status.ts";
 import { appliesNow, directApply, skillImportApplies, UNDO_STALE, type DirectApply } from "./direct-apply.ts";
 import { createTeamMemoryRequests } from "./team-memory-requests.ts";
@@ -540,7 +540,6 @@ import { startStoppedPodmanMachine } from "./podman-machine.ts";
 import { keepTransient, withinBudget, type AutoVmClaimSlot, type AutoVmClaimTable } from "./auto-vm-claims.ts";
 import { CONTROL_ACT_WITHIN_MS, CONTROL_WAIT_MS, controlRefusal } from "./control-client.ts";
 import { computerFreeAfterText, computerParkedText, computerStoppedWaitingText, computerWaitingText, type ComputerHolder } from "./computer-wait.ts";
-import { modelContextWindow } from "./model-context-window.ts";
 import { browserIsThePlace, chosenPin, cloudPlaceRefusal, computerSelectionPrompt, computerSkippedNote, computerToolsRefusal, handoffUsesOwnCloud, isHandedWork, failedOnHostPath, openBrowserBeside, ownCloudStateWithin, parseSurface, pinSource, PlaceUnavailableError, placeUnavailable, resolveSurface, surfaceLabel, surfaceOfComputerKind, surfacePrompt, thisComputerSwitch, type ComputerWant, type PinnedSharedComputerTarget, type PlaceSource, type Surface } from "./surface.ts"; import { chatComputer, runCloudComputerOwner, runComputerPin, type RunCloudComputerDeps } from "./routine-computer.ts"; import type { RoutineComputer } from "../packages/phone-protocol/src/routines.ts";
 import { cloudRefusal, type PlaceRow } from "../shared/place-view.ts";
 import { cloudFailureOf, cloudLimitFields, cloudLimitText } from "./boat-limit.ts";
@@ -649,7 +648,7 @@ import { createTrustAnswers } from "./host/trust-answers.ts";
 import { createInternalThreadRoutes } from "./routes/internal-threads.ts";
 import { createBrowserEvidenceRoutes } from "./routes/browser-evidence.ts";
 import { createSignInCardRoutes } from "./routes/sign-in-cards.ts";
-import { createInternalChiefTeamRoutes } from "./routes/internal-chief-team.ts"; import { createInternalModelRoutes } from "./routes/internal-models.ts"; import { createOwnThreads } from "./host/own-threads.ts"; import { createEngineHints } from "./host/engine-hints.ts"; import { burstDefaultModel, burstProposalRefusal, createBurstHost } from "./host/burst-host.ts"; import { expandBurstTurnText } from "./burst/command.ts"; import { createBurstProposalRoutes, createBurstRoutes } from "./routes/burst.ts"; import { createCheckBacks } from "./host/check-backs.ts"; import { writeCheckBackLine } from "./host/check-back-host.ts"; import { checkBackRefusal, createCheckBackRoutes, createCheckBackToolRoutes } from "./routes/check-backs.ts"; import { createBotPendingRoutes } from "./routes/bot-pending.ts"; import { createHandoffStatus } from "./host/handoff-status.ts";
+import { createInternalChiefTeamRoutes } from "./routes/internal-chief-team.ts"; import { createInternalModelRoutes } from "./routes/internal-models.ts"; import { createOwnThreads } from "./host/own-threads.ts"; import { createEngineHints } from "./host/engine-hints.ts"; import { burstDefaultModel, burstProposalRefusal, createBurstHost } from "./host/burst-host.ts"; import { expandTurnCommand, isTurnCommand } from "./turn-commands.ts"; import { createBurstProposalRoutes, createBurstRoutes } from "./routes/burst.ts"; import { createCheckBacks } from "./host/check-backs.ts"; import { writeCheckBackLine } from "./host/check-back-host.ts"; import { checkBackRefusal, createCheckBackRoutes, createCheckBackToolRoutes } from "./routes/check-backs.ts"; import { createBotPendingRoutes } from "./routes/bot-pending.ts"; import { createHandoffStatus } from "./host/handoff-status.ts";
 import { createRoomHoldRoutes } from "./routes/room-holds.ts";
 import { checkedGroupResponder, createGroupRoutes } from "./routes/groups.ts";
 import { createChannelRoutes } from "./routes/channels.ts";
@@ -2426,7 +2425,7 @@ function clearDirectTurnDispatch(threadId: string, claimId: string): void {
   if (directTurnDispatchClaims.get(threadId)?.id === claimId) {
     directTurnDispatchClaims.delete(threadId);
       // A fast provider can settle before its dispatch ACK, so releasing the reservation must retry the final fence.
-    settleTrackedRequest(threadId);
+    settleTrackedRequest(threadId); scheduleFailoverRestore(0);
   }
 }
 
@@ -2439,7 +2438,7 @@ function cancelDirectTurnDispatch(botId: string, expectedThreadId?: string): Dir
   if (!claim || claim.botId !== botId) return null;
   const compacting = compactionControllers.get(threadId);
   if (compacting?.generation === claim.id) compacting.controller.abort(new DirectTurnSetupCancelled("context summarization stopped"));
-  directTurnDispatchClaims.delete(threadId);
+  directTurnDispatchClaims.delete(threadId); scheduleFailoverRestore(0);
   if (directTurnGenerationByThread.get(threadId) === claim.id) clearTurnDigestState(threadId);
   if (claim.phase === "dispatching") {
     markCancelledProviderHandshake(claim.threadId, `direct:${claim.id}`);
@@ -3503,7 +3502,7 @@ function handleDesktopTrustedApprovalMessage(raw: unknown): boolean {
     if (!checked.ok) { respond({ ok: false, error: checked.error }); return true; }
     try {
       store.switchTaskModel(botId, threadId as string, checked.selection, message.updateBotDefault, true,
-        hostedModels?.resetTask(target.modelSelection, checked.selection));
+        hostedModels?.resetTask(target.modelSelection, checked.selection), true); limitFailovers.forget(threadId as string);
       const fresh = { ...wireBot(store.bot(botId)!), approvalMode: approvalModeFor(store.bot(botId)!) };
       broadcast({ kind: "bot", bot: fresh });
       respond({ ok: true, bot: fresh });
@@ -4008,7 +4007,7 @@ const titleHandedThread = createHandedThreadTitle({ store, gate: threadTitleGate
       }
       for (const threadId of directThreadIds) {
         oneOnOneGoals.changed(threadId);
-        settleTrackedRequest(threadId);
+        settleTrackedRequest(threadId); scheduleFailoverRestore(0);
         const bot = store.botByThread(threadId);
         if (bot) botFrames.send(bot, threadId);
       }
@@ -4753,7 +4752,7 @@ function memberPayload(client: StreamView, payload: Record<string, unknown>, own
   payload = botOrders?.streamFrame(client, payload) ?? payload;
   const visible = visibleTo(client.viewer);
   if (client.viewer.kind === "all" && !visible.filtersThreads) return payload;
-  if (visible.everything) {
+  if (visible.everything && payload.kind !== "mcp.changed") {
     noteSeen(payload, client.seen);
     return payload;
   }
@@ -6757,6 +6756,7 @@ bus.subscribe((event: RuntimeEvent) => {
             drainQueuedSends();
           }
           settleTrackedRequest(event.threadId);
+          scheduleFailoverRestore(0);
         };
         const tokens = event.usage ?? lastReported;
         const routedModel = quickFallback.routedModel(event.threadId);
@@ -6775,7 +6775,7 @@ bus.subscribe((event: RuntimeEvent) => {
           cachedInput: tokens?.cachedInput,
           costUsd: event.cost ?? localEstimate,
           billing: registry.lastSnapshot(event.providerInstanceId ?? turnSelection.instanceId)?.billing,
-          context: { tokens: lastContext?.tokens, window: lastContext?.window ?? modelContextWindow(contextModel) },
+          context: { tokens: lastContext?.tokens, window: lastContext?.window ?? knownContextWindow(contextModel, registry.get(ranInstanceId)?.models) },
         });
         // A provider that omitted a context measurement must not reuse a stale reading from another model or a pre-compaction session.
         const measuredSelection = directTurnBots.get(event.threadId)?.modelSelection ?? selection;
@@ -7031,7 +7031,7 @@ const compactConversation = createConversationCompaction({
 
 const handoffs = createSessionHandoffs(store);
 const roomSessions = createRoomSessions({ settings: () => cfg.context, messagesFor: (threadId) => store.messagesFor(threadId) });
-const nativeCompactTokens = (instance: { driverKind: string; instanceId: string }, model: string | null | undefined) => instance.driverKind === "claudeAgent" ? Number(autoCompactWindow({ ...process.env, ...cfg.instances?.[instance.instanceId]?.environment }, model)) : undefined;
+const nativeCompactTokens = (instance: { driverKind: string; instanceId: string }, model: string | null | undefined) => instance.driverKind === "claudeAgent" ? Number(accountCompactWindow(cfg.instances?.[instance.instanceId], model)) : undefined;
 
 const loopingEngine = (threadId: string, bot = store.botByThread(threadId)) => bot ? runningTurnInstance(botForThread(bot.id, threadId), threadId)?.adapter : undefined;
 const pendingComputerSelection = (threadId: string) => Boolean(computerSelectionTurns.get(threadId)?.selected);
@@ -7202,7 +7202,7 @@ async function acceptDirectSend(
         let delivered: Awaited<ReturnType<typeof sendDirectSteer>> = null;
         const humanTrigger = trigger.kind === "user" || trigger.kind === "owner";
         const steerInput = extractTurnImages(text), carriesVideos = steerInput.videos.length > 0, carriesImages = steerInput.images.length > 0 || carriesVideos, steerTarget = handoffs.current(threadId), delegatedTargets = !app ? coordinator.outstandingDirect(threadId) : [];
-        const intakeClass = classifyBusyIntake({ text, carriesImages, engineCanSteerImages: !carriesVideos && engineSteersImages(instance), pendingComputerSelection: pendingComputerSelection(threadId), engineCanSteer: Boolean(instance?.adapter.capabilities.queueing && instance.adapter.steer), followUp, hasActiveDelegation: delegatedTargets.length > 0, activeDelegationCount: delegatedTargets.length, fromApp: Boolean(app), allowSoftRedirect: humanTrigger });
+        const intakeClass = classifyBusyIntake({ text, carriesImages, engineCanSteerImages: !carriesVideos && engineSteersImages(instance), pendingComputerSelection: pendingComputerSelection(threadId), engineCanSteer: Boolean(instance?.adapter.capabilities.queueing && instance.adapter.steer), followUp, ownTurn: instance?.adapter.capabilities.agentsMcp === true && isTurnCommand(text), hasActiveDelegation: delegatedTargets.length > 0, activeDelegationCount: delegatedTargets.length, fromApp: Boolean(app), allowSoftRedirect: humanTrigger });
         const activeTurnId = liveTurnByThread.get(threadId);
         if (intakeClass.allowDelegationForward && delegatedTargets.length > 0 && followUp !== "restart") {
           const sourceLevel = cloudGuestDriven(threadId) || botApiThread(threadId) ? "ask" : liveApprovalMode(currentAtStart, threadId, false);
@@ -7609,7 +7609,7 @@ async function beginTurn(
           text,
           replyToId: opts?.replyTo?.id,
           reaction: opts?.replyTo?.reactedWith,
-          sendId: opts?.sendId,
+          sendId: opts?.sendId, origin: inputOrigin({ via: opts?.via, relayed: opts?.relayed, peerAsk: opts?.peerAsk, fromApp: opts?.app?.fromApp, automationSource: opts?.automationSource, commsDepth, coordination: Boolean(opts?.coordination), automated }),
           ...(opts?.dataContext ? { dataContext: opts.dataContext } : {}), ...(opts?.app?.fromApp ? { fromApp: opts.app.fromApp } : {}), ...(opts?.app?.pointed ? { pointed: opts.app.pointed } : {}),
           peerAsk: opts?.peerAsk,
           sender: opts?.sender,
@@ -7774,9 +7774,8 @@ async function beginTurn(
       const skillCommandText = supportsWorkspaceFiles(instance.driverKind)
         ? skillsHost.expandSkillCommand(bot, threadId, providerText, instance, personLine ? activeMessages.filter((line) => skipTranscript.has(line.id)) : [], (personLine && !userMessage.relayed && !startedOutside(threadId)) || ["schedule", "manual", "startup"].includes(opts?.automationSource ?? ""), cloudGuestOpened(threadId) || botApiThread(threadId))
         : providerText;
-      const setupText = agentsMounted ? expandBurstTurnText(expandSetupTurnText(skillCommandText)) : skillCommandText;
       const userTurnText = (opts?.app?.context ?? "") + appMentionPrompt(opts?.apps) + (opts?.cardContinuation ? "" : routineRunNote(threadId, opts?.automationSource)) + labelledLine(personLine && !opts?.excludeMessageIds ? userMessage : {}, withReactionNotes(promptWithReply(
-        skillAuthoring ? expandLearnTurnText(setupText) : setupText,
+        agentsMounted ? expandTurnCommand(skillCommandText, personLine ? userMessage.text : undefined, skillAuthoring) : skillCommandText,
         opts?.replyTo,
         userNameFor(threadId),
       ), personLine ? activeMessages : [], skipTranscript, userNameFor(threadId)), lineLabels(threadId));
@@ -7789,7 +7788,7 @@ async function beginTurn(
         const { turnText: contextTurnText, resume, replayed } = buildTurnContext({
           text: userTurnText,
           transcript: replay.transcript,
-          rewound, fresh: fresh || contextReset || modelChanged, continuation: opts?.coordination?.resumed,
+          rewound, fresh: fresh || contextReset || modelChanged, folded: contextReset, continuation: opts?.coordination?.resumed,
           continuingAfterFold: contextReset && (opts?.cardContinuation === true || !text.trim()),
           externallyUpdated: Boolean(externalContextMarker) || (handedStale && (!modelChanged || Boolean(opts?.coordination?.resumed))),
           replaysNatively: replaysNatively(instance.driverKind),
@@ -8282,11 +8281,10 @@ async function beginTurn(
       const liveBot = store.bot(bot.id);
       const setupMode =
         agentsMounted &&
-        setupModeActive({
-          soul: liveBot?.soul ?? bot.soul,
-          description: liveBot?.description ?? bot.description,
-          text: providerText,
-        });
+        // A line that waited in the queue can have a quote or a label before its command, so its own words count too.
+        [providerText, personLine ? userMessage.text ?? "" : ""].some((text) => setupModeActive({
+          soul: liveBot?.soul ?? bot.soul, description: liveBot?.description ?? bot.description, text,
+        }));
       if (liveBot && instance.adapter.capabilities.dataMcp === true) {
         const data = dataIntegration(bot.id, { threadId, generation: dispatchClaimId });
         if (data) integrations.data = data;
@@ -8768,15 +8766,18 @@ async function stopBotForEmergencyApprovalDowngrade(botId: string): Promise<void
 }
 
 const engineName = (engine: string) => engineLabel(engine, registry.get(engine) ?? undefined);
-const limitClock = new LimitResetClock({ file: join(DATA_DIR, "limit-holds.json"), accounts: () => planAccountsFromInstances(instanceConfigs(cfg)), cli: planUsageFromEngines((id) => registry.get(id)), onChange: () => routines?.retimeLimitResets(),
-  waiting: () => Boolean(routines?.routineWhere((routine) => routine.enabled && routine.schedule.type === "limit_reset")) || limitFailovers.waiting(), onHoldReleased: (engine, heldUntil) => limitFailovers.recoverHold(engine, heldUntil) }); const limitTakeover = createLimitTakeover({ file: join(DATA_DIR, "limit-notices.json"), holdsFile: join(DATA_DIR, "limit-takeover-holds.json"), configs: () => instanceConfigs(cfg), context: selectionContext, blockedUntil: (engine, model) => limitClock.blockedUntil(engine, model), holdScope: (engine, model) => limitClock.holdScope(engine, model), resetAt: (engine, model) => limitClock.resetAt(engine, model), enabled: () => quotaSwitchEnabled(), where: CLOUD_HOME ? "on the Cloud" : "on this computer", signedOutNow: (id) => registry.knownSnapshot(id)?.authenticated === false, signedOutNoticed: () => registry.forgetSnapshots(), botsOn: (id) => store.bots.filter((bot) => !bot.hidden && bot.modelSelection.instanceId === id), engineName, engines: () => selectableInstances(registry.instances().map((engine) => ({ instanceId: engine.instanceId, driverKind: engine.driverKind, displayName: engine.displayName, enabled: engine.enabled, access: registry.access(engine.instanceId), models: engine.models, snapshot: registry.knownSnapshot(engine.instanceId) ?? { state: "unavailable" as const, reason: "not read yet" }, capabilities: engine.adapter.capabilities }))), chosen: (botId) => [...(store.bot(botId)?.fallback ?? []), ...(cfg.automaticRecovery?.backup ? [cfg.automaticRecovery.backup] : [])], signedOutChosen: (botId) => { const bot = store.bot(botId); return bot ? startupBackups(bot, cfg.automaticRecovery) : []; }, tell: (about, text) => notify(buildNoticeNotification(about, store.bot(about.id)?.threadId ?? "", text)), record: (failover) => { limitFailovers.record(failover); perf.noteFailover(failover.threadId, failover.why === "signed-out" ? "signed-out" : "limit"); }, released: (engine, model, until) => { limitFailovers.recoverHold(engine, until, model); } }); const signInResume = createSignInResumeHost({ dataDir: DATA_DIR, store, registry, takeover: limitTakeover, engineName, startTurn, replyTarget: resolveReplyTarget, startupRead: enginesRead, busy: (botId, threadId) => threadBusy(botId, threadId) || hasQueuedSteeredMessages(botId, threadId), atCapacity: (botId, threadId) => botAtThreadCapacity(botId, threadId), personWaiting: (threadId) => personWaits.waiting().some((wait) => wait.threadId === threadId) });
-const limitFailovers = new LimitFailovers({ file: join(DATA_DIR, "limit-failovers.json"), blockedUntil: (engine, model) => limitClock.blockedUntil(engine, model), signedOut: (engine) => limitTakeover.stillSignedOut(engine), modelHeld: (engine, model) => limitTakeover.modelHeld({ instanceId: engine, model }) !== null, engineName, roomSince: (engine, model, since) => limitClock.roomSince(engine, model, since), recheck: () => limitClock.recheck(),
+const scheduleFailoverRestore = createFailoverRestoreScheduler({ restoreReady: () => limitFailovers.restoreReady(), nextResetAt: () => limitFailovers.nextResetAt() });
+const limitClock = new LimitResetClock({ file: join(DATA_DIR, "limit-holds.json"), accounts: () => planAccountsFromInstances(instanceConfigs(cfg)), cli: planUsageFromEngines((id) => registry.get(id)), onChange: () => { routines?.retimeLimitResets(); scheduleFailoverRestore(0); },
+  waiting: () => Boolean(routines?.routineWhere((routine) => routine.enabled && routine.schedule.type === "limit_reset")) || limitFailovers.waiting(), onHoldReleased: (engine, heldUntil) => { limitFailovers.recoverHold(engine, heldUntil); scheduleFailoverRestore(0); } }); const limitTakeover = createLimitTakeover({ file: join(DATA_DIR, "limit-notices.json"), holdsFile: join(DATA_DIR, "limit-takeover-holds.json"), configs: () => instanceConfigs(cfg), context: selectionContext, blockedUntil: (engine, model) => limitClock.blockedUntil(engine, model), holdScope: (engine, model) => limitClock.holdScope(engine, model), resetAt: (engine, model) => limitClock.resetAt(engine, model), enabled: () => quotaSwitchEnabled(), where: CLOUD_HOME ? "on the Cloud" : "on this computer", signedOutNow: (id) => registry.knownSnapshot(id)?.authenticated === false, signedOutNoticed: () => registry.forgetSnapshots(), botsOn: (id) => store.bots.filter((bot) => !bot.hidden && bot.modelSelection.instanceId === id), engineName, engines: () => selectableInstances(registry.instances().map((engine) => ({ instanceId: engine.instanceId, driverKind: engine.driverKind, displayName: engine.displayName, enabled: engine.enabled, access: registry.access(engine.instanceId), models: engine.models, snapshot: registry.knownSnapshot(engine.instanceId) ?? { state: "unavailable" as const, reason: "not read yet" }, capabilities: engine.adapter.capabilities }))), chosen: (botId) => [...(store.bot(botId)?.fallback ?? []), ...(cfg.automaticRecovery?.backup ? [cfg.automaticRecovery.backup] : [])], signedOutChosen: (botId) => { const bot = store.bot(botId); return bot ? startupBackups(bot, cfg.automaticRecovery) : []; }, tell: (about, text) => notify(buildNoticeNotification(about, store.bot(about.id)?.threadId ?? "", text)), record: (failover) => { limitFailovers.record(failover); scheduleFailoverRestore(0); perf.noteFailover(failover.threadId, failover.why === "signed-out" ? "signed-out" : "limit"); }, released: (engine, model, until) => { limitFailovers.recoverHold(engine, until, model); scheduleFailoverRestore(0); } }); const signInResume = createSignInResumeHost({ dataDir: DATA_DIR, store, registry, takeover: limitTakeover, engineName, startTurn, replyTarget: resolveReplyTarget, startupRead: enginesRead, busy: (botId, threadId) => threadBusy(botId, threadId) || hasQueuedSteeredMessages(botId, threadId), atCapacity: (botId, threadId) => botAtThreadCapacity(botId, threadId), personWaiting: (threadId) => personWaits.waiting().some((wait) => wait.threadId === threadId) });
+const limitFailovers = new LimitFailovers({ file: join(DATA_DIR, "limit-failovers.json"), blockedUntil: (engine, model) => limitClock.blockedUntil(engine, model), signedOut: (engine) => limitTakeover.stillSignedOut(engine), modelHeld: (engine, model) => limitTakeover.modelHeld({ instanceId: engine, model }) !== null, modelHeldUntil: (engine, model) => limitTakeover.modelHeld({ instanceId: engine, model })?.until ?? null, engineName, roomSince: (engine, model, since) => limitClock.roomSince(engine, model, since), recheck: () => limitClock.recheck(),
   threadModel: (botId, threadId) => store.projectBotForTask(botId, threadId)?.modelSelection ?? null,
   note: (threadId, line, text) => store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name: `recovery: ${line}`, ok: true, ...(text ? { nameCode: text.key, nameParams: text.params } : {}) } }),
   switchBack: ({ botId, threadId, from, to }) => {
+    if (workspaceMaintenance.active || moveFreeze.frozen() || threadBusy(botId, threadId)) return false;
     const current = store.projectBotForTask(botId, threadId), checked = current ? checkedTaskModelSwitch(current, from, false, false, true) : null;
     return Boolean(checked?.ok && store.switchTaskModel(botId, threadId, checked.selection, false, false, { ...hostedModels?.resetTask(to, checked.selection), rewound: true }));
   } });
+scheduleFailoverRestore(0);
 const automationDestinations = createAutomationDestinations({ store, mainThread: botMainThread, runs: () => routines?.listRuns() ?? [],
   cloud: CLOUD_HOME ? { owner: CLOUD_OWNER_KEY!, opener: (id, routine) => (routine && teamRoutines.opener(routine)) || routineOpener(id), reportFromOthers: cloudReportFromOthers, opened: (threadId, person) => threadStarters.set(threadId, person) } : null });
 const routineModelChecks: RoutineModelChecks = { check: (raw) => checkedModelSelection(raw), bot: (botId) => store.bot(botId), engineSwitchNeedsAsk };
@@ -10750,7 +10751,7 @@ type StartGroupTurnOptions = {
   via?: "api";
   sender?: ResolvedSender;
   fromDevice?: string;
-  trigger?: UsageTrigger;
+  trigger?: UsageTrigger; origin?: MessageOrigin;
   /** Calendar calls and scheduled room goals: nobody typed this now. */
   scheduled?: true;
   queuedGroup?: ChannelQueueItem[];
@@ -10798,7 +10799,7 @@ function startGroupTurn(
         return before.filter((m) => m.kind === "text" && m.text && !narration.has(m.id)).slice(-GROUP_CONTEXT_MESSAGES);
       })()
     : [];
-  const queuedGroup = options.queuedGroup;
+  const queuedGroup = options.queuedGroup, lineOrigin = options.origin ?? (options.scheduled || options.goalRunId || options.routineRunId ? "routine" : undefined);
   const message = queuedGroup && queuedGroup.length > 0
     ? (() => {
         for (const item of queuedGroup.slice(0, -1)) {
@@ -10811,7 +10812,7 @@ function startGroupTurn(
             sendId: item.sendId,
             channelMode: item.mode,
             queueId: item.id,
-            via: item.via,
+            via: item.via, ...(lineOrigin ? { origin: lineOrigin } : {}),
             sender: item.sender, ...(item.fromDevice ? { fromDevice: item.fromDevice } : {}), ...(item.pointed ? { pointed: item.pointed.refs } : {}),
           });
         }
@@ -10825,7 +10826,7 @@ function startGroupTurn(
           sendId: last.sendId,
           channelMode: last.mode,
           queueId: last.id,
-          via: last.via,
+          via: last.via, ...(lineOrigin ? { origin: lineOrigin } : {}),
           sender: last.sender, ...(last.fromDevice ? { fromDevice: last.fromDevice } : {}), ...(last.pointed ? { pointed: last.pointed.refs } : {}), ...(last.widgetPress ? { widgetPress: last.widgetPress } : {}),
         });
       })()
@@ -10838,7 +10839,7 @@ function startGroupTurn(
         sendId,
         channelMode,
         queueId,
-        via: options.via,
+        via: options.via, ...(lineOrigin ? { origin: lineOrigin } : {}),
         sender: options.sender, ...(options.fromDevice ? { fromDevice: options.fromDevice } : {}), ...(options.pointed ? { pointed: options.pointed.refs } : {}), ...(options.widgetPress ? { widgetPress: options.widgetPress } : {}),
       });
   const titleText = extractTurnImages(text).text, titled = group.dm ? null : store.titleGroupTaskFromFirstMessage(group.id, titleText, threadId);
@@ -12104,7 +12105,7 @@ async function reloadProviders(before: Record<string, unknown>) {
 
 // Config writes replace the engines they change. Single-flight, so two settings requests cannot drop each other's changes.
 let providerConfigBusy = false;
-const providerInstancesChanging = new Set<string>();
+const providerInstancesChanging = new PendingProviderChanges(() => scheduleFailoverRestore(0));
 let mcpConfigBusy = false;
 
 const workspaceBackupAccess = {
@@ -12257,15 +12258,16 @@ ROUTES.push(createBotCreateRoutes({
   personaliseSetupCard: (bot) => setupSuggestions.personalise(bot.id), chiefChanged: (changed) => chiefRooms.moved(changed), departmentDefaults: (section) => readDepartmentDefaults(section),
 }), createTeamOwnerRoutes({ team: CLOUD_TEAM, people: teamOwners.people, store, presence: teamPresence.of, record: (auth, row) => appendAdminAction(DATA_DIR, { ...row, actor: decisionActorFor(auth) }), sees: (auth, botId) => visibleTo(viewerFor(auth)).bot(botId), publicBot,
   profileOf: (email) => teamHost.people.profile(personKey({ id: "", email })) }));
+const modelSwitched: typeof noTerminal.modelSwitched = (...args) => { limitFailovers.forget(args[1]); noTerminal.modelSwitched(...args); };
 ROUTES.push(createBotSettingsRoutes({
-  store, cfg, registry, commandAllowlist, commandAllowlistDrivers: COMMAND_ALLOWLIST_DRIVERS, modelSwitched: noTerminal.modelSwitched,
+  store, cfg, registry, commandAllowlist, commandAllowlistDrivers: COMMAND_ALLOWLIST_DRIVERS, modelSwitched,
   cloudHome: Boolean(CLOUD_HOME), cloudOwnerProfileFields: CLOUD_OWNER_PROFILE_FIELDS,
   hostedModels, supportsApprovalMode, directTurnBots, broadcast, notificationListed, wireBot, cloudOwnerSession, storedAvatarExists,
   requestedTaskBot, threadBusy, activeGroupTurnForBot, checkedModelSelection, engineSwitchNeedsAsk, readCursor,
   pendingOutbound: (threadId) => personalAppScope(threadId) ? outboundRequests.pending(threadId) : [], canManageCommandAllowlist, commandAllowlistResponse, cardAnswerRefusal, threadRead: teamMessages.seen, levelOf, personMarkThread: personRooms.personMarkThread,
 }));
 const botOrderRoutes = createBotOrderRoutes({ store, visibleFor: (auth) => visibleTo(viewerFor(auth)), ...(botOrders ? { own: { person: botOrders.personOf, order: botOrders, told: (person, botIds) => broadcast({ kind: "bots.order", botIds }, { person }) } } : {}) }); ROUTES.push(createGroupOrderRoutes({ store, visibleFor: (auth) => visibleTo(viewerFor(auth)) }), botOrderRoutes, createBotAccessRoutes({ team: CLOUD_TEAM, people: teamOwners.people, store, levelOf, wireBot, publicGroupState, broadcast, audienceChanged, record: (auth, row) => appendAdminAction(DATA_DIR, { ...row, actor: decisionActorFor(auth) }), shared: createShareNotice({ people: () => teamOwners.people?.list() ?? [], profileName: (email) => teamHost.people.profile(personKey({ id: "", email })).name, store: () => store, inbox: () => teamMessages.inbox }) }), createBotAccessBulkRoutes({ store, levelOf, wireBot, record: (auth, row) => appendAdminAction(DATA_DIR, { ...row, actor: decisionActorFor(auth) }) }), accessRequests.routes);
-const botPatchRoutes = createBotPatchRoutes({ turnBots: directTurnBots, modelSwitched: noTerminal.modelSwitched, threadLimitChanged: drainQueuedSends,
+const botPatchRoutes = createBotPatchRoutes({ turnBots: directTurnBots, modelSwitched, threadLimitChanged: drainQueuedSends,
   store, cfg, registry, sessions, browserRuntime, browserLive, memoryUpkeep, cacheKeepWarm, hostedModels, supportsApprovalMode,
   routines: () => routines, activeVpsThreads,
   hostedWorkspace: HOSTED_WORKSPACE, hostedFullAccessRefusal: HOSTED_FULL_ACCESS_REFUSAL, desktopManaged: DESKTOP_MANAGED, maxWorkspaceBots: MAX_WORKSPACE_BOTS,
@@ -12456,7 +12458,7 @@ const taskRoutes = createTaskRoutes({
   store, sideConversations,
   mayEditFolders: (auth, id) => (auth.kind !== "session" || sessions.isLive(auth.session.id)) &&
     (ownerOrAdmin(auth) || (Boolean(CLOUD_TEAM) && levelOf(auth, id) === "edit")),
-  threadRead: teamMessages.seen, modelSwitched: noTerminal.modelSwitched,
+  threadRead: teamMessages.seen, modelSwitched,
   cloudHome: Boolean(CLOUD_HOME),
   desktopManaged: DESKTOP_MANAGED,
   hostedWorkspace: HOSTED_WORKSPACE,
@@ -14437,7 +14439,7 @@ for (const row of chatFollowups()) {
         role: "user", kind: "text", text: row.payload.text, replyToId: row.payload.replyToId,
         sendId: row.payload.sendId, queueId: row.id, sender: row.payload.sender,
         ...(row.kind === "channel" ? { channelMode: row.payload.mode, via: row.payload.via, ...(row.payload.widgetPress ? { widgetPress: row.payload.widgetPress } : {}) } : {}),
-        ...(row.kind === "bot" ? { ...queuedPointed(row.payload), ...spokenLineFields(row.payload.via, row.payload.callId) } : {}),
+        ...(row.kind === "bot" ? { ...queuedPointed(row.payload), ...spokenLineFields(row.payload.via, row.payload.callId), ...(row.payload.peerAsk ? { peerAsk: row.payload.peerAsk, automated: true } : {}), ...(row.payload.fromApp ? { fromApp: row.payload.fromApp } : {}) } : {}),
       });
   const recoveredTask = row.kind !== "channel" ? store.taskByThread(row.ownerId, row.threadId) : undefined;
   const order = sinceFreshStart(store.activePath(row.threadId)).filter(isContextMessage).map((m) => m.id);
@@ -14484,7 +14486,7 @@ const listenAddress = listenHost(server); server.listen(PORT, listenAddress, asy
     if (companyShutdown) return;
   }
   // Only once every registry is initialized and the endpoint listens: earlier dispatch can hit uninitialized bindings.
-  moveFreeze.hold(() => { routines!.start(); botWaits.start(); checkBacks.start(); proactive.start(); }, () => { routines!.stop(); botWaits.stop(); checkBacks.stop(); proactive.stop(); });
+  moveFreeze.hold(() => { routines!.start(); botWaits.start(); checkBacks.start(); proactive.start(); scheduleFailoverRestore(0); }, () => { routines!.stop(); botWaits.stop(); checkBacks.stop(); proactive.stop(); });
   limitClock.start(); burst.recover(); handoffStatus.changed(); void restartRecoveryHost.reconcileOnBoot().catch((error) => console.warn("restart-recovery: reconcileOnBoot failed:", error));
   moveFreeze.hold(() => memoryUpkeep.start(), () => memoryUpkeep.stop());
   moveFreeze.hold(() => miniAppRoutes.autoUpdater.start(), () => miniAppRoutes.autoUpdater.stop());

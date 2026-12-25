@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { compactRawHandoffItems, describeRun, groupActivityRuns, groupTranscript, isRecoveryActivity, isToolStep, roomTurnFolds, statusActivity } from "./activity-runs";
+import { compactRawHandoffItems, describeRun, groupActivityRuns, groupTranscript, isRecoveryActivity, isToolStep, mergeTurnReplyFiles, roomTurnFolds, statusActivity } from "./activity-runs";
 import { setLocale } from "./i18n";
 import { toolStepLabel } from "./tool-step-label";
 import type { Message } from "@/state/store";
@@ -364,5 +364,49 @@ describe("groupTranscript", () => {
       "message",
       "message",
     ]);
+  });
+
+  it("merges same-turn attach_file lines (linked by sentInTurn) into the turn's text reply as one bundle", () => {
+    const fileRow = (id: string, name: string, at: number, sentInTurn = "turn-a"): Message => ({
+      id,
+      role: "bot",
+      kind: "text",
+      text: "",
+      at,
+      sentInTurn,
+      attachments: [{ kind: "file", path: `/store/${name}`, mime: "image/png", name }],
+    });
+    const f1 = fileRow("f1", "a.png", 1_000);
+    const t1 = step("attach_file", "turn-a", 1_100);
+    const f2 = fileRow("f2", "b.mp4", 1_200);
+    const t2 = step("update_plan", "turn-a", 1_300);
+    const answer = assistant("New version is live.", "turn-a", true, 2_000);
+    const otherTurnFile = fileRow("f3", "other.png", 3_000, "turn-b");
+    const otherReply = assistant("Different turn.", "turn-c", true, 3_500);
+
+    const merged = mergeTurnReplyFiles(groupTranscript([f1, t1, f2, t2, answer, otherTurnFile, otherReply]), false);
+    const summary = merged.map((item) => item.kind === "bundle"
+      ? `bundle:${item.message.id}[${item.fileMessages.map((m) => m.id).join(",")}]`
+      : item.kind === "message"
+        ? `msg:${item.message.id}`
+        : item.kind);
+    expect(summary).toEqual([
+      "turn",
+      `bundle:${answer.id}[f1,f2]`,
+      "msg:f3",
+      `msg:${otherReply.id}`,
+    ]);
+
+    // Does not merge files-only rows whose turn key is undefined across hidden tool steps, and preserves reacted file rows unbundled.
+    const noTurn1: Message = { id: "nt1", role: "bot", kind: "text", text: "", at: 5_000, attachments: [{ kind: "file", path: "/store/x.png", mime: "image/png", name: "x.png" }] };
+    const noTurnStep = step("update_plan", "turn-z", 5_100);
+    const noTurn2: Message = { id: "nt2", role: "bot", kind: "text", text: "", at: 5_200, attachments: [{ kind: "file", path: "/store/y.png", mime: "image/png", name: "y.png" }] };
+    const noTurnMerged = mergeTurnReplyFiles(groupTranscript([noTurn1, noTurnStep, noTurn2]), false);
+    expect(noTurnMerged.filter((item) => item.kind === "files")).toHaveLength(0);
+
+    const reactedFile: Message = { ...fileRow("rf1", "r.png", 6_000, "turn-r"), reactions: [{ emoji: "👍", by: "me" }] };
+    const reactedReply = assistant("Done.", "turn-r", true, 6_500);
+    const reactedMerged = mergeTurnReplyFiles(groupTranscript([reactedFile, reactedReply]), false);
+    expect(reactedMerged.map((item) => item.kind)).toEqual(["message", "message"]);
   });
 });

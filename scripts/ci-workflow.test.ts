@@ -366,6 +366,8 @@ describe("CI concurrency", () => {
     for (const path of named) expect(existsSync(new URL(`../${path}`, import.meta.url)), path).toBe(true);
     expect(named).toContain("src/locales/");
     expect(named).toContain("scripts/testing/file-size-ratchet.test.ts");
+    expect(named).toContain("scripts/testing/dependency-advisories.test.ts");
+    expect(named).toContain("scripts/testing/no-shell-spawn.test.ts");
     expect(steps.some((step) => step.run === "pnpm typecheck")).toBe(true);
     // The guards run here once: the shards leave out exactly these (SOURCE_GUARDS, OMB_VITEST_SKIP).
     expect(named).toEqual(SOURCE_GUARDS);
