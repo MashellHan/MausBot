@@ -27,8 +27,8 @@ export function shellRequest(command: unknown, cwd: unknown): { command: ReturnT
 }
 
 /** Whether a driver may answer a request itself with nobody looking; when false it must raise the request instead. */
-export function answersAlone(command: unknown): boolean {
-  return safetyFloorClears(floorCommandLine(command));
+export function answersAlone(command: unknown, cwd?: string): boolean {
+  return safetyFloorClears(floorCommandLine(command), cwd);
 }
 
 export function permissionLaunchCwd(cwd: string): string | undefined {
@@ -66,10 +66,11 @@ export function acpCarriesCommand(rawInput: unknown): boolean {
 
 /** answersAlone for an ACP request: every command it names, under either spelling, must clear the never-list, and a
  * command that cannot be read as a line never does. */
-export function acpAnswersAlone(rawInput: unknown): boolean {
+export function acpAnswersAlone(rawInput: unknown, launchCwd?: string): boolean {
+  const inputCwd = acpPermissionCommand(rawInput, launchCwd)?.cwd ?? launchCwd;
   return acpCommands(rawInput).every((command) => {
     const line = floorCommandLine(command);
-    return line === undefined ? typeof command === "string" : safetyFloorClears(line);
+    return line === undefined ? typeof command === "string" : safetyFloorClears(line, inputCwd);
   });
 }
 

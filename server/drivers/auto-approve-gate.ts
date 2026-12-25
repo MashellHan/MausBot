@@ -15,6 +15,8 @@ export interface AloneDecision {
   isQuestion?: boolean;
   /** The command the request names, read as the safety floor reads it. */
   command?: unknown;
+  /** The working directory the command runs in, when known. */
+  cwd?: string;
 }
 
 /**
@@ -25,7 +27,7 @@ export interface AloneDecision {
 export function mayAnswerAlone(input: AloneDecision): boolean {
   if (input.isQuestion) return false;
   if (input.approvalMode !== "full") return false;
-  return answersAlone(input.command);
+  return answersAlone(input.command, input.cwd);
 }
 
 /**
@@ -39,8 +41,9 @@ export function acpMayAnswerAlone(input: {
   approvalMode?: string;
   isQuestion: boolean;
   rawInput: unknown;
+  cwd?: string;
 }): boolean {
   if (input.isQuestion) return false;
   if (!input.agentSaysAlone && !(input.fullAuto && input.approvalMode === undefined)) return false;
-  return acpAnswersAlone(input.rawInput);
+  return acpAnswersAlone(input.rawInput, input.cwd);
 }

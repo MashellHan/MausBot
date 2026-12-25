@@ -97,5 +97,10 @@ describe("an ACP agent that answers its own permission requests", () => {
     expect(acpMayAnswerAlone({ agentSaysAlone: true, fullAuto: true, approvalMode: undefined, isQuestion: false, rawInput: { CommandLine: "rm -rf ~" } })).toBe(false);
     expect(acpMayAnswerAlone({ agentSaysAlone: true, fullAuto: true, approvalMode: undefined, isQuestion: false, rawInput: { command: "rm -rf ~" } })).toBe(false);
     expect(acpMayAnswerAlone({ agentSaysAlone: true, fullAuto: true, approvalMode: undefined, isQuestion: false, rawInput: { CommandLine: "echo hi" } })).toBe(true);
+    expect(acpMayAnswerAlone({ agentSaysAlone: true, fullAuto: true, approvalMode: undefined, isQuestion: false, rawInput: { command: "rm -rf *", cwd: "/" } })).toBe(false);
+    expect(acpMayAnswerAlone({ agentSaysAlone: true, fullAuto: true, approvalMode: undefined, isQuestion: false, rawInput: { CommandLine: "rm -rf *", Cwd: "/etc" } })).toBe(false);
+    expect(acpMayAnswerAlone({ agentSaysAlone: true, fullAuto: true, approvalMode: undefined, isQuestion: false, rawInput: { command: "rm -rf *", cwd: "/tmp/build" } })).toBe(true);
+    expect(mayAnswerAlone({ approvalMode: "full", command: "rm -rf *", cwd: "/" })).toBe(false);
+    expect(mayAnswerAlone({ approvalMode: "full", command: "rm -rf *", cwd: "/tmp/build" })).toBe(true);
   });
 });
