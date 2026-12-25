@@ -56,9 +56,9 @@ export function launchAfter(record, { version, now = Date.now }) {
 
 /**
  * @param {{
- *   updater: { installable(): { version: string } | null, install(): void },
+ *   updater: { installable(): { version: string } | null, install(holdUntil?: number): void },
  *   signals: { locked(): boolean, idleMs(): number, typedAt(): number, shown(): boolean, busy(): string | null,
- *     work(): Promise<string | null> },
+ *     work(): Promise<string | null>, hold?(): Promise<boolean | number>, release?(): Promise<unknown> },
  *   record: { read(): unknown, write(value: unknown): void },
  *   version: string,
  *   now?(): number,
@@ -69,7 +69,7 @@ export function launchAfter(record, { version, now = Date.now }) {
  * each a name or null.
  */
 export function createQuietInstall({ updater, signals, record, version, now = Date.now, log = () => {} }) {
-  let outOfSightSince = null, looking = null;
+  let outOfSightSince = null, looking = null, holding = false;
   const tries = (target) => {
     const was = parseRecord(record.read());
     return was?.to === target ? was.tries : 0;
@@ -102,9 +102,24 @@ export function createQuietInstall({ updater, signals, record, version, now = Da
       if (work) return false;
       const again = updater.installable();
       if (again?.version !== target.version || holds(again)) return false;
-      record.write({ v: 1, from: version, to: target.version, tries: tries(target.version) + 1, at: now(), window: signals.shown() });
-      log(`installing ${target.version} by itself at a quiet moment`);
-      updater.install();
+      const hold = signals.hold ? await signals.hold().catch(() => false) : true;
+      if (!hold) return false;
+      holding = Boolean(signals.hold);
+      try {
+        const current = updater.installable();
+        if (current?.version !== target.version || holds(current)) {
+          holding = false;
+          await signals.release?.().catch(() => {});
+          return false;
+        }
+        record.write({ v: 1, from: version, to: target.version, tries: tries(target.version) + 1, at: now(), window: signals.shown() });
+        log(`installing ${target.version} by itself at a quiet moment`);
+        updater.install(typeof hold === "number" ? hold : undefined);
+      } catch (error) {
+        holding = false;
+        await signals.release?.().catch(() => {});
+        throw error;
+      }
       return true;
     })().catch((error) => {
       log(`a quiet install did not start (${error?.message ?? error})`);
@@ -113,8 +128,15 @@ export function createQuietInstall({ updater, signals, record, version, now = Da
     return looking;
   }
 
+  function failed() {
+    if (!holding) return;
+    holding = false;
+    void signals.release?.().catch(() => {});
+  }
+
   return {
     look,
+    failed,
     /** This version still installs by itself at a quiet moment. */
     promises: (target) => typeof target === "string" && tries(target) < QUIET_TRIES,
   };

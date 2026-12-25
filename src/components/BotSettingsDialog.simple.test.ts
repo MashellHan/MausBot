@@ -990,10 +990,10 @@ describe("the Bot settings page", () => {
     };
     const modelValue = (selection: Bot["modelSelection"]) =>
       find(settingsPage(makeBot({ modelSelection: selection })), "data-panel-row", "model").props.value;
-    expect(modelValue({ instanceId: "antigravity", model: "gemini-4-neon" })).toBe("Raven · Gemini 4 Neon · Medium");
-    expect(modelValue({ instanceId: "opencode", model: "raven/gemini-4-neon", variant: "high" })).toBe("Raven · Gemini 4 Neon · High");
-    expect(modelValue({ instanceId: "pi", model: "raven/gemini-4-neon" })).toBe("Raven · Gemini 4 Neon · Medium");
-    expect(modelValue({ instanceId: "codex", model: "raven::gpt-6.3-astra", effort: "max" })).toBe("Raven · gpt-6.3-astra · Max");
+    expect(modelValue({ instanceId: "antigravity", model: "gemini-4-neon" })).toBe("Antigravity · Raven · Gemini 4 Neon · Medium");
+    expect(modelValue({ instanceId: "opencode", model: "raven/gemini-4-neon", variant: "high" })).toBe("OpenCode · Raven · Gemini 4 Neon · High");
+    expect(modelValue({ instanceId: "pi", model: "raven/gemini-4-neon" })).toBe("pi · Raven · Gemini 4 Neon · Medium");
+    expect(modelValue({ instanceId: "codex", model: "raven::gpt-6.3-astra", effort: "max" })).toBe("Codex · Raven · gpt-6.3-astra · Max");
   });
 
   it("opens each row's controls in a pop-up named for it, that never repeats its title inside, and closes it", () => {

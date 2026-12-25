@@ -73,6 +73,8 @@ export const ENGINE_FOLDERS: readonly EngineFolder[] = [
   { home: ".gemini", shared: ["oauth_creds.json", "google_accounts.json", "settings.json"], drivers: ["geminiAgent"] },
   { env: "PI_CODING_AGENT_DIR", home: ".pi/agent", shared: ["auth.json"], drivers: ["piAgent"] },
   { env: "FREEHAND_HOME", home: ".freehand", shared: ["auth.json", "config.json"], drivers: ["freehandAgent"] },
+  // Its token once `copilot login` ran on a server (copilot.ts, prepareCopilotLogin).
+  { env: "COPILOT_HOME", home: ".copilot", shared: ["config.json"], drivers: ["copilotAgent"] },
 ];
 
 /** Folder variables that move with HOME besides those above. */

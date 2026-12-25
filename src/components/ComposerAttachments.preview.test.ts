@@ -125,5 +125,79 @@ describe("composer image preview queue", () => {
       expect(document.body.querySelector('[role="dialog"]')).toBeNull();
       expect(document.activeElement).toBe(openButton);
     });
+
+    it("renders image card size/status and IMAGE badge on one row with an enlarged preview", async () => {
+      const onRemove = vi.fn();
+      const renderItems = async (items: Attachment[]) => {
+        await act(async () => {
+          root.render(createElement(ComposerAttachments, {
+            items,
+            onAdd: vi.fn(),
+            onRemove,
+            onChangeCitation: vi.fn(),
+            onDisplayInChatBox: vi.fn(),
+            notice: null,
+            onNotice: vi.fn(),
+            uploadImage: vi.fn(async () => null),
+            listenDrop: false,
+          }));
+        });
+      };
+
+      await renderItems([
+        { kind: "image", id: "img-sized", name: "photo.png", path: "/tmp/photo.png", size: 1_677_722, mime: "image/png" },
+        { kind: "image", id: "img-uploading", name: "camera.png", path: "", size: 0, mime: "image/png", previewUrl: "blob:up", uploading: true },
+        { kind: "image", id: "img-fallback", name: "very-long-screenshot-filename-without-size.png", path: "/tmp/fallback.png", size: 0, mime: "image/png" },
+        { kind: "file", id: "file-1", name: "report.pdf", path: "/tmp/report.pdf", size: 2048 },
+        { kind: "paste", id: "paste-1", text: "line 1\nline 2", size: 13, lines: 2 },
+      ]);
+
+      const imageChips = [...host.querySelectorAll<HTMLElement>('[data-composer-chip="image"]')];
+      expect(imageChips).toHaveLength(3);
+
+      // Sized image: enlarged 104px preview, single-row footer pairing size text with IMAGE badge.
+      const sizedChip = imageChips[0]!;
+      const previewBtn = sizedChip.querySelector<HTMLButtonElement>("[data-composer-image-preview]")!;
+      expect(previewBtn.className).toContain("h-[104px]");
+      expect(previewBtn.className).not.toContain("h-[76px]");
+      const previewImg = previewBtn.querySelector<HTMLImageElement>("img")!;
+      expect(previewImg.className).toContain("max-h-[104px]");
+      expect(previewImg.className).not.toContain("max-h-[76px]");
+
+      const footer = sizedChip.querySelector<HTMLElement>("[data-composer-chip-footer]")!;
+      const meta = footer.querySelector<HTMLElement>("[data-composer-chip-meta]")!;
+      const badge = footer.querySelector<HTMLElement>("[data-composer-chip-badge]")!;
+      expect(footer.className).toContain("flex");
+      expect(footer.className).toContain("items-center");
+      expect(footer.className).toContain("justify-between");
+      expect(meta.textContent).toBe("1.6 MB");
+      expect(meta.className).toContain("min-w-0");
+      expect(meta.className).toContain("truncate");
+      expect(badge.className).toContain("shrink-0");
+      expect(badge.textContent).toBe(t("composer.chip.image"));
+      expect(sizedChip.children).toHaveLength(3);
+
+      // Uploading image & zero-size filename fallback share the same single-row footer.
+      const uploadingMeta = imageChips[1]!.querySelector<HTMLElement>("[data-composer-chip-footer] [data-composer-chip-meta]")!;
+      expect(uploadingMeta.textContent).toBe(t("composer.chip.uploading"));
+      const fallbackMeta = imageChips[2]!.querySelector<HTMLElement>("[data-composer-chip-footer] [data-composer-chip-meta]")!;
+      expect(fallbackMeta.textContent).toBe("very-long-screenshot-filename-without-size.png");
+
+      // Clicking remove button still removes the chip without opening the preview.
+      const removeBtn = sizedChip.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.chip.removeFile")}"]`)!;
+      await act(async () => { removeBtn.click(); });
+      expect(onRemove).toHaveBeenCalledWith("img-sized");
+
+      // FILE and PASTED chips keep their badge-only footer and existing 76px body untouched.
+      const fileChip = host.querySelector<HTMLElement>('[data-composer-chip="file"]')!;
+      expect(fileChip.querySelector("[data-composer-chip-meta]")).toBeNull();
+      expect(fileChip.querySelector("[data-composer-chip-badge]")?.textContent).toBe(t("composer.chip.file"));
+      expect(fileChip.innerHTML).toContain("h-[76px]");
+
+      const pasteChip = host.querySelector<HTMLElement>('[data-composer-chip="pasted"]')!;
+      expect(pasteChip.querySelector("[data-composer-chip-meta]")).toBeNull();
+      expect(pasteChip.querySelector("[data-composer-chip-badge]")?.textContent).toBe(t("composer.chip.pasted"));
+      expect(pasteChip.innerHTML).toContain("h-[76px]");
+    });
   });
 });

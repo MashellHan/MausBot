@@ -255,13 +255,13 @@ describe("the phone header's ⋯", () => {
       bot: { ...bot, modelSelection: { instanceId: "antigravity", model: "gemini-4-neon" } },
       phoneHeader: true,
     })).items.find((item) => item.key === "model")!;
-    expect(agyRow.value).toBe("Raven · Gemini 4 Neon · Medium");
+    expect(agyRow.value).toBe("Antigravity · Raven · Gemini 4 Neon · Medium");
 
     const codexRow = menuOf(createElement(ChatMoreMenu, {
       bot: { ...bot, modelSelection: { instanceId: "codex", model: "raven::gpt-6.3-astra", effort: "xhigh" } },
       phoneHeader: true,
     })).items.find((item) => item.key === "model")!;
-    expect(codexRow.value).toBe("Raven · gpt-6.3-astra · X-High");
+    expect(codexRow.value).toBe("Codex · Raven · gpt-6.3-astra · X-High");
   });
 });
 

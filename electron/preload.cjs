@@ -143,7 +143,7 @@ if (typeof window !== "undefined") {
 }
 const REMOTE_SAFE = new Set(["platform", "app", "getCapabilities", "onCapabilitiesChanged", "applySkin", "setUnreadCount", "permStatus", "workspaces", "rail", "cloudAdd", "cloudPlan", "cloudSendPage", "placesTogether", "accountSheet", "desktopNotices", "desktopNotifications", "desktopAnalytics", "desktopLanguage", "updatesConsent", "windowControls", "onOpenAppSettings", "onMiniAppReload", "windowFrame", "softwareRendering", "appUpdate"]);
 /** My Cloud's own page once it is the person's home (main checks the sender again): it is this app's page then. */
-const HOME_PAGE = ["home", "onChatLink", "onPackageInstall", "exportDiagnostics", "openLogsFolder", "openAtLogin", "callActive"];
+const HOME_PAGE = ["home", "onChatLink", "onPackageInstall", "exportDiagnostics", "openLogsFolder", "openAtLogin", "callActive", "retryDelay"];
 function updaterOffered() {
   try { return ipcRenderer.sendSync("update:offered") === true; } catch { return false; }
 }
@@ -151,7 +151,7 @@ function tailnetSyncOffered() {
   try { return ipcRenderer.sendSync("tailnet-sync:offered") === true; } catch { return false; }
 }
 /** The self-hosted server chosen as home (main checks the sender again): its page is this app's too, for the app-level keys only. */
-const OWN_HOME_PAGE = ["exportDiagnostics", "openLogsFolder", "openAtLogin", "callActive"];
+const OWN_HOME_PAGE = ["exportDiagnostics", "openLogsFolder", "openAtLogin", "callActive", "retryDelay"];
 function ownHomeProbe() {
   try { return ipcRenderer.sendSync("own-home:page") === true; } catch { return false; }
 }
@@ -229,6 +229,7 @@ function hear(channel, take = (value) => value) {
 
 const bridge = {
   platform: process.platform,
+  retryDelay: (ms) => ipcRenderer.invoke("desktop:retry-delay", ms),
   /** Linux without a GPU (electron/linux-gpu.mjs): the page drops its backdrop blurs. */
   softwareRendering: process.argv.includes("--omb-software-rendering=1"),
   /** This app's version, and whether this page is this app's own (served by this computer, not a server from the Server menu). */
@@ -507,7 +508,6 @@ const bridge = {
   saveFile: (filePath) => invokeWithPlainError("desktop:save-file", filePath),
   revealInFolder: (filePath) => ipcRenderer.invoke("desktop:reveal-file", filePath),
   openFolder: (folderPath) => ipcRenderer.invoke("desktop:open-folder", folderPath),
-  openFileInApp: (filePath) => ipcRenderer.invoke("desktop:open-file", filePath),
   openHtmlInBrowser: (source, name) => invokeWithPlainError("desktop:open-html", source, name),
   openHtmlFile: (filePath) => ipcRenderer.invoke("desktop:open-html-file", filePath),
   // This app's own logs folder (server.log, desktop-crashes.log, updater.log); the page names no path.

@@ -1026,3 +1026,57 @@ describe("ApprovalCard MCP server changes", () => {
     expect(renderToStaticMarkup(createElement(ApprovalCard, { bot, message: turnOn("deny") }))).toContain("Cancelled");
   });
 });
+
+describe("ApprovalCard compact receipt alignment", () => {
+  it("aligns consecutive routine and skill receipts to the start of the transcript column instead of centering each line independently", () => {
+    const routineReceipt = (id: string, name: string): Message => ({
+      id,
+      role: "bot",
+      kind: "options",
+      at: 1,
+      card: {
+        title: name,
+        subtitle: "Weekdays at 09:00",
+        options: [],
+        answered: "allow",
+        autoApplied: true,
+        requestId: `req-${id}`,
+        tool: "manage_routine",
+        routineRequest: {
+          ...routineRequest,
+          appliedAt: 2,
+          operation: { action: "update", routineId: `rt-${id}`, expectedUpdatedAt: 1, changes: { name } },
+          undo: { name, before: { ...createRoutineOperation.routine, enabled: true } },
+        },
+      },
+    });
+    const skillReceipt: Message = {
+      id: "skill-1",
+      role: "bot",
+      kind: "options",
+      at: 2,
+      card: {
+        title: "Update skill",
+        subtitle: "digest",
+        options: [],
+        answered: "allow",
+        autoApplied: true,
+        requestId: "req-skill",
+        tool: "manage_skill",
+        skillRequest: { action: "update", name: "daily-digest", requestId: "req-skill", botId: "bot-1", threadId: "thread-1", createdAt: 1 } as never,
+      },
+    };
+    const render = (message: Message) => renderToStaticMarkup(createElement(StoreProvider, null, createElement(ApprovalCard, { message, compact: true })));
+    for (const markup of [render(routineReceipt("r1", "Morning check")), render(routineReceipt("r2", "A much longer weekly digest routine title")), render(skillReceipt)]) {
+      expect(markup).toContain("justify-start");
+      expect(markup).toContain("text-start");
+      expect(markup).toContain("max-w-[840px]");
+      expect(markup).not.toContain("justify-center");
+      expect(markup).not.toContain("text-center");
+    }
+    expect(render(routineReceipt("r1", "Morning check"))).toContain("Routine updated");
+    expect(render(routineReceipt("r1", "Morning check"))).toContain("Morning check");
+    expect(render(skillReceipt)).toContain("Skill updated");
+    expect(render(skillReceipt)).toContain("daily-digest");
+  });
+});

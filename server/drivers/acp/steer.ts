@@ -263,3 +263,31 @@ export async function deliverAcpImageSteer(
     return "refused";
   }
 }
+
+/** Tracks a deferred assistant-text boundary after a live-steered prompt answers while the same `messageId` may still stream tail chunks. */
+export class SteerTextBoundary {
+  private afterMessageId: string | null = null;
+
+  /** Arms a deferred flush for a non-empty `messageId`; returns false when no `messageId` exists so the caller flushes immediately. */
+  arm(messageId: string | null): boolean {
+    if (!messageId) {
+      this.afterMessageId = null;
+      return false;
+    }
+    this.afterMessageId = messageId;
+    return true;
+  }
+
+  /** True when armed and the next `agent_message_chunk` belongs to a different (or unkeyed) message. */
+  shouldFlushForMessageChunk(messageId: string | null): boolean {
+    return this.afterMessageId !== null && (!messageId || messageId !== this.afterMessageId);
+  }
+
+  isArmed(): boolean {
+    return this.afterMessageId !== null;
+  }
+
+  clear(): void {
+    this.afterMessageId = null;
+  }
+}

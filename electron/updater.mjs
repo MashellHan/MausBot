@@ -288,6 +288,7 @@ export function registerUpdaterIpc({ pageAllowed: allowed, serverPage = () => nu
   }));
 }
 
+
 // macOS keeps the process (and updater) alive after its window closes, so each new window is retargeted here.
 export function attachUpdaterWindow(mainWindow) {
   win = mainWindow;

@@ -152,6 +152,7 @@ class Scroller {
 
 /** The mounted rows, each `heightOf` tall (ROW unless a test says otherwise), laid out from the scroller's top. */
 const transcriptOf = (shown: readonly Row[]) => ({
+  ownerDocument: { getSelection: () => null },
   querySelectorAll: () => {
     let below = 0;
     return shown.map((row) => {
@@ -785,6 +786,20 @@ describe("a long conversation read from its end to its start and back", () => {
     expect(view.current.windowedMessages).toHaveLength(120);
   });
 
+  it("does not undo Show later when the top sentinel is still nearby", () => {
+    heightOf = () => 4;
+    store.state.focusMessage = { threadId: "thread", messageId: "m300", nonce: 1, consumed: false };
+    const view = mount({ messages: rows(600) });
+    for (let drawn = view.current.windowedMessages.length; drawn < TRANSCRIPT_WINDOW_MAX; drawn += TRANSCRIPT_WINDOW_STEP) {
+      view.act(() => view.current.showEarlier());
+    }
+    scroller.scrollTop = scroller.bottom;
+    const before = view.current.laterCount;
+    view.act(() => view.current.showLater());
+    view.act(() => intersections.at(-1)!([{ isIntersecting: true }]));
+    expect(view.current.laterCount).toBe(before - TRANSCRIPT_WINDOW_STEP);
+  });
+
   it("keeps stepping up when the top sentinel reports between a step's commit and the observer's next subscription", () => {
     const view = mount({ messages: rows(600) });
     view.act(() => view.current.scrollHandlers.onWheel({ deltaY: -40 } as never));
@@ -1126,6 +1141,28 @@ describe("a switch draws the newest rows first", () => {
     store.state.focusMessage = { threadId: "third", messageId: "m900", nonce: 7, consumed: false };
     view.rerender({ threadId: "third", messages: rows(80, 900) });
     expect(view.current.drawFrom).toBeUndefined();
+  });
+
+  it("caps a fresh mount to FIRST_FRAME_ROWS and expands after paint, while skipping capping on focus jumps", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.stubGlobal("document", { addEventListener: () => {}, removeEventListener: () => {}, getSelection: () => null });
+    try {
+      const fresh = mount({ messages: rows(80) });
+      expect(fresh.current.drawFrom).toBe("m60");
+      fresh.act(() => {});
+      vi.advanceTimersByTime(0);
+      fresh.rerender({});
+      expect(fresh.current.drawFrom).toBeUndefined();
+
+      fresh.unmount();
+      react.runtime.slots = [];
+      scroller = new Scroller();
+      store.state.focusMessage = { threadId: "thread", messageId: "m10", nonce: 9, consumed: false };
+      const jumped = mount({ messages: rows(80) });
+      expect(jumped.current.drawFrom).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

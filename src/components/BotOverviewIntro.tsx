@@ -10,7 +10,9 @@ import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { usePageVisible } from "@/lib/page-visible";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { api, useStore, type Bot } from "@/state/store";
+import { localizedTaskTitle } from "@/lib/task-title";
 import { BotAvatar } from "./Avatar";
+import { attentionJump, attentionRowStatus, botElsewhereActivityTasks } from "./SidebarBotActivity";
 import { useMarkBotRead } from "./use-mark-bot-read";
 import { ModelPicker } from "./ModelPicker";
 import { formatModelDisplay } from "@/lib/model-display";
@@ -25,7 +27,7 @@ function OverviewModel({ bot }: { bot: Bot }) {
   const [expanded, setExpanded] = useState(false);
   const selection = bot.modelSelection;
   const instance = state.instances.find((candidate) => candidate.instanceId === selection.instanceId);
-  const display = formatModelDisplay(instance, selection, { includeDefaultEffort: true });
+  const display = formatModelDisplay(instance, selection, { includeAgentType: true, includeDefaultEffort: true });
   const hasVariants = Boolean(
     instance?.capabilities?.modelVariants
     || instance?.models.options.find((candidate) => candidate.id === selection.model)?.variants?.length,
@@ -73,9 +75,10 @@ export function BotOverviewIntro({ bot, routines, runs, defaultRunOn, onOpenApps
   onOpenApps: (id?: string) => void;
   onOpenThreads?: () => void;
 }) {
-  const { dispatch } = useStore();
+  const { state, dispatch } = useStore();
   const owner = useOwnerOrAdmin();
   const unreadCount = botVisibleUnreadCount(bot);
+  const elsewhereTasks = botElsewhereActivityTasks(bot, state.pendingQueued ?? {});
   const { markAllRead, reading, readError, hasUnread } = useMarkBotRead(bot, dispatch);
   const advanced = useAdvancedMode();
   const nativeGuard = miniAppNativeFrameGuard();
@@ -123,12 +126,20 @@ export function BotOverviewIntro({ bot, routines, runs, defaultRunOn, onOpenApps
       <BotAvatar bot={bot} size={52} state="happy" animated={false} />
       <h1 className="min-w-0 truncate text-[19px] font-semibold leading-7 text-ink" title={bot.name}>{bot.name}</h1>
     </header>
-    {(unreadCount > 0 || reading || readError) && (
-      <div data-overview-unread className="space-y-1.5 rounded-xl border border-hairline/60 bg-card px-3 py-2.5">
+    {(elsewhereTasks.length > 0 || unreadCount > 0 || reading || readError) && (
+      <div
+        data-overview-activity
+        data-overview-unread={unreadCount > 0 || reading || readError ? "" : undefined}
+        className="space-y-2 rounded-xl border border-hairline/60 bg-card px-3 py-2.5"
+      >
         <div className="flex flex-wrap items-center gap-2">
           <span className="size-2 shrink-0 rounded-full bg-accent" aria-hidden="true" />
           <span className="min-w-0 flex-1 text-[13px] font-medium text-ink">
-            {unreadCount > 0 ? `${t("task.unreadMany")} (${unreadCount})` : t("sidebar.bot.markingAllRead")}
+            {unreadCount > 0
+              ? `${t("task.unreadMany")} (${unreadCount})`
+              : reading
+                ? t("sidebar.bot.markingAllRead")
+                : t("task.otherActivity", { count: elsewhereTasks.length })}
           </span>
           {onOpenThreads && (
             <button
@@ -153,6 +164,29 @@ export function BotOverviewIntro({ bot, routines, runs, defaultRunOn, onOpenApps
             </button>
           )}
         </div>
+        {elsewhereTasks.length > 0 && (
+          <div className="space-y-0.5 border-t border-hairline/40 pt-1.5" data-overview-activity-list>
+            {elsewhereTasks.slice(0, 5).map((task) => {
+              const status = attentionRowStatus(task);
+              const StatusIcon = status.Icon;
+              const title = localizedTaskTitle(task.title);
+              return (
+                <button
+                  key={task.threadId}
+                  type="button"
+                  data-overview-activity-thread={task.threadId}
+                  onClick={() => attentionJump(dispatch, { kind: "bot", botId: bot.id, botName: bot.name, task })}
+                  className="flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-inset focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  <StatusIcon size={13} aria-hidden="true" className={cn("shrink-0 text-ink-secondary", status.colorClass)} />
+                  <span dir="auto" className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-ink" title={title}>{title}</span>
+                  <span className="shrink-0 text-[11px] text-ink-secondary">{status.label}</span>
+                  <ChevronRight size={13} aria-hidden="true" className="shrink-0 text-ink-tertiary rtl:-scale-x-100" />
+                </button>
+              );
+            })}
+          </div>
+        )}
         {readError && <p role="alert" className="text-[12px] text-danger">{readError}</p>}
       </div>
     )}
