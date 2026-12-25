@@ -323,5 +323,45 @@ describe("GET /api/threads/:id/export", () => {
       body: JSON.stringify({ attachmentIndex: 0 }),
     });
     expect(userRes.status).toBe(403);
+
+    const videoPath = join(ATTACHMENTS_DIR, "handoff-cruise.mp4");
+    writeFileSync(videoPath, "MP4-DATA");
+    const handoffMsg = store.appendMessage(bot.threadId, {
+      role: "bot",
+      kind: "activity",
+      tool: { name: "#Subtask replied", ok: true, output: "Attached demo video." },
+      attachments: [{ kind: "file", path: videoPath, name: "万龙-模拟巡航.mp4", mime: "video/mp4" }],
+    });
+    const mediaLinkRes = await fetch(`${base}/api/threads/${bot.threadId}/messages/${handoffMsg.id}/file`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ path: videoPath, media: true }),
+    });
+    expect(mediaLinkRes.status).toBe(200);
+    const mediaGrant = await mediaLinkRes.json() as { url: string; mime: string };
+    expect(mediaGrant.mime).toBe("video/mp4");
+    expect(mediaGrant.url).toContain(`/api/threads/${bot.threadId}/messages/${handoffMsg.id}/file?media=`);
+    const streamed = await fetch(`${base}${mediaGrant.url}`);
+    expect(streamed.status).toBe(200);
+    expect(await streamed.text()).toBe("MP4-DATA");
+
+    const unattachedFromHandoff = await fetch(`${base}/api/threads/${bot.threadId}/messages/${handoffMsg.id}/file`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ path: filePath }),
+    });
+    expect(unattachedFromHandoff.status).toBe(403);
+
+    const plainActivity = store.appendMessage(bot.threadId, {
+      role: "bot",
+      kind: "activity",
+      tool: { name: "Bash", ok: true },
+    });
+    const deniedActivity = await fetch(`${base}/api/threads/${bot.threadId}/messages/${plainActivity.id}/file`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ path: videoPath, media: true }),
+    });
+    expect(deniedActivity.status).toBe(403);
   });
 });

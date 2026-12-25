@@ -142,6 +142,8 @@ export interface Message extends Pick<import("../../shared/wire").WireMessage, "
   via?: "api" | "call";
   callId?: string;
   requestMessageId?: string;
+  /** The turn an attach_file line was sent in (never makes it that turn's reply). */
+  sentInTurn?: string;
   turnId?: string;
   turnTerminal?: boolean;
   turnCompletedAt?: number;
