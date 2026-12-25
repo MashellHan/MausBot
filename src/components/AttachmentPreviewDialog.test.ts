@@ -222,7 +222,7 @@ describe("AttachmentPreviewDialog", () => {
 
     const el = dialog()!;
     const focusable = [...el.querySelectorAll<HTMLElement>('button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])')];
-    expect(focusable.length).toBe(3);
+    expect(focusable.length).toBe(6);
     const first = focusable[0]!;
     const last = focusable[focusable.length - 1]!;
 
