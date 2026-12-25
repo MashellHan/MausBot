@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { grokAcceptsUnadvertisedImages } from "./grok.ts";
-import { acpPromptSteering, acpRequestSteering, acpTurnSteering, advertisedCommands, deliverAcpImageSteer, turnSteering, type AcpCommandSteer as AcpSteerSupport, type AcpImageBlock, type AcpSteerIo } from "./steer.ts";
+import { acpPromptSteering, acpRequestSteering, acpTurnSteering, advertisedCommands, deliverAcpImageSteer, SteerTextBoundary, turnSteering, type AcpCommandSteer as AcpSteerSupport, type AcpImageBlock, type AcpSteerIo } from "./steer.ts";
 
 const support: AcpSteerSupport = {
   command: "steer",
@@ -289,5 +289,26 @@ describe("deliverAcpImageSteer", () => {
     const { sent, session, support } = sessionFor(initResult);
     expect(await deliverAcpImageSteer(support, session, "look", [{ path: join(tmpdir(), "omb-steer-grok.png"), mime: "image/png" }])).toBe("refused");
     expect(sent).toEqual([]);
+  });
+});
+
+describe("SteerTextBoundary", () => {
+  it("defers flush for the same non-empty messageId and flushes on different or missing messageId", () => {
+    const boundary = new SteerTextBoundary();
+    expect(boundary.isArmed()).toBe(false);
+    expect(boundary.arm(null)).toBe(false);
+    expect(boundary.arm("")).toBe(false);
+    expect(boundary.isArmed()).toBe(false);
+
+    expect(boundary.arm("step-35")).toBe(true);
+    expect(boundary.isArmed()).toBe(true);
+    expect(boundary.shouldFlushForMessageChunk("step-35")).toBe(false);
+    expect(boundary.shouldFlushForMessageChunk("step-37")).toBe(true);
+    expect(boundary.shouldFlushForMessageChunk(null)).toBe(true);
+    expect(boundary.shouldFlushForMessageChunk("")).toBe(true);
+
+    boundary.clear();
+    expect(boundary.isArmed()).toBe(false);
+    expect(boundary.shouldFlushForMessageChunk("step-37")).toBe(false);
   });
 });
