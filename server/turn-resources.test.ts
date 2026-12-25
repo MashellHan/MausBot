@@ -68,6 +68,22 @@ describe("thread resource ownership", () => {
     expect(leases.claim("browser:one", a)).toBe(true);
     expect(seen).toEqual([["browser:one", a], ["browser:one", b]]);
   });
+
+  it("matches scoped resources by prefix for multi-thread claims", () => {
+    const leases = new TurnResources();
+    expect(leases.hasPrefix("browser:bot-a:thread:")).toBe(false);
+    expect(leases.holdersWithPrefix("browser:bot-a:thread:")).toEqual([]);
+    expect(leases.claim("browser:bot-a:thread:a", a)).toBe(true);
+    expect(leases.claim("browser:bot-a:thread:b", b)).toBe(true);
+    expect(leases.hasPrefix("browser:bot-a:thread:")).toBe(true);
+    expect(leases.holdersWithPrefix("browser:bot-a:thread:")).toEqual([a, b]);
+    leases.release(a);
+    expect(leases.hasPrefix("browser:bot-a:thread:")).toBe(true);
+    expect(leases.holdersWithPrefix("browser:bot-a:thread:")).toEqual([b]);
+    leases.release(b);
+    expect(leases.hasPrefix("browser:bot-a:thread:")).toBe(false);
+    expect(leases.holdersWithPrefix("browser:bot-a:thread:")).toEqual([]);
+  });
 });
 
 describe("computer wait queue", () => {

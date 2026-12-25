@@ -157,13 +157,13 @@ export class FakeChrome implements CdpTransport {
   }
 
   /** Loads a document; `quiet` commits it before any session could hear of it, as a restored tab does. */
-  #load(page: FakePage, url: string, quiet = false, push = true): void {
+  #load(page: FakePage, url: string, quiet = false, push = true, loaderId = `L${this.#next++}`): void {
     const document = this.#documents(url);
     page.url = url;
     page.title = document.title || url.replace(/^https?:\/\//u, "");
     page.text = document.text;
     page.elements = document.elements;
-    page.loaderId = `L${this.#next++}`;
+    page.loaderId = loaderId;
     page.focused = null;
     if (push) {
       page.history = [...page.history.slice(0, page.index + 1), url];
@@ -321,10 +321,11 @@ export class FakeChrome implements CdpTransport {
         return { executionContextId: this.#next++ };
       case "Page.navigate": {
         const errorText = this.navigationErrors.shift();
-        if (errorText) return { frameId: page.targetId, loaderId: `L${this.#next++}`, errorText };
+        const loaderId = `L${this.#next++}`;
+        if (errorText) return { frameId: page.targetId, loaderId, errorText };
         const url = String(params.url);
-        setTimeout(() => this.#load(page, url), 1);
-        return { frameId: page.targetId, loaderId: `L${this.#next}` };
+        setTimeout(() => this.#load(page, url, false, true, loaderId), 1);
+        return { frameId: page.targetId, loaderId };
       }
       case "Page.reload":
         setTimeout(() => this.#load(page, page.url, false, false), 1);

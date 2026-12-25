@@ -992,3 +992,132 @@ describe("browsers on one computer", () => {
     expect(released).toEqual([{ key: "bot:a", forget: false }]);
   });
 });
+
+describe("concurrent per-thread tabs on one Chrome profile", () => {
+  it("gives concurrent threads distinct default tabs and keeps subsequent calls isolated without explicit tab ids", async () => {
+    const { service, target, text } = setup();
+    const callAs = (threadId: string, name: string, args: Record<string, unknown> = {}) =>
+      service.agentRpc(target, "tools/call", { name, arguments: args }, undefined, "bot-a", threadId) as Promise<{ content: Array<{ type: string; text?: string }>; isError?: boolean }>;
+
+    const [openA, openB] = await Promise.all([
+      callAs("thread-a", "agent_browser_open", { url: "https://example.com/alpha" }),
+      callAs("thread-b", "agent_browser_open", { url: "https://example.com/beta" }),
+    ]);
+    expect(openA.isError).toBeFalsy();
+    expect(openB.isError).toBeFalsy();
+    const tabA = text(openA).match(/in (t\d+)\./)?.[1];
+    const tabB = text(openB).match(/in (t\d+)\./)?.[1];
+    expect(tabA).toBeTruthy();
+    expect(tabB).toBeTruthy();
+    expect(tabA).not.toBe(tabB);
+
+    const [urlA, urlB] = await Promise.all([
+      callAs("thread-a", "agent_browser_get_url"),
+      callAs("thread-b", "agent_browser_get_url"),
+    ]);
+    expect(text(urlA)).toBe("https://example.com/alpha");
+    expect(text(urlB)).toBe("https://example.com/beta");
+
+    const statusA = JSON.parse(text(await callAs("thread-a", "agent_browser_status"))) as { tab: string; url: string };
+    const statusB = JSON.parse(text(await callAs("thread-b", "agent_browser_status"))) as { tab: string; url: string };
+    expect(statusA).toMatchObject({ tab: tabA, url: "https://example.com/alpha" });
+    expect(statusB).toMatchObject({ tab: tabB, url: "https://example.com/beta" });
+  });
+
+  it("runs tool calls from different threads in parallel instead of serializing behind one profile lane", async () => {
+    const { service, target, backend, text } = setup();
+    const callAs = (threadId: string, name: string, args: Record<string, unknown> = {}) =>
+      service.agentRpc(target, "tools/call", { name, arguments: args }, undefined, "bot-a", threadId) as Promise<{ content: Array<{ type: string; text?: string }>; isError?: boolean }>;
+
+    await Promise.all([
+      callAs("thread-a", "agent_browser_open", { url: "https://example.com/form" }),
+      callAs("thread-b", "agent_browser_open", { url: "https://example.com/swap" }),
+    ]);
+
+    backend.chrome.delay = (method) => (method === "Accessibility.getFullAXTree" ? 250 : 0);
+    const finished: string[] = [];
+    const slowA = callAs("thread-a", "agent_browser_snapshot").then((res) => { finished.push("a"); return res; });
+    await sleep(20);
+    const fastB = callAs("thread-b", "agent_browser_get_url").then((res) => { finished.push("b"); return res; });
+
+    const [resA, resB] = await Promise.all([slowA, fastB]);
+    expect(resA.isError).toBeFalsy();
+    expect(resB.isError).toBeFalsy();
+    expect(text(resB)).toBe("https://example.com/swap");
+    expect(finished).toEqual(["b", "a"]);
+  });
+
+  it("refuses cross-thread tab tampering and narrows agent_browser_close to the calling thread while another thread is active", async () => {
+    const { service, target, text } = setup();
+    const callAs = (threadId: string, name: string, args: Record<string, unknown> = {}) =>
+      service.agentRpc(target, "tools/call", { name, arguments: args }, undefined, "bot-a", threadId) as Promise<{ content: Array<{ type: string; text?: string }>; isError?: boolean }>;
+
+    const openA = await callAs("thread-a", "agent_browser_open", { url: "https://example.com/alpha" });
+    const openB = await callAs("thread-b", "agent_browser_open", { url: "https://example.com/beta" });
+    const tabB = text(openB).match(/in (t\d+)\./)?.[1] ?? "";
+    expect(tabB).not.toBe("");
+
+    const tampered = await callAs("thread-a", "agent_browser_tabs", { action: "close", tab: tabB });
+    expect(tampered.isError).toBe(true);
+    expect(text(tampered)).toContain("in use by another conversation");
+
+    const closedA = await callAs("thread-a", "agent_browser_close");
+    expect(closedA.isError).toBeFalsy();
+    expect(text(closedA)).toContain("Closed your tab");
+    expect(openA.isError).toBeFalsy();
+    expect(service.runs(target.session)).toBe(true);
+    expect(text(await callAs("thread-b", "agent_browser_get_url"))).toBe("https://example.com/beta");
+
+    service.releaseThread("thread-a");
+    const closedAll = await callAs("thread-b", "agent_browser_close");
+    expect(closedAll.isError).toBeFalsy();
+    expect(text(closedAll)).toContain("Closed the browser.");
+    expect(service.runs(target.session)).toBe(false);
+  });
+
+  it("reclaims the oldest inactive thread tab when opening a tab at the 8-tab profile cap", async () => {
+    const { service, target, text } = setup();
+    const callAs = (threadId: string, name: string, args: Record<string, unknown> = {}) =>
+      service.agentRpc(target, "tools/call", { name, arguments: args }, undefined, "bot-a", threadId) as Promise<{ content: Array<{ type: string; text?: string }>; isError?: boolean }>;
+
+    for (let i = 1; i <= 8; i++) {
+      const res = await callAs(`thread-${i}`, "agent_browser_open", { url: `https://example.com/p${i}` });
+      expect(res.isError).toBeFalsy();
+    }
+    service.releaseThread("thread-1");
+
+    const ninth = await callAs("thread-9", "agent_browser_open", { url: "https://example.com/p9" });
+    expect(ninth.isError).toBeFalsy();
+    expect(text(ninth)).toContain("Opened https://example.com/p9 in t9.");
+    const listed = JSON.parse(text(await callAs("thread-9", "agent_browser_status"))) as { tabs: Array<{ tab: string }> };
+    expect(listed.tabs).toHaveLength(8);
+    expect(listed.tabs.map((tab) => tab.tab)).not.toContain("t1");
+  });
+
+  it("still lets a person take control and refuse every concurrent thread", async () => {
+    const { service, target, backend } = setup();
+    const callAs = (threadId: string, name: string, args: Record<string, unknown> = {}) =>
+      service.agentRpc(target, "tools/call", { name, arguments: args }, undefined, "bot-a", threadId);
+
+    await Promise.all([
+      callAs("thread-a", "agent_browser_open", { url: "https://example.com/form" }),
+      callAs("thread-b", "agent_browser_open", { url: "https://example.com/swap" }),
+    ]);
+
+    const viewer = await service.attachViewer(target, { owner: "local-owner", canOperate: true, maxWidth: 1280, maxHeight: 1280 }, (output) => {
+      if (output.type === "frame") output.ack();
+    });
+    backend.chrome.delay = (method) => (method === "Accessibility.getFullAXTree" ? 80 : 0);
+    const runA = callAs("thread-a", "agent_browser_snapshot").then(() => null, (error: unknown) => error);
+    const runB = callAs("thread-b", "agent_browser_snapshot").then(() => null, (error: unknown) => error);
+    await sleep(10);
+    await viewer.input({ type: "takeControl" });
+    expect(await runA).toBeInstanceOf(Error);
+    expect((await runA as Error).message).toBe(BROWSER_CONTROL_REFUSAL);
+    expect(await runB).toBeInstanceOf(Error);
+    expect((await runB as Error).message).toBe(BROWSER_CONTROL_REFUSAL);
+    await expect(callAs("thread-a", "agent_browser_get_url")).rejects.toThrow(BROWSER_CONTROL_REFUSAL);
+    await expect(callAs("thread-b", "agent_browser_get_url")).rejects.toThrow(BROWSER_CONTROL_REFUSAL);
+    await viewer.close();
+  });
+});

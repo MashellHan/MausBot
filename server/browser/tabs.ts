@@ -15,6 +15,8 @@ export interface Tab {
   readonly openerTabId: string | null;
   readonly origin: TabOrigin;
   readonly createdAt: number;
+  /** The thread that currently owns this tab as its default tab, if any. */
+  ownerThreadId: string | null;
 }
 
 export class TabRegistry {
@@ -22,7 +24,7 @@ export class TabRegistry {
   readonly #byId = new Map<string, Tab>();
   readonly #byTarget = new Map<string, Tab>();
 
-  add(page: CdpPage, origin: TabOrigin, openerTabId: string | null): Tab {
+  add(page: CdpPage, origin: TabOrigin, openerTabId: string | null, ownerThreadId: string | null = null): Tab {
     const existing = this.#byTarget.get(page.targetId);
     if (existing) return existing;
     const tab: Tab = {
@@ -32,6 +34,7 @@ export class TabRegistry {
       openerTabId,
       origin,
       createdAt: Date.now(),
+      ownerThreadId,
     };
     this.#byId.set(tab.id, tab);
     this.#byTarget.set(page.targetId, tab);
@@ -58,6 +61,15 @@ export class TabRegistry {
 
   list(): Tab[] {
     return [...this.#byId.values()].filter((tab) => !tab.page.closed);
+  }
+
+  byOwner(threadId: string): Tab[] {
+    return this.list().filter((tab) => tab.ownerThreadId === threadId);
+  }
+
+  /** Reassigns or clears a tab's owning thread. */
+  setOwner(tab: Tab, threadId: string | null): void {
+    tab.ownerThreadId = threadId;
   }
 
   /** Every tab is gone with its browser; the numbering goes on. */

@@ -5,6 +5,14 @@ export class BrowserLanes {
 
   held(session: string): boolean { return this.lanes.has(session); }
 
+  /** True when `session` itself or any scoped lane under `${session}::` is currently held. */
+  heldAny(session: string): boolean {
+    if (this.lanes.has(session)) return true;
+    const prefix = `${session}::`;
+    for (const key of this.lanes.keys()) if (key.startsWith(prefix)) return true;
+    return false;
+  }
+
   /** Waits at most `waitMs` for earlier calls; null, without running `fn`, when the wait ran out. */
   async run<T>(session: string, fn: () => Promise<T>, waitMs: number): Promise<T | null> {
     const previous = this.lanes.get(session);
