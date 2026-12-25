@@ -595,6 +595,8 @@ describe("longCommandsPrompt", () => {
 it("guides bots to split independent mid-turn follow-ups into report_back threads instead of folding them into one plan", () => {
   expect(THREADS_PROMPT).toContain("start_thread with report_back: true");
   expect(THREADS_PROMPT).toContain("independent multi-step task");
+  expect(THREADS_PROMPT).toContain("does not have to use this conversation's model");
+  expect(THREADS_PROMPT).toContain("model_selection");
 });
 
 it("tells Cloud bots which folders the person shares, that the copies are read-only, and where their own work goes", () => {
