@@ -1,7 +1,6 @@
 // Google Antigravity through its official ACP server: managed runtime, isolated Google profile,
 // model/mode configuration and OAuth.
 import type { ChildProcess } from "node:child_process";
-import type { ApprovalMode } from "../../shared/approval-mode.ts";
 import { dirname, join } from "node:path";
 import { stageAntigravitySkills } from "./antigravity-skills.ts";
 import { antigravityAccount } from "./antigravity-account.ts";
@@ -20,7 +19,6 @@ import type { AcpPromptSteer } from "./acp/steer.ts";
 import { reportedConfigValue } from "./acp/applied-config.ts";
 import { ANTIGRAVITY_HARNESS_FAILURE_LOG } from "./acp/harness-failure.ts";
 import {
-  antigravityCliSessionMode,
   antigravityCliTakesHttpMcp,
   antigravityCliToolBudget,
   antigravityLaunchArgs,
@@ -62,7 +60,13 @@ import {
   type AntigravityRuntime,
 } from "./antigravity-runtime.ts";
 import { ANTIGRAVITY_NATIVE_CLI } from "./antigravity-cli-install.ts";
-import { acpFileEditWithin } from "./permission-command.ts";
+import {
+  antigravityAllowsAlone,
+  antigravityModeControl,
+  antigravityPermissionMode,
+  antigravityReportedModeIsAuto,
+  antigravitySessionMode,
+} from "./antigravity-approval.ts";
 import { resolveAntigravityReleaseAsset } from "./antigravity-release.ts";
 import { AntigravityProcesses, stopOrphanedAntigravityRuntimesOnce } from "./antigravity-processes.ts";
 import { VERIFICATION_TEMP_KEY, scheduleAntigravityTempSweep } from "./antigravity-temp.ts";
@@ -88,43 +92,7 @@ export function normalizeAntigravityTurn(turn: SendTurnInput, offeredModels: rea
   return split ? { ...turn, ...split } : turn;
 }
 
-export type AntigravityPermissionMode = "yolo" | "auto_edit" | "accept-edits" | "auto" | "default";
-
-/** Antigravity's session modes: official runtimes offer `yolo`/`auto_edit`/`default`, while local `agy` 1.5.14 offers `default`/`accept-edits`/`plan`. */
-export function antigravityPermissionMode(
-  fullAuto: boolean,
-  approvalMode?: ApprovalMode,
-  offeredModes?: readonly string[],
-): AntigravityPermissionMode {
-  const has = (value: string) => offeredModes !== undefined && offeredModes.length > 0 && offeredModes.includes(value);
-  if (fullAuto || approvalMode === "full") {
-    if (!offeredModes?.length || has("yolo")) return "yolo";
-    if (has("auto")) return "auto";
-    if (has("accept-edits")) return "accept-edits";
-    if (has("auto_edit")) return "auto_edit";
-    return "yolo";
-  }
-  if (approvalMode === "edits") {
-    if (!offeredModes?.length || has("auto_edit")) return "auto_edit";
-    if (has("accept-edits")) return "accept-edits";
-    return "auto_edit";
-  }
-  return "default";
-}
-
-function selectOptionValues(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  const values: string[] = [];
-  const visit = (entry: any) => {
-    if (Array.isArray(entry?.options)) {
-      entry.options.forEach(visit);
-      return;
-    }
-    if (typeof entry?.value === "string" && entry.value) values.push(entry.value);
-  };
-  value.forEach(visit);
-  return values;
-}
+export { antigravityPermissionMode, type AntigravityPermissionMode } from "./antigravity-approval.ts";
 
 /** A message sent during a turn is a second `session/prompt`, which the CLI (1.5.0 on) takes into the running turn; the
  * running prompt then ends and the steer's own prompt ends the run. */
@@ -172,6 +140,12 @@ const runtimeProcesses = new AntigravityProcesses();
 const offeredModels = new Set<string>();
 /** The runtime each instance's turns were last started on, known before it answers initialize. */
 const launched = new Map<string, { version: string | null; nativeCli: boolean; localCli: boolean }>();
+const nativeAutoActive = new Set<string>();
+const nativeAutoKey = (instanceId: string, threadId: string) => `${instanceId}\0${threadId}`;
+const clearNativeAutoActive = (instanceId: string) => {
+  const prefix = `${instanceId}\0`;
+  for (const key of nativeAutoActive) if (key.startsWith(prefix)) nativeAutoActive.delete(key);
+};
 
 // Antigravity CLI 1.5.14 scans the entire ACP prompt text for its built-in slash command tokens
 // (e.g. `/learn`, `/compact`, `/goal`, `/schedule`, `/browser`, `/plan`, `/grill-me`) even when
@@ -373,10 +347,14 @@ const support: AcpSupport = {
   sessionSystemPrompt: (initialized, instanceId) => launched.get(instanceId)?.nativeCli === true && antigravityTakesSystemPrompt(initialized),
   // One model family's quota is not the account's: Gemini and the models that share another allowance keep running.
   limitFacts: (_text, model) => antigravityLimitFacts(model, [...support.models.options.map((option) => option.id), ...offeredModels]),
-  // In `default` the native CLI asks before every edit; Auto-accept edits answers those, as `auto_edit` did.
-  // Security: only a file edit inside the turn's folder is answered; one that names a command or another place is asked.
-  allowsAlone: (instanceId, turn, toolCall) => launched.get(instanceId)?.nativeCli === true
-    && (turn.approvalModeNow?.() ?? turn.approvalMode) === "edits" && acpFileEditWithin(toolCall, turn.cwd),
+  // In `default` the native CLI asks before every edit; Auto-accept edits answers in-workspace edits,
+  // and native Auto answers safe mounted built-in MCP calls while leaving host, device, connector and outbound calls interactive.
+  allowsAlone: (instanceId, turn, toolCall, sessionConfig) => launched.get(instanceId)?.nativeCli === true
+    && antigravityAllowsAlone(turn, toolCall, {
+      nativeAutoActive: turn.threadId !== undefined
+        && nativeAutoActive.has(nativeAutoKey(instanceId, turn.threadId))
+        && antigravityReportedModeIsAuto(sessionConfig),
+    }),
   replyFailure: (chunk) => antigravityReplyFailure(support.displayName, chunk),
   promptOutcome: (instanceId, sessionId, threadId, model) => watchAntigravityPromptOutcome(
     support.displayName,
@@ -429,31 +407,43 @@ const support: AcpSupport = {
     }
   },
 
-  configureSession: async ({ request, sessionId, instanceId, config, turn, configOptions, applied }) => {
+  configureSession: async ({ request, sessionId, instanceId, config, turn, configOptions, sessionModes, expectMode, applied }) => {
+    const autoKey = nativeAutoKey(instanceId, turn.threadId);
+    nativeAutoActive.delete(autoKey);
     const nativeCli = launched.get(instanceId)?.nativeCli === true;
-    const modeOption = Array.isArray(configOptions)
-      ? configOptions.find((option: any) => option?.id === "mode")
-      : undefined;
-    if (!modeOption) {
+    const modeControl = antigravityModeControl(configOptions, sessionModes);
+    if (!modeControl) {
       // The native CLI answers by the turn's level only in `default`; with no mode to confirm, nothing says it is there.
       if (nativeCli) throw new Error("Antigravity did not report its permission mode.");
       return;
     }
-    const offered = selectOptionValues((modeOption as { options?: unknown }).options);
-    const level = antigravityPermissionMode(config.fullAuto, turn.approvalMode, offered.length ? offered : undefined);
-    const wanted = nativeCli ? antigravityCliSessionMode(level) : level;
+    const localCli = launched.get(instanceId)?.localCli === true;
+    const offered = localCli && modeControl.kind === "configOption" ? modeControl.offeredValues : undefined;
+    const level = antigravityPermissionMode(config.fullAuto, turn.approvalMode, offered?.length ? offered : undefined);
+    const wanted = antigravitySessionMode(level, { nativeCli, autoAvailable: modeControl.autoAvailable });
+    if (modeControl.kind === "sessionModes") {
+      expectMode?.(wanted);
+      if (!applied?.holds("sessionMode", wanted, sessionModes?.currentModeId)) {
+        await request("session/set_mode", { sessionId, modeId: wanted });
+        applied?.accepted("sessionMode", wanted);
+      }
+      if (nativeCli && wanted === "auto") nativeAutoActive.add(autoKey);
+      return;
+    }
     // A mode this live session confirmed, and still reports, is not sent again.
-    if (applied?.holds("mode", wanted, reportedConfigValue(configOptions, "mode"))) return;
+    if (applied?.holds(modeControl.configId, wanted, reportedConfigValue(configOptions, modeControl.configId))) {
+      if (nativeCli && wanted === "auto") nativeAutoActive.add(autoKey);
+      return;
+    }
     const result = await request("session/set_config_option", {
       sessionId,
-      configId: "mode",
+      configId: modeControl.configId,
       value: wanted,
     });
-    const mode = Array.isArray(result?.configOptions)
-      ? result.configOptions.find((option: any) => option?.id === "mode")?.currentValue
-      : undefined;
+    const mode = reportedConfigValue(result?.configOptions, modeControl.configId);
     if (mode !== wanted) throw (applied?.clear(), new Error(`Antigravity did not apply ${wanted} permission mode.`));
-    applied?.accepted("mode", wanted);
+    applied?.accepted(modeControl.configId, wanted);
+    if (nativeCli && wanted === "auto") nativeAutoActive.add(autoKey);
   },
 };
 
@@ -465,6 +455,7 @@ export const AntigravityDriver: ProviderDriver<AcpConfig> = {
   async create(input: DriverCreateInput<AcpConfig>): Promise<ProviderInstance> {
     // A rebuilt instance may run another CLI, or the same one after a sign-in made outside MausBot.
     nativeSignIn.forget(input.instanceId);
+    clearNativeAutoActive(input.instanceId);
     const base = await AcpAntigravityDriver.create(input);
     scheduleAntigravityTempSweep(input.instanceId);
     scheduleAntigravityTempSweep(VERIFICATION_TEMP_KEY);
@@ -622,6 +613,7 @@ export const AntigravityDriver: ProviderDriver<AcpConfig> = {
           .catch((error) => console.warn(`antigravity: could not finish the sign-out: ${error instanceof Error ? error.message : String(error)}`));
       }),
       dispose: async () => {
+        clearNativeAutoActive(input.instanceId);
         auth.cancel();
         await login.cancel();
         await base.dispose();

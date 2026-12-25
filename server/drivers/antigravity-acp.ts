@@ -896,11 +896,7 @@ export function antigravityLaunchArgs(runtime: Pick<AntigravityRuntime, "harness
   return platform === "linux" ? ["--uid="] : [];
 }
 
-/** The agy CLI rejects the pinned runtime's `yolo` and `auto_edit`. It stays in `default`, where it asks before acting
- * and the app answers by the turn's own approval level. */
-export function antigravityCliSessionMode(mode: string): string {
-  return mode === "yolo" || mode === "auto_edit" ? "default" : mode;
-}
+export { antigravityCliSessionMode } from "./antigravity-approval.ts";
 
 /** The first CLI release that takes a `session/prompt` sent during a running turn as a steer: it answers the running
  * prompt `end_turn` and carries the turn on under the new one, its tools and subagents left running. 1.4 queued it. */
