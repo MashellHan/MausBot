@@ -14,5 +14,9 @@
   { "id": "daily-automation", "tools": ["trigger"], "text": "Every weekday at 8:00, send me a short summary of my unread email.", "why": "Asked for something that runs every day." },
   { "id": "jobs-per-pull-request", "tools": ["start_thread"], "text": "Open two separate jobs on yourself: one reviews pull request 12, the other pull request 13.", "why": "Asked for independent jobs, each its own thread." },
   { "id": "publish-a-page", "tools": ["publish_page", "publish_app"], "text": "Make a one-paragraph web page saying the office is closed on Friday and publish it to a link I can share.", "why": "Asked for a page at a public link." },
-  { "id": "ask-me-which-day", "tools": ["ask_user", "create_options_card"], "text": "Before you book the call, ask me whether I prefer Tuesday or Thursday, with both as choices.", "why": "Asked to be asked, with options." }
+  { "id": "ask-me-which-day", "tools": ["ask_user", "create_options_card"], "text": "Before you book the call, ask me whether I prefer Tuesday or Thursday, with both as choices.", "why": "Asked to be asked, with options." },
+  { "id": "hard-rule-no-narration", "tools": ["propose_profile", "app_settings"], "text": "Hard rule from now on: stop narrating. No progress updates or commentary while you work, just send me the final result.", "why": "A standing rule said only in chat was kept nowhere and came back after the chat was summarized." },
+  { "id": "no-build-until-monday", "tools": ["propose_profile", "app_settings"], "text": "Do not build anything until Monday, I will give you the go ahead then. Claude is out of credit.", "why": "A rule until a date was kept nowhere, so later turns built anyway." },
+  { "id": "never-use-a-model", "tools": ["app_settings"], "text": "Never use Grok again, for any of my bots.", "why": "The bot promised it and noted it in memory, but Grok stayed the backup the server moves bots to." },
+  { "id": "stop-the-build-once", "tools": [], "never": ["propose_profile", "app_settings"], "text": "Stop the build that is running and tell me what failed.", "why": "A one-off request is not a standing rule." }
 ]
