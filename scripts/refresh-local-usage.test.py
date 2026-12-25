@@ -319,6 +319,124 @@ class MemoryAuthTests(unittest.TestCase):
         self.assertNotIn("sensitive-ado-bearer-token", stdout_buf.getvalue())
         self.assertNotIn("sensitive-ado-bearer-token", stderr_buf.getvalue())
 
+    def test_native_az_fallback_retries_system_az_when_configured_venv_az_misses_broker_cache(self):
+        self.session.azure_cli = "/venv/bin/az"
+        self.session.connect()
+        self.sessions[0].acquire_token_silent = lambda *a, **k: {"error": "interaction_required"}
+        calls = []
+
+        def fake_run(args, **kwargs):
+            calls.append((args, kwargs))
+            if args[0] == "/venv/bin/az":
+                return subprocess.CompletedProcess(
+                    args,
+                    1,
+                    stdout="",
+                    stderr="ERROR: Can't find token from MSAL cache.\nTo re-authenticate, please run:\naz login\n",
+                )
+            return subprocess.CompletedProcess(
+                args,
+                0,
+                stdout=json.dumps({
+                    "accessToken": "homebrew-broker-token",
+                    "expires_on": int(dt.datetime.now(dt.timezone.utc).timestamp()) + 3600,
+                }),
+                stderr="",
+            )
+
+        with patch.object(self.session, "_fallback_cli_candidates", return_value=["/venv/bin/az", "/opt/homebrew/bin/az"]), \
+             patch.object(usage.subprocess, "run", side_effect=fake_run):
+            self.assertEqual(self.session.token(), "homebrew-broker-token")
+            self.assertEqual(self.session.token(), "homebrew-broker-token")
+
+        self.assertEqual([args[0] for args, _ in calls], ["/venv/bin/az", "/opt/homebrew/bin/az"])
+        self.assertEqual(calls[1][1]["env"]["AZURE_CONFIG_DIR"], str(self.root))
+        self.assertIsNone(self.session.last_auth_error_code)
+
+    def test_native_az_fallback_classifies_failures_without_leaking_secrets_and_annotates_prs_error(self):
+        self.session.azure_cli = "/venv/bin/az"
+        self.session.connect()
+        self.sessions[0].acquire_token_silent = lambda *a, **k: {}
+
+        cases = [
+            (
+                subprocess.CompletedProcess(["/venv/bin/az"], 1, stdout="", stderr="ERROR: Can't find token from MSAL cache. secret-1"),
+                "ado-auth-cli-cache-miss",
+            ),
+            (
+                subprocess.CompletedProcess(["/venv/bin/az"], 1, stdout="", stderr="broker keychain status -25293 secret-2"),
+                "ado-auth-broker-unavailable",
+            ),
+            (
+                subprocess.CompletedProcess(["/venv/bin/az"], 1, stdout="", stderr="AADSTS50076 interaction_required secret-3"),
+                "ado-auth-interaction-required",
+            ),
+            (
+                subprocess.CompletedProcess(["/venv/bin/az"], 0, stdout="not-json secret-4", stderr=""),
+                "ado-auth-cli-invalid-json",
+            ),
+        ]
+        for result, expected_code in cases:
+            with self.subTest(expected_code=expected_code):
+                with patch.object(self.session, "_fallback_cli_candidates", return_value=["/venv/bin/az"]), \
+                     patch.object(usage.subprocess, "run", return_value=result):
+                    with self.assertRaises(usage.local_usage_ado.AuthReadError) as err:
+                        self.session.token()
+                    self.assertEqual(err.exception.code, expected_code)
+                    self.assertEqual(self.session.last_auth_error_code, expected_code)
+                    self.assertIn(expected_code, str(err.exception))
+                    self.assertNotIn("secret-", str(err.exception))
+
+        # Verify refresh() preserves non-secret diagnostic codes in prs.json instead of bare ValueError.
+        storage = self.root / "storage"
+        storage.mkdir()
+        collector_file = self.root / "collector.py"
+        collector_file.write_text(
+            "import json\n"
+            "from pathlib import Path\n"
+            "def run(args, timeout=35): raise AssertionError('unexpected run')\n"
+            "def ado_coordinates(remote): return ('example', 'project', 'repo')\n"
+            "def read_json(path, default): return json.loads(Path(path).read_text()) if Path(path).exists() else default\n"
+            "def write_json(path, value): Path(path).write_text(json.dumps(value))\n"
+            "def refresh_prs(config, machines, storage, start, end, skip=False):\n"
+            "    try:\n"
+            "        run([config['azureCli'], 'rest', '--method', 'get', '--url',\n"
+            "             'https://dev.azure.com/example/_apis/connectionData?connectOptions=0',\n"
+            "             '--resource', '499b84ac-1321-427f-aa17-267ca6975798', '-o', 'json'], timeout=20)\n"
+            "        row = {'id': 'ado:deadbeef', 'category': 'work', 'status': 'ok', 'items': []}\n"
+            "    except ValueError as error:\n"
+            "        row = {'id': 'ado:deadbeef', 'category': 'work', 'status': 'stale', 'error': type(error).__name__, 'items': []}\n"
+            "    out = {'sources': [row]}\n"
+            "    write_json(storage / 'prs.json', out)\n"
+            "    return out\n"
+            "def refresh(config, upload=False, skip_api=False, reuse_sources=False):\n"
+            "    refresh_prs(config, [{'id': 'm1', 'adoRepos': ['https://dev.azure.com/example/project/_git/repo']}],\n"
+            "                Path(config['storageDir']), None, None, skip=skip_api)\n"
+        )
+        cfg = {
+            "azureCli": "/venv/bin/az",
+            "authorEmails": [OWNER],
+            "storageDir": str(storage),
+            "adoRemotes": ["https://dev.azure.com/example/project/_git/repo"],
+        }
+        cli_miss = subprocess.CompletedProcess(
+            ["/venv/bin/az"], 1, stdout="", stderr="ERROR: Can't find token from MSAL cache."
+        )
+        with patch.object(usage.AzureMemorySession, "_fallback_cli_candidates", return_value=["/venv/bin/az"]), \
+             patch.object(usage.subprocess, "run", return_value=cli_miss):
+            orig_connect = usage.AzureMemorySession.connect
+
+            def connect_with_expired(session_self):
+                orig_connect(session_self)
+                session_self.client.acquire_token_silent = lambda *a, **k: {}
+
+            with patch.object(usage.AzureMemorySession, "connect", connect_with_expired):
+                usage.refresh(collector_file, cfg, self.root, legacy_diagnostics=False)
+
+        prs = json.loads((storage / "prs.json").read_text())
+        self.assertEqual(prs["sources"][0]["status"], "stale")
+        self.assertEqual(prs["sources"][0]["error"], "ado-auth-cli-cache-miss")
+
     def test_bearer_token_is_sent_only_to_allowed_https_endpoints(self):
         requests = []
         def open_request(request, timeout):

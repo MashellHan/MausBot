@@ -1283,6 +1283,21 @@ class AdoTests(unittest.TestCase):
         self.assertIn(second_repo, continued["repoDone"])
         self.assertFalse(later["sources"][0]["coverage"]["paginationComplete"])
 
+    def test_auth_read_error_preserves_safe_diagnostic_code_in_coverage_reasons(self):
+        def failing_run(args, timeout):
+            raise ado.AuthReadError("ado-auth-cli-cache-miss")
+
+        result = collect(failing_run)
+        self.assertEqual(result["sources"][0]["status"], "unavailable")
+        self.assertIn(
+            "ADO authenticated read unavailable (ado-auth-cli-cache-miss)",
+            result["sources"][0]["coverage"]["reasons"],
+        )
+        self.assertIn(
+            "ADO authenticated read unavailable (ado-auth-cli-cache-miss)",
+            result["collection"]["reasons"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -44,6 +44,12 @@ class ReadInterrupted(Exception):
         self.status = status
 
 
+class AuthReadError(ValueError):
+    def __init__(self, code, message=None):
+        self.code = code
+        super().__init__(message or f"Microsoft sign-in is unavailable without an interactive login ({code})")
+
+
 class HttpReadError(OSError):
     def __init__(self, status):
         self.status = status
@@ -181,6 +187,8 @@ class Reader:
             if error.status in (408, 429) or 500 <= error.status <= 599:
                 raise ReadInterrupted(stage, error.status) from None
             raise ValueError(f"ADO {stage} HTTP {error.status}") from None
+        except AuthReadError as error:
+            raise ValueError(f"ADO {stage} read unavailable ({error.code})") from None
         except (OSError, subprocess.SubprocessError):
             raise ReadInterrupted(stage) from None
         except (ValueError, TypeError):
