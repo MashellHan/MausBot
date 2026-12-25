@@ -2276,19 +2276,23 @@
           },
           "timeout_minutes": {
             "type": "integer",
-            "description": "Schedules: optional limit on a run, 5 to 240."
+            "description": "Run limit, 5 to 240."
+          },
+          "max_ai_runs_per_day": {
+            "type": "integer",
+            "description": "Daily cap on the AI runs its checks start, 1 to 1,440."
           },
           "clear_timeout": {
             "type": "boolean",
-            "description": "Update: true removes the limit."
+            "description": "Remove the limit."
           },
           "same_conversation": {
             "type": "boolean",
-            "description": "app_event, webhook or schedule: each run continues the last run's conversation. Default: true for repeating schedules, else false."
+            "description": "Continue the last chat. Defaults on for repeating schedules only."
           },
           "continuity": {
             "type": "boolean",
-            "description": "Schedules: each run gets the last run's report."
+            "description": "Pass the previous report."
           },
           "overlap": {
             "type": "string",
