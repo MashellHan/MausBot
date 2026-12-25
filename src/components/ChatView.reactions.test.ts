@@ -59,8 +59,12 @@ afterAll(() => {
 describe("a 👍 that answered a bot's question, in the chat", () => {
   it("offers Reply as the primary Simple action instead of duplicating it in More", async () => {
     const row = document.querySelector<HTMLElement>(`[data-mid="m2"] [${MESSAGE_ROW}]`)!;
+    const bubble = document.querySelector<HTMLElement>('[data-mid="m2"] [data-chat-bubble]')!;
     flushSync(() => row.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" })));
     const actions = document.querySelector<HTMLElement>('[data-mid="m2"] [data-testid="message-actions"]')!;
+    expect(actions.dataset.shown).toBeUndefined();
+    flushSync(() => bubble.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" })));
+    expect(actions.dataset.shown).toBe("true");
     expect(actions.querySelector('button[aria-label="Reply to message"]')).not.toBeNull();
     flushSync(() => actions.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!.click());
     await settle();
