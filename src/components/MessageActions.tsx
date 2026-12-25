@@ -239,13 +239,27 @@ export function MessageActions({
   }, [selectingText]);
 
   useEffect(() => {
-    const row = rootRef.current?.closest<HTMLElement>(`[${MESSAGE_ROW}]`) ?? rootRef.current;
+    const root = rootRef.current;
+    const row = root?.closest<HTMLElement>(`[${MESSAGE_ROW}]`) ?? root;
     rowRef.current = row;
     if (!row) return;
+    const bubbleHost = root?.closest<HTMLElement>("[data-chat-bubble]") ?? null;
+    const hoverTargets: HTMLElement[] = bubbleHost
+      ? [bubbleHost]
+      : [...new Set([
+          ...row.querySelectorAll<HTMLElement>("[data-chat-bubble]"),
+          ...(root ? [root] : []),
+        ])];
+    if (hoverTargets.length === 0) hoverTargets.push(row);
     let press: { x: number; y: number; at: number; fired: boolean; timer: ReturnType<typeof setTimeout> } | null = null;
     let lastTouchLongPressAt = 0;
     const enter = (event: PointerEvent) => { if (event.pointerType !== "touch") setHovered(true); };
-    const leave = (event: PointerEvent) => { if (event.pointerType !== "touch") setHovered(false); };
+    const leave = (event: PointerEvent) => {
+      if (event.pointerType === "touch") return;
+      const related = event.relatedTarget;
+      if (related instanceof Node && hoverTargets.some((target) => target.contains(related))) return;
+      setHovered(false);
+    };
     const focusIn = (event: FocusEvent) => {
       if (!armedRef.current) {
         // Tab from above lands on "more" before the buttons ahead of it exist: focus goes on to the first of them.
@@ -334,8 +348,10 @@ export function MessageActions({
       setPointAt({ x: event.clientX - box.left, y: event.clientY - box.top, clientX: event.clientX, clientY: event.clientY, source: "context" });
       setMenuOpen(true);
     };
-    row.addEventListener("pointerenter", enter);
-    row.addEventListener("pointerleave", leave);
+    for (const target of hoverTargets) {
+      target.addEventListener("pointerenter", enter);
+      target.addEventListener("pointerleave", leave);
+    }
     row.addEventListener("focusin", focusIn);
     row.addEventListener("focusout", focusOut);
     row.addEventListener("pointerdown", down);
@@ -345,8 +361,10 @@ export function MessageActions({
     row.addEventListener("contextmenu", context);
     return () => {
       if (press) clearTimeout(press.timer);
-      row.removeEventListener("pointerenter", enter);
-      row.removeEventListener("pointerleave", leave);
+      for (const target of hoverTargets) {
+        target.removeEventListener("pointerenter", enter);
+        target.removeEventListener("pointerleave", leave);
+      }
       row.removeEventListener("focusin", focusIn);
       row.removeEventListener("focusout", focusOut);
       row.removeEventListener("pointerdown", down);
