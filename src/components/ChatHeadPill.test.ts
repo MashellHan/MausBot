@@ -70,6 +70,16 @@ it("explains the elsewhere activity dot in the pill and dot tooltips when anothe
   expect(markup).toContain('data-chathead-elsewhere="true" title="Other activity (2)"');
   expect(pill(bot("main"), null)).toContain('title="Details and conversations"');
   expect(pill(withUnread, null, "60 lines are not being loaded")).toContain('title="60 lines are not being loaded"');
+
+  const singleWorking: Bot = {
+    ...bot("main"),
+    tasks: [
+      { threadId: "main", title: "Main", createdAt: 1, unread: false },
+      { threadId: "own", title: "Audit Mini Apps", createdAt: 2, unread: false, busy: true, activity: "working" },
+    ],
+  };
+  const singleMarkup = pill(singleWorking, null);
+  expect(singleMarkup).toContain('data-chathead-elsewhere="true" title="Other activity (1) · Audit Mini Apps"');
 });
 
 it("splits into a back-to-main button and a side-thread trigger when inside a side thread", () => {

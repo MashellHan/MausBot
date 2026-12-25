@@ -104,7 +104,8 @@ import { CitationSelectionToolbar } from "./CitationUI";
 import { CallOverlay } from "./CallView";
 import { LiveCallBar } from "./LiveCallBar";
 import { LiveCallChip } from "./LiveCallPill";
-import { effectivePlace, toolPlace, type EffectivePlace } from "@/lib/place";
+import { effectivePlace, isComputerPlace, liveScreenTool, toolPlace, type EffectivePlace } from "@/lib/place";
+import { toolStepLabel } from "@/lib/tool-step-label";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { compactRawHandoffItems, groupTranscript, isStatusActivity, mergeTurnReplyFiles, turnDurations } from "@/lib/activity-runs";
@@ -710,8 +711,26 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
     requestComputerPanelView(bot.id, "computer", state.computerOpen && event?.detail === 0);
     dispatch({ type: "toggleComputer", open: true });
   };
-  const computerButton = !isRemotePwaMode() && (!phoneMenu || rawComputerDirect) && <ChatComputerButton rawDirect={rawComputerDirect} open={state.computerOpen} live={busy && place === "browser"}
-    onClick={(event) => { if (!state.computerOpen) rememberComputerPanelOpen({ botId: bot.id, opener: event.currentTarget, tabs: event.detail === 0 }); dispatch({ type: "toggleComputer" }); }} />;
+  const signInHelp = useStoreSelector((s) => s.computerControl?.[bot.id]?.help ?? null);
+  const activeScreen = liveScreenTool(messages, liveTools, place);
+  const activeScreenPlace = activeScreen?.place ?? (signInHelp?.place === "browser" ? "browser" : signInHelp && isComputerPlace(place) ? place : null);
+  const activeScreenReason = activeScreen
+    ? toolStepLabel(activeScreen.tool)
+    : signInHelp ? t("signIn.title") : null;
+  const computerButton = !isRemotePwaMode() && (!phoneMenu || rawComputerDirect) && <ChatComputerButton
+    rawDirect={rawComputerDirect}
+    open={state.computerOpen}
+    live={activeScreenPlace !== null}
+    liveReason={activeScreenReason}
+    onClick={(event) => {
+      if (!state.computerOpen) {
+        const openBrowser = activeScreenPlace === "browser";
+        rememberComputerPanelOpen({ botId: bot.id, opener: event.currentTarget, tabs: event.detail === 0, browser: openBrowser });
+        if (openBrowser) requestComputerPanelView(bot.id, "browser", false);
+      }
+      dispatch({ type: "toggleComputer" });
+    }}
+  />;
 
   return (
     <ThreadLinkContext value={threadLink}>

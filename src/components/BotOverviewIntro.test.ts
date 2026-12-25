@@ -328,5 +328,46 @@ describe("Bot overview unread banner", () => {
     fixture.api.mockResolvedValue(response(quiet));
     await render(quiet, true);
     expect(host.querySelector("[data-overview-unread]")).toBeNull();
+    expect(host.querySelector("[data-overview-activity]")).toBeNull();
+  });
+
+  it("explains non-unread background activity threads from the header dot and jumps directly on click", async () => {
+    const active: Bot = {
+      ...bot(),
+      unread: false,
+      tasks: [
+        { threadId: "scout-task", title: "Main", createdAt: 1, unread: false },
+        { threadId: "bg-wait", title: "Approve deploy", createdAt: 2, unread: false, busy: true, activity: "waiting-on-you" },
+        { threadId: "bg-work", title: "Audit Mini Apps", createdAt: 3, unread: false, busy: true, activity: "working" },
+      ],
+    };
+    fixture.api.mockResolvedValue(response(active));
+
+    await render(active, true);
+    const card = host.querySelector("[data-overview-activity]");
+    expect(card).not.toBeNull();
+    expect(host.querySelector("[data-overview-unread]")).toBeNull();
+    expect(card!.textContent).toContain("Other activity (2)");
+    expect(card!.textContent).toContain("Approve deploy");
+    expect(card!.textContent).toContain("Audit Mini Apps");
+
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-overview-activity-thread="bg-wait"]')!.click();
+    });
+    expect(fixture.dispatch).toHaveBeenCalledWith({
+      type: "switchTask",
+      botId: "scout",
+      threadId: "bg-wait",
+      focusWait: true,
+    });
+
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-overview-activity-thread="bg-work"]')!.click();
+    });
+    expect(fixture.dispatch).toHaveBeenCalledWith({
+      type: "switchTask",
+      botId: "scout",
+      threadId: "bg-work",
+    });
   });
 });

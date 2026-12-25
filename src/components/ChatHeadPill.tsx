@@ -13,7 +13,7 @@ import { useComposerFocused } from "@/lib/composer-focus";
 import { BotSettingsDialog, preloadOverNetwork } from "./lazy-screens";
 import { BotAvatar } from "./Avatar";
 import { ELEVATED_FLOAT, ELEVATED_HOVER } from "./elevated";
-import { sidebarBotActivityTasks } from "./SidebarBotActivity";
+import { botElsewhereActivityTasks } from "./SidebarBotActivity";
 import { COMPUTER_PANEL_ID } from "@/lib/computer-panel-focus";
 import { BOT_PANEL_ID } from "./bot-panel/side-panel";
 import { sharedChatAudience } from "./TeamPrivateChatsLine";
@@ -62,7 +62,8 @@ export function ChatHeadPill({ bot, avatar, privacy, remoteClient = false, onTog
   });
   const composerFocused = useComposerFocused(bot.threadId);
   const glance = composerFocused && !bot.busy ? COMPOSER_GLANCE : undefined;
-  const elsewhere = sidebarBotActivityTasks(bot, pendingQueued).filter((task) => task.threadId !== bot.threadId).length;
+  const elsewhereTasks = botElsewhereActivityTasks(bot, pendingQueued);
+  const elsewhere = elsewhereTasks.length;
   const privacyLabel = privacyLabelOf(privacy);
   const PrivacyIcon = privacy ? PRIVACY_ICONS[privacy.kind] : Users;
   const title = bot.tasks?.find((task) => task.threadId === bot.threadId)?.title;
@@ -72,7 +73,10 @@ export function ChatHeadPill({ bot, avatar, privacy, remoteClient = false, onTog
     : !title || title === UNTITLED ? t("task.untitledChat") : localizedTaskTitle(title);
   const label = t("chat.openProfileAria", { name: bot.name });
   const spoken = [label, conversation, privacyLabel, memoryAlert].filter(Boolean).join(", ");
-  const toggleTitle = memoryAlert ?? (elsewhere > 0 ? `${t("chat.openBotPanel")} · ${t("task.otherActivity", { count: elsewhere })}` : t("chat.openBotPanel"));
+  const elsewhereReason = elsewhere === 1
+    ? `${t("task.otherActivity", { count: elsewhere })} · ${localizedTaskTitle(elsewhereTasks[0]!.title)}`
+    : t("task.otherActivity", { count: elsewhere });
+  const toggleTitle = memoryAlert ?? (elsewhere > 0 ? `${t("chat.openBotPanel")} · ${elsewhereReason}` : t("chat.openBotPanel"));
   const backLabel = `${t("chat.backToMainThread")} · ${bot.name}`;
   const limitMark = memoryAlert ? <MemoryLimitMark label={memoryAlert} /> : null;
   const statusIndicators = (
@@ -97,7 +101,7 @@ export function ChatHeadPill({ bot, avatar, privacy, remoteClient = false, onTog
         </span>
       )}
       {elsewhere > 0 && (
-        <span role="img" data-chathead-elsewhere title={t("task.otherActivity", { count: elsewhere })} aria-label={t("task.otherActivity", { count: elsewhere })} className="size-1.5 shrink-0 rounded-full bg-accent" />
+        <span role="img" data-chathead-elsewhere title={elsewhereReason} aria-label={elsewhereReason} className="size-1.5 shrink-0 rounded-full bg-accent" />
       )}
     </>
   );
