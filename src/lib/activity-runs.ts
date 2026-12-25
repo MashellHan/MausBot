@@ -14,7 +14,7 @@ export type TranscriptItem =
   | ActivityTranscriptItem
   | { kind: "turn"; id: string; turnId: string; label: string; messages: Message[] }
   | { kind: "files"; id: string; messages: Message[] }
-  | { kind: "bundle"; id: string; message: Message; fileMessages: Message[] }
+  | { kind: "bundle"; id: string; message: Message; fileMessages: Message[]; messages: Message[] }
   | { kind: "handoffs"; id: string; messages: Message[] };
 
 export function statusActivity(message: Message): { kind: "recovery" | "notice" | "stopped"; text: string } | null {
@@ -267,7 +267,7 @@ export function mergeTurnReplyFiles(items: readonly TranscriptItem[], showToolCa
       const sameTurn = Boolean(fileTurn && replyTurn && fileTurn === replyTurn);
       if (sameTurn && first.from?.botId === item.message.from?.botId && localDay(first.at) === localDay(item.message.at)) {
         if (betweenQuiet.length) out.push(...betweenQuiet);
-        out.push({ kind: "bundle", id: item.message.id, message: item.message, fileMessages: pendingFiles });
+        out.push({ kind: "bundle", id: item.message.id, message: item.message, fileMessages: pendingFiles, messages: [...pendingFiles, item.message] });
         pendingFiles = [];
         betweenQuiet = [];
         continue;
