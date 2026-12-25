@@ -42,6 +42,38 @@ describe("a bot's main thread", () => {
     expect(mainThread([{ ...first, routineRunId: "run" }])).toBeUndefined();
     expect(mainThread([])).toBeUndefined();
   });
+
+  it("never lets a bot-spawned child or delegated work thread hijack the main thread when a person replies in it", () => {
+    const daily = {
+      ...later,
+      askedAt: 20,
+      openedBy: { botId: "peer-bot", threadId: "peer-thread" },
+    };
+    const selfChild = {
+      ...latest,
+      askedAt: 50,
+      openedBy: { botId: "mausbot", threadId: "later" },
+    };
+    expect(mainThread([first, daily, selfChild], "latest", undefined, "mausbot")).toBe("later");
+    // Even without botId, a child thread whose parent is another open thread on this bot stays a side thread.
+    expect(mainThread([first, daily, selfChild], "latest")).toBe("later");
+    // Delegated teammate work threads never steal mainThreadId from an open primary thread either.
+    const work = {
+      ...latest,
+      askedAt: 60,
+      openedBy: { botId: "peer-bot", threadId: "peer-thread", kind: "work" },
+    };
+    expect(mainThread([first, work], "latest", undefined, "mausbot")).toBe("first");
+    // Explicit user pin (mainThreadChoice) still overrides.
+    expect(mainThread([first, daily, selfChild], "latest", "latest", "mausbot")).toBe("latest");
+    // When every open thread is a side thread, fall back safely instead of returning undefined.
+    const onlyWork = {
+      ...latest,
+      askedAt: 60,
+      openedBy: { botId: "mausbot", threadId: "archived-parent", kind: "work" },
+    };
+    expect(mainThread([onlyWork], "latest", undefined, "mausbot")).toBe("latest");
+  });
 });
 
 describe("the oldest thread", () => {

@@ -346,6 +346,26 @@ describe("Bot overview unread banner", () => {
     expect(host.querySelector("[data-overview-activity-trigger]")).toBeNull();
     expect(host.querySelector("[data-overview-unread]")).toBeNull();
     expect(host.querySelector("[data-overview-activity]")).toBeNull();
+    expect(host.querySelector("[data-overview-view-threads]")).toBeNull();
+  });
+
+  it("shows a header View threads button when a bot has multiple open threads even with no unread or background activity", async () => {
+    const multi: Bot = {
+      ...bot(),
+      unread: false,
+      tasks: [
+        { threadId: "scout-task", title: "Main", createdAt: 1, unread: false },
+        { threadId: "side-1", title: "Side investigation", createdAt: 2, unread: false },
+      ],
+    };
+    fixture.api.mockResolvedValue(response(multi));
+    await render(multi, true);
+    expect(host.querySelector("[data-overview-activity-trigger]")).toBeNull();
+    const viewThreads = host.querySelector<HTMLButtonElement>("[data-overview-view-threads]");
+    expect(viewThreads).not.toBeNull();
+    expect(viewThreads!.textContent).toContain("View threads");
+    await act(async () => { viewThreads!.click(); });
+    expect(onOpenThreads).toHaveBeenCalledTimes(1);
   });
 
   it("closes the activity popover on outside click, Escape key, thread jump, and bot switch", async () => {
