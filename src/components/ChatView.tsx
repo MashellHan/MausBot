@@ -107,7 +107,7 @@ import { LiveCallChip } from "./LiveCallPill";
 import { effectivePlace, toolPlace, type EffectivePlace } from "@/lib/place";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
-import { compactRawHandoffItems, groupTranscript, isStatusActivity, turnDurations } from "@/lib/activity-runs";
+import { compactRawHandoffItems, groupTranscript, isStatusActivity, mergeTurnReplyFiles, turnDurations } from "@/lib/activity-runs";
 import { StatusActivityRow } from "@/components/StatusActivityRow";
 import { CancelledTurnRow } from "./CancelledTurnRow";
 import { ActivityRun } from "./ActivityRun";
@@ -364,8 +364,12 @@ const MessagesList = memo(function MessagesList({
   const messages = useLiveTranscriptLayout(threadId, saved, transcript), forked = useForkedMessages("bot", botId, threadId), subagentsFor = useSubagentsFor(transcript);
   // A finished turn keeps the bot's progress lines and folds only its tool steps under "Worked for", in both modes.
   const baseItems = useMemo(() => groupTranscript(messages), [messages, locale]);
-  const items = useMemo(() => (raw ? compactRawHandoffItems(baseItems, showToolCalls) : baseItems), [baseItems, raw, showToolCalls]);
-  const earlier = useMemo(() => earlierAnswers(messages), [messages]), fixes = useMemo(() => fixLines(messages), [messages]), drawnFrom = useMemo(() => drawFrom ? Math.max(0, items.findIndex((item) => item.kind === "message" ? item.message.id === drawFrom : item.messages.some((row) => row.id === drawFrom))) : 0, [items, drawFrom]);
+  const items = useMemo(() => {
+    const merged = mergeTurnReplyFiles(baseItems, showToolCalls);
+    return raw ? compactRawHandoffItems(merged, showToolCalls) : merged;
+  }, [baseItems, raw, showToolCalls]);
+  const itemRows = (item: (typeof items)[number]) => item.kind === "message" ? [item.message] : item.kind === "bundle" ? [...item.fileMessages, item.message] : item.messages;
+  const earlier = useMemo(() => earlierAnswers(messages), [messages]), fixes = useMemo(() => fixLines(messages), [messages]), drawnFrom = useMemo(() => drawFrom ? Math.max(0, items.findIndex((item) => itemRows(item).some((row) => row.id === drawFrom))) : 0, [items, drawFrom]);
   const newestMessageId = messages.at(-1)?.id, rowKeys = useMemo(() => transcriptRowKeys(messages), [messages]), strips = useMemo(() => workingFileStrips(messages), [messages]);
   let newestUserMessageId: string | undefined;
   for (let i = messages.length - 1; i >= 0 && !newestUserMessageId; i--) {
@@ -386,9 +390,9 @@ const MessagesList = memo(function MessagesList({
     <PeerMessagesContext value={transcript}>
       {items.map((item, i) => {
         if (i < drawnFrom) return null;
-        const previous = items[i - 1], prev = previous && (previous.kind === "message" ? previous.message : previous.messages.at(-1));
-        const first = item.kind === "message" ? item.message : item.messages[0];
-        const newDay = needsStamp(prev, first, simple), divider = dividerAbove(item.kind === "message" ? [item.message] : item.messages);
+        const previous = items[i - 1], prev = previous && itemRows(previous).at(-1);
+        const first = itemRows(item)[0]!;
+        const newDay = needsStamp(prev, first, simple), divider = dividerAbove(itemRows(item));
         if (item.kind === "turn" || item.kind === "run") {
           if (!showToolCalls) return divider && <div key={item.id} className="contents">{divider}</div>;
           const forceOpen = item.messages.some((step) => step.id === focusedId);
@@ -482,7 +486,7 @@ const MessagesList = memo(function MessagesList({
                   onSubmitEdit={onSubmitEdit}
                   onRegenerate={m.id === lastBotTextId && !m.automation && canRetryLast ? onRegenerate : undefined}
                   replyTarget={lookups.replyTarget(m)}
-                  onReply={onReply} forked={forked.has(m.id)} earlierRound={earlier.get(m.id)} fixListOpen={fixes.get(m.id)} fileGroup={item.kind === "files" ? item.messages : undefined}
+                  onReply={onReply} forked={forked.has(m.id)} earlierRound={earlier.get(m.id)} fixListOpen={fixes.get(m.id)} fileGroup={item.kind === "files" ? item.messages : undefined} replyFiles={item.kind === "bundle" ? item.fileMessages : undefined}
                 />
               ));
             }

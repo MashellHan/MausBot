@@ -411,7 +411,8 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
 
       const message = readMessage(threadId, m[2]!);
       if (!message || !msgVisible(visible, message)) return json(res, 404, { error: "no such message" });
-      if (message.kind !== "text" || (!message.text && !message.attachments?.length)) {
+      const hasActivityAttachments = message.kind === "activity" && message.role === "bot" && Boolean(message.attachments?.length);
+      if ((message.kind !== "text" && !hasActivityAttachments) || (!message.text && !message.attachments?.length)) {
         return json(res, 403, { error: "that message does not share this file" });
       }
       const messageText = message.text ?? "";

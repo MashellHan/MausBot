@@ -171,7 +171,7 @@ export function needsStamp(prev: Message | undefined, first: Message, simple: bo
 export function simpleRowLayout(items: readonly TranscriptItem[], { botId, showToolCalls, unreadIds }: {
   botId: string; showToolCalls: boolean; unreadIds: ReadonlySet<string> | null;
 }): { joins: BubbleJoin[]; tucks: boolean[]; timeBelow: boolean[] } {
-  const rowsOf = (item: TranscriptItem) => item.kind === "message" ? [item.message] : item.messages;
+  const rowsOf = (item: TranscriptItem) => item.kind === "message" ? [item.message] : item.kind === "bundle" ? [...item.fileMessages, item.message] : item.messages;
   const dividerAt = unreadIds ? items.findIndex((item) => rowsOf(item).some((row) => unreadIds.has(row.id))) : -1;
   const slots = items.map((item, i): TranscriptSlot => {
     const previous = items[i - 1];
