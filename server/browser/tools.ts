@@ -178,8 +178,8 @@ const SCROLL_DIRECTIONS: Readonly<Record<string, [number, number]>> = { up: [0, 
 
 /** The names agent-browser advertised, with their arguments, as the new tools. */
 const ALIASES: Readonly<Record<string, (args: Args) => { name: ToolName; args: Args; as?: "url" | "title" }>> = {
-  agent_browser_get_url: () => ({ name: "agent_browser_status", args: {}, as: "url" }),
-  agent_browser_get_title: () => ({ name: "agent_browser_status", args: {}, as: "title" }),
+  agent_browser_get_url: (args) => ({ name: "agent_browser_status", args: typeof args.tab === "string" ? { tab: tabArg(args.tab) } : {}, as: "url" }),
+  agent_browser_get_title: (args) => ({ name: "agent_browser_status", args: typeof args.tab === "string" ? { tab: tabArg(args.tab) } : {}, as: "title" }),
   agent_browser_tools_profiles: () => ({ name: "agent_browser_status", args: {} }),
   agent_browser_back: () => ({ name: "agent_browser_navigate", args: { action: "back" } }),
   agent_browser_forward: () => ({ name: "agent_browser_navigate", args: { action: "forward" } }),

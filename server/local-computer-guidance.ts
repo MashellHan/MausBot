@@ -3,7 +3,7 @@
 // names only those two, so a bot relays them to the person, who has no way to act on either.
 import { typeOneCharacterAtATime, typesInOneBurst } from "../electron/paced-typing.mjs";
 import { describeComputerCall } from "../shared/your-computer.ts";
-import { extractLocalComputerCallUrl } from "./browser-routing-guard.ts";
+import { encodeTargetUrlsQuery, extractLocalComputerCallUrlsDetailed } from "./browser-routing-guard.ts";
 import { HOST_FILE_TOOL_NAMES } from "./host-file-tools.ts";
 import type { ChildCalls, ToolCall } from "./mcp-bridge.ts";
 import { CLICK_TOOLS, unconfirmedClickResult } from "./unconfirmed-click.ts";
@@ -77,13 +77,21 @@ export function localComputerResultLine(line: string): string {
 }
 
 /** The query a screen call carries to the gate: the app and site it would open, for the person's one-time question,
- * plus `targetUrl` (scheme + host[:port] only) when the call opens a URL so browser routing can match ports and loopback addresses. */
+ * plus `targetUrl` (first origin) and `targetUrls` (all deduplicated origins when a batch carries multiple URLs) so
+ * browser routing enforces every URL in `launch_app({ urls: [...] })` before launch. */
 export function localComputerCallQuery(frame: unknown): Record<string, string> {
   const name = (frame as { params?: { name?: unknown } } | null)?.params?.name;
   if (typeof name === "string" && HOST_FILE_TOOL_NAMES.has(name)) return { files: "1" };
   const { app, site } = describeComputerCall(frame);
-  const targetUrl = extractLocalComputerCallUrl(frame);
-  return { ...(app ? { app } : {}), ...(site ? { site } : {}), ...(targetUrl ? { targetUrl } : {}) };
+  const { urls: targetUrls, truncated } = extractLocalComputerCallUrlsDetailed(frame);
+  const targetUrl = targetUrls[0];
+  return {
+    ...(app ? { app } : {}),
+    ...(site ? { site } : {}),
+    ...(targetUrl ? { targetUrl } : {}),
+    ...(targetUrls.length > 1 ? { targetUrls: encodeTargetUrlsQuery(targetUrls) } : {}),
+    ...(truncated ? { targetUrlsTruncated: "1" } : {}),
+  };
 }
 
 /** The calls this computer's driver gets in a form of its own. Only on Windows: there foreground text is typed one

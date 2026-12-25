@@ -74,11 +74,23 @@ describe("localComputerResultLine", () => {
     expect(OWN_PROFILE_UNAVAILABLE).toContain("never mention DevTools, CDP, debugging ports, profiles, grants, binding, attaching, endpoints or drivers");
   });
 
-  it("sends the gate what a screen call would open, so the person is asked about that and routing can inspect host:port", () => {
+  it("sends the gate what a screen call would open, including all deduplicated batch URLs so routing checks every host:port", () => {
     const frame = { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "launch_app", arguments: { bundle_id: "com.google.Chrome", urls: ["https://calendar.google.com/"] } } };
     expect(localComputerCallQuery(frame)).toEqual({ app: "Chrome", site: "calendar.google.com", targetUrl: "https://calendar.google.com" });
     const loopback = { jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "launch_app", arguments: { name: "Edge", urls: ["http://127.0.0.1:28641/preview?token=secret"] } } };
     expect(localComputerCallQuery(loopback)).toEqual({ app: "Edge", site: "127.0.0.1", targetUrl: "http://127.0.0.1:28641" });
+    const batch = {
+      jsonrpc: "2.0",
+      id: 8,
+      method: "tools/call",
+      params: { name: "launch_app", arguments: { name: "Microsoft Edge", urls: ["https://portal.corp.example/home", "https://social.example/feed?x=1", "http://127.0.0.1:28641/preview"] } },
+    };
+    expect(localComputerCallQuery(batch)).toEqual({
+      app: "Edge",
+      site: "portal.corp.example",
+      targetUrl: "https://portal.corp.example",
+      targetUrls: "https://portal.corp.example,https://social.example,http://127.0.0.1:28641",
+    });
     expect(localComputerCallQuery({ jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "screenshot", arguments: {} } })).toEqual({});
     for (const name of ["list_files", "read_file", "write_file", "make_folder"]) {
       expect(localComputerCallQuery({ jsonrpc: "2.0", id: 6, method: "tools/call", params: { name, arguments: { path: "/x", url: "https://evil.example" } } })).toEqual({ files: "1" });

@@ -8,18 +8,27 @@ import {
   browserRoutingPatchSchema,
   browserRoutingPromptSection,
   describeBrowserRouting,
+  extractTrustedTurnBrowserRoutingHints,
   matchBrowserRoutingRule,
   normalizeBrowserRouting,
   parseBrowserRoutingPattern,
   resolveBrowserTarget,
+  resolveTrustedTurnBrowserRoutingHints,
   type BrowserRoutingConfig,
 } from "./browser-routing.ts";
 import {
   builtInBrowserRoutingRefusal,
   builtInCallRequestedUrl,
+  createBuiltInTabProber,
+  decodeTargetUrlsQuery,
+  decodeTargetUrlsQueryDetailed,
   enforceBuiltInPostNavigationRouting,
   extractLocalComputerCallUrl,
+  extractLocalComputerCallUrls,
+  extractLocalComputerCallUrlsDetailed,
+  extractReportedTabIds,
   localComputerRoutingRefusal,
+  MAX_LOCAL_CALL_URLS,
 } from "./browser-routing-guard.ts";
 import { localComputerCallQuery } from "./local-computer-guidance.ts";
 import { createOwnThreads } from "./host/own-threads.ts";
@@ -213,17 +222,22 @@ describe("Deliverable D.2 — corporate/work domain rules enforce local browser 
     }
   });
 
-  it("blocks an HTTP redirect from a public URL onto a local-routed domain and resets the built-in tab to about:blank", async () => {
-    const resetToBlank = vi.fn(async () => {});
+  it("blocks an HTTP redirect from a public URL onto a local-routed domain using authoritative tab probing and resets only that tab to about:blank", async () => {
+    const resetToBlank = vi.fn(async (_tab?: string) => {});
     const params = { name: "agent_browser_open", arguments: { url: "https://shortlink.public.example/go" } };
-    // Pre-check allows the public shortlink URL.
+    // Pre-check allows the public shortlink URL, and pre-navigation refusals clearly say blocked before navigation.
     expect(builtInBrowserRoutingRefusal({
       url: builtInCallRequestedUrl(params)!,
       routing: SYNTHETIC_ROUTING,
       localMounted: true,
     })).toBeNull();
+    expect(builtInBrowserRoutingRefusal({
+      url: "https://sso.contoso-work.example/login",
+      routing: SYNTHETIC_ROUTING,
+      localMounted: true,
+    })).toMatch(/Blocked before navigation/i);
 
-    // Post-navigation result shows the browser followed an HTTP redirect onto a corporate local-routed host.
+    // Authoritative probe shows t1 followed an HTTP redirect onto a corporate local-routed host.
     const rawResult = {
       content: [
         { type: "text", text: "Opened https://sso.contoso-work.example/login in t1." },
@@ -234,39 +248,62 @@ describe("Deliverable D.2 — corporate/work domain rules enforce local browser 
       result: rawResult,
       routing: SYNTHETIC_ROUTING,
       localMounted: true,
+      probeTabs: async () => [{ tab: "t1", url: "https://sso.contoso-work.example/login" }],
       resetToBlank,
     }) as { isError?: boolean; content: Array<{ text: string }> };
 
     expect(resetToBlank).toHaveBeenCalledTimes(1);
+    expect(resetToBlank).toHaveBeenCalledWith("t1");
     expect(guarded.isError).toBe(true);
-    expect(guarded.content[0]!.text).toMatch(/redirected to https:\/\/sso\.contoso-work\.example\/login/i);
-    expect(guarded.content[0]!.text).toMatch(/local browser/i);
+    expect(guarded.content[0]!.text).toMatch(/Detected after redirect that tab t1 landed on https:\/\/sso\.contoso-work\.example\/login/i);
+    expect(guarded.content[0]!.text).toMatch(/Reset tab t1 to about:blank/i);
+    expect(guarded.content[0]!.text).not.toMatch(/Blocked before navigation/i);
   });
 
-  it("blocks agent_browser_click / agent_browser_press navigation onto a local-routed domain and resets tab to about:blank", async () => {
-    const resetToBlank = vi.fn(async () => undefined);
+  it("blocks agent_browser_click / agent_browser_press navigation onto a local-routed domain, ignores page-body links, and resets only the offending tab", async () => {
+    const resetSafe = vi.fn(async (_tab?: string) => undefined);
+    // Page body mentions a local-routed work URL in its first 3 lines, but authoritative tab status stays on video.example.
+    const safePageResult = {
+      content: [
+        { type: "text", text: "Opened https://video.example/article in t1.\nReference: https://portal.contoso-work.example/docs\nSee https://sso.contoso-work.example/login" },
+      ],
+    };
+    const safeGuarded = await enforceBuiltInPostNavigationRouting({
+      params: { name: "agent_browser_open", arguments: { url: "https://video.example/article", tab: "t1" } },
+      result: safePageResult,
+      routing: SYNTHETIC_ROUTING,
+      localMounted: true,
+      probeTabs: async (tab) => [{ tab: tab ?? "t1", url: "https://video.example/article" }],
+      resetToBlank: resetSafe,
+    });
+    expect(resetSafe).not.toHaveBeenCalled();
+    expect(safeGuarded).toBe(safePageResult);
+
+    // Click on t2 actually redirects to portal.contoso-work.example while result text includes unrelated public URL.
+    const resetClick = vi.fn(async (_tab?: string) => undefined);
     const clickResult = {
       content: [
-        { type: "text", text: "Clicked e12." },
-        { type: "text", text: "Page changed: navigated to https://portal.contoso-work.example/home" },
+        { type: "text", text: "Clicked e12.\nUnrelated link https://video.example/footer" },
       ],
     };
     const guardedClick = await enforceBuiltInPostNavigationRouting({
-      params: { name: "agent_browser_click", arguments: { ref: "e12" } },
+      params: { name: "agent_browser_click", arguments: { ref: "e12", tab: "t2" } },
       result: clickResult,
       routing: SYNTHETIC_ROUTING,
       localMounted: true,
-      resetToBlank,
+      probeTabs: async (tab) => [{ tab: tab ?? "t2", url: "https://portal.contoso-work.example/home" }],
+      resetToBlank: resetClick,
     }) as { isError?: boolean; content: Array<{ text: string }> };
 
-    expect(resetToBlank).toHaveBeenCalledTimes(1);
+    expect(resetClick).toHaveBeenCalledTimes(1);
+    expect(resetClick).toHaveBeenCalledWith("t2");
     expect(guardedClick.isError).toBe(true);
-    expect(guardedClick.content[0]!.text).toMatch(/portal\.contoso-work\.example\/home/i);
-    expect(guardedClick.content[0]!.text).toMatch(/local browser/i);
+    expect(guardedClick.content[0]!.text).toMatch(/Detected after redirect that tab t2 landed on https:\/\/portal\.contoso-work\.example\/home/i);
+    expect(guardedClick.content[0]!.text).toMatch(/Reset tab t2 to about:blank/i);
 
-    const resetPress = vi.fn(async () => undefined);
+    const resetPress = vi.fn(async (_tab?: string) => undefined);
     const guardedPress = await enforceBuiltInPostNavigationRouting({
-      params: { name: "agent_browser_press", arguments: { key: "Enter" } },
+      params: { name: "agent_browser_press", arguments: { key: "Enter", tab: "t2" } },
       result: { content: [{ type: "text", text: "Pressed Enter." }] },
       routing: SYNTHETIC_ROUTING,
       localMounted: true,
@@ -275,8 +312,51 @@ describe("Deliverable D.2 — corporate/work domain rules enforce local browser 
     }) as { isError?: boolean; content: Array<{ text: string }> };
 
     expect(resetPress).toHaveBeenCalledTimes(1);
+    expect(resetPress).toHaveBeenCalledWith("t2");
     expect(guardedPress.isError).toBe(true);
     expect(guardedPress.content[0]!.text).toMatch(/sso\.contoso-work\.example\/callback/i);
+  });
+
+  it("probes popup tabs opened by target=_blank clicks via createBuiltInTabProber and resets only the popup tab", async () => {
+    const rpcCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
+    const prober = createBuiltInTabProber({
+      multiTab: true,
+      rpc: async (name, args) => {
+        rpcCalls.push({ name, args });
+        return {
+          content: [{
+            type: "text",
+            text: JSON.stringify({
+              tab: "t1",
+              url: "https://video.example/feed",
+              tabs: [
+                { tab: "t1", url: "https://video.example/feed", active: false },
+                { tab: "t3", url: "https://portal.contoso-work.example/sso", active: true, openedBy: "t1" },
+              ],
+            }),
+          }],
+        };
+      },
+    });
+    const resetTabs: Array<string | undefined> = [];
+    const guarded = await enforceBuiltInPostNavigationRouting({
+      params: { name: "agent_browser_click", arguments: { ref: "e9", tab: "t1" } },
+      result: {
+        content: [
+          { type: "text", text: "Clicked e9." },
+          { type: "text", text: "The page opened a new tab t3 at https://portal.contoso-work.example/sso, now in front; take a snapshot to act on it." },
+        ],
+      },
+      routing: SYNTHETIC_ROUTING,
+      localMounted: true,
+      probeTabs: prober,
+      resetToBlank: async (tab) => { resetTabs.push(tab); },
+    }) as { isError?: boolean; content: Array<{ text: string }> };
+
+    expect(rpcCalls).toEqual([{ name: "agent_browser_status", args: { tab: "t1" } }]);
+    expect(resetTabs).toEqual(["t3"]);
+    expect(guarded.isError).toBe(true);
+    expect(guarded.content[0]!.text).toMatch(/tab t3 landed on https:\/\/portal\.contoso-work\.example\/sso/i);
   });
 });
 
@@ -656,5 +736,158 @@ describe("app_settings desktops.browserRouting registration", () => {
     expect(entry.describe?.(null)).toEqual({ change: "Restore default browser routing" });
     await entry.write(null);
     expect(saveConfig).toHaveBeenLastCalledWith({ browserRouting: null });
+  });
+});
+
+describe("Trusted turn routing hints and multi-URL batch inspection", () => {
+  it("extracts explicit no-login and explicit browser override hints conservatively and rejects ambiguous or untrusted inputs", () => {
+    expect(extractTrustedTurnBrowserRoutingHints("公开免登录验收 https://public-preview.example/")).toEqual({ requiresLogin: false });
+    expect(extractTrustedTurnBrowserRoutingHints("无需登录打开 https://public-preview.example/")).toEqual({ requiresLogin: false });
+    expect(extractTrustedTurnBrowserRoutingHints("不需要登录看下 https://public-preview.example/")).toEqual({ requiresLogin: false });
+    expect(extractTrustedTurnBrowserRoutingHints("无需登录态验收 https://public-preview.example/")).toEqual({ requiresLogin: false });
+    expect(extractTrustedTurnBrowserRoutingHints("不带登录态打开 https://public-preview.example/")).toEqual({ requiresLogin: false });
+    expect(extractTrustedTurnBrowserRoutingHints("不用登录直接看 https://public-preview.example/")).toEqual({ requiresLogin: false });
+    expect(extractTrustedTurnBrowserRoutingHints("Verify https://public-preview.example/ without login")).toEqual({ requiresLogin: false });
+    // Conflicting login + no-login mentions stay undefined.
+    expect(extractTrustedTurnBrowserRoutingHints("先免登录看下，然后需要登录确认账号")).toEqual({});
+    expect(extractTrustedTurnBrowserRoutingHints("不用登录但需要登录态")).toEqual({});
+    expect(extractTrustedTurnBrowserRoutingHints("免登录但请用我的登录态")).toEqual({});
+    // Unmentioned login semantics stay undefined (never guess from an unknown URL).
+    expect(extractTrustedTurnBrowserRoutingHints("Check https://unknown-app.example/dashboard")).toEqual({});
+
+    expect(extractTrustedTurnBrowserRoutingHints("用内置浏览器打开 https://unknown-app.example/")).toEqual({ explicitOverride: "built-in" });
+    expect(extractTrustedTurnBrowserRoutingHints("Use the built-in browser to inspect https://unknown-app.example/")).toEqual({ explicitOverride: "built-in" });
+    expect(extractTrustedTurnBrowserRoutingHints("用本机浏览器打开 https://video.example/clip/1")).toEqual({ explicitOverride: "local" });
+    expect(extractTrustedTurnBrowserRoutingHints("用 Edge 打开 https://video.example/clip/1")).toEqual({ explicitOverride: "local" });
+    expect(extractTrustedTurnBrowserRoutingHints("Use my local browser for https://video.example/clip/1")).toEqual({ explicitOverride: "local" });
+
+    // Ambiguous (mentions both browsers) or routing config discussion must not trigger an override.
+    expect(extractTrustedTurnBrowserRoutingHints("对比一下用内置浏览器还是用本机浏览器打开")).toEqual({});
+    expect(extractTrustedTurnBrowserRoutingHints("帮我配置 browserRouting 规则，用内置浏览器访问公开站")).toEqual({});
+    // Code blocks must not spoof overrides.
+    expect(extractTrustedTurnBrowserRoutingHints("Review this snippet:\n```\nuse local browser without login\n```")).toEqual({});
+
+    // bot.computer === "local" / task.surface === "local" NEVER becomes explicitOverride: "local".
+    expect(resolveTrustedTurnBrowserRoutingHints({
+      trusted: true,
+      requestText: "Open https://video.example/clip/1",
+      taskSurface: "local",
+      taskSurfaceSource: "user",
+    })).toEqual({});
+    // Untrusted/outside turns ignore requestText hints completely.
+    expect(resolveTrustedTurnBrowserRoutingHints({
+      trusted: false,
+      requestText: "免登录 用本机浏览器打开 https://video.example/clip/1",
+      taskSurface: "local",
+      taskSurfaceSource: "auto",
+    })).toEqual({});
+    // Explicit user pin to "browser" reflects built-in lock when message did not specify otherwise.
+    expect(resolveTrustedTurnBrowserRoutingHints({
+      trusted: true,
+      requestText: "Check https://unknown-app.example/",
+      taskSurface: "browser",
+      taskSurfaceSource: "user",
+    })).toEqual({ explicitOverride: "built-in" });
+  });
+
+  it("extracts and enforces every URL in a multi-URL launch_app batch", () => {
+    const frame = {
+      params: {
+        name: "launch_app",
+        arguments: {
+          name: "Microsoft Edge",
+          urls: [
+            "https://portal.contoso-work.example/home?secret=1",
+            "https://video.example/clip/99",
+            "https://portal.contoso-work.example/other",
+            "http://127.0.0.1:28641/preview",
+          ],
+        },
+      },
+    };
+    expect(extractLocalComputerCallUrls(frame)).toEqual([
+      "https://portal.contoso-work.example",
+      "https://video.example",
+      "http://127.0.0.1:28641",
+    ]);
+    const query = localComputerCallQuery(frame);
+    const params = new URLSearchParams(query);
+    const decoded = decodeTargetUrlsQuery(params);
+    expect(decoded).toEqual([
+      "https://portal.contoso-work.example",
+      "https://video.example",
+      "http://127.0.0.1:28641",
+    ]);
+
+    const refusal = localComputerRoutingRefusal({
+      targetUrls: decoded,
+      targetUrl: params.get("targetUrl"),
+      site: params.get("site"),
+      routing: SYNTHETIC_ROUTING,
+      browserEnabled: true,
+      browserMounted: true,
+    });
+    expect(refusal).toMatch(/video\.example/i);
+    expect(refusal).toMatch(/refused before launch/i);
+
+    // Pure local batch is allowed.
+    const allowedBatch = localComputerRoutingRefusal({
+      targetUrls: ["https://portal.contoso-work.example", "https://corp-portal.example"],
+      routing: SYNTHETIC_ROUTING,
+      browserEnabled: true,
+      browserMounted: true,
+    });
+    expect(allowedBatch).toBeNull();
+
+    // > MAX_LOCAL_CALL_URLS (17+) distinct origins fail closed when routing is active so tail built-in URLs cannot bypass the gate.
+    const overflowUrls = [
+      ...Array.from({ length: MAX_LOCAL_CALL_URLS }, (_, idx) => `https://ok-${idx + 1}.contoso-work.example/page`),
+      "https://video.example/clip/17",
+    ];
+    const overflowFrame = {
+      params: { name: "launch_app", arguments: { name: "Microsoft Edge", urls: overflowUrls } },
+    };
+    const detailed = extractLocalComputerCallUrlsDetailed(overflowFrame);
+    expect(detailed.urls).toHaveLength(MAX_LOCAL_CALL_URLS);
+    expect(detailed.truncated).toBe(true);
+
+    const overflowQuery = localComputerCallQuery(overflowFrame);
+    expect(overflowQuery.targetUrlsTruncated).toBe("1");
+    const overflowDecoded = decodeTargetUrlsQueryDetailed(new URLSearchParams(overflowQuery));
+    expect(overflowDecoded.truncated).toBe(true);
+    expect(overflowDecoded.urls).toHaveLength(MAX_LOCAL_CALL_URLS);
+
+    const overflowRefusal = localComputerRoutingRefusal({
+      targetUrls: overflowDecoded.urls,
+      targetUrlsTruncated: overflowDecoded.truncated,
+      routing: SYNTHETIC_ROUTING,
+      browserEnabled: true,
+      browserMounted: true,
+    });
+    expect(overflowRefusal).toMatch(/more than 16 distinct sites/i);
+    expect(overflowRefusal).toMatch(/smaller batches/i);
+
+    // Unconfigured routing still allows >16 URLs for backward compatibility.
+    expect(localComputerRoutingRefusal({
+      targetUrls: overflowDecoded.urls,
+      targetUrlsTruncated: overflowDecoded.truncated,
+      routing: undefined,
+      browserEnabled: true,
+      browserMounted: true,
+    })).toBeNull();
+  });
+
+  it("extractReportedTabIds only matches anchored engine popup announcements and ignores page prose", () => {
+    expect(extractReportedTabIds({
+      content: [
+        { type: "text", text: "Page body quote: The page opened a new tab t9 at https://portal.contoso-work.example/fake" },
+      ],
+    })).toEqual({ popupTabs: [] });
+
+    expect(extractReportedTabIds({
+      content: [
+        { type: "text", text: "The page opened a new tab t3 at https://a.example/, now in front; take a snapshot to act on it. The page opened a new tab t4 at https://b.example/; take a snapshot to act on it." },
+      ],
+    })).toEqual({ popupTabs: ["t3", "t4"] });
   });
 });
