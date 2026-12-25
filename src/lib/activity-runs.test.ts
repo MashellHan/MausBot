@@ -396,5 +396,17 @@ describe("groupTranscript", () => {
       "msg:f3",
       `msg:${otherReply.id}`,
     ]);
+
+    // Does not merge files-only rows whose turn key is undefined across hidden tool steps, and preserves reacted file rows unbundled.
+    const noTurn1: Message = { id: "nt1", role: "bot", kind: "text", text: "", at: 5_000, attachments: [{ kind: "file", path: "/store/x.png", mime: "image/png", name: "x.png" }] };
+    const noTurnStep = step("update_plan", "turn-z", 5_100);
+    const noTurn2: Message = { id: "nt2", role: "bot", kind: "text", text: "", at: 5_200, attachments: [{ kind: "file", path: "/store/y.png", mime: "image/png", name: "y.png" }] };
+    const noTurnMerged = mergeTurnReplyFiles(groupTranscript([noTurn1, noTurnStep, noTurn2]), false);
+    expect(noTurnMerged.filter((item) => item.kind === "files")).toHaveLength(0);
+
+    const reactedFile: Message = { ...fileRow("rf1", "r.png", 6_000, "turn-r"), reactions: [{ emoji: "👍", by: "me" }] };
+    const reactedReply = assistant("Done.", "turn-r", true, 6_500);
+    const reactedMerged = mergeTurnReplyFiles(groupTranscript([reactedFile, reactedReply]), false);
+    expect(reactedMerged.map((item) => item.kind)).toEqual(["message", "message"]);
   });
 });

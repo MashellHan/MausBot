@@ -466,6 +466,9 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       } else if (botAttachment) {
         downloadName = botAttachment.kind === "file" ? botAttachment.name : undefined;
         roots = [ATTACHMENTS_DIR];
+      } else if (message.kind === "activity") {
+        // Activity handoff rows may serve only files explicitly listed in their own attachments.
+        return json(res, 403, { error: "that message does not share this file" });
       } else {
         if (!messageReferencesFile(messageText, href)) {
           return json(res, 403, { error: "that bot message does not link to this file" });

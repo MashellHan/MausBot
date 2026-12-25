@@ -345,6 +345,13 @@ describe("GET /api/threads/:id/export", () => {
     expect(streamed.status).toBe(200);
     expect(await streamed.text()).toBe("MP4-DATA");
 
+    const unattachedFromHandoff = await fetch(`${base}/api/threads/${bot.threadId}/messages/${handoffMsg.id}/file`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ path: filePath }),
+    });
+    expect(unattachedFromHandoff.status).toBe(403);
+
     const plainActivity = store.appendMessage(bot.threadId, {
       role: "bot",
       kind: "activity",

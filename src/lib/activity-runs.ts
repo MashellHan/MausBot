@@ -235,10 +235,13 @@ export function mergeTurnReplyFiles(items: readonly TranscriptItem[], showToolCa
       const incoming = item.kind === "files" ? item.messages : [item.message];
       const first = pendingFiles[0];
       const incomingFirst = incoming[0]!;
+      const firstKey = first ? turnKeyOf(first) : undefined;
+      const incomingKey = turnKeyOf(incomingFirst);
       const sameGroup = Boolean(
         first
+        && firstKey
+        && firstKey === incomingKey
         && !incomingFirst.reactions?.length
-        && turnKeyOf(first) === turnKeyOf(incomingFirst)
         && first.from?.botId === incomingFirst.from?.botId
         && localDay(first.at) === localDay(incomingFirst.at),
       );
@@ -265,7 +268,8 @@ export function mergeTurnReplyFiles(items: readonly TranscriptItem[], showToolCa
       const fileTurn = turnKeyOf(first);
       const replyTurn = turnKeyOf(item.message);
       const sameTurn = Boolean(fileTurn && replyTurn && fileTurn === replyTurn);
-      if (sameTurn && first.from?.botId === item.message.from?.botId && localDay(first.at) === localDay(item.message.at)) {
+      const hasFileReaction = pendingFiles.some((row) => Boolean(row.reactions?.length));
+      if (sameTurn && !hasFileReaction && first.from?.botId === item.message.from?.botId && localDay(first.at) === localDay(item.message.at)) {
         if (betweenQuiet.length) out.push(...betweenQuiet);
         out.push({ kind: "bundle", id: item.message.id, message: item.message, fileMessages: pendingFiles, messages: [...pendingFiles, item.message] });
         pendingFiles = [];
