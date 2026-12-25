@@ -14,6 +14,7 @@ export type TranscriptItem =
   | ActivityTranscriptItem
   | { kind: "turn"; id: string; turnId: string; label: string; messages: Message[] }
   | { kind: "files"; id: string; messages: Message[] }
+  | { kind: "bundle"; id: string; message: Message; fileMessages: Message[]; messages: Message[] }
   | { kind: "handoffs"; id: string; messages: Message[] };
 
 export function statusActivity(message: Message): { kind: "recovery" | "notice" | "stopped"; text: string } | null {
@@ -190,7 +191,7 @@ function group(messages: Message[], foldAssistantTurns: boolean): TranscriptItem
     }
     if (foldAssistantTurns && isFilesOnly(message)) {
       const first = files[0];
-      if (!first || message.reactions?.length || first.turnId !== message.turnId || first.from?.botId !== message.from?.botId || localDay(first.at) !== localDay(message.at)) flush();
+      if (!first || message.reactions?.length || turnKeyOf(first) !== turnKeyOf(message) || first.from?.botId !== message.from?.botId || localDay(first.at) !== localDay(message.at)) flush();
       files.push(message);
       continue;
     }
@@ -203,6 +204,85 @@ function group(messages: Message[], foldAssistantTurns: boolean): TranscriptItem
 
 export function groupActivityRuns(messages: Message[]): ActivityTranscriptItem[] {
   return group(messages, false) as ActivityTranscriptItem[];
+}
+
+const turnKeyOf = (message: Message): string | undefined => message.turnId ?? message.sentInTurn;
+
+function isMergeableReplyText(message: Message): boolean {
+  return message.role === "bot" && message.kind === "text" && Boolean(message.text?.trim())
+    && !message.media && !message.publishedPage && !message.template && !message.automation
+    && !message.relay && !message.inbox && !message.setupOffer && !message.savedSteps
+    && !message.reactions?.length;
+}
+
+/** Merge files-only bot lines (`attach_file` in the same turn) directly into the turn's text reply
+ * so attachments and prose render together in a single human-like message bubble. */
+export function mergeTurnReplyFiles(items: readonly TranscriptItem[], showToolCalls: boolean): TranscriptItem[] {
+  const out: TranscriptItem[] = [];
+  let pendingFiles: Message[] = [];
+  let betweenQuiet: TranscriptItem[] = [];
+
+  const flushFiles = () => {
+    if (pendingFiles.length > 1) out.push({ kind: "files", id: `files:${pendingFiles[0]!.id}`, messages: pendingFiles });
+    else if (pendingFiles.length === 1) out.push({ kind: "message", message: pendingFiles[0]! });
+    if (betweenQuiet.length) out.push(...betweenQuiet);
+    pendingFiles = [];
+    betweenQuiet = [];
+  };
+
+  for (const item of items) {
+    if (item.kind === "files" || (item.kind === "message" && isFilesOnly(item.message))) {
+      const incoming = item.kind === "files" ? item.messages : [item.message];
+      const first = pendingFiles[0];
+      const incomingFirst = incoming[0]!;
+      const firstKey = first ? turnKeyOf(first) : undefined;
+      const incomingKey = turnKeyOf(incomingFirst);
+      const sameGroup = Boolean(
+        first
+        && firstKey
+        && firstKey === incomingKey
+        && !incomingFirst.reactions?.length
+        && first.from?.botId === incomingFirst.from?.botId
+        && localDay(first.at) === localDay(incomingFirst.at),
+      );
+      if (pendingFiles.length && !sameGroup) flushFiles();
+      if (pendingFiles.length && betweenQuiet.length) {
+        out.push(...betweenQuiet);
+        betweenQuiet = [];
+      }
+      pendingFiles.push(...incoming);
+      continue;
+    }
+
+    if (pendingFiles.length && !showToolCalls && (item.kind === "turn" || item.kind === "run")) {
+      betweenQuiet.push(item);
+      continue;
+    }
+    if (pendingFiles.length && !showToolCalls && item.kind === "message" && item.message.kind === "activity" && isToolStep(item.message)) {
+      betweenQuiet.push(item);
+      continue;
+    }
+
+    if (pendingFiles.length && item.kind === "message" && isMergeableReplyText(item.message)) {
+      const first = pendingFiles[0]!;
+      const fileTurn = turnKeyOf(first);
+      const replyTurn = turnKeyOf(item.message);
+      const sameTurn = Boolean(fileTurn && replyTurn && fileTurn === replyTurn);
+      const hasFileReaction = pendingFiles.some((row) => Boolean(row.reactions?.length));
+      if (sameTurn && !hasFileReaction && first.from?.botId === item.message.from?.botId && localDay(first.at) === localDay(item.message.at)) {
+        if (betweenQuiet.length) out.push(...betweenQuiet);
+        out.push({ kind: "bundle", id: item.message.id, message: item.message, fileMessages: pendingFiles, messages: [...pendingFiles, item.message] });
+        pendingFiles = [];
+        betweenQuiet = [];
+        continue;
+      }
+    }
+
+    flushFiles();
+    out.push(item);
+  }
+  flushFiles();
+  return out;
 }
 
 function isCompactableHandoff(message: Message): boolean {

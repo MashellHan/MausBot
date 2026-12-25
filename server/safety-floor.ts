@@ -3,6 +3,18 @@
 // Security invariant: a line not read to its end is "could not read", never "clear"; a block found before that stands.
 
 import { curlWritesStdout, fetchWritesStdout, shellReadsStdin, wgetWritesStdout } from "./safety-downloads.ts";
+import {
+  applyDirectoryBuiltin,
+  cloneDirectoryState,
+  createDirectoryState,
+  DYNAMIC_MARKER,
+  HOME_MARKER,
+  popDirectoryFrame,
+  pushDirectoryFrame,
+  resolveDirectoryPath,
+  resolveTargetWithCwd,
+  type DirectoryState,
+} from "./safety-floor-cwd.ts";
 
 export type FloorRule = "delete-root" | "delete-home" | "delete-system-directory" | "format-disk" | "overwrite-disk" | "fork-bomb" | "remote-script-exec";
 
@@ -35,9 +47,9 @@ const WINDOWS_DIRECTORIES = new Map([
 const deleteWindowsSystem = (name: string): FloorVerdict => deleteSystem(`a Windows system folder (${name})`);
 
 /** Lexed marker for the home directory: an unquoted `~` (a quoted `'~'` is only a name), `$HOME`, `%USERPROFILE%`. */
-const HOME = "\uE000";
+const HOME = HOME_MARKER;
 /** Lexed marker for anything else substituted at run time; a word holding it is unknown. */
-const DYNAMIC = "\uE001";
+const DYNAMIC = DYNAMIC_MARKER;
 /** A number as strtoimax reads it, which is how chrt does: `0`, `+0`, ' -0'. An expansion may be one. */
 const PRIORITY = new RegExp(`^[ \\t\\n\\v\\f\\r]*[-+]?[0-9${DYNAMIC}]+$`);
 const MARKERS = /[\uE000\uE001]/g;
@@ -77,6 +89,11 @@ interface Command {
   writes: string[];
   downloadedInput?: boolean;
   downloadedWords?: Set<number>;
+  /** Number of subshell `(` opened before this command and `)` closed after it, for scoped `cd` tracking. */
+  enterSubshells?: number;
+  exitSubshells?: number;
+  /** True when the command runs inside a pipeline, so any `cd` inside it does not persist in POSIX shells. */
+  inPipeline?: boolean;
   from: number;
   to: number;
 }
@@ -193,6 +210,8 @@ function lex(source: string, windows: boolean): Reading {
     let depth = 0;
     let piped = false;
     let grouped = false;
+    let pendingEnters = 0;
+    let inPipe = false;
     const outputs: boolean[] = [];
     const substitution = (before: number) => {
       if (next === "argument" && commands.slice(before).some((sub) => isRemoteDownloader(sub, "posix"))) {
@@ -249,18 +268,26 @@ function lex(source: string, windows: boolean): Reading {
       command.to = at;
       if (command.words.length || command.writes.length) {
         command.downloadedInput = piped;
+        if (pendingEnters > 0) {
+          command.enterSubshells = pendingEnters;
+          pendingEnters = 0;
+        }
+        if (inPipe || pipe) command.inPipeline = true;
         commands.push(command);
         if (!windows && command.words[0] === "{") outputs.push(false);
         if (!windows && command.words[0] === "}") grouped = outputs.pop() ?? false;
         const remote = grouped || piped || isRemoteDownloader(command, windows ? "windows" : "posix");
         if (outputs.length && remote) outputs[outputs.length - 1] = true;
         piped = pipe && remote;
+        inPipe = pipe;
         grouped = false;
       } else if (pipe) {
         piped = grouped;
+        inPipe = true;
         grouped = false;
       } else if (source[at] !== "\n" && source[at] !== "(") {
         piped = false;
+        inPipe = false;
         grouped = false;
       }
       at += skip;
@@ -398,8 +425,12 @@ function lex(source: string, windows: boolean): Reading {
         endWord();
         depth = Math.max(0, depth + (c === "(" ? 1 : -1));
         cut(1);
-        if (c === "(") outputs.push(false);
-        else {
+        if (c === "(") {
+          outputs.push(false);
+          pendingEnters++;
+        } else {
+          if (pendingEnters > 0) pendingEnters--;
+          else if (commands.length) commands[commands.length - 1].exitSubshells = (commands[commands.length - 1].exitSubshells ?? 0) + 1;
           grouped = outputs.pop() ?? false;
           if (outputs.length && grouped) outputs[outputs.length - 1] = true;
         }
@@ -459,17 +490,20 @@ function lex(source: string, windows: boolean): Reading {
  * report on the command; `split`: the option whose value is more arguments (`env -S`); `loneDash`: a `-` after the
  * options is one more option (env's `-` is `-i`); `assigns`: every operand holding `=` is set, whatever its name;
  * `priority`: a number before the command is skipped, if there is one. */
-const PREFIXES: Record<string, { values?: string; named?: string[]; operands?: number; asks?: string; asksNamed?: string[]; split?: { letter: string; named: string }; loneDash?: boolean; assigns?: boolean; priority?: boolean }> = {
+const PREFIXES: Record<string, { values?: string; named?: string[]; chdir?: { letter: string; named: string }; operands?: number; asks?: string; asksNamed?: string[]; split?: { letter: string; named: string }; loneDash?: boolean; assigns?: boolean; priority?: boolean }> = {
   // `sudo -l rm` lists whether rm may be run; it runs nothing.
-  sudo: { values: "CDghpRrtTUu", named: ["user", "group", "host", "prompt", "chdir", "chroot", "role", "type", "other-user", "close-from", "command-timeout"], asks: "l", asksNamed: ["list"] },
+  sudo: { values: "CDghpRrtTUu", named: ["user", "group", "host", "prompt", "chdir", "chroot", "role", "type", "other-user", "close-from", "command-timeout"], chdir: { letter: "D", named: "chdir" }, asks: "l", asksNamed: ["list"] },
   doas: { values: "Cu" },
-  env: { values: "uCS", named: ["unset", "chdir", "split-string"], split: { letter: "S", named: "split-string" }, loneDash: true, assigns: true },
+  // -a is GNU env's, -P is macOS env's.
+  env: { values: "uCSaP", named: ["unset", "chdir", "split-string", "argv0"], chdir: { letter: "C", named: "chdir" }, split: { letter: "S", named: "split-string" }, loneDash: true, assigns: true },
   nice: { values: "n", named: ["adjustment"] },
   timeout: { values: "ks", named: ["kill-after", "signal"], operands: 1 },
   exec: { values: "a" },
   // `command -v rm` looks a command up; it does not run it.
   command: { asks: "vV" },
-  nohup: {}, time: {}, builtin: {}, busybox: {},
+  // GNU time names it --output-file and documents the shortened --output.
+  time: { values: "fo", named: ["format", "output", "output-file"] },
+  nohup: {}, builtin: {}, busybox: {},
   // util-linux, coreutils and macOS: the command comes after the scheduling, buffering or session options.
   stdbuf: { values: "ioe", named: ["input", "output", "error"] },
   setsid: {},
@@ -517,7 +551,7 @@ function splitWords(value: string | undefined): string[] | null {
 
 /** Index of the command word past assignments, keywords and prefix commands, or -1. Rewrites `env -S LINE` in
  * `words` into the arguments env makes of it, and calls `unread` when it cannot. */
-function commandIndex(words: string[], unread: () => void): number {
+function commandIndex(words: string[], unread: () => void, onChdir?: (dir: string) => void): number {
   let index = 0;
   while (index < words.length) {
     const word = words[index];
@@ -546,7 +580,10 @@ function commandIndex(words: string[], unread: () => void): number {
           line = equals < 0 ? words[index] : option.slice(equals + 1);
           spliced = equals < 0 ? 2 : 1;
         } else {
-          if (prefix.named?.includes(option.slice(2))) index++;
+          if (prefix.chdir && name === prefix.chdir.named) {
+            const dir = equals < 0 ? words[index++] : option.slice(equals + 1);
+            if (dir !== undefined) onChdir?.(dir);
+          } else if (prefix.named?.includes(option.slice(2))) index++;
           // getopt_long accepts any unambiguous start (`sudo --us root`), so the next word may be its value: never clear.
           else if (name && equals < 0 && prefix.named?.some((known) => known.startsWith(name))) unread();
           continue;
@@ -561,7 +598,11 @@ function commandIndex(words: string[], unread: () => void): number {
           line = rest || words[index];
           spliced = rest ? 1 : 2;
         } else {
-          if (value === letters.length - 1) index++;
+          if (value >= 0 && prefix.chdir && letters[value] === prefix.chdir.letter) {
+            const rest = option.slice(value + 2);
+            const dir = rest || words[index++];
+            if (dir !== undefined) onChdir?.(dir);
+          } else if (value === letters.length - 1) index++;
           continue;
         }
       }
@@ -672,7 +713,7 @@ function resolved(segments: string[]): { parts: string[]; above: number } {
     else if (parts.length) parts.pop();
     else above++;
   }
-  if (parts.at(-1) === "*" || parts.at(-1) === "*.*") parts.pop();
+  if (parts.at(-1) === "*" || parts.at(-1) === "*.*" || parts.at(-1) === ".*" || parts.at(-1) === ".??*") parts.pop();
   return { parts, above };
 }
 
@@ -764,16 +805,20 @@ interface Pass {
   synced: boolean;
 }
 
-function judge(command: Command, source: string, pass: Pass, mode: Mode, depth: number): FloorVerdict | null {
+function judge(command: Command, source: string, pass: Pass, mode: Mode, depth: number, dirs: DirectoryState): FloorVerdict | null {
   const { host } = pass;
   if (mode === "posix" && command.writes.some(diskDevice)) return OVERWRITE_DISK;
   const words = [...command.words];
+  let effectiveCwd = dirs.cwd;
   const index = commandIndex(words, () => {
     pass.synced = false;
+  }, (dir) => {
+    effectiveCwd = resolveDirectoryPath(dir, effectiveCwd, mode);
   });
   if (index < 0) return null;
   const program = programName(words[index]);
   const args = words.slice(index + 1);
+  if (!command.inPipeline && applyDirectoryBuiltin(program, args, dirs, mode)) return null;
   const run = (line: string | null | undefined, as: Mode): FloorVerdict | null => {
     if (!line) return null;
     if (depth >= MAX_DEPTH) {
@@ -781,7 +826,9 @@ function judge(command: Command, source: string, pass: Pass, mode: Mode, depth: 
       pass.synced = false;
       return null;
     }
-    return scan(line, pass, as, depth + 1);
+    const childDirs = cloneDirectoryState(dirs);
+    childDirs.cwd = effectiveCwd;
+    return scan(line, pass, as, depth + 1, childDirs);
   };
 
   if (SHELLS.has(program)) {
@@ -829,7 +876,8 @@ function judge(command: Command, source: string, pass: Pass, mode: Mode, depth: 
     if (runsDownloadedSubstitution(program, args, command)) return REMOTE_SCRIPT_EXEC;
     if (program === "eval") return run((args[0] === "--" ? args.slice(1) : args).join(" "), "posix");
     if (program === "rm") {
-      for (const target of rmTargets(args) ?? []) {
+      for (const rawTarget of rmTargets(args) ?? []) {
+        const target = resolveTargetWithCwd(rawTarget, effectiveCwd, "posix");
         // Git Bash also takes a drive path (C:/Users); nothing else does.
         const verdict = posixTarget(target, host) ?? (host.windows && /^[A-Za-z]:/.test(target) ? windowsTarget(target, false, host) : null);
         if (verdict) return verdict;
@@ -852,9 +900,10 @@ function judge(command: Command, source: string, pass: Pass, mode: Mode, depth: 
     if (!["remove-item", "ri", "rd", "del", "erase"].includes(program)) return null;
     const isSwitch = (arg: string) => /^-./.test(parameterName(arg));
     if (!args.some((arg) => isSwitch(arg) && "-recurse".startsWith(parameterName(arg)))) return null;
-    for (const target of args) {
+    for (const rawTarget of args) {
       // PowerShell takes either slash in a path.
-      const verdict = isSwitch(target) ? null : posixTarget(target.replace(/\\/g, "/"), host);
+      const target = isSwitch(rawTarget) ? rawTarget : resolveTargetWithCwd(rawTarget, effectiveCwd, "powershell");
+      const verdict = isSwitch(rawTarget) ? null : posixTarget(target.replace(/\\/g, "/"), host);
       if (verdict) return verdict;
     }
     return null;
@@ -869,9 +918,10 @@ function judge(command: Command, source: string, pass: Pass, mode: Mode, depth: 
       ? arg.toLowerCase().split("/").includes("s")
       : "-recurse".startsWith(parameterName(arg))));
     if (!recursive) return null;
-    for (const target of args) {
+    for (const rawTarget of args) {
       // After `rm` a lone backslash is a POSIX line continuation; after the others it is the drive root.
-      if (isSwitch(target) || (program === "rm" && target === "\\")) continue;
+      if (isSwitch(rawTarget) || (program === "rm" && rawTarget === "\\")) continue;
+      const target = resolveTargetWithCwd(rawTarget, effectiveCwd, "windows");
       const verdict = windowsTarget(target, cmdStyle, host);
       if (verdict) return verdict;
     }
@@ -890,12 +940,14 @@ function judge(command: Command, source: string, pass: Pass, mode: Mode, depth: 
   return null;
 }
 
-function scan(source: string, pass: Pass, mode: Mode, depth: number): FloorVerdict | null {
+function scan(source: string, pass: Pass, mode: Mode, depth: number, dirs: DirectoryState): FloorVerdict | null {
   const reading = lex(source, mode !== "posix");
   if (!reading.synced) pass.synced = false;
   if (mode === "posix" && FORK_BOMBS.some((bomb) => bomb.test(reading.bare))) return FORK_BOMB;
   for (const command of reading.commands) {
-    const verdict = judge(command, source, pass, mode, depth);
+    for (let i = 0; i < (command.enterSubshells ?? 0); i++) pushDirectoryFrame(dirs);
+    const verdict = judge(command, source, pass, mode, depth, dirs);
+    for (let i = 0; i < (command.exitSubshells ?? 0); i++) popDirectoryFrame(dirs);
     if (verdict) return verdict;
     if (command.downloadedInput && isStdinScriptExec(command, mode)) return REMOTE_SCRIPT_EXEC;
   }
@@ -907,8 +959,9 @@ export type FloorReading = { read: true; verdict: FloorVerdict | null } | { read
 
 /** Reads a shell command line against the never-list; never throws. A caller enforcing the floor must not answer
  * for `{ read: false }`. `platform` picks the reading: POSIX (a backslash escapes) on macOS and Linux; on Windows also
- * cmd and PowerShell (a backslash ends a path), and a hit in either blocks. `home` lets a spelled-out home path match. */
-export function floorReading(command: string, platform: NodeJS.Platform = process.platform, home?: string): FloorReading {
+ * cmd and PowerShell (a backslash ends a path), and a hit in either blocks. `home` lets a spelled-out home path match,
+ * and `cwd` resolves implicit relative targets (such as `rm -rf *` or `cd .. && rm -rf *`). */
+export function floorReading(command: string, platform: NodeJS.Platform = process.platform, home?: string, cwd?: string): FloorReading {
   if (typeof command !== "string" || !command.trim()) return { read: true, verdict: null };
   if (command.length > MAX_COMMAND_LENGTH) return { read: false };
   try {
@@ -923,7 +976,8 @@ export function floorReading(command: string, platform: NodeJS.Platform = proces
     };
     // A command cannot forge the lexer's markers.
     const line = command.replace(MARKERS, "\uFFFD");
-    const verdict = scan(line, pass, "posix", 0) ?? (pass.host.windows ? scan(line, pass, "windows", 0) : null);
+    const verdict = scan(line, pass, "posix", 0, createDirectoryState(cwd, "posix"))
+      ?? (pass.host.windows ? scan(line, pass, "windows", 0, createDirectoryState(cwd, "windows")) : null);
     if (verdict) return { read: true, verdict };
     return pass.synced ? { read: true, verdict: null } : { read: false };
   } catch {
@@ -932,7 +986,7 @@ export function floorReading(command: string, platform: NodeJS.Platform = proces
 }
 
 /** Null both for "not on the list" and "could not read": an approval must be decided with floorReading. */
-export function floorVerdict(command: string, platform: NodeJS.Platform = process.platform, home?: string): FloorVerdict | null {
-  const reading = floorReading(command, platform, home);
+export function floorVerdict(command: string, platform: NodeJS.Platform = process.platform, home?: string, cwd?: string): FloorVerdict | null {
+  const reading = floorReading(command, platform, home, cwd);
   return reading.read ? reading.verdict : null;
 }

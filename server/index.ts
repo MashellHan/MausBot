@@ -18,8 +18,8 @@ import { authorizeExternalRuntime, externalRuntimeIsActive, type ExternalRuntime
 import { z } from "zod";
 import { DEFAULT_REBUILD_BYTES } from "./context-rebuild.ts";
 import { claudeCompactionDisabled, createConversationCompaction } from "./host/conversation-compaction.ts"; import { createResumeCheck, createSessionHandoffs, latestCompaction, codexSessionRoute } from "./host/resume-check.ts";
-import { compactionReading } from "./context-budget.ts";
-import { autoCompactWindow } from "./drivers/claude.ts";
+import { compactionReading, knownContextWindow } from "./context-budget.ts";
+import { accountCompactWindow } from "./drivers/claude-account-window.ts";
 import { RoomContextTracker, roomCompactTokens, roomResetNote } from "./room-context.ts";
 import { createRoomTranscript, GROUP_CONTEXT_MESSAGES } from "./host/room-transcript.ts"; import { roomPostThread, titlePostThread } from "./host/room-post-thread.ts"; import { createRoomPlanStore } from "./room-plan-store.ts"; import { createInternalRoomPlanRoutes } from "./routes/room-plan.ts";
 import { createRoomSessions } from "./host/room-sessions.ts"; import { createRoomSetupEngines, createRoomSpeakers, type RoomSpeaker } from "./host/room-speaker.ts"; import { createSubagentMessages } from "./host/subagent-messages.ts";
@@ -540,7 +540,6 @@ import { startStoppedPodmanMachine } from "./podman-machine.ts";
 import { keepTransient, withinBudget, type AutoVmClaimSlot, type AutoVmClaimTable } from "./auto-vm-claims.ts";
 import { CONTROL_ACT_WITHIN_MS, CONTROL_WAIT_MS, controlRefusal } from "./control-client.ts";
 import { computerFreeAfterText, computerParkedText, computerStoppedWaitingText, computerWaitingText, type ComputerHolder } from "./computer-wait.ts";
-import { modelContextWindow } from "./model-context-window.ts";
 import { browserIsThePlace, chosenPin, cloudPlaceRefusal, computerSelectionPrompt, computerSkippedNote, computerToolsRefusal, handoffUsesOwnCloud, isHandedWork, failedOnHostPath, openBrowserBeside, ownCloudStateWithin, parseSurface, pinSource, PlaceUnavailableError, placeUnavailable, resolveSurface, surfaceLabel, surfaceOfComputerKind, surfacePrompt, thisComputerSwitch, type ComputerWant, type PinnedSharedComputerTarget, type PlaceSource, type Surface } from "./surface.ts"; import { chatComputer, runCloudComputerOwner, runComputerPin, type RunCloudComputerDeps } from "./routine-computer.ts"; import type { RoutineComputer } from "../packages/phone-protocol/src/routines.ts";
 import { cloudRefusal, type PlaceRow } from "../shared/place-view.ts";
 import { cloudFailureOf, cloudLimitFields, cloudLimitText } from "./boat-limit.ts";
@@ -4753,7 +4752,7 @@ function memberPayload(client: StreamView, payload: Record<string, unknown>, own
   payload = botOrders?.streamFrame(client, payload) ?? payload;
   const visible = visibleTo(client.viewer);
   if (client.viewer.kind === "all" && !visible.filtersThreads) return payload;
-  if (visible.everything) {
+  if (visible.everything && payload.kind !== "mcp.changed") {
     noteSeen(payload, client.seen);
     return payload;
   }
@@ -6776,7 +6775,7 @@ bus.subscribe((event: RuntimeEvent) => {
           cachedInput: tokens?.cachedInput,
           costUsd: event.cost ?? localEstimate,
           billing: registry.lastSnapshot(event.providerInstanceId ?? turnSelection.instanceId)?.billing,
-          context: { tokens: lastContext?.tokens, window: lastContext?.window ?? modelContextWindow(contextModel) },
+          context: { tokens: lastContext?.tokens, window: lastContext?.window ?? knownContextWindow(contextModel, registry.get(ranInstanceId)?.models) },
         });
         // A provider that omitted a context measurement must not reuse a stale reading from another model or a pre-compaction session.
         const measuredSelection = directTurnBots.get(event.threadId)?.modelSelection ?? selection;
@@ -7034,7 +7033,7 @@ const compactConversation = createConversationCompaction({
 
 const handoffs = createSessionHandoffs(store);
 const roomSessions = createRoomSessions({ settings: () => cfg.context, messagesFor: (threadId) => store.messagesFor(threadId) });
-const nativeCompactTokens = (instance: { driverKind: string; instanceId: string }, model: string | null | undefined) => instance.driverKind === "claudeAgent" ? Number(autoCompactWindow({ ...process.env, ...cfg.instances?.[instance.instanceId]?.environment }, model)) : undefined;
+const nativeCompactTokens = (instance: { driverKind: string; instanceId: string }, model: string | null | undefined) => instance.driverKind === "claudeAgent" ? Number(accountCompactWindow(cfg.instances?.[instance.instanceId], model)) : undefined;
 
 const loopingEngine = (threadId: string, bot = store.botByThread(threadId)) => bot ? runningTurnInstance(botForThread(bot.id, threadId), threadId)?.adapter : undefined;
 const pendingComputerSelection = (threadId: string) => Boolean(computerSelectionTurns.get(threadId)?.selected);
@@ -7791,7 +7790,7 @@ async function beginTurn(
         const { turnText: contextTurnText, resume, replayed } = buildTurnContext({
           text: userTurnText,
           transcript: replay.transcript,
-          rewound, fresh: fresh || contextReset || modelChanged, continuation: opts?.coordination?.resumed,
+          rewound, fresh: fresh || contextReset || modelChanged, folded: contextReset, continuation: opts?.coordination?.resumed,
           continuingAfterFold: contextReset && (opts?.cardContinuation === true || !text.trim()),
           externallyUpdated: Boolean(externalContextMarker) || (handedStale && (!modelChanged || Boolean(opts?.coordination?.resumed))),
           replaysNatively: replaysNatively(instance.driverKind),

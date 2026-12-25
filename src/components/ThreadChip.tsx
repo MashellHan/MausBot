@@ -12,6 +12,8 @@ import { OpenExchangeContext } from "./HandoffExchange";
 import { HandoffReply } from "./HandoffReply";
 import { HandoffStatusChip } from "./HandoffStatusChip";
 
+const HINT_BUTTON = "group/hint inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md px-1 py-0.5 text-[12px] leading-5 text-ink-tertiary transition-colors motion-reduce:transition-none hover:bg-ink/[0.04] hover:text-ink-secondary focus-visible:outline-2 focus-visible:outline-focus";
+
 export function ThreadChip({ message, threadId }: { message: Message; threadId?: string }) {
   const store = useStoreRef();
   const showThreads = useShowThreads();
@@ -36,7 +38,7 @@ export function ThreadChip({ message, threadId }: { message: Message; threadId?:
     : null;
   const exchangeLabel = bot ? t("chat.handoffExchange.open", { name: bot.name }) : "";
   const chip = (
-    <span className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1">
+    <span className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-0.5">
     {exchange ? (
       <button
         type="button"
@@ -45,10 +47,11 @@ export function ThreadChip({ message, threadId }: { message: Message; threadId?:
         onClick={() => openExchange?.open(exchange)}
         aria-label={exchangeLabel}
         title={exchangeLabel}
-        className={cn("ui-pill", tool.ok === false && "text-danger")}
+        className={cn(HINT_BUTTON, tool.ok === false && "text-danger hover:text-danger")}
       >
-        {bot && <BotAvatar bot={bot} state="happy" size={16} animated={false} />}
+        {bot && <BotAvatar bot={bot} state="happy" size={14} animated={false} />}
         <span dir="auto" className="max-w-[240px] truncate">{exchange.helper.name}</span>
+        <ChevronRight size={12} aria-hidden="true" className="shrink-0 opacity-60 transition-opacity motion-reduce:transition-none group-hover/hint:opacity-100" />
       </button>
     ) : (
       <button
@@ -56,11 +59,11 @@ export function ThreadChip({ message, threadId }: { message: Message; threadId?:
         data-thread-chip={ref.threadId}
         onClick={() => openThread(store.dispatch, ref, store.state(), showThreads)}
         title={t("chat.openThread", { title: ref.title })}
-        className={cn("ui-pill", tool.ok === false && "text-danger")}
+        className={cn(HINT_BUTTON, tool.ok === false && "text-danger hover:text-danger")}
       >
-        {pictured ? <BotAvatar bot={pictured} state="happy" size={16} animated={false} /> : <MessagesSquare size={13} aria-hidden="true" />}
+        {pictured ? <BotAvatar bot={pictured} state="happy" size={14} animated={false} /> : <MessagesSquare size={12} aria-hidden="true" className="shrink-0" />}
         <span className="max-w-[480px] truncate">{label}</span>
-        <ChevronRight size={13} aria-hidden="true" />
+        <ChevronRight size={12} aria-hidden="true" className="shrink-0 opacity-60 transition-opacity motion-reduce:transition-none group-hover/hint:opacity-100" />
       </button>
     )}
     {message.handoff && <HandoffStatusChip line={message.handoff} />}

@@ -307,7 +307,7 @@ export const SENSITIVE_PATH = /^(?:shared\/|packages\/phone-protocol\/|server\/(
 const SENSITIVE_LINE = /\b(?:auth|authorization|permission|credential|secret|redact|token|password|localStorage|sessionStorage|fetch|WebSocket|postMessage|ipcRenderer|persist|migration|dispatch|cancel|spawn|exec)\b/i;
 const SERVER_CORE_AREAS = new Set(["server", "evals", "enterprise", "desktop", "windows-computer-control", "e2e-vectors", "everything"]);
 const CI_VERIFY_PATH = /^(?:\.github\/|scripts\/|docs\/|[^/]+\.md$|(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vite\.config\.ts|tsconfig[^/]*|\.npmrc|\.node-version)$|src\/locales\/|electron\/)/;
-export const SAFE_TEST_PATH = /^(?:[a-zA-Z0-9_.-]+\/)*[a-zA-Z0-9_.-]+\.test\.[cm]?[jt]sx?$/;
+export const SAFE_TEST_PATH = /^(?!-)(?:[a-zA-Z0-9_.-]+\/)*[a-zA-Z0-9_.-]+\.test\.[cm]?[jt]sx?$/;
 export const FAST_AFFECTED_LIMIT = 12;
 export const SETTINGS_PLACES_TEST = "src/components/settings/settings-places.test.ts";
 const SETTINGS_PLACES_INPUTS = new Set([
@@ -530,6 +530,7 @@ export const SOURCE_GUARDS = [
   "scripts/testing/comment-history.test.ts", "scripts/testing/lazy-server-modules.test.ts",
   "scripts/testing/duration-sequencer.test.ts", "scripts/testing/host-e2e.test.ts",
   "scripts/testing/ci-retry-list.test.ts", "scripts/testing/workflow-permissions.test.ts",
+  "scripts/testing/dependency-advisories.test.ts", "scripts/testing/no-shell-spawn.test.ts",
   "src/lib/copy-text.guard.test.ts", "src/components/Select.guard.test.ts",
 ];
 /** SOURCE_GUARDS as vite.config.ts's exclude reads them (OMB_VITEST_SKIP): a folder as a glob. */
@@ -556,18 +557,29 @@ export function ciOutputs({ checks, files }, oses) {
   const fullMac = oses.length === 1 && oses[0] === "macos-latest" && checks.includes("host-tests");
   const { include } = vitestMatrix(platforms);
   const skip = SOURCE_GUARD_SKIP.join(" ");
-  if (checks.includes("core-tests") && !platforms.includes("ubuntu-latest")) {
-    if (!Array.isArray(files) || !files.length || files.some((file) => !SAFE_TEST_PATH.test(file))) throw new Error("Invalid core test selection");
-    include.push({ os: "ubuntu-latest", part: "core + affected", shard: 1, shards: 1, files: files.join(" "), skip, e2e: "all", node_tests: false, workers: 4 });
-  }
-  for (const [check, { part, files, shards, nodeTests }] of Object.entries(VITEST_SUBSETS)) {
-    if (platforms.includes("ubuntu-latest") || fullMac || !checks.includes(check)) continue;
+  const linux = (part, subsetFiles, shards, nodeTests) => {
+    // ci.yml expands these contributor-controlled paths unquoted in a shell.
+    if (subsetFiles.some((file) => !/^(?!-)[A-Za-z0-9._/-]+$/.test(file))) {
+      throw new Error("Cannot run a selected test with an unsupported path in the CI matrix.");
+    }
     for (let shard = 1; shard <= shards; shard++) {
       include.push({
         os: "ubuntu-latest", part: shards > 1 ? `${part} ${shard}/${shards}` : part, shard, shards,
-        files: files.join(" "), skip, e2e: "all", node_tests: nodeTests && shard === 1, workers: VITEST_WORKERS["ubuntu-latest"],
+        files: subsetFiles.join(" "), skip, e2e: "all", node_tests: nodeTests && shard === 1, workers: VITEST_WORKERS["ubuntu-latest"],
       });
     }
+  };
+  if (checks.includes("core-tests") && !platforms.includes("ubuntu-latest")) {
+    if (!Array.isArray(files) || !files.length) throw new Error("Invalid core test selection");
+    if (files.some((file) => !/^(?!-)[A-Za-z0-9._/-]+$/.test(file))) {
+      throw new Error("Cannot run a selected test with an unsupported path in the CI matrix.");
+    }
+    if (files.some((file) => !SAFE_TEST_PATH.test(file))) throw new Error("Invalid core test selection");
+    linux("core + affected", files, 1, false);
+  }
+  for (const [check, { part, files: subsetFiles, shards, nodeTests }] of Object.entries(VITEST_SUBSETS)) {
+    if (platforms.includes("ubuntu-latest") || fullMac || !checks.includes(check)) continue;
+    linux(part, subsetFiles, shards, nodeTests);
   }
   const jobs = SELECTABLE_JOBS.filter((job) => job === "vitest" ? include.length > 0 : checks.includes(job));
   return {

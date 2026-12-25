@@ -108,6 +108,12 @@ describe("vitest matrix", () => {
   it("keeps an ordinary PR fast scope on Ubuntu without a macOS job", () => {
     expect(ciOutputs({ checks: ["build"] }, LINUX)).toEqual(staticOnly(LINUX, true));
   });
+
+  it.each(["server/unusual file.test.ts", "server/a;b.test.ts", "--option.test.ts"])("rejects the selection instead of dropping %s", (name) => {
+    const select = (files: string[]) => ciOutputs({ checks: ["core-tests"], files }, LINUX);
+    expect(() => select([name])).toThrow(/unsupported path/);
+    expect(() => select(["server/a.test.ts", name])).toThrow(/unsupported path/);
+  });
 });
 
 const checks = (...areas: string[]) => [...new Set(areas.flatMap((area) => AREA_CHECKS[area as keyof typeof AREA_CHECKS]))].sort();

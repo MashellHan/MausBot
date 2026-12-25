@@ -17,8 +17,8 @@ import { promptHalves, volatileContextNote, withContextNote } from "./prompt-spl
 import { createChatToolApproval, refusal } from "./chat-tool-approval.ts";
 import { ChatProtocolError, ChatReasoningDetails, ChatToolCalls, CUT_REPLY_NOTE, cutReplyContinues, cutReplyWillContinue, object, redactAskQuestions, replayableToolCalls, toolArguments, type ChatToolCall } from "./openai-chat-protocol.ts";
 import { anotherRequestFollows, ContinuedReply, MaskedDeltas, maskSecretHalves } from "./cut-reply-text.ts";
-import { completionError, httpErrorDetail, refusedToolCall, refusedToolCallFailure, rejectsReasoningReplay, rejectsToolsParameter, RejectedToolCallError, StreamTruncatedError, UnsupportedChatToolsError, UnsupportedReasoningReplayError, type ProviderBody } from "./openai-chat-refusals.ts";
-import { SseFrames, sseFrameData } from "./sse-frames.ts";
+import { ChatHttpError, completionError, dropRefusedImages, httpErrorDetail, refusedToolCall, refusedToolCallFailure, rejectsReasoningReplay, rejectsToolsParameter, RejectedToolCallError, sseData, StreamTruncatedError, UnsupportedChatToolsError, UnsupportedReasoningReplayError, type ProviderBody } from "./openai-chat-refusals.ts";
+import { SseFrames } from "./sse-frames.ts";
 import { ChatRepeatGuard } from "./chat-repeat-guard.ts";
 import { TextCallHoldback, textToolCalls } from "./chat-text-tool-calls.ts";
 import { createModelRoutes, isOpenAIAddress, ModelRouteRefused, noRouteLeft, readResponsesStream, responsesRequest, routeRefusal, selectedReasoningEffort, type ModelRoute, type ResponseItem } from "./openai-responses.ts";
@@ -157,7 +157,7 @@ const UNREADABLE_CALL = "[OpenMausBot: your last tool call could not be read, so
 const LOCAL_CORRECTIVE_ROUNDS = 2;
 
 export const TEXT_ONLY_ATTACHMENT_NOTE = "[The person attached image(s), but this model cannot see images. Say so if the request depends on them.]";
-const TEXT_ONLY_SCREENSHOT_NOTE = "[Screenshot not shown: this model cannot see images. Read the page with a snapshot or a text tool instead.]";
+export const TEXT_ONLY_SCREENSHOT_NOTE = "[Screenshot not shown: this model cannot see images. Read the page with a snapshot or a text tool instead.]";
 
 export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>): ProviderInstance {
   const { input } = options;
@@ -278,7 +278,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
         if (messages.some((entry) => entry.reasoning_content !== undefined) && rejectsReasoningReplay(status, body)) {
           return new UnsupportedReasoningReplayError(message);
         }
-        return new Error(message);
+        return new ChatHttpError(status, message, body);
       };
       if (!response.ok) throw failure(response.status, await readBoundedText(response, ERROR_BODY_LIMIT_BYTES));
       noteKeyAccepted(options.apiUrl, options.apiKey);
@@ -346,7 +346,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
       const decoder = new TextDecoder();
       const frames = new SseFrames(2_000_000);
       const consumeDataLine = (line: string, atEof = false): boolean => {
-        const data = sseFrameData(line);
+        const data = sseData(line, failure);
         if (data === undefined) return false;
         if (data === "[DONE]") return true;
         let chunk: CompletionJson;
@@ -556,7 +556,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
       const deliveredAsides: string[] = [];
       let callsAtNudge = -1;
       const repeats = options.localModel ? new ChatRepeatGuard() : undefined;
-      let unreadable = false, askedAgain = false;
+      let unreadable = false, askedAgain = false, imagesRefused = false;
       try {
         const preparation = options.prepareTurn?.(turn, abort.signal);
         if (preparation) {
@@ -662,6 +662,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
                 for (const message of messages) delete message.reasoning_content;
                 continue;
               }
+              if (!streamed && !abort.signal.aborted && dropRefusedImages(error, messages, request, record)) { imagesRefused = true; continue; }
               // A provider refuses an oversized request before running anything, so a smaller copy may go again.
               if (error instanceof RequestTooLargeError && !abort.signal.aborted) {
                 if (error.window) refusedWindows.set(model, error.window);
@@ -799,7 +800,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
           if (replied && toolFailed) refusedAfterReply = false;
           const screenshotParts: ChatContentPart[] = [];
           const normalizeImages = (raw: ChatToolResult): ChatToolResult => {
-            if (raw.images?.length && !seesImages(turn)) { const { images: _dropped, ...rest } = raw; return { ...rest, text: `${rest.text}\n${TEXT_ONLY_SCREENSHOT_NOTE}` }; }
+            if (raw.images?.length && (imagesRefused || !seesImages(turn))) { const { images: _dropped, ...rest } = raw; return { ...rest, text: `${rest.text}\n${TEXT_ONLY_SCREENSHOT_NOTE}` }; }
             if (raw.images?.length) { try { assertImageTransport(options.apiUrl); retainImages(raw.images); } catch (error) { throw new ChatToolSessionError(asError(error).message); } }
             return raw;
           };

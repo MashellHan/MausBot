@@ -150,12 +150,14 @@ describe("container images", () => {
   it("verifies either original uv archive before unpacking Cloud home tools", () => {
     const home = chain("cloud-home");
     expect(home).toContainEqual({ op: "ARG", args: "UV_VERSION=0.13.4" });
+    expect(home).toContainEqual({ op: "ARG", args: "UV_SHA256_X86_64=2b428396f12572d4429cf210ca234dd599a33b3af0958a4d5ed569d63e3f344f" });
+    expect(home).toContainEqual({ op: "ARG", args: "UV_SHA256_AARCH64=1ae72b4718729e2ccc4f1ae2c6d1e531ca8467800e0546e9130b3886023a60ab" });
     const run = home.find(step => step.op === "RUN" && step.args.includes("uv_arch=x86_64"))!.args;
-    expect(run).toContain("uv_sha=2b428396f12572d4429cf210ca234dd599a33b3af0958a4d5ed569d63e3f344f");
-    expect(run).toContain("uv_sha=1ae72b4718729e2ccc4f1ae2c6d1e531ca8467800e0546e9130b3886023a60ab");
+    expect(run).toContain('uv_sha256="$UV_SHA256_X86_64"');
+    expect(run).toContain('uv_sha256="$UV_SHA256_AARCH64"');
     expect(run).toContain("curl -fsSL --retry 3 --retry-all-errors");
     expect(run.indexOf("sha256sum -c -")).toBeGreaterThan(run.indexOf("curl -fsSL"));
-    expect(run.indexOf("tar -xz")).toBeGreaterThan(run.indexOf("sha256sum -c -"));
+    expect(run.indexOf("tar -xzf")).toBeGreaterThan(run.indexOf("sha256sum -c -"));
   });
 
   it("scans the saved images for every throwaway build directory, and for one Grok", () => {
@@ -167,6 +169,13 @@ describe("container images", () => {
     expect(throwaway).toEqual(["/tmp/grok-install", "/tmp/node-compile-cache", "/tmp/npm-cache", "/tmp/omb-build-home", "/tmp/uv-install"]);
     for (const path of throwaway) expect(cache.test(`${path.slice(1)}/leftover`), path).toBe(true);
     expect(scan).toContain('grok = files["usr/local/bin/grok"]');
+  });
+
+  it("verifies the uv archive against a pinned sha256 before extracting it", () => {
+    const uv = chain("cloud-home").find(step => step.op === "RUN" && step.args.includes("astral-sh/uv/releases/download"))!;
+    expect(uv.args).toMatch(/sha256sum -c -/);
+    expect(uv.args).toMatch(/UV_SHA256/);
+    expect(uv.args).not.toMatch(/curl[^&|]*\|\s*tar\b/);
   });
 
   it("keeps each image's runtime contract", () => {
