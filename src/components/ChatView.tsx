@@ -534,7 +534,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
     `bot:${bot.id}:${bot.threadId}`,
     bot.messages,
   );
-  useEffect(() => setFindOpen(false), [bot.threadId]);
+  useEffect(() => setFindOpen(false), [bot.id, bot.threadId]);
   useChatFindRequests(bot.threadId, findOpen, setFindOpen);
   useChatFindShortcut(inForkPanel, state.forkPanelOpen, setFindOpen);
 
@@ -778,6 +778,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
                 />
               </button>
               <RenameTitle
+                key={bot.id}
                 value={bot.name}
                 onCommit={(name) => {
                   if (remoteClient) {
@@ -832,11 +833,12 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
           {!remotePwa && !simpleHead && (bot.busy || bot.waitingForTeammates || needsInputStop) && (
             <ChatStopButton onClick={() => dispatch({ type: "interrupt", botId: bot.id, threadId: bot.threadId })} />
           )}
-          <ThreadContextWarning bot={bot} messages={messages} />
+          <ThreadContextWarning key={`context:${bot.id}:${bot.threadId}`} bot={bot} messages={messages} />
           {phone && !remotePwa && <UsageAlert engine={bot.modelSelection?.instanceId} model={bot.modelSelection?.model} />}
           {!remotePwa && (!phone || remoteClient) && (!raw || remoteClient) && <ModelPicker key={bot.threadId} bot={bot} threadId={bot.threadId} folded={state.settingsOpen || state.computerOpen} />}
           {!remotePwa && <LiveCallChip currentBotId={bot.id} onOpen={(botId, threadId) => openThread(dispatch, { botId, threadId }, store.state(), showThreads)} />}{!phoneMenu && !remotePwa && <WatchScreenButton botId={bot.id} messages={messages} liveTools={liveTools} place={place} />}
           {!remotePwa && <PinnedMessagesMenu
+            key={`pinned:${bot.threadId}`}
             pins={pinnedPreview(messages, bot.pinnedMessageId, bot.name)}
             triggerClassName={cn(ELEVATED_FLOAT, ELEVATED_HOVER)}
             onJump={(messageId) => dispatch({ type: "focusMessage", threadId: bot.threadId, messageId })}
@@ -844,7 +846,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
           />}
           {computerButton}
           <HeaderMiniAppsButton />
-          {!remotePwa && <HeaderShare bot={bot} />}{!remotePwa && !inForkPanel && (!raw || remoteClient) && bot.yourAccess !== "view" && <NewThreadHeaderButton botId={bot.id} />}{phoneMenu || remotePwa ? <ChatMoreMenu bot={bot} phoneHeader extraItems={extraMoreItems} /> : (advanced || remoteClient) && <ChatHeaderMenu key={`menu:${bot.threadId}`} bot={bot} />}
+          {!remotePwa && <HeaderShare key={`share:${bot.id}`} bot={bot} />}{!remotePwa && !inForkPanel && (!raw || remoteClient) && bot.yourAccess !== "view" && <NewThreadHeaderButton botId={bot.id} />}{phoneMenu || remotePwa ? <ChatMoreMenu key={`more:${bot.threadId}`} bot={bot} phoneHeader extraItems={extraMoreItems} /> : (advanced || remoteClient) && <ChatHeaderMenu key={`menu:${bot.threadId}`} bot={bot} />}
         </div>
         </div>
       </div>
@@ -855,7 +857,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
         {canOpenResults && resultsThreadId && <button type="button" onClick={() => openThread(dispatch, { botId: bot.id, threadId: resultsThreadId }, store.state(), showThreads)} className="rounded px-2 py-1 text-accent hover:bg-raised">{t("routines.results.back")}</button>}
         <button type="button" onClick={() => dispatch({ type: "showRoutines", section: "logs", routineId: routineExecution.routineId, botId: bot.id })} className="rounded px-2 py-1 hover:bg-raised hover:text-ink">{t("routines.logs")}</button>
       </div>}
-      {findOpen && <ChatFindBar threadId={bot.threadId} inForkPanel={inForkPanel} onClose={() => setFindOpen(false)} />}
+      {findOpen && <ChatFindBar key={`find:${bot.threadId}`} threadId={bot.threadId} inForkPanel={inForkPanel} onClose={() => setFindOpen(false)} />}
 
       <ChatErrorBanner message={state.error} onDismiss={() => dispatch({ type: "error", message: null })} />
       <ChatNotice notice={state.notice} threadId={bot.threadId} />
@@ -888,7 +890,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
           ) : hiddenCount > 0 || bot.hasMore ? (
             <div ref={topSentinelRef} className="h-2 w-full pointer-events-none" aria-hidden="true" />
           ) : null}
-          {windowedMessages.length === 0 && !bot.busy && <EmptyChat bot={bot} />}
+          {windowedMessages.length === 0 && !bot.busy && <EmptyChat key={`empty:${bot.id}`} bot={bot} />}
           <ChatRowsContext.Provider value={rows}><TeamMemorySavesContext value={savesToTeamMemory(bot, Boolean(team))}><LiveToolsContext value={liveTools}><ChatBusyContext value={busy}><PagePaneContext value={pagePane}><TranscriptImageQueueProvider threadId={bot.threadId} messages={messages}>
             <MessagesList
               messages={windowedMessages} drawFrom={drawFrom}
@@ -980,10 +982,10 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
         </div>
       )}
       <WaitingJumpBar target={waitingTarget} fallbackWaiting={waitingFallback} drawn={waitingTargetDrawn} scrollRef={scrollRef} transcriptRef={transcriptRef} onJump={jumpToWaiting} />
-      <ActiveWorkersStrip botId={bot.id} threadId={bot.threadId} canStop={canWrite !== false} />
+      <ActiveWorkersStrip key={`workers:${bot.threadId}`} botId={bot.id} threadId={bot.threadId} canStop={canWrite !== false} />
       <LiveCallBar bot={bot} /><CallOverlay bot={bot} />
       {canWrite === false ? (
-        <NewConversationInstead bot={bot} onNew={() => dispatch({ type: "newTask", botId: bot.id })} />
+        <NewConversationInstead key={`no-write:${bot.id}`} bot={bot} onNew={() => dispatch({ type: "newTask", botId: bot.id })} />
       ) : (
       <Composer
         key={bot.threadId}

@@ -694,7 +694,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         dragProgress={drawerSwipe.dragProgress}
       />}
       <div
-        key={pwaProfileActive ? "pwa-profile" : pwaNotificationsPage ? "pwa-notifications" : activeView !== "chat" ? activeView : !remoteClient && localVmWorkspaceBotId ? `vm:${localVmWorkspaceBotId}` : teamWelcomeOn && team ? "team-welcome" : firstRun ? `first-run:${firstRun}` : chiefStep ? "chief-step" : group ? `group:${group.id}` : bot ? `bot:${bot.id}` : noEngines ? "no-engines" : "loading"}
+        key={pwaProfileActive ? "pwa-profile" : pwaNotificationsPage ? "pwa-notifications" : activeView !== "chat" ? activeView : !remoteClient && localVmWorkspaceBotId ? `vm:${localVmWorkspaceBotId}` : teamWelcomeOn && team ? "team-welcome" : firstRun ? `first-run:${firstRun}` : chiefStep ? "chief-step" : group ? `group:${group.id}` : bot ? "chat" : noEngines ? "no-engines" : "loading"}
         className="flex h-full min-h-0 min-w-0 flex-1 animate-view-enter"
       >
       {pwaProfileActive ? (

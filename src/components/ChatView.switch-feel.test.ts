@@ -114,14 +114,18 @@ afterAll(() => {
 });
 
 describe("a switch to a chat the app holds", () => {
-  it("draws it at its end, with the person's messages already in place, in the click's commit", async () => {
+  it("draws at most FIRST_FRAME_ROWS on the click's commit at the end, then expands after paint without replaying entrance", async () => {
     flushSync(() => dispatch({ type: "select", id: "b" }));
+    const initialRows = document.querySelectorAll('[role="log"] [data-mid]').length;
+    expect(initialRows).toBeGreaterThan(0);
+    expect(initialRows).toBeLessThanOrEqual(20);
     expect(bubbles().length).toBeGreaterThan(0);
     expect(bubbleOf("b-ask-11")).not.toBeNull();
     expect(scroller().scrollTop, "at the end before the paint").toBe(scroller().scrollHeight);
     for (const bubble of bubbles()) expect(bubble.className, bubble.closest("[data-mid]")?.getAttribute("data-mid") ?? "").not.toContain("animate-msg-in");
     await paint();
     await frames();
+    expect(document.querySelectorAll('[role="log"] [data-mid]').length).toBe(24);
     for (const bubble of bubbles()) expect(bubble.className).not.toContain("animate-msg-in");
   });
 });

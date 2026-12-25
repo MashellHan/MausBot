@@ -51,6 +51,13 @@ export interface ThreadRefSpan {
 interface TitleGroup {
   lower: string;
   candidates: ThreadRefCandidate[];
+  crossBot: boolean;
+}
+
+interface CompiledTitleIndex {
+  byFirst: Map<string, TitleGroup[]>;
+  byThreadId: Map<string, ThreadRefCandidate[]>;
+  hasCrossBotAmbiguity: boolean;
 }
 
 const WORD_CHAR = /[\p{L}\p{N}_]/u;
@@ -67,20 +74,47 @@ function linkable(title: string): boolean {
   return title.length > 0 && !/^\d+$/.test(title);
 }
 
-function groupTitles(threads: ThreadRefCandidate[]): TitleGroup[] {
+const compiledTitleIndices = new WeakMap<readonly ThreadRefCandidate[], CompiledTitleIndex>();
+
+function compileTitleIndex(threads: readonly ThreadRefCandidate[]): CompiledTitleIndex {
+  const cached = compiledTitleIndices.get(threads);
+  if (cached) return cached;
   const groups = new Map<string, TitleGroup>();
+  const byThreadId = new Map<string, ThreadRefCandidate[]>();
   const seen = new Set<string>();
   for (const thread of threads) {
+    const idList = byThreadId.get(thread.threadId);
+    if (idList) idList.push(thread);
+    else byThreadId.set(thread.threadId, [thread]);
+
     const title = thread.title.trim();
     const key = `${thread.botId}/${thread.threadId}`;
     if (!linkable(title) || seen.has(key)) continue;
     seen.add(key);
     const lower = title.toLowerCase();
     const group = groups.get(lower);
-    if (group) group.candidates.push({ ...thread, title });
-    else groups.set(lower, { lower, candidates: [{ ...thread, title }] });
+    if (group) {
+      if (!group.crossBot && group.candidates[0]!.botId !== thread.botId) group.crossBot = true;
+      group.candidates.push({ ...thread, title });
+    } else {
+      groups.set(lower, { lower, candidates: [{ ...thread, title }], crossBot: false });
+    }
   }
-  return [...groups.values()].sort((a, b) => b.lower.length - a.lower.length);
+  const byFirst = new Map<string, TitleGroup[]>();
+  let hasCrossBotAmbiguity = false;
+  for (const group of groups.values()) {
+    if (group.crossBot) hasCrossBotAmbiguity = true;
+    const first = group.lower[0]!;
+    const bucket = byFirst.get(first);
+    if (bucket) bucket.push(group);
+    else byFirst.set(first, [group]);
+  }
+  for (const bucket of byFirst.values()) {
+    bucket.sort((a, b) => b.lower.length - a.lower.length);
+  }
+  const compiled: CompiledTitleIndex = { byFirst, byThreadId, hasCrossBotAmbiguity };
+  compiledTitleIndices.set(threads, compiled);
+  return compiled;
 }
 
 function pick(candidates: ThreadRefCandidate[], currentBotId: string | undefined): ResolvedThreadRef {
@@ -100,9 +134,26 @@ function pick(candidates: ThreadRefCandidate[], currentBotId: string | undefined
   return resolved(pool[0], true);
 }
 
+function matchGroupAt(text: string, start: number, byFirst: Map<string, TitleGroup[]>): { end: number; group: TitleGroup } | null {
+  const first = text[start];
+  if (!first) return null;
+  const bucket = byFirst.get(first.toLowerCase());
+  if (!bucket) return null;
+  for (const group of bucket) {
+    const end = start + group.lower.length;
+    if (end > text.length) continue;
+    if (text.slice(start, end).toLowerCase() !== group.lower) continue;
+    const after = text[end] ?? "";
+    if (after && WORD_CHAR.test(after)) continue;
+    return { end, group };
+  }
+  return null;
+}
+
 export function resolveThreadRefs(text: string, threads: ThreadRefCandidate[], currentBotId?: string): ThreadRefSpan[] {
-  const groups = groupTitles(threads);
-  if (!groups.length || !text.includes("#")) return [{ text }];
+  if (!threads.length || !text.includes("#")) return [{ text }];
+  const index = compileTitleIndex(threads);
+  if (!index.byFirst.size) return [{ text }];
   const spans: ThreadRefSpan[] = [];
   let last = 0;
   let at = text.indexOf("#");
@@ -111,14 +162,8 @@ export function resolveThreadRefs(text: string, threads: ThreadRefCandidate[], c
     const start = at + 1;
     let matched: { end: number; ref: ResolvedThreadRef } | null = null;
     if (!before || !NOT_WORD_START.test(before)) {
-      for (const group of groups) {
-        const end = start + group.lower.length;
-        if (text.slice(start, end).toLowerCase() !== group.lower) continue;
-        const after = text[end] ?? "";
-        if (after && WORD_CHAR.test(after)) continue;
-        matched = { end, ref: pick(group.candidates, currentBotId) };
-        break;
-      }
+      const hit = matchGroupAt(text, start, index.byFirst);
+      if (hit) matched = { end: hit.end, ref: pick(hit.group.candidates, currentBotId) };
     }
     if (matched) {
       if (at > last) spans.push({ text: text.slice(last, at) });
@@ -133,13 +178,35 @@ export function resolveThreadRefs(text: string, threads: ThreadRefCandidate[], c
   return spans.length ? spans : [{ text }];
 }
 
+/** Whether any `#title` match in `text` spans multiple bots, so its resolution depends on `currentBotId`. */
+export function textHasCrossBotThreadRef(text: string, threads: readonly ThreadRefCandidate[]): boolean {
+  if (!threads.length || !text.includes("#")) return false;
+  const index = compileTitleIndex(threads);
+  if (!index.hasCrossBotAmbiguity) return false;
+  let at = text.indexOf("#");
+  while (at !== -1) {
+    const before = at > 0 ? text[at - 1] : "";
+    if (!before || !NOT_WORD_START.test(before)) {
+      const hit = matchGroupAt(text, at + 1, index.byFirst);
+      if (hit) {
+        if (hit.group.crossBot) return true;
+        at = text.indexOf("#", hit.end);
+        continue;
+      }
+    }
+    at = text.indexOf("#", at + 1);
+  }
+  return false;
+}
+
 export function resolveThreadRefAddress(
   threads: ThreadRefCandidate[],
   address: ThreadRefAddress,
   currentBotId?: string,
 ): ResolvedThreadRef | null {
-  const candidates = threads.filter((thread) => thread.threadId === address.threadId);
-  if (!candidates.length) return null;
+  if (!threads.length) return null;
+  const candidates = compileTitleIndex(threads).byThreadId.get(address.threadId);
+  if (!candidates?.length) return null;
   const pinned = address.botId ? candidates.filter((thread) => thread.botId === address.botId) : [];
   if (pinned.length === 1) return { ...pinned[0], title: pinned[0].title.trim(), ambiguous: false };
   if (pinned.length > 1) return pick(pinned, currentBotId);
@@ -264,7 +331,7 @@ function splitThreadLinkMarkdown(text: string): MarkdownLinkSpan[] {
 
 
 export function serializeThreadRefs(text: string, threads: ThreadRefCandidate[], currentBotId?: string): string {
-  if (!groupTitles(threads).length) return text;
+  if (!threads.length || !compileTitleIndex(threads).byFirst.size) return text;
   return splitThreadLinkMarkdown(text)
     .map((span) => (span.link || span.code) ? span.raw : resolveThreadRefs(span.raw, threads, currentBotId)
       .map((run) => run.ref ? threadRefMarkdown(run.ref) : run.text)
