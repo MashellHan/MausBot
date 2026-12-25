@@ -26,7 +26,17 @@ const require = createRequire(import.meta.url);
 const { validateDriverCandidate } = require("../electron/cua-linux.cjs");
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const releaseDir = path.resolve(process.argv[2] ?? path.join(root, "release"));
+const args = process.argv.slice(2);
+const archIndex = args.indexOf("--arch");
+const packageArch = archIndex >= 0 ? args[archIndex + 1] : "x64";
+if (!["x64", "arm64"].includes(packageArch)) throw new Error("[verify-linux-package] --arch must be x64 or arm64");
+if (archIndex >= 0) args.splice(archIndex, 2);
+const releaseDir = path.resolve(args[0] ?? path.join(root, "release"));
+// electron-builder names Linux artifacts by package architecture, not Node's.
+const packageNames = {
+  x64: { deb: "amd64", rpm: "x86_64", elf: "linux-x64", unpacked: "linux-unpacked" },
+  arm64: { deb: "arm64", rpm: "aarch64", elf: "linux-arm64", unpacked: "linux-arm64-unpacked" },
+}[packageArch];
 
 function fail(message) {
   throw new Error(`[verify-linux-package] ${message}`);
@@ -396,6 +406,15 @@ function verifyCuaResources(resources, label, {
   return expectedHashes;
 }
 
+function verifyOptionalCua(resources, label, options = {}) {
+  if (packageArch === "x64") return verifyCuaResources(resources, label, options);
+  // The reviewed CUA release ships x64 only; an arm64 package must not carry it.
+  if (statSync(path.join(resources, "cua-linux-x64"), { throwIfNoEntry: false })) {
+    fail(`${label} bundles an x64 CUA driver in an arm64 package`);
+  }
+  return new Map();
+}
+
 function verifyCloudflaredResources(resources, label, { directoryMode = 0o755 } = {}) {
   const cloudflaredRoot = path.join(resources, "cloudflared");
   const executable = path.join(cloudflaredRoot, "cloudflared");
@@ -405,13 +424,13 @@ function verifyCloudflaredResources(resources, label, { directoryMode = 0o755 } 
   requireRegularMode(executable, 0o755);
   requireContained(cloudflaredRoot, executable);
 
-  const expectedHash = CLOUDFLARED_ASSETS["linux-x64"].binarySha256;
+  const expectedHash = CLOUDFLARED_ASSETS[packageNames.elf].binarySha256;
   const actualHash = sha256(executable);
   if (actualHash !== expectedHash) {
     fail(`${label} has the wrong hash for cloudflared: ${actualHash}`);
   }
-  if (executableTarget(readFileSync(executable)) !== "linux-x64") {
-    fail(`${label} cloudflared does not contain the reviewed Linux x64 executable`);
+  if (executableTarget(readFileSync(executable)) !== packageNames.elf) {
+    fail(`${label} cloudflared does not contain the reviewed ${packageNames.elf} executable`);
   }
   const version = execFileSync(executable, ["version"], {
     encoding: "utf8",
@@ -442,12 +461,15 @@ function verifyCloudflaredResources(resources, label, { directoryMode = 0o755 } 
 
 const appImage = exactlyOne(".AppImage");
 const deb = exactlyOne(".deb");
-const unpacked = path.join(releaseDir, "linux-unpacked");
+const unpacked = path.join(releaseDir, packageNames.unpacked);
 const executable = path.join(unpacked, "openmausbot");
 const resources = path.join(unpacked, "resources");
 
 requireExecutable(appImage);
 requireExecutable(executable);
+if (executableTarget(readFileSync(executable)) !== packageNames.elf) {
+  fail(`unpacked Electron executable is not ${packageNames.elf}`);
+}
 requireDirectoryMode(unpacked, 0o755);
 for (const relative of ["app.asar", "ui/index.html", "server/index.js", "server/desktop-entry.mjs"]) {
   requireFile(path.join(resources, relative));
@@ -457,7 +479,7 @@ for (const forbidden of ["speech-helper", "cua-driver", "cua-sdk"]) {
     fail(`unsupported Linux resource was bundled: ${forbidden}`);
   }
 }
-const unpackedCuaHashes = verifyCuaResources(resources, "linux-unpacked");
+const unpackedCuaHashes = verifyOptionalCua(resources, "linux-unpacked");
 const unpackedCloudflaredHash = verifyCloudflaredResources(resources, "linux-unpacked");
 requireUpdaterTarget(resources, "linux-unpacked");
 
@@ -468,7 +490,7 @@ const fields = execFileSync(
 );
 for (const expected of [
   "Package: openmausbot",
-  "Architecture: amd64",
+  `Architecture: ${packageNames.deb}`,
   "Maintainer: Milind Soni",
   "Section: utils",
   "Priority: optional",
@@ -485,7 +507,7 @@ try {
   // Routes the in-app updater to the package-manager hand-off.
   requirePackageType(debResources, "DEB", "deb");
   requireUpdaterTarget(debResources, "DEB");
-  const debHashes = verifyCuaResources(debResources, "DEB");
+  const debHashes = verifyOptionalCua(debResources, "DEB");
   const debCloudflaredHash = verifyCloudflaredResources(debResources, "DEB");
   if (debCloudflaredHash !== unpackedCloudflaredHash) {
     fail(`DEB and linux-unpacked cloudflared hashes differ`);
@@ -557,7 +579,7 @@ try {
   // Electron stages and re-hashes the two pinned binaries into a fresh 0700
   // directory first. The AppImage smoke below proves that packaged path,
   // while this extraction verifies inputs.
-  const appImageHashes = verifyCuaResources(appImageResources, "AppImage", {
+  const appImageHashes = verifyOptionalCua(appImageResources, "AppImage", {
     directoryMode: appImageDirectoryMode,
     validateRuntimePath: false,
   });
