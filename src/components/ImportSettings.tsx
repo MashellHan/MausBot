@@ -12,6 +12,7 @@ import { useStoreSelector } from "@/state/store-select";
 import { detectionCount, detectionSources, type SetupDetection, type SetupImportResult, type SetupSource } from "../../shared/setup-import";
 import { GrokBotMark } from "./GrokBotMark";
 import { GrokMoveDialog } from "./lazy-screens";
+import { CodexUserSkillsSwitch } from "./CodexUserSkillsSwitch";
 import { ClaudeMark, CodexMark, CursorMark, PresetProviderMark } from "./ProviderIcons";
 
 function SourceMarks({ sources }: { sources: readonly SetupSource[] }) {
@@ -248,6 +249,7 @@ export function ImportSettings({ client = setupImportApi, children }: { client?:
       <SettingsRows>
         <GrokImportSection />
         <AiAppsImport client={client} local={localSetupImport(cloudHome)} />
+        <CodexUserSkillsSwitch />
         {children}
       </SettingsRows>
     );
@@ -256,6 +258,7 @@ export function ImportSettings({ client = setupImportApi, children }: { client?:
     <div className="flex flex-col gap-4">
       <GrokImportSection />
       <AiAppsImport client={client} local={localSetupImport(cloudHome)} />
+      <CodexUserSkillsSwitch />
       {children}
     </div>
   );
