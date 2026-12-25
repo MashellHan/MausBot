@@ -39,7 +39,7 @@ describe("ACP model catalog reads", () => {
     expect(catalog.models.options.map((option) => option.id)).toEqual(["agent-default", ...MODELS]);
     expect(effortsOf(catalog.models)).toEqual({
       "agent-default": undefined,
-      [MODELS[0]]: ["low"], [MODELS[1]]: undefined, [MODELS[2]]: ["high"], [MODELS[3]]: ["high"], [MODELS[4]]: ["high"],
+      [MODELS[0]]: ["low"], [MODELS[1]]: [], [MODELS[2]]: ["high"], [MODELS[3]]: ["high"], [MODELS[4]]: ["high"],
     });
     expect(catalog.accountModels).toEqual(new Set(["agent-default", ...MODELS]));
     expect(catalog.unconfirmed).toBe(false);
