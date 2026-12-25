@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "e9a6be010e7a61a599e3b8ed0b37e407dc4b9d2f",
-  "lastSyncedUpstreamTag": "v0.1.215-157-ge9a6be010e",
-  "lastSyncedAt": "2026-12-24",
+  "lastSyncedUpstreamSha": "501d5efc6c0c2dc338f7a1b63698a71f97975f86",
+  "lastSyncedUpstreamTag": "v0.1.216-87-g501d5efc6c",
+  "lastSyncedAt": "2026-12-25",
   "lastSyncPrs": [
     "#2073",
     "#2074",
@@ -392,7 +392,22 @@
     "#3099",
     "#3108",
     "#3109",
-    "#3110"
+    "#3110",
+    "#3122",
+    "#3124",
+    "#3125",
+    "#3127",
+    "#3128",
+    "#3129",
+    "#3131",
+    "#3136",
+    "#3138",
+    "#3140",
+    "#3142",
+    "#3143",
+    "#3144",
+    "#3145",
+    "#3155"
   ],
   "explicitDispositions": [
     {
@@ -10005,6 +10020,984 @@
         "#3096"
       ],
       "reason": "Batch 25 (P12): ported in #3096 (switch back to this computer when a remote place is on screen)."
+    },
+    {
+      "upstreamPrs": [
+        "#10486"
+      ],
+      "upstreamSha": "89b40d455b",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3125"
+      ],
+      "reason": "Batch 26 (P04): ported in #3125 (count Opus 5.6 and Sonnet 5.6 against a 1M context window)."
+    },
+    {
+      "upstreamPrs": [
+        "#10511"
+      ],
+      "upstreamSha": "405fd3cfed",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 26: modifies post-turn hook shutdown test block from held Q50 (#10285), absent in fork server/usage-ledger-api.test.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#10512"
+      ],
+      "upstreamSha": "2a3b6b63c4",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3140",
+        "#3155"
+      ],
+      "reason": "Batch 26 (P05 + P15): adapted in #3140 (GitHub Copilot sign in from Settings on MausBot Cloud without terminal; absent apps/docs/* omitted; 15 maintained locales synced in #3155)."
+    },
+    {
+      "upstreamPrs": [
+        "#10523"
+      ],
+      "upstreamSha": "692cf55a94",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 26: upstream release version bump to 0.1.216 touching package.json, file-size-ratchet.test.ts, data-format-released.json, and source-hashes.json; skipped per release & no-touch-ratchet policy."
+    },
+    {
+      "upstreamPrs": [
+        "#10493"
+      ],
+      "upstreamSha": "541dd2c2fd",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3122"
+      ],
+      "reason": "Batch 26 (P02): ported in #3122 (allow longer MCP OAuth authorization codes)."
+    },
+    {
+      "upstreamPrs": [
+        "#10528"
+      ],
+      "upstreamSha": "cc941385f2",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3131"
+      ],
+      "reason": "Batch 26 (P12): ported in #3131 (connectors test: give cited uploads a message time clear of the file own)."
+    },
+    {
+      "upstreamPrs": [
+        "#10531"
+      ],
+      "upstreamSha": "02ec40fb9a",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3138"
+      ],
+      "reason": "Batch 26 (P13): ported in #3138 (show a connection error for Node fetch failures in chat)."
+    },
+    {
+      "upstreamPrs": [
+        "#10529"
+      ],
+      "upstreamSha": "ddc60dd8d3",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3129"
+      ],
+      "reason": "Batch 26 (P08): ported in #3129 (keep queued mini-app instructions separate from owner turns)."
+    },
+    {
+      "upstreamPrs": [
+        "#10524"
+      ],
+      "upstreamSha": "05f3adbfff",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3129"
+      ],
+      "reason": "Batch 26 (P08): ported in #3129 (explain why the browser cannot replace a missing personal app connection)."
+    },
+    {
+      "upstreamPrs": [
+        "#10522"
+      ],
+      "upstreamSha": "0545c10e9f",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3138"
+      ],
+      "reason": "Batch 26 (P13): ported in #3138 (keep manual transcript paging moving in the requested direction)."
+    },
+    {
+      "upstreamPrs": [
+        "#10521"
+      ],
+      "upstreamSha": "18e2fc491f",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3131"
+      ],
+      "reason": "Batch 26 (P12): ported in #3131 (finish unanswered Gemini Live hearing turns before subsequent speech)."
+    },
+    {
+      "upstreamPrs": [
+        "#10517"
+      ],
+      "upstreamSha": "c1680c45e4",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3140"
+      ],
+      "reason": "Batch 26 (P05): ported in #3140 (keep other OpenCode providers eligible after a weekly/monthly limit refusal)."
+    },
+    {
+      "upstreamPrs": [
+        "#10499"
+      ],
+      "upstreamSha": "6401ccf4b8",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3138"
+      ],
+      "reason": "Batch 26 (P13): ported in #3138 (preserve paragraph spacing inside Markdown blockquotes)."
+    },
+    {
+      "upstreamPrs": [
+        "#10525"
+      ],
+      "upstreamSha": "3591b65191",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3144",
+        "#3155"
+      ],
+      "reason": "Batch 26 (P10 + P15): ported in #3144 (keep desktop chat file menus limited to reveal and copy path; 15 maintained locales synced across #3144 and #3155)."
+    },
+    {
+      "upstreamPrs": [
+        "#9853",
+        "#10347"
+      ],
+      "upstreamSha": "e8edadd26f",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 26 (Q55): Mac capture, Mac speech and Quick asks on hosted and self-hosted servers (115F cross-surface architecture, 21 absent files); held pending user product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#8687"
+      ],
+      "upstreamSha": "ed9432db43",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3138"
+      ],
+      "reason": "Batch 26 (P13): ported in #3138 (paste a web address over selected text to link that text)."
+    },
+    {
+      "upstreamPrs": [
+        "#10270"
+      ],
+      "upstreamSha": "5bba9691e5",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 26 (Q33): let a first client provision platform tenants on an installer-made server (absent platform/SDK files); held pending user product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#9469"
+      ],
+      "upstreamSha": "6f0ca78793",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 26: upstream release announcements for 0.1.202 and 0.1.203; skipped per announcements exclusion policy."
+    },
+    {
+      "upstreamPrs": [
+        "#10173"
+      ],
+      "upstreamSha": "d04ae77f22",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3127"
+      ],
+      "reason": "Batch 26 (P01): ported in #3127 (take three dependencies carrying a published advisory: tar@8.1.9 + cross-spawn/dompurify overrides + dependency-advisories.test.ts)."
+    },
+    {
+      "upstreamPrs": [
+        "#9598"
+      ],
+      "upstreamSha": "bea258627b",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3131"
+      ],
+      "reason": "Batch 26 (P12): ported in #3131 (docs: propose department computers with independent command sessions)."
+    },
+    {
+      "upstreamPrs": [
+        "#9029"
+      ],
+      "upstreamSha": "c82a6c929d",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3143"
+      ],
+      "reason": "Batch 26 (P11): ported in #3143 (companion: close a viewer upgrade that outgrows its lease check)."
+    },
+    {
+      "upstreamPrs": [
+        "#10520"
+      ],
+      "upstreamSha": "c7f9088963",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3122"
+      ],
+      "reason": "Batch 26 (P02): ported in #3122 (skip the values time and env options take in safety-floor)."
+    },
+    {
+      "upstreamPrs": [
+        "#8301"
+      ],
+      "upstreamSha": "3dba951c74",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3125"
+      ],
+      "reason": "Batch 26 (P04): ported in #3125 (say a folded conversation was compacted on the user next message)."
+    },
+    {
+      "upstreamPrs": [
+        "#10313"
+      ],
+      "upstreamSha": "45b05b9635",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3136"
+      ],
+      "reason": "Batch 26 (P07): ported in #3136 (hide inaccessible bot assignments and make shared schedules read-only for partial viewers)."
+    },
+    {
+      "upstreamPrs": [
+        "#10506"
+      ],
+      "upstreamSha": "e494dac662",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3142"
+      ],
+      "reason": "Batch 26 (P14): ported in #3142 (ignore Back/Forward view-history shortcut while a dialog is open)."
+    },
+    {
+      "upstreamPrs": [
+        "#10481"
+      ],
+      "upstreamSha": "2ef0806314",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3140"
+      ],
+      "reason": "Batch 26 (P05): ported in #3140 (restart custom ACP sessions when MCP configuration changes)."
+    },
+    {
+      "upstreamPrs": [
+        "#10533"
+      ],
+      "upstreamSha": "90f8915928",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3128"
+      ],
+      "reason": "Batch 26 (P06): ported in #3128 (let a write race a closing process in the idle-cap engine test)."
+    },
+    {
+      "upstreamPrs": [
+        "#10321"
+      ],
+      "upstreamSha": "0ce4c4861d",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3136",
+        "#3155"
+      ],
+      "reason": "Batch 26 (P07 + P15): adapted in #3136 (make daily cap on routine AI runs configurable per routine + regenerated fork agents-catalog-goldens; absent routine-script files omitted; 15 maintained locales synced in #3155)."
+    },
+    {
+      "upstreamPrs": [
+        "#10500"
+      ],
+      "upstreamSha": "5f071191f9",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3143"
+      ],
+      "reason": "Batch 26 (P11): ported in #3143 (headless CLI: preserve existing files when exporting transcripts)."
+    },
+    {
+      "upstreamPrs": [
+        "#10461"
+      ],
+      "upstreamSha": "73ff16cc2e",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3124"
+      ],
+      "reason": "Batch 26 (P03): ported in #3124 (support native auto approval mode when advertised by Antigravity agy)."
+    },
+    {
+      "upstreamPrs": [
+        "#10170"
+      ],
+      "upstreamSha": "b2faed541d",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3127"
+      ],
+      "reason": "Batch 26 (P01): ported in #3127 (assert the shell-spawn guard runs in static CI)."
+    },
+    {
+      "upstreamPrs": [
+        "#8958"
+      ],
+      "upstreamSha": "36e6f2d3db",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3122"
+      ],
+      "reason": "Batch 26 (P02): ported in #3122 (refuse a file that holds a secret in data_load while keeping server/data/tools.ts within ratchet)."
+    },
+    {
+      "upstreamPrs": [
+        "#10271"
+      ],
+      "upstreamSha": "36f373d31a",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 26 (Q33): SDK licences auto-renewal and graceDays (absent server/license-source.ts); held pending user product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#9103"
+      ],
+      "upstreamSha": "555d6f4c49",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3143"
+      ],
+      "reason": "Batch 26 (P11): ported in #3143 (pages: recover a publish after its upload response is lost)."
+    },
+    {
+      "upstreamPrs": [
+        "#9128"
+      ],
+      "upstreamSha": "4c0e37bd23",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3131"
+      ],
+      "reason": "Batch 26 (P12): ported in #3131 (browser test: cover both shared-memory configurations)."
+    },
+    {
+      "upstreamPrs": [
+        "#10560"
+      ],
+      "upstreamSha": "f99f788000",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3143"
+      ],
+      "reason": "Batch 26 (P11): ported in #3143 (companion: say when the control page cannot read paired phones)."
+    },
+    {
+      "upstreamPrs": [
+        "#10554"
+      ],
+      "upstreamSha": "2225255523",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 26: depends on absent deploy/podman/Containerfile."
+    },
+    {
+      "upstreamPrs": [
+        "#10553"
+      ],
+      "upstreamSha": "c2ca10ed9a",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3122"
+      ],
+      "reason": "Batch 26 (P02): ported in #3122 (verify the uv release archive against a pinned sha256 in Dockerfile)."
+    },
+    {
+      "upstreamPrs": [
+        "#10552"
+      ],
+      "upstreamSha": "520f420408",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3122"
+      ],
+      "reason": "Batch 26 (P02): ported in #3122 (never install pinned gh from a status or token read)."
+    },
+    {
+      "upstreamPrs": [
+        "#10551"
+      ],
+      "upstreamSha": "d8fba5bfc2",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3122"
+      ],
+      "reason": "Batch 26 (P02): ported in #3122 (bound the provider key-check response body)."
+    },
+    {
+      "upstreamPrs": [
+        "#10548"
+      ],
+      "upstreamSha": "3ad07eb283",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3122"
+      ],
+      "reason": "Batch 26 (P02): ported in #3122 (fetch a bounded byte range when reading an email message)."
+    },
+    {
+      "upstreamPrs": [
+        "#10539"
+      ],
+      "upstreamSha": "50124dd511",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3129"
+      ],
+      "reason": "Batch 26 (P08): ported in #3129 (a phone code from a long-open team browser opens a live phone)."
+    },
+    {
+      "upstreamPrs": [
+        "#10541"
+      ],
+      "upstreamSha": "a054d441af",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3129"
+      ],
+      "reason": "Batch 26 (P08): ported in #3129 (starter test: Chief swaps which bots are awake from the person chat)."
+    },
+    {
+      "upstreamPrs": [
+        "#10534"
+      ],
+      "upstreamSha": "a5da17bf9c",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3138"
+      ],
+      "reason": "Batch 26 (P13): ported in #3138 (keep a boundary-width Markdown table from jittering the view)."
+    },
+    {
+      "upstreamPrs": [
+        "#7988"
+      ],
+      "upstreamSha": "c516d83dd7",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3142"
+      ],
+      "reason": "Batch 26 (P14): ported in #3142 (sidebar: keep collapsed department work visible)."
+    },
+    {
+      "upstreamPrs": [
+        "#7990"
+      ],
+      "upstreamSha": "24ef8cb7b1",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3142"
+      ],
+      "reason": "Batch 26 (P14): ported in #3142 (sidebar: show the Chief of Staff crown on pinned tiles)."
+    },
+    {
+      "upstreamPrs": [
+        "#10513"
+      ],
+      "upstreamSha": "011d162f08",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3144",
+        "#3155"
+      ],
+      "reason": "Batch 26 (P10 + P15): adapted in #3144 (guard Windows update restarts against expired holds and late feed errors; absent electron/update-all-run.* omitted; 15 maintained locales synced in #3155)."
+    },
+    {
+      "upstreamPrs": [
+        "#10514"
+      ],
+      "upstreamSha": "55766dfcce",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3125"
+      ],
+      "reason": "Batch 26 (P04): ported in #3125 (use a 1M auto-compaction window for native Claude Opus 5.6)."
+    },
+    {
+      "upstreamPrs": [
+        "#10532"
+      ],
+      "upstreamSha": "90478e1665",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3142"
+      ],
+      "reason": "Batch 26 (P14): verified already satisfied on origin/main and recorded under #3142 (chat header pill shows bot face without a circle around it)."
+    },
+    {
+      "upstreamPrs": [
+        "#10543"
+      ],
+      "upstreamSha": "993a31a649",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3128"
+      ],
+      "reason": "Batch 26 (P06): ported in #3128 (answer the person message after stopping a long step even if the bot had read it)."
+    },
+    {
+      "upstreamPrs": [
+        "#10556"
+      ],
+      "upstreamSha": "3ab5780d07",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3138"
+      ],
+      "reason": "Batch 26 (P13): ported in #3138 (name a Markdown table after its first column header)."
+    },
+    {
+      "upstreamPrs": [
+        "#8183"
+      ],
+      "upstreamSha": "1a65745860",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 26: modifies LiveCallController spoken-transcript test block absent on origin/main (server/live-call-controller.test.ts)."
+    },
+    {
+      "upstreamPrs": [
+        "#10555"
+      ],
+      "upstreamSha": "bdecb166f3",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3142"
+      ],
+      "reason": "Batch 26 (P14): ported in #3142 (ignore IME confirming Enter in the custom CLI path)."
+    },
+    {
+      "upstreamPrs": [
+        "#10549"
+      ],
+      "upstreamSha": "082f9f80a9",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3127"
+      ],
+      "reason": "Batch 26 (P01): ported in #3127 (keep shell characters out of the vitest matrix file list)."
+    },
+    {
+      "upstreamPrs": [
+        "#10508"
+      ],
+      "upstreamSha": "1a6afbf440",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3144"
+      ],
+      "reason": "Batch 26 (P10): ported in #3144 (CUA tolerate single health timeout and auto-restart on timeout)."
+    },
+    {
+      "upstreamPrs": [
+        "#10460"
+      ],
+      "upstreamSha": "7c8a53ff5b",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3124"
+      ],
+      "reason": "Batch 26 (P03): ported in #3124 (wait for profile MCP readiness via GetMcpServerStates before first Antigravity prompt)."
+    },
+    {
+      "upstreamPrs": [
+        "#10547"
+      ],
+      "upstreamSha": "ea71cc68a8",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3122"
+      ],
+      "reason": "Batch 26 (P02): ported in #3122 (keep mcp.changed frames off member SSE event streams)."
+    },
+    {
+      "upstreamPrs": [
+        "#10563"
+      ],
+      "upstreamSha": "8ae3cc38cb",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 26 (Q33): keep a renewed licence when its first save fails (absent license-renewal files); held pending user product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#10562"
+      ],
+      "upstreamSha": "b298472e05",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3145",
+        "#3155"
+      ],
+      "reason": "Batch 26 (P09 + P15): ported in #3145 (add inline scope and recipient editor to FinderInspector; 15 maintained locales synced in #3155)."
+    },
+    {
+      "upstreamPrs": [
+        "#8081"
+      ],
+      "upstreamSha": "650b27b362",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3136"
+      ],
+      "reason": "Batch 26 (P07): ported in #3136 (a room goal waiting on the person survives a restart; preserves fork default restart recovery=3)."
+    },
+    {
+      "upstreamPrs": [
+        "#10536"
+      ],
+      "upstreamSha": "e4ccb5920f",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3128"
+      ],
+      "reason": "Batch 26 (P06): ported in #3128 (skip no-op message updates, match runtime cache_size, cache log sizes)."
+    },
+    {
+      "upstreamPrs": [
+        "#8192"
+      ],
+      "upstreamSha": "e3cd8618f6",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3143"
+      ],
+      "reason": "Batch 26 (P11): ported in #3143 (mcp-apps: keep a tool MP3 reply playable when the app row cannot load)."
+    },
+    {
+      "upstreamPrs": [
+        "#7981"
+      ],
+      "upstreamSha": "2ac1446063",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3131"
+      ],
+      "reason": "Batch 26 (P12): ported in #3131 (docs: clarify native MausBot phone source and contributions)."
+    },
+    {
+      "upstreamPrs": [
+        "#8364",
+        "#8949"
+      ],
+      "upstreamSha": "87050408af",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3125"
+      ],
+      "reason": "Batch 26 (P04): ported in #3125 (drop Codex web search when a Direct API endpoint refuses it)."
+    },
+    {
+      "upstreamPrs": [
+        "#10538"
+      ],
+      "upstreamSha": "a7de98ecee",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 26 (Q56): add Rename to conversation list context menus (targets unported Simple-UI HeaderThreadTabs/SidebarThreadLabels/room-feed/inbox); held pending user product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#10546"
+      ],
+      "upstreamSha": "5998f3b24a",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3138"
+      ],
+      "reason": "Batch 26 (P13): ported in #3138 (linkify relative paths with a directory in inline code)."
+    },
+    {
+      "upstreamPrs": [
+        "#7699"
+      ],
+      "upstreamSha": "46f0ed390e",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 26 (Q54): Inbox remember a Waiting for me filter (Inbox filter UX); held pending user product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#9080"
+      ],
+      "upstreamSha": "73606733cd",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3140"
+      ],
+      "reason": "Batch 26 (P05): ported in #3140 (refresh OpenCode model catalog when opencode.json changes)."
+    },
+    {
+      "upstreamPrs": [
+        "#10567"
+      ],
+      "upstreamSha": "85cc7cf46c",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 26 (Q33): no expiry warning while a licence renews itself on time (absent server/license-renewal.ts); held pending user product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#10537"
+      ],
+      "upstreamSha": "24f473b0e3",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3125"
+      ],
+      "reason": "Batch 26 (P04): adapted in #3125 (openai-compat answer without images a text-only model refuses; absent deploy/e2e/run.sh omitted)."
+    },
+    {
+      "upstreamPrs": [
+        "#10561"
+      ],
+      "upstreamSha": "c73f2565e2",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3145",
+        "#3155"
+      ],
+      "reason": "Batch 26 (P09 + P15): ported in #3145 (resolve skills-finder import name collisions without silent -2/-3 clones; 15 maintained locales synced in #3155)."
+    },
+    {
+      "upstreamPrs": [
+        "#10459"
+      ],
+      "upstreamSha": "30e4bf3e85",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3124"
+      ],
+      "reason": "Batch 26 (P03): ported in #3124 (disable writeTextFile, pass eagerMcpServers, and map update_steps to plan in Antigravity ACP)."
+    },
+    {
+      "upstreamPrs": [
+        "#7829"
+      ],
+      "upstreamSha": "b14c9c4c2b",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3128"
+      ],
+      "reason": "Batch 26 (P06): ported in #3128 (persist server-assigned message origin)."
+    },
+    {
+      "upstreamPrs": [
+        "#8882",
+        "#8948"
+      ],
+      "upstreamSha": "fa6c3d4ad3",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3145",
+        "#3155"
+      ],
+      "reason": "Batch 26 (P09 + P15): ported in #3145 (let people turn off Codex personal skill folders; 15 maintained locales synced in #3155)."
+    },
+    {
+      "upstreamPrs": [
+        "#4906",
+        "#7801"
+      ],
+      "upstreamSha": "7e76c57d52",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3144"
+      ],
+      "reason": "Batch 26 (P10): ported in #3144 (disable GPU on Intel iGPU + Wayland to avoid Vulkan crash)."
+    },
+    {
+      "upstreamPrs": [
+        "#10510"
+      ],
+      "upstreamSha": "7b44f8c1ba",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3144"
+      ],
+      "reason": "Batch 26 (P10): ported in #3144 (keep a hidden desktop window timers live so the event stream reconnects)."
+    },
+    {
+      "upstreamPrs": [
+        "#7859"
+      ],
+      "upstreamSha": "6adca1c6c3",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3142",
+        "#3155"
+      ],
+      "reason": "Batch 26 (P14 + P15): adapted in #3142 (add zoom buttons and keys to image preview; absent AttachmentPreview.rest.dom.test.ts omitted; 15 maintained locales synced in #3155)."
+    },
+    {
+      "upstreamPrs": [
+        "#8440"
+      ],
+      "upstreamSha": "408b5eb0ca",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3143"
+      ],
+      "reason": "Batch 26 (P11): adapted in #3143 (package Linux desktop for arm64 with arch-aware native resources, preserving fork electron/build/linux-after-install.sh and AppImage+deb targets)."
+    },
+    {
+      "upstreamPrs": [
+        "#10559"
+      ],
+      "upstreamSha": "b4cebf24e3",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 26 (Q33): platform command clearer key messages, device targets refused, SDK 0.2.0-rc.4 (absent platform/SDK files); held pending user product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#7736"
+      ],
+      "upstreamSha": "dbdb8d97f6",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3129"
+      ],
+      "reason": "Batch 26 (P08): ported in #3129 (let a Chief set ordered backup AIs on existing team bots + regenerated fork agents-catalog-goldens)."
+    },
+    {
+      "upstreamPrs": [
+        "#7744"
+      ],
+      "upstreamSha": "7b6df639f9",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 26: depends on absent server/drivers/claude-sign-in.ts, server/engine-homes/own-claude.ts, and server/engine-homes/own-sign-ins.test.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#8872"
+      ],
+      "upstreamSha": "fa2b2e35b7",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3140"
+      ],
+      "reason": "Batch 26 (P05): ported in #3140 (Devin ACP: discover reasoning variants for the selected model)."
+    },
+    {
+      "upstreamPrs": [
+        "#10542"
+      ],
+      "upstreamSha": "34a8bb2cd1",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3136"
+      ],
+      "reason": "Batch 26 (P07): ported in #3136 (webhook runs on saved instructions hand work on for you; no memory card while nothing is lent)."
+    },
+    {
+      "upstreamPrs": [
+        "#10572"
+      ],
+      "upstreamSha": "2bac785065",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3128"
+      ],
+      "reason": "Batch 26 (P06): ported in #3128 (run /swarm, /burst and /setup sent while the bot is working instead of reading them as text)."
+    },
+    {
+      "upstreamPrs": [
+        "#7724"
+      ],
+      "upstreamSha": "1073fb8ef6",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 26 (Q53): sidebar Unread filter under pinned bots (sidebar navigation UX); held pending user product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#9160"
+      ],
+      "upstreamSha": "4e7f753a5b",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 26: depends on upstream-only scripts/ci-linux-lanes.mjs and scripts/ci-linux-lanes.test.ts (fork uses #3042 macOS concurrency)."
+    },
+    {
+      "upstreamPrs": [
+        "#7973"
+      ],
+      "upstreamSha": "db613c4189",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 26 (Q51): Homebrew cask for OpenMausBot macOS installs (branding & distribution channel choice); held pending user product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#10504"
+      ],
+      "upstreamSha": "0fb45108db",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3128"
+      ],
+      "reason": "Batch 26 (P06): adapted in #3128 (restore idle threads after primary limit resets; absent server/restart-hold.* omitted)."
+    },
+    {
+      "upstreamPrs": [
+        "#7912"
+      ],
+      "upstreamSha": "5c7d781e61",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3136",
+        "#3155"
+      ],
+      "reason": "Batch 26 (P07 + P15): ported in #3136 (keep standing rules said in chat and say what Automatic recovery covers; 15 maintained locales synced across #3136 and #3155)."
+    },
+    {
+      "upstreamPrs": [
+        "#8875"
+      ],
+      "upstreamSha": "1c1ee4f577",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 26 (Q52): show, pin and open extensions from the browser toolbar (browser panel UX feature); held pending user product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#10576"
+      ],
+      "upstreamSha": "501d5efc6c",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3127"
+      ],
+      "reason": "Batch 26 (P01): adapted in #3127 (hostTimeout for slow Windows runner in cloud-lending.e2e.test.ts; absent server/routine-script.test.ts omitted)."
     }
   ],
   "historicalGapBackfill": {
