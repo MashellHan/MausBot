@@ -38,12 +38,14 @@ function findElement(tree: ReactNode, attribute: string): ReactElement<ElementPr
 beforeEach(() => { fixture.dispatch.mockClear(); fixture.showThreads = true; });
 
 describe("ThreadChip", () => {
-  it("renders the receipt as a pill named for the thread it opens", () => {
+  it("renders the receipt as a subtle borderless hint named for the thread it opens", () => {
     const markup = renderToStaticMarkup(createElement(ThreadChip, { message: receipt() }));
     expect(markup).toContain("<button");
     expect(markup).toContain("Opened thread #QA PR 245 on Scout");
     expect(markup).toContain('title="Open #QA PR 245"');
     expect(markup).toContain('data-thread-chip="qa-245"');
+    expect(markup).not.toContain("ui-pill");
+    expect(markup).toContain("text-ink-tertiary");
   });
 
   it("says in the person's words that work addressed into a room went to a bot outside it directly", () => {
