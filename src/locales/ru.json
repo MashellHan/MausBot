@@ -7726,8 +7726,6 @@
   "task.mainThread": "Основной",
   "automations.search": "Поиск автоматизаций",
   "automations.searchEmpty": "Нет автоматизаций, подходящих под «{query}».",
-  "chat.notice.acpQuietConnectionOpen": "{name} ничего не отправлял в течение {quiet}, но соединение всё ещё открыто: возможно, он ждёт ответа модели, таймера или фоновой команды.",
-  "chat.notice.acpQuietConnectionOpenStop": "{name} ничего не отправлял в течение {quiet}, но соединение всё ещё открыто: возможно, он ждёт ответа модели, таймера или фоновой команды; если нет активного инструмента или вопроса, ход может остановиться после {stop} тишины.",
   "browser.cookieImport.menu": "Импортировать вход…",
   "browser.cookieImport.title": "Импортировать вход",
   "browser.cookieImport.looking": "Поиск ваших браузеров…",

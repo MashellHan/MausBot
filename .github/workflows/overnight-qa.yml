@@ -2,8 +2,9 @@ name: Overnight UI QA
 
 on:
   schedule:
-    # 02:30 Asia/Shanghai (18:30 UTC) — runs inside the sleep window before 06:00 team triage.
-    - cron: "30 18 * * *"
+    # 00:00 Asia/Shanghai (16:00 UTC) — runs 1h before CI's 17:00 UTC full macOS lane
+    # so Overnight UI QA never collides with CI's macOS waves or 15-minute arm64 queue timeouts.
+    - cron: "0 16 * * *"
   workflow_dispatch:
     inputs:
       publish_issues:

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { InstanceInfo } from "@/state/store";
-import { cleanModelOptionLabel, formatModelDisplay } from "./model-display";
+import { AGENT_TYPE_LABELS, agentTypeLabel, cleanModelOptionLabel, formatModelDisplay } from "./model-display";
 import { modelName, variantSuffix } from "./simple-model-menu";
 
 type Option = InstanceInfo["models"]["options"][number];
@@ -221,5 +221,65 @@ describe("formatModelDisplay — unified route, model, and reasoning tier", () =
       tier: "Medium",
       text: "Gemini 4 Neon · Medium",
     });
+  });
+
+  it("prefixes Agent Type when includeAgentType is true and deduplicates redundant prefixes case-insensitively", () => {
+    const ravenRoute = { id: "configured:raven", label: "Raven (Local)", provenance: "configured" as const };
+    const antigravity = engine("antigravity", "antigravityAgent", "Google Gemini", [
+      { id: "gemini-4-neon", label: "Gemini 4 Neon", custom: true, variants: THINKING_TIERS, providerRoute: ravenRoute },
+    ], { capabilities: { modelVariants: true } });
+    const opencode = engine("opencode", "opencodeGo", "OpenCode", [
+      { id: "raven/gemini-4-neon", label: "Raven · Gemini 4 Neon", custom: true, variants: THINKING_TIERS, providerRoute: ravenRoute },
+    ], { capabilities: { modelVariants: true } });
+    const codex = engine("codex", "codex", "Codex", [
+      { id: "raven::gpt-6.2-sol", label: "GPT 6.2 Sol", custom: true, effortLevels: ["high", "xhigh"], providerRoute: ravenRoute },
+    ], { capabilities: { effortLevels: ["high", "xhigh"] } });
+    const claude = engine("claude", "claudeAgent", "Claude", [
+      { id: "claude-opus-5-5", label: "Claude Opus 5.5" },
+      { id: "raven/claude-opus-5-5", label: "Claude Opus 5.5", custom: true, providerRoute: ravenRoute },
+    ], { capabilities: { effortLevels: ["high", "xhigh"] } });
+    const cursor = engine("cursor", "cursorAgent", "Cursor", [
+      { id: "auto", label: "Auto" },
+    ]);
+    const copilotViaOpenCode = engine("copilot", "copilotAgent", "GitHub Copilot", [
+      { id: "github-copilot/gpt-5", label: "GitHub Copilot · GPT-5", custom: true, providerRoute: { id: "configured:gh", label: "github copilot", provenance: "configured" } },
+    ]);
+
+    expect(formatModelDisplay(antigravity, { model: "gemini-4-neon" }, { includeAgentType: true })).toEqual({
+      agentType: "Antigravity",
+      route: "Raven",
+      model: "Gemini 4 Neon",
+      base: "Antigravity · Raven · Gemini 4 Neon",
+      tier: "Medium",
+      text: "Antigravity · Raven · Gemini 4 Neon · Medium",
+    });
+    expect(formatModelDisplay(opencode, { model: "raven/gemini-4-neon", variant: "high" }, { includeAgentType: true }).text)
+      .toBe("OpenCode · Raven · Gemini 4 Neon · High");
+    expect(formatModelDisplay(codex, { model: "raven::gpt-6.2-sol", effort: "xhigh" }, { includeAgentType: true }).text)
+      .toBe("Codex · Raven · GPT 6.2 Sol · X-High");
+    // Direct Claude/Cursor models already begin with the Agent Type name: never duplicate.
+    expect(formatModelDisplay(claude, { model: "claude-opus-5-5" }, { includeAgentType: true }).text).toBe("Claude Opus 5.5");
+    expect(formatModelDisplay(cursor, { model: "auto" }, { includeAgentType: true }).text).toBe("Cursor Auto");
+    // Routed Claude model has route "Raven" before model, so Agent Type still clarifies the harness.
+    expect(formatModelDisplay(claude, { model: "raven/claude-opus-5-5" }, { includeAgentType: true }).text)
+      .toBe("Claude · Raven · Claude Opus 5.5");
+    // Case-insensitive route match avoids repeating Agent Type.
+    expect(formatModelDisplay(copilotViaOpenCode, { model: "github-copilot/gpt-5" }, { includeAgentType: true }).text)
+      .toBe("GitHub Copilot · GPT-5");
+    // Missing instance degrades safely without "Unknown" noise.
+    expect(formatModelDisplay(undefined, { model: "missing-model" }, { includeAgentType: true })).toEqual({
+      model: "missing-model",
+      base: "missing-model",
+      text: "missing-model",
+    });
+    // Newly added ACP / API driver kinds resolve cleanly via shared agentTypeLabel.
+    expect(agentTypeLabel("ompAgent")).toBe("OMP");
+    expect(agentTypeLabel("minimaxCodeAgent")).toBe("MiniMax Code");
+    expect(agentTypeLabel("qoderAgent")).toBe("Qoder");
+    expect(agentTypeLabel("mistralVibeAgent")).toBe("Mistral (Vibe)");
+    expect(agentTypeLabel("devinAgent")).toBe("Devin");
+    expect(agentTypeLabel("modelgo")).toBe("ModelGo (API)");
+    expect(agentTypeLabel("unknownDriver")).toBeUndefined();
+    expect(AGENT_TYPE_LABELS.antigravityAgent).toBe("Antigravity");
   });
 });

@@ -78,15 +78,16 @@ it("shows the configured reasoning or provider default on the collapsed Model ro
   await render(selected);
   const modelRow = host.querySelector('[data-panel-card="model"] button')!;
   expect(modelRow.getAttribute("aria-expanded")).toBe("false");
-  expect(modelRow.textContent).toContain("Raven · GPT 6.2 Sol");
+  expect(modelRow.textContent).toContain("Codex · Raven · GPT 6.2 Sol");
   expect(modelRow.textContent).toContain("Reasoning · X-High");
+  expect(modelRow.querySelector("span[title]")?.getAttribute("title")).toBe("Codex · Raven · GPT 6.2 Sol · Reasoning · X-High");
   await render({ ...selected, modelSelection: { instanceId: "codex", model } });
   expect(modelRow.textContent).toContain("Reasoning · Provider default");
   await render({ ...selected, modelSelection: { instanceId: "codex", model, effort: "none" } });
   expect(modelRow.textContent).toContain("Reasoning · None (unavailable)");
 });
 
-it("formats Raven route and explicit or default variant tier uniformly across Antigravity and OpenCode", async () => {
+it("formats Agent Type, Raven route, and variant tier uniformly across Antigravity and OpenCode, deduplicates Claude/Cursor, and degrades safely when instance is missing", async () => {
   const tiers = [{ id: "low", label: "Low" }, { id: "medium", label: "Medium" }, { id: "high", label: "High" }];
   const ravenRoute = { id: "configured:raven", label: "Raven (Local)", provenance: "configured" as const };
   fixture.instances = [
@@ -100,16 +101,42 @@ it("formats Raven route and explicit or default variant tier uniformly across An
       snapshot: { state: "available", version: "2.1.4" }, capabilities: { modelVariants: true },
       models: { default: "raven/gemini-4-neon", options: [{ id: "raven/gemini-4-neon", label: "Raven · Gemini 4 Neon", custom: true, variants: tiers, providerRoute: ravenRoute }] },
     },
+    {
+      instanceId: "claude", displayName: "Claude", driverKind: "claudeAgent", access: "subscription",
+      snapshot: { state: "available", version: "1.0.0" },
+      models: { default: "claude-opus-5-5", options: [{ id: "claude-opus-5-5", label: "Claude Opus 5.5" }] },
+    },
+    {
+      instanceId: "cursor", displayName: "Cursor", driverKind: "cursorAgent", access: "subscription",
+      snapshot: { state: "available", version: "1.0.0" },
+      models: { default: "auto", options: [{ id: "auto", label: "Auto" }] },
+    },
   ];
   const agyBot: Bot = { ...bot("agy"), modelSelection: { instanceId: "antigravity", model: "gemini-4-neon" } };
   fixture.api.mockResolvedValue(response(agyBot));
   await render(agyBot);
-  expect(host.querySelector('[data-panel-card="model"] button')?.textContent).toContain("Raven · Gemini 4 Neon · Medium");
+  expect(host.querySelector('[data-panel-card="model"] button')?.textContent).toContain("Antigravity · Raven · Gemini 4 Neon · Medium");
+  expect(host.querySelector('[data-panel-card="model"] button span[title]')?.getAttribute("title")).toBe("Antigravity · Raven · Gemini 4 Neon · Medium");
 
   const openCodeBot: Bot = { ...bot("oc"), modelSelection: { instanceId: "opencode", model: "raven/gemini-4-neon", variant: "high" } };
   fixture.api.mockResolvedValue(response(openCodeBot));
   await render(openCodeBot);
-  expect(host.querySelector('[data-panel-card="model"] button')?.textContent).toContain("Raven · Gemini 4 Neon · High");
+  expect(host.querySelector('[data-panel-card="model"] button')?.textContent).toContain("OpenCode · Raven · Gemini 4 Neon · High");
+
+  const claudeBot: Bot = { ...bot("cl"), modelSelection: { instanceId: "claude", model: "claude-opus-5-5" } };
+  fixture.api.mockResolvedValue(response(claudeBot));
+  await render(claudeBot);
+  expect(host.querySelector('[data-panel-card="model"] button span[title]')?.getAttribute("title")).toBe("Claude Opus 5.5");
+
+  const cursorBot: Bot = { ...bot("cu"), modelSelection: { instanceId: "cursor", model: "auto" } };
+  fixture.api.mockResolvedValue(response(cursorBot));
+  await render(cursorBot);
+  expect(host.querySelector('[data-panel-card="model"] button span[title]')?.getAttribute("title")).toBe("Cursor Auto");
+
+  const missingBot: Bot = { ...bot("missing"), modelSelection: { instanceId: "gone", model: "fallback-model" } };
+  fixture.api.mockResolvedValue(response(missingBot));
+  await render(missingBot);
+  expect(host.querySelector('[data-panel-card="model"] button span[title]')?.getAttribute("title")).toBe("fallback-model");
 });
 
 describe("Bot overview suggestions", () => {

@@ -187,8 +187,8 @@ describe("first-reply rescue", () => {
     rescue.onEvent(event({ type: "item.started", turnId: "turn-1", itemType: "tool", title: "Read" }));
     vi.advanceTimersByTime(30 * 60_000);
     expect(rows()).toEqual([]);
-    // ACP quiet watch probes earlier (30 s) while first-reply rescue waits 60 s before offering Switch AI.
-    expect(DEFAULT_QUIET_NOTICE_MS).toBe(30_000);
+    // Both ACP quiet watch and first-reply rescue wait 60 s before their first notice.
+    expect(DEFAULT_QUIET_NOTICE_MS).toBe(60_000);
     expect(DEFAULT_FIRST_REPLY_NOTICE_MS).toBe(60_000);
   });
 
