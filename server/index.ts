@@ -270,7 +270,7 @@ import {
   queuedSteerSnapshot,
   queuedSteerRowIds,
   queuedPointed, queuedThreadPosition,
-  queueSteeredMessage,
+  queueSteeredMessage, noteQueuedMessage,
   restoreSteeredMessages,
 } from "./steer-queue.ts"; import { createDoneNotice } from "./done-notice.ts";
 import {
@@ -651,7 +651,7 @@ import { createTrustAnswers } from "./host/trust-answers.ts";
 import { createInternalThreadRoutes } from "./routes/internal-threads.ts";
 import { createBrowserEvidenceRoutes } from "./routes/browser-evidence.ts";
 import { createSignInCardRoutes } from "./routes/sign-in-cards.ts";
-import { createInternalChiefTeamRoutes } from "./routes/internal-chief-team.ts"; import { createInternalModelRoutes } from "./routes/internal-models.ts"; import { createOwnThreads } from "./host/own-threads.ts"; import { createEngineHints } from "./host/engine-hints.ts"; import { burstDefaultModel, burstProposalRefusal, createBurstHost } from "./host/burst-host.ts"; import { expandTurnCommand, isTurnCommand } from "./turn-commands.ts"; import { createBurstProposalRoutes, createBurstRoutes } from "./routes/burst.ts"; import { createCheckBacks } from "./host/check-backs.ts"; import { writeCheckBackLine } from "./host/check-back-host.ts"; import { checkBackRefusal, createCheckBackRoutes, createCheckBackToolRoutes } from "./routes/check-backs.ts"; import { createBotPendingRoutes } from "./routes/bot-pending.ts"; import { createHandoffStatus } from "./host/handoff-status.ts";
+import { createInternalChiefTeamRoutes } from "./routes/internal-chief-team.ts"; import { createInternalModelRoutes } from "./routes/internal-models.ts"; import { createOwnThreads } from "./host/own-threads.ts"; import { createEngineHints } from "./host/engine-hints.ts"; import { burstDefaultModel, burstProposalRefusal, createBurstHost } from "./host/burst-host.ts"; import { expandTurnCommand, isTurnCommand } from "./turn-commands.ts"; import { createQueuedSteers } from "./host/queued-steers.ts"; import { createBurstProposalRoutes, createBurstRoutes } from "./routes/burst.ts"; import { createCheckBacks } from "./host/check-backs.ts"; import { writeCheckBackLine } from "./host/check-back-host.ts"; import { checkBackRefusal, createCheckBackRoutes, createCheckBackToolRoutes } from "./routes/check-backs.ts"; import { createBotPendingRoutes } from "./routes/bot-pending.ts"; import { createHandoffStatus } from "./host/handoff-status.ts";
 import { createRoomHoldRoutes } from "./routes/room-holds.ts";
 import { checkedGroupResponder, createGroupRoutes } from "./routes/groups.ts";
 import { createChannelRoutes } from "./routes/channels.ts";
@@ -7067,6 +7067,8 @@ bus.subscribe((event: RuntimeEvent) => { if (!shouldIgnoreProviderEvent(event)) 
 const personFirst = createPersonFirst({ firstMs: Number(process.env.OMB_PERSON_FIRST_MS) || undefined, waiting: (threadId) => watchdog.waiting(threadId) || activeRoutineRunForThread(threadId) !== null,
   stop: async (threadId, line) => { const bot = store.botByThread(threadId); if (!bot) return; const turnId = liveTurnByThread.get(threadId); stoppedTurns.set(threadId, turnId); store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name: line, ok: true } }); turnStops.stopping(threadId, turnId, line); await interruptDirectThread(bot.id, threadId, line); } });
 bus.subscribe((event: RuntimeEvent) => { if (!shouldIgnoreProviderEvent(event)) { personFirst.onEvent(event); teamFilesHost.onEvent(event); } }); const runOwners = createRunOwners({ shared: (threadId) => CLOUD_TEAM !== null && audienceMember(teamHost.audienceOf(threadId)) === null, directRequest: (threadId) => directRequestOwners.get(threadId), roomRequestMessageId: (threadId) => [...(groupTurnOperations.get(store.groupByThread(threadId)?.id ?? "") ?? [])].find((operation) => operation.threadId === threadId && !operation.cancelled && operation.requestMessageId)?.requestMessageId, isRoom: (threadId) => Boolean(store.groupByThread(threadId)), messages: (threadId) => store.messagesFor(threadId), personName: (person) => teamHost.personName(person), language: threadLanguage }), runActor = (auth: RequestAuth) => runActorOf(auth, actorKey);
+const queuedSteers = createQueuedSteers({ personFirst, runOwners, request: (threadId) => directRequestOwners.get(threadId),
+  turn: (threadId) => liveTurnByThread.get(threadId), busy: (botId, threadId) => store.taskByThread(botId, threadId)?.busy === true });
 // A first reply that never comes gets one notice with a way out (server/first-reply-rescue.ts), on listeners of their own.
 const firstReplyRescue = createFirstReplyRescue({ store, botForThread, speaker: (threadId) => groupSpeakers.get(threadId), runningEngine: (threadId) => runningTurnEngines.get(threadId)?.instanceId,
   engineName: (instanceId) => engineName(instanceId), quiet: (threadId) => isInternalTurn(threadId) || activeRoutineRunForThread(threadId) !== null,
@@ -7201,12 +7203,7 @@ async function acceptDirectSend(
           return { ok: true as const, queued: true as const, threadId, queueId: queued.id, at: queued.queuedAt };
         }
         let instance = runningTurnInstance(currentAtStart, threadId);
-        const request = directRequestOwners.get(threadId);
-        const turn = liveTurnByThread.get(threadId);
-        // A receipt can outlive its run. Authority to interrupt or requeue cannot follow the thread to a new asker.
-        const stillCurrent = () => !!request && !request.stopped && directRequestOwners.get(threadId) === request
-          && (!turn || liveTurnByThread.get(threadId) === turn) && store.taskByThread(botId, threadId)?.busy === true
-          && runOwners.arrival(threadId, sender, personPresent && Boolean(sender?.id)) !== "queue";
+        const stillCurrent = queuedSteers.runGuard(botId, threadId)(sender, personPresent);
         let delivered: Awaited<ReturnType<typeof sendDirectSteer>> = null;
         const humanTrigger = trigger.kind === "user" || trigger.kind === "owner";
         const steerInput = extractTurnImages(text), carriesVideos = steerInput.videos.length > 0, carriesImages = steerInput.images.length > 0 || carriesVideos, steerTarget = handoffs.current(threadId), delegatedTargets = !app ? coordinator.outstandingDirect(threadId) : [];
@@ -7277,7 +7274,7 @@ if (!current || !store.taskByThread(botId, threadId)) {
         if (chose !== "restart") progressiveIntake.saveRedirectContext(threadId, queued.id, { supersededText, targetTurnId, earlyFold: plan.earlyFold, explicitQueue: chose === "queue" });
         if (chose === "restart") await restartForPerson(botId, threadId, trigger);
         else if (plan.shouldInterruptTurn) { progressiveIntake.markSoftRedirect(threadId, targetTurnId, directTurnGenerationByThread.get(threadId)); await interruptDirectThread(current.id, threadId, plan.earlyFold ? "folded with follow-up" : "redirected by follow-up"); }
-        else if (priority && !chose) personFirst.wait(threadId, { current: stillCurrent, queued: true });
+        else if (priority && !chose) personFirst.wait(threadId, { alone: isTurnCommand(text), note: (note) => noteQueuedMessage(threadId, queued.id, note), queued: true, current: () => stillCurrent() && isSteeredMessageQueued(botId, threadId, queued.id) }); // deleted from the queue, it waits no more
         return { ok: true as const, queued: true as const, queueId: queued.id, threadId, at: queued.queuedAt, message: recorded, intake };
       }
       return startOrQueueDirectMessage(botId, threadId, text, replyTo, sendId, sender, trigger, via, callId, dataContext, app, mentions, apps, fromDevice, tagAnswers);
@@ -7794,7 +7791,7 @@ async function beginTurn(
         ? skillsHost.expandSkillCommand(bot, threadId, providerText, instance, personLine ? activeMessages.filter((line) => skipTranscript.has(line.id)) : [], (personLine && !userMessage.relayed && !startedOutside(threadId)) || ["schedule", "manual", "startup"].includes(opts?.automationSource ?? ""), cloudGuestOpened(threadId) || botApiThread(threadId))
         : providerText;
       const userTurnText = (opts?.app?.context ?? "") + appMentionPrompt(opts?.apps) + (opts?.cardContinuation ? "" : routineRunNote(threadId, opts?.automationSource)) + labelledLine(personLine && !opts?.excludeMessageIds ? userMessage : {}, withReactionNotes(promptWithReply(
-        agentsMounted ? expandTurnCommand(skillCommandText, personLine ? userMessage.text : undefined, skillAuthoring) : skillCommandText,
+        agentsMounted ? expandTurnCommand(skillCommandText, personLine ? (usesNativeImageInput ? extractTurnImages(userMessage.text ?? "").text : userMessage.text) : undefined, skillAuthoring) : skillCommandText,
         opts?.replyTo,
         userNameFor(threadId),
       ), personLine ? activeMessages : [], skipTranscript, userNameFor(threadId)), lineLabels(threadId));
@@ -12220,7 +12217,7 @@ ROUTES.push(createBotMessageRoutes({
   turnSelection, policyModelRefusal, clearUnattended, drainQueuedSends, answeringCardAs, resolveAndSendTrust, resolveAndSendTeamSetup, resolveAndSendMcp, resolveAndSendAppSettings: (res, args, review) => appSettings.resolveAndSend(res, args, review),
   resolveAndSendRoutine, resolveAndSendProfile, resolveAndSendModel, resolveSkillRequest, sendSkillResolution, answerRequest,
   liveRequestMessage: (threadId, requestId) => askMessageByRequest.get(`${threadId}:${requestId}`),
-  deliverLateQuestionAnswer, stopThreadForPerson, cancelDirectTurnDispatch, revokeInternalCapabilitiesForThread,
+  deliverLateQuestionAnswer, stopThreadForPerson, queuedSteers, cancelDirectTurnDispatch, revokeInternalCapabilitiesForThread,
   cancelGroupTurnOperations, closeOpenApprovals, harnessCardOutcome, answeredIn: (threadId, requestId) => automationReports.answeredIn(teamMessages.inbox.answeredIn(threadId, requestId), requestId), pressRecords: proactive.brief.pressRecords, serverPress: (bot, threadId, messageId, action, auth) => meetingsHost.serverPress(bot, threadId, messageId, action, auth) ?? proactive.brief.serverPress(bot, threadId, messageId, action, auth),
   goals: oneOnOneGoals, inboxReply: teamMessages.replyIn, typedCardAnswer: askCards.typed, ...(CLOUD_TEAM ? { teamAiOwnerName: () => teamAiOwner(teamOwners.people?.list() ?? [], teamHost.personName)?.name ?? "" } : {}),
   relayedReaction: (threadId, messageId, person, emoji) => void store.setReaction(threadId, messageId, relayedPersonKey(person),
