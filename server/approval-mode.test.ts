@@ -34,8 +34,8 @@ describe("approval modes", () => {
     for (const driver of ["codex", "claudeAgent", "antigravityAgent", "cursorAgent", "grokAgent", "opencodeGo", "qwenAgent", "geminiAgent"]) {
       expect(supportsApprovalMode(driver, "full")).toBe(true);
       expect(supportsApprovalMode(driver, "custom")).toBe(driver === "codex");
-      // Qwen's `--approval-mode auto` is an LLM classifier; Gemini has no reviewer
-      expect(hasNativeAutoReview(driver)).toBe(["codex", "claudeAgent", "cursorAgent", "grokAgent", "qwenAgent"].includes(driver));
+      // Qwen's `--approval-mode auto` is an LLM classifier; Antigravity has native `auto` review; Gemini has no reviewer
+      expect(hasNativeAutoReview(driver)).toBe(["codex", "claudeAgent", "antigravityAgent", "cursorAgent", "grokAgent", "qwenAgent"].includes(driver));
       expect(supportsApprovalMode(driver, "edits")).toBe(["claudeAgent", "grokAgent", "antigravityAgent", "qwenAgent", "geminiAgent"].includes(driver));
     }
     expect(supportsApprovalMode(undefined, "full")).toBe(true);
