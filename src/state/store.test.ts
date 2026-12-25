@@ -3944,4 +3944,22 @@ describe("markUnread optimistic state, manualUnreadThreads, and rollback", () =>
     });
     expect(afterMarkReadPatch.manualUnreadThreads).toEqual({});
   });
+
+  it("preserves state.bots and bot.tasks references on select when neither bot nor active task is unread", () => {
+    const b1 = makeBot("b1", "t1", [{ threadId: "t1", title: "Main", createdAt: 1, unread: false }]);
+    const b2 = makeBot("b2", "t2", [{ threadId: "t2", title: "Other", createdAt: 1, unread: false }]);
+    const base = reducer(initialState, { type: "hydrate", bots: [b1, b2], groups: [], computerControl: {} });
+    const onB1 = reducer(base, { type: "select", id: "b1" });
+    const botsRef = onB1.bots;
+    const b2TasksRef = onB1.bots[1]!.tasks;
+
+    const onB2 = reducer(onB1, { type: "select", id: "b2" });
+    expect(onB2.selectedId).toBe("b2");
+    expect(onB2.bots).toBe(botsRef);
+    expect(onB2.bots[1]!.tasks).toBe(b2TasksRef);
+
+    const backToB1 = reducer(onB2, { type: "select", id: "b1" });
+    expect(backToB1.selectedId).toBe("b1");
+    expect(backToB1.bots).toBe(botsRef);
+  });
 });

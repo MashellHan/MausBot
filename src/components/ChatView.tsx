@@ -534,7 +534,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
     `bot:${bot.id}:${bot.threadId}`,
     bot.messages,
   );
-  useEffect(() => setFindOpen(false), [bot.threadId]);
+  useEffect(() => setFindOpen(false), [bot.id, bot.threadId]);
   useChatFindRequests(bot.threadId, findOpen, setFindOpen);
   useChatFindShortcut(inForkPanel, state.forkPanelOpen, setFindOpen);
 
