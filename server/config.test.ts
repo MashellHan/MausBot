@@ -1037,6 +1037,7 @@ describe("saving the newer sections", () => {
       features: { showToolCalls: true },
       onboarding: { version: 3 },
       browserEngine: { attachCdpUrl: "http://127.0.0.1:9222" },
+      browserRouting: { noLogin: "built-in", rules: [{ match: "public.example", target: "built-in" }] },
       browserProfiles: [{ id: "fixture", name: "Fixture" }],
     };
     const path = join(DATA_DIR, "config.json");

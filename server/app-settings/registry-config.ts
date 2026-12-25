@@ -10,6 +10,7 @@ import { GLOBAL_EFFORT_LEVELS } from "../../shared/wire.ts";
 import { DEFAULT_WINDOW_MINUTES } from "../cache-keepwarm.ts";
 import { botsTowardLimit } from "../../shared/bot-limit.ts";
 import { parseSocks5Proxy } from "../browser/egress/policy.ts";
+import { browserRoutingPatchSchema, describeBrowserRouting } from "../browser-routing.ts";
 import { CONFIG_PATCH_FIELDS as F, MAX_THREAD_EVENT_LOG_BYTES, MIN_THREAD_EVENT_LOG_BYTES } from "../config.ts";
 import { DEFAULT_MAX_TURN_TOOL_CALLS, MAX_MAX_TURN_TOOL_CALLS, maxTurnToolCalls, MIN_MAX_TURN_TOOL_CALLS, TEAMMATE_SKILLS_MODES, teammateSkillsMode } from "../config-switches.ts";
 import { deciderConfigSchema } from "../decider/config.ts";
@@ -179,6 +180,16 @@ export function configEntries(deps: Pick<RegistryDeps, "cfg" | "saveConfig" | "b
       synonyms: ["idle timeout", "keep signed in", "browser idle", "never close", "cookies", "login"], value: z.number().int().min(0).max(60).nullable(), allowed: "0 (never), 1 to 60 minutes, or null to restore default",
       current: () => cfg().browserEngine?.idleTimeoutMinutes ?? null, patch: (idleTimeoutMinutes) => ({ browserEngine: { idleTimeoutMinutes } }),
       says: (minutes) => (minutes === null ? "Restore the default unused browser close timeout" : minutes === 0 ? "Keep unused built-in browsers open" : `Close unused built-in browsers after ${minutes} minute${minutes === 1 ? "" : "s"}`),
+    }),
+    section({
+      id: "desktops.browserRouting", label: "Browser routing", help: "Optional per-site and no-login browser routing rules (built-in browser vs this computer's browser). Send null to restore the default.", where: "browser",
+      synonyms: ["browser routing", "site routing", "no-login", "public sites", "which browser", "domain routing"],
+      value: browserRoutingPatchSchema,
+      allowed: '{"noLogin"?:"default"|"built-in"|"local"|null,"rules"?:[{"match":"host|host:port|*.domain|localhost|127.0.0.1:[port]","target":"built-in"|"local"}]|null} or null to clear',
+      current: () => cfg().browserRouting ?? null,
+      read: () => describeBrowserRouting(cfg().browserRouting),
+      patch: (browserRouting) => ({ browserRouting }),
+      says: (browserRouting) => (browserRouting ? `Set browser routing: ${describeBrowserRouting({ ...(browserRouting.noLogin ? { noLogin: browserRouting.noLogin } : {}), ...(browserRouting.rules ? { rules: browserRouting.rules } : {}) })}` : "Restore default browser routing"),
     }),
     feature("desktops.savedSteps", "Saved steps", "Bots may repeat saved browser steps without AI.", "saved-steps", ["saved steps", "repeat", "without ai"], "savedSteps", true,
       "Let bots repeat saved steps without AI", "Turn off saved steps"),

@@ -2,7 +2,7 @@ import { RuntimeCoordinator } from "./runtime-coordinator.ts";
 import type { WorkOrigin } from "./peer-provenance.ts";
 import type { LegacyThreadResolver } from "./runtime/import-legacy.ts";
 import type { Answerer, Assignment, EnvelopeNames, Level, Limits, Mode, Origin, Outcome, Owner, Reply, Requester, RestartRecoveryMeta, StatusView, TurnEvidence, UsageLimitStop } from "./runtime/types.ts";
-import type { ModelSelection } from "../shared/wire.ts";
+import type { ModelSelection, Surface } from "../shared/wire.ts";
 import type { PassedFile } from "./host/handoff-files.ts";
 import type { NewThreadLevel } from "./task-record.ts";
 
@@ -27,7 +27,7 @@ export type CoordinateBotsCall = {
   /** Files that travel with the work, already in the attachment store (server/host/handoff-files.ts). */
   files?: readonly PassedFile[];
   /** start_thread's report_back: the one target is the sender's own new thread, run on this model. */
-  ownThread?: { modelSelection?: ModelSelection; approvalMode?: NewThreadLevel };
+  ownThread?: { modelSelection?: ModelSelection; approvalMode?: NewThreadLevel; surface?: Surface; surfaceSource?: "user" };
   /** post_to_thread: one message into this existing thread; wake starts a run there, else it waits for the next one. */
   post?: { deliveryId: string; wake: boolean };
 };

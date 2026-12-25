@@ -251,7 +251,7 @@ it.runIf(process.platform === "darwin")("on Auto, prioritizes this computer besi
     await expect.poll(() => evidence().length, { timeout: 20_000 }).toBe(2);
     const [firstTurn, secondTurn] = evidence();
     expect(firstTurn.system).toContain("Two surfaces are mounted");
-    expect(firstTurn.system).toContain("always prefer this computer over the built-in browser");
+    expect(firstTurn.system).toContain("Prefer this computer's own default browser and screen tools over the built-in browser");
     expect(answered(0, "fill_login")[0].content[0].text).toContain("is moving this conversation to your own browser");
     expect(secondTurn.system).toContain("Everything you do on screen happens in the built-in browser tab");
     const [filled] = answered(1, "fill_login");

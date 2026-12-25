@@ -39,6 +39,7 @@ import { fishKeyFromLiveKey, liveConfigSchema, liveConfigWithEnv, liveSettingEnv
 import { ttsConfigSchema, type TtsConfig } from "./tts/config.ts";
 export { FISH_TTS_MODELS, type FishTtsModel } from "./tts/config.ts";
 import { browserEngineConfigSchema, browserEnginePatchSchema, browserProfileSchema, isValidCdpTarget, legacyBrowserProfileSchema, type BrowserEngineConfig, type BrowserProfile } from "./browser/config.ts";
+import { browserRoutingPatchSchema, normalizeBrowserRouting, type BrowserRoutingConfig } from "./browser-routing.ts";
 export type { BrowserProfile } from "./browser/config.ts";
 import { roomContextSettings } from "./room-context-settings.ts"; import { usageCapsSchema, type UsageCapsConfig } from "./usage-caps-config.ts";
 import { activeSessionConfig, assertSessionConfigWritable, sessionCredentialsEnabled, withSessionSecrets, writeSessionConfig } from "./session-config.ts"; export { confirmSessionConfig, setSessionConfigPublisher, sessionCredentialsEnabled } from "./session-config.ts";
@@ -369,6 +370,7 @@ const appConfigSchema = z.object({
   features: featureConfigSchema.optional(),
   onboarding: onboardingConfigSchema.optional(),
   browserEngine: browserEngineConfigSchema.optional(),
+  browserRouting: z.unknown().transform((raw) => normalizeBrowserRouting(raw)).optional(),
   browserProfiles: browserProfilesSchema.optional(),
   instances: instanceConfigMapSchema.optional(),
   /** Loose on purpose: one bad server entry is skipped later, never fails the whole file. */
@@ -386,7 +388,7 @@ const storedAppConfigSchema = appConfigSchema.extend(helperStoredShape).extend({
   }).optional(),
 });
 const appConfigPatchSchema = appConfigSchema.omit({ instances: true, mcpServers: true, cliStartup: true, customDomain: true })
-  .extend({ defaultModelSelection: defaultModelSelectionSchema.nullable().optional(), threads: threadsPatchSchema.optional(), newBots: newBotsPatchSchema.optional(), imageGen: imageGenPatchSchema.optional(), videoGen: videoGenPatchSchema, restartRecovery: restartRecoveryPatchSchema.optional(), browserEngine: browserEnginePatchSchema.optional(), decider: deciderPatchSchema.optional(), ...configSwitchesPatchShape }); export const CONFIG_PATCH_FIELDS = appConfigPatchSchema.shape;
+  .extend({ defaultModelSelection: defaultModelSelectionSchema.nullable().optional(), threads: threadsPatchSchema.optional(), newBots: newBotsPatchSchema.optional(), imageGen: imageGenPatchSchema.optional(), videoGen: videoGenPatchSchema, restartRecovery: restartRecoveryPatchSchema.optional(), browserEngine: browserEnginePatchSchema.optional(), browserRouting: browserRoutingPatchSchema.optional(), decider: deciderPatchSchema.optional(), ...configSwitchesPatchShape }); export const CONFIG_PATCH_FIELDS = appConfigPatchSchema.shape;
 const jsonObjectSchema = z.record(z.string(), z.json());
 
 export interface AppConfig extends HelperConfig, Pick<z.output<typeof appConfigSchema>, "threadTitles" | "teammateSkills" | "maxTurnToolCalls" | "attachmentsMaxBytes"> {
@@ -449,6 +451,7 @@ export interface AppConfig extends HelperConfig, Pick<z.output<typeof appConfigS
   onboarding?: { completedAt?: string; version?: number; reelSeen?: boolean; hintsSeen?: string[]; firstTurnAt?: string };
   browserProfiles?: BrowserProfile[];
   browserEngine?: BrowserEngineConfig;
+  browserRouting?: BrowserRoutingConfig;
   instances?: InstanceConfigMap;
 }
 export type ConfigPatch = z.output<typeof appConfigPatchSchema>;
@@ -745,7 +748,7 @@ export function cacheUntilConfigChanges<T>(derive: (config: AppConfig) => T): ()
 }
 
 /** Keeps process.env in step with a saved credential ("" drops the var), because loadConfig() prefers env. */
-export function syncCredentialEnv(patch: Omit<Partial<Omit<AppConfig, "threads" | "newBots" | "imageGen" | "videoGen" | "restartRecovery" | "browserEngine">>, "defaultModelSelection"> & { defaultModelSelection?: ModelSelection | null; imageGen?: ImageGenCredentialPatch }): void {
+export function syncCredentialEnv(patch: Omit<Partial<Omit<AppConfig, "threads" | "newBots" | "imageGen" | "videoGen" | "restartRecovery" | "browserEngine" | "browserRouting">>, "defaultModelSelection"> & { defaultModelSelection?: ModelSelection | null; imageGen?: ImageGenCredentialPatch }): void {
   const secrets: Array<[value: string | undefined, name: string]> = [
     [patch.xai?.key, "XAI_API_KEY"],
     [patch.mistral?.key, "MISTRAL_API_KEY"], [patch.minimax?.key, "OMB_MINIMAX_API_KEY"],
@@ -849,7 +852,7 @@ export function onConfigSaved(listener: (before: JsonObject, after: JsonObject) 
 }
 
 /** Secrets are never echoed back; callers report configured-or-not only. */
-type SaveSectionOverrides = Pick<ConfigPatch, "threads" | "newBots" | "imageGen" | "videoGen" | "browserEngine">;
+type SaveSectionOverrides = Pick<ConfigPatch, "threads" | "newBots" | "imageGen" | "videoGen" | "browserEngine" | "browserRouting">;
 export function saveConfig(
   patch: Omit<Partial<Omit<AppConfig, keyof SaveSectionOverrides | "restartRecovery">>, "defaultModelSelection"> & SaveSectionOverrides & {
     defaultModelSelection?: ModelSelection | null;
@@ -865,7 +868,7 @@ export function saveConfig(
   const previousBytes = read.state === "ok" ? read.text : null;
   const previousSession = activeSessionConfig();
   let disk: JsonObject = previousSession ? withSessionSecrets(previousDisk, previousSession) : structuredClone(previousDisk);
-  const checkedPatch = appConfigSchema.partial().extend({ defaultModelSelection: defaultModelSelectionSchema.nullable().optional(), threads: threadsPatchSchema.optional(), newBots: newBotsPatchSchema.optional(), imageGen: imageGenPatchSchema.optional(), videoGen: videoGenPatchSchema, restartRecovery: restartRecoveryPatchSchema.optional(), browserEngine: browserEnginePatchSchema.optional() }).parse(patch);
+  const checkedPatch = appConfigSchema.partial().extend({ defaultModelSelection: defaultModelSelectionSchema.nullable().optional(), threads: threadsPatchSchema.optional(), newBots: newBotsPatchSchema.optional(), imageGen: imageGenPatchSchema.optional(), videoGen: videoGenPatchSchema, restartRecovery: restartRecoveryPatchSchema.optional(), browserEngine: browserEnginePatchSchema.optional(), browserRouting: browserRoutingPatchSchema.optional() }).parse(patch);
   const before = configSaveListeners.size ? structuredClone(sessionCredentialsEnabled() ? previousDisk : disk) : disk;
   const keepImageModels = keepKeysOutOfImageModels(disk, checkedPatch.imageGen);
   const storedProfiles = storedBrowserProfilesSchema.safeParse(disk.browserProfiles);
@@ -885,8 +888,9 @@ export function saveConfig(
   keepImageModels();
   if (checkedPatch.vps !== undefined) disk.vps = normalizeVpsConfig(checkedPatch.vps);
   // vpsServers is kept even when empty: the running config is updated by Object.assign, which cannot drop a key.
-  for (const key of ["language", "computerName", "everyBotRules", "vpsServers", "customDomain", "signIn", "automaticRecovery", "cacheKeepWarm", "usageCaps", "teammateSkills", "maxTurnToolCalls", "attachmentsMaxBytes"] as const)
-    if (checkedPatch[key] === null) delete disk[key]; else if (checkedPatch[key] !== undefined) disk[key] = checkedPatch[key] as JsonValue;
+  for (const key of ["language", "computerName", "everyBotRules", "vpsServers", "customDomain", "signIn", "automaticRecovery", "cacheKeepWarm", "usageCaps", "teammateSkills", "maxTurnToolCalls", "attachmentsMaxBytes", "browserRouting"] as const)
+    if (checkedPatch[key] === null) delete disk[key]; else if (checkedPatch[key] !== undefined) disk[key] = (key === "browserRouting" ? normalizeBrowserRouting(checkedPatch.browserRouting) ?? null : checkedPatch[key]) as JsonValue;
+  if (disk.browserRouting === null) delete disk.browserRouting;
   if (checkedPatch.defaultModelSelection !== undefined) {
     if (checkedPatch.defaultModelSelection === null) delete disk.defaultModelSelection;
     else disk.defaultModelSelection = checkedPatch.defaultModelSelection;

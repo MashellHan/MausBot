@@ -1,12 +1,19 @@
 // A bot's own threads: list_models, start_thread and the thread's turn start share one check, so a model the list offers
 // always opens, and a second opinion never quietly comes from the opener's own model.
-import type { ModelSelection } from "../../shared/wire.ts";
+import type { ModelSelection, Surface } from "../../shared/wire.ts";
 import { modelMenu, type MenuEngine, type ModelMenu } from "../routes/internal-models.ts";
 import type { BotRecord, Store } from "../store.ts";
 import type { NewThreadLevel } from "../task-record.ts";
 import type { ThreadModelFallback } from "../thread-model.ts";
 import type { EngineHint } from "./engine-hints.ts";
 import { createSpawnLevel, type SpawnLevelDeps } from "./spawn-level.ts";
+
+export interface InheritedOwnThread {
+  modelSelection?: ModelSelection;
+  approvalMode?: NewThreadLevel;
+  surface?: Surface;
+  surfaceSource?: "user";
+}
 
 type Placed = { botId: string; threadId: string; groupId?: string };
 type Node = Omit<Placed, "threadId"> & { parentId?: string };
@@ -27,6 +34,8 @@ export function createOwnThreads(deps: Pick<SpawnLevelDeps, "sourceLevel" | "may
   broken?(): ReadonlyArray<{ name: string; hint: EngineHint }>;
   /** The engines with a local model the Other engine offers listed there only, and the line that says where else it runs. */
   localOnce?(engines: readonly MenuEngine[]): { engines: MenuEngine[]; also?: string };
+  /** Whether a parent conversation's explicit user-pinned surface may be inherited by a same-bot child thread. */
+  canInheritSurface?(bot: BotRecord, surface: Surface, selection: ModelSelection | undefined, approvalMode: NewThreadLevel | undefined): boolean;
 }) {
   const { store } = deps;
   /** The level a new thread opened from a conversation starts at (spawn-level.ts). */
@@ -63,13 +72,24 @@ export function createOwnThreads(deps: Pick<SpawnLevelDeps, "sourceLevel" | "may
     approvalFor(bot: BotRecord, selection: ModelSelection, fromThreadId?: string): NewThreadLevel | undefined {
       return levelFor(bot, selection, fromThreadId === undefined ? undefined : { botId: bot.id, threadId: fromThreadId });
     },
-    /** A thread the bot opens on itself from `parentThreadId`: on `picked`, else that conversation's model, at its level. */
-    inherited(botId: string, parentThreadId: string, picked?: ModelSelection): { modelSelection?: ModelSelection; approvalMode?: NewThreadLevel } {
+    /** A thread the bot opens on itself from `parentThreadId`: on `picked`, else that conversation's model, at its level,
+     * plus the parent's explicit user surface pin (never an `"auto"` pin) when allowed by this bot's own settings and permissions. */
+    inherited(botId: string, parentThreadId: string, picked?: ModelSelection): InheritedOwnThread {
       const bot = store.bot(botId);
       if (!bot) return {};
-      const modelSelection = picked ?? store.taskByThread(bot.id, parentThreadId)?.modelSelection;
+      const parent = store.taskByThread(bot.id, parentThreadId);
+      const modelSelection = picked ?? parent?.modelSelection;
       const approvalMode = levelFor(bot, modelSelection, { botId, threadId: parentThreadId });
-      return { ...(modelSelection ? { modelSelection } : {}), ...(approvalMode ? { approvalMode } : {}) };
+      const explicitPin = parent?.surface && parent.surfaceSource !== "auto" ? parent.surface : undefined;
+      const inheritPin = explicitPin && bot.computer !== "off"
+        && (explicitPin !== "browser" || bot.browser !== false)
+        && (deps.canInheritSurface ? deps.canInheritSurface(bot, explicitPin, modelSelection, approvalMode) : true)
+        ? explicitPin : undefined;
+      return {
+        ...(modelSelection ? { modelSelection } : {}),
+        ...(approvalMode ? { approvalMode } : {}),
+        ...(inheritPin ? { surface: inheritPin, surfaceSource: "user" as const } : {}),
+      };
     },
     /** A thread a person opens on `bot`: on its owner's latest thread pick, at a level that engine carries, while it can run. */
     startsOn(bot: BotRecord): { modelSelection?: ModelSelection; approvalMode?: NewThreadLevel } {

@@ -606,4 +606,33 @@ describe("createConfigRoutes", () => {
       expect(response?.status, JSON.stringify(refused)).toBe(403);
     }
   });
+
+  it("clears browserRouting from both disk and running cfg when patched to null or normalized empty", async () => {
+    const harness = makeHarness();
+    const setRes = await harness.call("PUT", "/api/config", {
+      browserRouting: {
+        noLogin: "built-in",
+        rules: [{ match: "public.example", target: "built-in" }],
+      },
+    });
+    expect(setRes.response?.status).toBe(200);
+    expect(harness.cfg.browserRouting).toEqual({
+      noLogin: "built-in",
+      rules: [{ match: "public.example", target: "built-in" }],
+    });
+
+    const clearRes = await harness.call("PUT", "/api/config", { browserRouting: null });
+    expect(clearRes.response?.status).toBe(200);
+    expect(harness.cfg.browserRouting).toBeUndefined();
+    expect("browserRouting" in harness.cfg).toBe(false);
+    const onDisk = JSON.parse(readFileSync(join(DATA_DIR, "config.json"), "utf8")) as Record<string, unknown>;
+    expect(onDisk.browserRouting).toBeUndefined();
+
+    // Setting again then normalizing to empty ({ noLogin: "default", rules: [] }) also removes both memory and disk keys.
+    expect((await harness.call("PUT", "/api/config", { browserRouting: { noLogin: "built-in" } })).response?.status).toBe(200);
+    expect(harness.cfg.browserRouting).toEqual({ noLogin: "built-in" });
+    expect((await harness.call("PUT", "/api/config", { browserRouting: { noLogin: "default", rules: [] } })).response?.status).toBe(200);
+    expect(harness.cfg.browserRouting).toBeUndefined();
+    expect("browserRouting" in harness.cfg).toBe(false);
+  });
 });

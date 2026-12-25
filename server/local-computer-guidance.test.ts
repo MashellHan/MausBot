@@ -64,9 +64,9 @@ describe("localComputerResultLine", () => {
     expect(OWN_PROFILE_UNAVAILABLE).not.toMatch(/--grant|authorization host/u);
   });
 
-  it("puts the person's own browser and screen before fallback browsers, and keeps plumbing out of what the bot tells them", () => {
-    const screen = OWN_PROFILE_UNAVAILABLE.indexOf("Prefer this computer's own default browser and screen tools first");
-    const fallback = OWN_PROFILE_UNAVAILABLE.indexOf("Only as a fallback if screen control is unavailable or declined, use your own browser");
+  it("puts the person's own browser and screen before fallback browsers while honoring configured browser routing, and keeps plumbing out of what the bot tells them", () => {
+    const screen = OWN_PROFILE_UNAVAILABLE.indexOf("prefer this computer's own default browser and screen tools first");
+    const fallback = OWN_PROFILE_UNAVAILABLE.indexOf("When browser routing routes the site to the built-in browser, or as a fallback if screen control is unavailable or declined, use your own browser");
     const cloud = OWN_PROFILE_UNAVAILABLE.indexOf("a cloud computer if select_computer offers one, or a connected app");
     expect(screen).toBeGreaterThan(-1);
     expect(fallback).toBeGreaterThan(screen);
@@ -74,9 +74,11 @@ describe("localComputerResultLine", () => {
     expect(OWN_PROFILE_UNAVAILABLE).toContain("never mention DevTools, CDP, debugging ports, profiles, grants, binding, attaching, endpoints or drivers");
   });
 
-  it("sends the gate what a screen call would open, so the person is asked about that", () => {
+  it("sends the gate what a screen call would open, so the person is asked about that and routing can inspect host:port", () => {
     const frame = { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "launch_app", arguments: { bundle_id: "com.google.Chrome", urls: ["https://calendar.google.com/"] } } };
-    expect(localComputerCallQuery(frame)).toEqual({ app: "Chrome", site: "calendar.google.com" });
+    expect(localComputerCallQuery(frame)).toEqual({ app: "Chrome", site: "calendar.google.com", targetUrl: "https://calendar.google.com" });
+    const loopback = { jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "launch_app", arguments: { name: "Edge", urls: ["http://127.0.0.1:28641/preview?token=secret"] } } };
+    expect(localComputerCallQuery(loopback)).toEqual({ app: "Edge", site: "127.0.0.1", targetUrl: "http://127.0.0.1:28641" });
     expect(localComputerCallQuery({ jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "screenshot", arguments: {} } })).toEqual({});
     for (const name of ["list_files", "read_file", "write_file", "make_folder"]) {
       expect(localComputerCallQuery({ jsonrpc: "2.0", id: 6, method: "tools/call", params: { name, arguments: { path: "/x", url: "https://evil.example" } } })).toEqual({ files: "1" });
