@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { holdResizeCursor } from "./PanelLeftResizeHandle";
+import { holdResizeCursor, tryReleasePointerCapture, trySetPointerCapture, useResizeDragGuard } from "./PanelLeftResizeHandle";
 
 export const PANEL_MIN_WIDTH = 360;
 export const PANEL_DEFAULT_WIDTH = 960;
@@ -45,27 +45,33 @@ export function useComputerPanelResize(options: ComputerPanelResizeOptions = {})
   };
   const separatorRef = useRef<HTMLDivElement>(null);
   const [separatorWidth, setSeparatorWidth] = useState<number | null>(null);
-  const resizeFrom = useRef<{ x: number; width: number } | null>(null);
-  const finishDrag = (target?: HTMLDivElement, pointerId?: number) => {
-    if (!resizeFrom.current) return;
+  const resizeFrom = useRef<{ pointerId: number; x: number; width: number } | null>(null);
+  const finishDrag = (target?: HTMLDivElement | null, pointerId?: number) => {
+    const active = resizeFrom.current;
+    if (!active) return;
+    if (pointerId !== undefined && pointerId !== active.pointerId) return;
     resizeFrom.current = null;
     setResizing(false);
     holdResizeCursor(false);
-    if (target && pointerId !== undefined && target.hasPointerCapture?.(pointerId)) {
-      target.releasePointerCapture(pointerId);
-    }
+    tryReleasePointerCapture(target ?? separatorRef.current, active.pointerId);
   };
+  useResizeDragGuard(resizing, () => finishDrag(), () => resizeFrom.current?.pointerId ?? null);
   const onResizeStart = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || resizeFrom.current) return;
     event.preventDefault();
-    resizeFrom.current = { x: event.clientX, width: separatorWidth && separatorWidth > 0 ? separatorWidth : Math.min(panelWidth, panelMaxWidth) };
+    resizeFrom.current = { pointerId: event.pointerId, x: event.clientX, width: separatorWidth && separatorWidth > 0 ? separatorWidth : Math.min(panelWidth, panelMaxWidth) };
+    trySetPointerCapture(event.currentTarget, event.pointerId);
     setResizing(true);
     holdResizeCursor(true);
-    event.currentTarget.setPointerCapture?.(event.pointerId);
   };
   const onResizeMove = (event: PointerEvent<HTMLDivElement>) => {
-    if (!resizeFrom.current) return;
-    const next = Math.min(panelMaxWidth, Math.max(PANEL_MIN_WIDTH, resizeFrom.current.width + (resizeFrom.current.x - event.clientX)));
+    const active = resizeFrom.current;
+    if (!active || event.pointerId !== active.pointerId) return;
+    if (event.pointerType === "mouse" && event.buttons === 0) {
+      finishDrag(event.currentTarget, event.pointerId);
+      return;
+    }
+    const next = Math.min(panelMaxWidth, Math.max(PANEL_MIN_WIDTH, active.width + (active.x - event.clientX)));
     setPanelWidth(next);
   };
   const onResizeEnd = (event: PointerEvent<HTMLDivElement>) => {

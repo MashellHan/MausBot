@@ -123,6 +123,24 @@ describe("a drag of the sidebar's edge", () => {
     expect(seen).toEqual([]);
     expect(localStorage.getItem(SIDEBAR_WIDTH_KEY)).toBe("280");
   });
+
+  it("clears the global resize cursor on lostpointercapture and window blur", async () => {
+    localStorage.setItem(SIDEBAR_WIDTH_KEY, "320");
+    await mount();
+    await pointer("pointerdown", 320);
+    expect(document.body.style.cursor).toBe("col-resize");
+    await pointer("lostpointercapture", 320);
+    expect(edge().getAttribute("data-sidebar-resize")).toBe("");
+    expect(document.body.style.cursor).toBe("");
+    expect(document.body.style.userSelect).toBe("");
+
+    await pointer("pointerdown", 320);
+    expect(document.body.style.cursor).toBe("col-resize");
+    await act(async () => { window.dispatchEvent(new Event("blur")); });
+    expect(edge().getAttribute("data-sidebar-resize")).toBe("");
+    expect(document.body.style.cursor).toBe("");
+    expect(document.body.style.userSelect).toBe("");
+  });
 });
 
 describe("the sidebar's edge from the keyboard", () => {

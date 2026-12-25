@@ -191,4 +191,90 @@ describe("the computer panel's resize edge", () => {
     expect(document.body.style.userSelect).toBe("");
     root = createRoot(host);
   });
+
+  it("releases the resize shield and cursor on lostpointercapture, window blur, Escape, released mouse move, shield click, or setPointerCapture failure", () => {
+    function DraggablePanel() {
+      const { panelWidth, panelMaxWidth, resizing, separatorRef, separatorWidth, onSeparatorKeyDown, onResizeStart, onResizeMove, onResizeEnd } = useComputerPanelResize({ defaultWidth: 960 });
+      width = panelWidth;
+      return createElement(
+        "aside",
+        { style: { width: panelWidth } },
+        createElement(PanelLeftResizeHandle, {
+          separatorRef,
+          minWidth: PANEL_MIN_WIDTH,
+          maxWidth: panelMaxWidth,
+          valueNow: separatorWidth ?? undefined,
+          resizing,
+          onKeyDown: onSeparatorKeyDown,
+          onPointerDown: onResizeStart,
+          onPointerMove: onResizeMove,
+          onPointerUp: onResizeEnd,
+          onPointerCancel: onResizeEnd,
+        }),
+      );
+    }
+
+    act(() => root.render(createElement(DraggablePanel)));
+    const sep = host.querySelector<HTMLElement>('[role="separator"]')!;
+    const shield = () => document.querySelector<HTMLElement>("[data-panel-resize-shield]");
+    const startDrag = (pointerId: number, clientX = 600) => {
+      act(() => {
+        sep.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, buttons: 1, pointerType: "mouse", pointerId, clientX }));
+      });
+      expect(sep.getAttribute("data-panel-resize")).toBe("dragging");
+      expect(shield()).not.toBeNull();
+    };
+    const expectIdle = () => {
+      expect(sep.getAttribute("data-panel-resize")).toBe("");
+      expect(document.body.style.cursor).toBe("");
+      expect(document.body.style.userSelect).toBe("");
+      expect(shield()).toBeNull();
+    };
+
+    // lostpointercapture ends the drag even when pointerup never arrives.
+    startDrag(10);
+    act(() => {
+      sep.dispatchEvent(new PointerEvent("lostpointercapture", { bubbles: true, pointerId: 10 }));
+    });
+    expectIdle();
+
+    // Window blur ends the drag so switching apps never leaves the shield stuck.
+    startDrag(11);
+    act(() => {
+      window.dispatchEvent(new Event("blur"));
+    });
+    expectIdle();
+
+    // Escape key aborts an active drag.
+    startDrag(12);
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expectIdle();
+
+    // Mouse move with buttons === 0 (button released outside the window) ends the drag.
+    startDrag(13);
+    act(() => {
+      window.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse", buttons: 0, pointerId: 13, clientX: 500 }));
+    });
+    expectIdle();
+
+    // A stray pointerdown directly on the shield immediately clears it.
+    startDrag(14);
+    act(() => {
+      shield()!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse", pointerId: 99, clientX: 100 }));
+    });
+    expectIdle();
+
+    // Throwing setPointerCapture still allows the drag to recover cleanly via window pointerup.
+    const spy = vi.spyOn(sep, "setPointerCapture").mockImplementation(() => {
+      throw new DOMException("No active pointer", "NotFoundError");
+    });
+    startDrag(15);
+    act(() => {
+      window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "mouse", pointerId: 15, clientX: 540 }));
+    });
+    expectIdle();
+    spy.mockRestore();
+  });
 });

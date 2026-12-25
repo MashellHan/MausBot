@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { tryReleasePointerCapture, trySetPointerCapture, useResizeDragGuard } from "./PanelLeftResizeHandle";
 import {
   SIDEBAR_MIN_WIDTH,
   SIDEBAR_WIDTH_KEY,
@@ -113,16 +114,20 @@ export function SidebarResizeHandle({ sizing, sidebarRef, avatars, avatarsWidth,
   onAvatars: (avatars: boolean) => void;
   style?: CSSProperties;
 }) {
-  const drag = useRef<{ state: EdgeDrag; from: number } | null>(null);
+  const drag = useRef<{ pointerId: number; state: EdgeDrag; from: number; target: HTMLDivElement } | null>(null);
   const [dragging, setDragging] = useState(false);
   useEffect(() => () => holdPageCursor(false), []);
-  const end = () => {
+  const end = (pointerId?: number) => {
     const ended = drag.current;
+    if (!ended) return;
+    if (pointerId !== undefined && pointerId !== ended.pointerId) return;
     drag.current = null;
     setDragging(false);
     holdPageCursor(false);
-    if (ended) sizing.finishResize();
+    tryReleasePointerCapture(ended.target, ended.pointerId);
+    sizing.finishResize();
   };
+  useResizeDragGuard(dragging, () => end(), () => drag.current?.pointerId ?? null);
   return (
     <div
       role="separator"
@@ -137,16 +142,21 @@ export function SidebarResizeHandle({ sizing, sidebarRef, avatars, avatarsWidth,
         "after:absolute after:inset-y-0 after:left-[5px] after:w-0.5 focus-visible:after:bg-focus")}
       style={style}
       onPointerDown={(event) => {
-        if (event.button !== 0) return;
+        if (event.button !== 0 || drag.current) return;
         event.preventDefault();
-        event.currentTarget.setPointerCapture(event.pointerId);
-        drag.current = { state: { avatars, following: !avatars }, from: sizing.startResize() };
+        trySetPointerCapture(event.currentTarget, event.pointerId);
+        drag.current = { pointerId: event.pointerId, state: { avatars, following: !avatars }, from: sizing.startResize(), target: event.currentTarget };
         setDragging(true);
         holdPageCursor(true);
       }}
       onPointerMove={(event) => {
         const current = drag.current;
-        if (!current || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+        if (!current || event.pointerId !== current.pointerId) return;
+        if (event.pointerType === "mouse" && event.buttons === 0) {
+          end(event.pointerId);
+          return;
+        }
+        if (event.currentTarget.hasPointerCapture && !event.currentTarget.hasPointerCapture(event.pointerId)) return;
         const wanted = event.clientX - (sidebarRef.current?.getBoundingClientRect().left ?? 0);
         const next = nextEdgeDrag(current.state, wanted, current.from);
         if (next.avatars !== current.state.avatars) {
@@ -158,8 +168,9 @@ export function SidebarResizeHandle({ sizing, sidebarRef, avatars, avatarsWidth,
         const width = next.following ? sizing.resizeTo(wanted) : null;
         if (width !== null) event.currentTarget.setAttribute("aria-valuenow", String(width));
       }}
-      onPointerUp={end}
-      onPointerCancel={end}
+      onPointerUp={(event) => end(event.pointerId)}
+      onPointerCancel={(event) => end(event.pointerId)}
+      onLostPointerCapture={(event) => end(event.pointerId)}
       onKeyDown={(event) => {
         if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
         event.preventDefault();

@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { INBOX_DEFAULT_WIDTH, INBOX_MAX_WIDTH, INBOX_MIN_WIDTH, INBOX_WIDE_WIDTH, clampInboxPanelWidth, inboxPanelMaxWidth, useSidePanelResize } from "./inbox-panel-resize";
+import { PanelLeftResizeHandle } from "../PanelLeftResizeHandle";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -13,7 +14,7 @@ let latestWidth = 0;
 let wideState = false;
 
 function ResizablePanel({ storageKey = "test-inbox-width", defaultWidth = INBOX_DEFAULT_WIDTH }: { storageKey?: string; defaultWidth?: number }) {
-  const { panelWidth, separatorRef, onSeparatorKeyDown, onResizeStart, onResizeMove, onResizeEnd, onDoubleClick, resetToPreset } = useSidePanelResize({
+  const { panelWidth, panelMinWidth, panelMaxWidth, resizing, separatorRef, separatorWidth, onSeparatorKeyDown, onResizeStart, onResizeMove, onResizeEnd, onDoubleClick, resetToPreset } = useSidePanelResize({
     defaultWidth,
     wideWidth: INBOX_WIDE_WIDTH,
     wide: wideState,
@@ -24,10 +25,13 @@ function ResizablePanel({ storageKey = "test-inbox-width", defaultWidth = INBOX_
   return createElement(
     "aside",
     { style: { width: panelWidth } },
-    createElement("div", {
-      ref: separatorRef,
-      role: "separator",
-      tabIndex: 0,
+    createElement(PanelLeftResizeHandle, {
+      separatorRef,
+      minWidth: panelMinWidth,
+      maxWidth: panelMaxWidth,
+      valueNow: separatorWidth,
+      resizing,
+      dataAttr: "inbox",
       onKeyDown: onSeparatorKeyDown,
       onPointerDown: onResizeStart,
       onPointerMove: onResizeMove,
@@ -120,5 +124,29 @@ describe("side panel drag and keyboard resize", () => {
     expect(document.body.style.cursor).toBe("");
     expect(document.body.style.userSelect).toBe("");
     root = createRoot(host);
+  });
+
+  it("recovers from lostpointercapture, window blur, and shield pointerdown without leaving the shield stuck", () => {
+    act(() => root.render(createElement(ResizablePanel)));
+    const sep = host.querySelector<HTMLElement>("[role=separator]")!;
+    const shield = () => document.querySelector<HTMLElement>("[data-panel-resize-shield]");
+
+    act(() => sep.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, buttons: 1, pointerType: "mouse", pointerId: 5, clientX: 500 })));
+    expect(shield()).not.toBeNull();
+    act(() => sep.dispatchEvent(new PointerEvent("lostpointercapture", { bubbles: true, pointerId: 5 })));
+    expect(shield()).toBeNull();
+    expect(document.body.style.cursor).toBe("");
+
+    act(() => sep.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, buttons: 1, pointerType: "mouse", pointerId: 6, clientX: 500 })));
+    expect(shield()).not.toBeNull();
+    act(() => window.dispatchEvent(new Event("blur")));
+    expect(shield()).toBeNull();
+    expect(document.body.style.cursor).toBe("");
+
+    act(() => sep.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, buttons: 1, pointerType: "mouse", pointerId: 7, clientX: 500 })));
+    expect(shield()).not.toBeNull();
+    act(() => shield()!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse", pointerId: 88, clientX: 200 })));
+    expect(shield()).toBeNull();
+    expect(document.body.style.cursor).toBe("");
   });
 });
