@@ -286,7 +286,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
           hint={bot.soulDrift ? <span data-panel-soul-drift className="text-warning">{t("botIdentity.soul.externalEdit")}</span> : undefined}
           onClick={() => open("instructions")}
         />
-        <NavRow data-panel-row="model" icon={Sparkles} title={t("model.simple.model")} value={formatModelDisplay(instance, selection).text} onClick={() => open("model")} />
+        <NavRow data-panel-row="model" icon={Sparkles} title={t("model.simple.model")} value={formatModelDisplay(instance, selection, { includeAgentType: true }).text} onClick={() => open("model")} />
         <NavRow data-panel-row="voice" icon={AudioLines} title={t("botPanel.page.voice")} value={callOptions.find((option) => option.value === callMode)?.label} onClick={() => open("voice")} />
       </SettingsGroup>
 
