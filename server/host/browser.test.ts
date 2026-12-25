@@ -130,13 +130,14 @@ describe("the bots' browser host with browserEngine.engine set to chrome", () =>
       const turnA = { threadId: "thread-a", generation: "gen-a" };
       const turnB = { threadId: "thread-b", generation: "gen-b" };
       const browser = (await host.browserIntegration("scout", undefined, turnA))!;
+      const stepCtx = (t: { threadId: string; generation: string }) => ({ botId: "scout", botName: "scout", threadId: t.threadId, generation: t.generation, turnId: () => null, record: false });
       await Promise.all([
         host.browserRuntime.agentRpc(browser.session, browser.spec, "tools/call", { name: "agent_browser_open", arguments: { url: "https://example.com/a" } }, () => {
           expect(resources.claim(`browser:${browser.session}:thread:${turnA.threadId}`, turnA)).toBe(true);
-        }, { botId: "scout", threadId: turnA.threadId }),
+        }, stepCtx(turnA)),
         host.browserRuntime.agentRpc(browser.session, browser.spec, "tools/call", { name: "agent_browser_open", arguments: { url: "https://example.com/b" } }, () => {
           expect(resources.claim(`browser:${browser.session}:thread:${turnB.threadId}`, turnB)).toBe(true);
-        }, { botId: "scout", threadId: turnB.threadId }),
+        }, stepCtx(turnB)),
       ]);
       expect(await host.browserRuntime.closeUnused(browser.session, browser.spec)).toBe(false);
       expect(host.browserPageUrl({ id: "scout" })).toMatch(/^https:\/\/example\.com\/[ab]$/);
