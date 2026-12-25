@@ -12,9 +12,10 @@ import {
   builtInBrowserRoutingRefusal,
   builtInCallRequestedUrl,
   createBuiltInTabProber,
-  decodeTargetUrlsQuery,
+  decodeTargetUrlsQueryDetailed,
   enforceBuiltInPostNavigationRouting,
   localComputerRoutingRefusal,
+  MAX_LOCAL_CALL_URLS,
 } from "./browser-routing-guard.ts";
 import {
   resolveTrustedTurnBrowserRoutingHints,
@@ -270,8 +271,10 @@ describe("Browser routing real execution-chain E2E integration (side-effect-free
             blockedReason: "Works on is Off for this bot, so neither the built-in browser nor this computer's browser can be used.",
           });
         }
+        const decodedTargets = decodeTargetUrlsQueryDetailed(url.searchParams);
         const refusal = turn.localMounted ? localComputerRoutingRefusal({
-          targetUrls: decodeTargetUrlsQuery(url.searchParams),
+          targetUrls: decodedTargets.urls,
+          targetUrlsTruncated: decodedTargets.truncated,
           targetUrl: url.searchParams.get("targetUrl"),
           site: url.searchParams.get("site"),
           routing,
@@ -341,25 +344,34 @@ describe("Browser routing real execution-chain E2E integration (side-effect-free
   });
 
   it("1. Main thread: explicit no-login routes remote public page to built-in, unlisted remote without no-login stays backward-compatible, explicit overrides work, and computer:local never auto-overrides", async () => {
-    // 1a. Explicit no-login request ("公开免登录验收 ...") -> local refused (0 local calls), built-in receives URL.
-    const noLoginTurn = registerTurn({
-      token: "tok-main-nologin",
-      botId: "bot-main",
-      threadId: "thread-main",
-      computer: "local",
-      trusted: true,
-      requestText: "公开免登录验收 https://public-doc.example/check",
-      taskSurface: "local",
-      taskSurfaceSource: "user",
-    });
-    const localBlocked = await invokeLocalBrowser(noLoginTurn, { name: "Microsoft Edge", urls: ["https://public-doc.example/check"] });
-    expect(localBlocked.allowed).toBe(false);
-    expect(localBlocked.blockedReason).toMatch(/refused before launch/i);
+    // 1a. Explicit no-login requests (including 无需登录 / 不需要登录 / 无需登录态 / 不带登录态) -> local refused (0 local calls), built-in receives URL.
+    for (const [idx, phrase] of [
+      "公开免登录验收 https://public-doc.example/check",
+      "无需登录打开 https://public-doc.example/check",
+      "不需要登录查看 https://public-doc.example/check",
+      "无需登录态验收 https://public-doc.example/check",
+      "不带登录态检查 https://public-doc.example/check",
+    ].entries()) {
+      const noLoginTurn = registerTurn({
+        token: `tok-main-nologin-${idx}`,
+        botId: "bot-main",
+        threadId: "thread-main",
+        computer: "local",
+        trusted: true,
+        requestText: phrase,
+        taskSurface: "local",
+        taskSurfaceSource: "user",
+      });
+      const localBlocked = await invokeLocalBrowser(noLoginTurn, { name: "Microsoft Edge", urls: ["https://public-doc.example/check"] });
+      expect(localBlocked.allowed, phrase).toBe(false);
+      expect(localBlocked.blockedReason, phrase).toMatch(/refused before launch/i);
+      if (idx === 0) {
+        const builtInAllowed = await invokeBuiltInBrowser(noLoginTurn, "agent_browser_open", { url: "https://public-doc.example/check" });
+        expect(builtInAllowed.status).toBe(200);
+        expect(builtInAllowed.result?.isError).toBeFalsy();
+      }
+    }
     expect(localLaunches).toHaveLength(0);
-
-    const builtInAllowed = await invokeBuiltInBrowser(noLoginTurn, "agent_browser_open", { url: "https://public-doc.example/check" });
-    expect(builtInAllowed.status).toBe(200);
-    expect(builtInAllowed.result?.isError).toBeFalsy();
     expect(builtIn.openedUrls).toEqual([{ threadId: "thread-main", tab: "t1", url: "https://public-doc.example/check" }]);
 
     // 1b. Unmentioned login semantics for an unlisted remote site -> NOT rejected by noLogin (backward-compatible).
@@ -566,6 +578,18 @@ describe("Browser routing real execution-chain E2E integration (side-effect-free
     });
     expect(mixed2.allowed).toBe(false);
     expect(mixed2.blockedReason).toMatch(/127\.0\.0\.1:28641/i);
+
+    // Overflow batch (> 16 distinct origins with a built-in site at position 17) -> fail-closed before launch, 0 local calls.
+    const overflowUrls = [
+      ...Array.from({ length: MAX_LOCAL_CALL_URLS }, (_, idx) => `https://site-${idx + 1}.corp.example/home`),
+      "https://social.example/hidden-17th",
+    ];
+    const overflowRes = await invokeLocalBrowser(turn, {
+      name: "Microsoft Edge",
+      urls: overflowUrls,
+    });
+    expect(overflowRes.allowed).toBe(false);
+    expect(overflowRes.blockedReason).toMatch(/more than 16 distinct sites/i);
     expect(localLaunches).toHaveLength(0);
 
     // Pure local/allowed batch -> allowed and forwarded to local stand-in browser.

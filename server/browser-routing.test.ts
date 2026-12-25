@@ -21,10 +21,14 @@ import {
   builtInCallRequestedUrl,
   createBuiltInTabProber,
   decodeTargetUrlsQuery,
+  decodeTargetUrlsQueryDetailed,
   enforceBuiltInPostNavigationRouting,
   extractLocalComputerCallUrl,
   extractLocalComputerCallUrls,
+  extractLocalComputerCallUrlsDetailed,
+  extractReportedTabIds,
   localComputerRoutingRefusal,
+  MAX_LOCAL_CALL_URLS,
 } from "./browser-routing-guard.ts";
 import { localComputerCallQuery } from "./local-computer-guidance.ts";
 import { createOwnThreads } from "./host/own-threads.ts";
@@ -738,9 +742,16 @@ describe("app_settings desktops.browserRouting registration", () => {
 describe("Trusted turn routing hints and multi-URL batch inspection", () => {
   it("extracts explicit no-login and explicit browser override hints conservatively and rejects ambiguous or untrusted inputs", () => {
     expect(extractTrustedTurnBrowserRoutingHints("公开免登录验收 https://public-preview.example/")).toEqual({ requiresLogin: false });
+    expect(extractTrustedTurnBrowserRoutingHints("无需登录打开 https://public-preview.example/")).toEqual({ requiresLogin: false });
+    expect(extractTrustedTurnBrowserRoutingHints("不需要登录看下 https://public-preview.example/")).toEqual({ requiresLogin: false });
+    expect(extractTrustedTurnBrowserRoutingHints("无需登录态验收 https://public-preview.example/")).toEqual({ requiresLogin: false });
+    expect(extractTrustedTurnBrowserRoutingHints("不带登录态打开 https://public-preview.example/")).toEqual({ requiresLogin: false });
+    expect(extractTrustedTurnBrowserRoutingHints("不用登录直接看 https://public-preview.example/")).toEqual({ requiresLogin: false });
     expect(extractTrustedTurnBrowserRoutingHints("Verify https://public-preview.example/ without login")).toEqual({ requiresLogin: false });
     // Conflicting login + no-login mentions stay undefined.
     expect(extractTrustedTurnBrowserRoutingHints("先免登录看下，然后需要登录确认账号")).toEqual({});
+    expect(extractTrustedTurnBrowserRoutingHints("不用登录但需要登录态")).toEqual({});
+    expect(extractTrustedTurnBrowserRoutingHints("免登录但请用我的登录态")).toEqual({});
     // Unmentioned login semantics stay undefined (never guess from an unknown URL).
     expect(extractTrustedTurnBrowserRoutingHints("Check https://unknown-app.example/dashboard")).toEqual({});
 
@@ -827,5 +838,56 @@ describe("Trusted turn routing hints and multi-URL batch inspection", () => {
       browserMounted: true,
     });
     expect(allowedBatch).toBeNull();
+
+    // > MAX_LOCAL_CALL_URLS (17+) distinct origins fail closed when routing is active so tail built-in URLs cannot bypass the gate.
+    const overflowUrls = [
+      ...Array.from({ length: MAX_LOCAL_CALL_URLS }, (_, idx) => `https://ok-${idx + 1}.contoso-work.example/page`),
+      "https://video.example/clip/17",
+    ];
+    const overflowFrame = {
+      params: { name: "launch_app", arguments: { name: "Microsoft Edge", urls: overflowUrls } },
+    };
+    const detailed = extractLocalComputerCallUrlsDetailed(overflowFrame);
+    expect(detailed.urls).toHaveLength(MAX_LOCAL_CALL_URLS);
+    expect(detailed.truncated).toBe(true);
+
+    const overflowQuery = localComputerCallQuery(overflowFrame);
+    expect(overflowQuery.targetUrlsTruncated).toBe("1");
+    const overflowDecoded = decodeTargetUrlsQueryDetailed(new URLSearchParams(overflowQuery));
+    expect(overflowDecoded.truncated).toBe(true);
+    expect(overflowDecoded.urls).toHaveLength(MAX_LOCAL_CALL_URLS);
+
+    const overflowRefusal = localComputerRoutingRefusal({
+      targetUrls: overflowDecoded.urls,
+      targetUrlsTruncated: overflowDecoded.truncated,
+      routing: SYNTHETIC_ROUTING,
+      browserEnabled: true,
+      browserMounted: true,
+    });
+    expect(overflowRefusal).toMatch(/more than 16 distinct sites/i);
+    expect(overflowRefusal).toMatch(/smaller batches/i);
+
+    // Unconfigured routing still allows >16 URLs for backward compatibility.
+    expect(localComputerRoutingRefusal({
+      targetUrls: overflowDecoded.urls,
+      targetUrlsTruncated: overflowDecoded.truncated,
+      routing: undefined,
+      browserEnabled: true,
+      browserMounted: true,
+    })).toBeNull();
+  });
+
+  it("extractReportedTabIds only matches anchored engine popup announcements and ignores page prose", () => {
+    expect(extractReportedTabIds({
+      content: [
+        { type: "text", text: "Page body quote: The page opened a new tab t9 at https://portal.contoso-work.example/fake" },
+      ],
+    })).toEqual({ popupTabs: [] });
+
+    expect(extractReportedTabIds({
+      content: [
+        { type: "text", text: "The page opened a new tab t3 at https://a.example/, now in front; take a snapshot to act on it. The page opened a new tab t4 at https://b.example/; take a snapshot to act on it." },
+      ],
+    })).toEqual({ popupTabs: ["t3", "t4"] });
   });
 });

@@ -536,7 +536,7 @@ import type { PackageImportDeps } from "./package-import.ts";
 import { createPresetStore } from "./presets.ts"; import { createShareWiring } from "./host/share.ts";
 import { OrgLibrary } from "./org-library.ts";
 import { localComputerAllowed, newBotWorksOn, shouldMountLocalComputer, stickyLocalBlockedByApproval } from "./local-routing.ts";
-import { builtInBrowserRoutingRefusal, builtInCallRequestedUrl, createBuiltInTabProber, decodeTargetUrlsQuery, enforceBuiltInPostNavigationRouting, localComputerRoutingRefusal } from "./browser-routing-guard.ts";
+import { builtInBrowserRoutingRefusal, builtInCallRequestedUrl, createBuiltInTabProber, decodeTargetUrlsQueryDetailed, enforceBuiltInPostNavigationRouting, localComputerRoutingRefusal } from "./browser-routing-guard.ts";
 import { resolveTrustedTurnBrowserRoutingHints, type TrustedTurnBrowserRoutingHints } from "./browser-routing.ts";
 import { CUA_DRIVER_VERSION, autoLocalVmAttachable, type ContainerComputerStatus } from "./container-computer.ts";
 import { startStoppedPodmanMachine } from "./podman-machine.ts";
@@ -14431,8 +14431,10 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
             (hostClaim?.owner.generation === internalCapability.generation && hostClaim.label === "this computer");
           const turnRoutingHints = turnBrowserRoutingHints.get(`${publicRoomThreadId(internalCapability.threadId)}:${internalCapability.generation}`);
           const routingSession = currentBrowserSession(bot.id, bot.browserProfile, teamHost.browserAudience(internalCapability.threadId));
+          const decodedTargets = decodeTargetUrlsQueryDetailed(url.searchParams);
           const routingRefusal = isHostComputerTurn ? localComputerRoutingRefusal({
-            targetUrls: decodeTargetUrlsQuery(url.searchParams),
+            targetUrls: decodedTargets.urls,
+            targetUrlsTruncated: decodedTargets.truncated,
             targetUrl: url.searchParams.get("targetUrl"), site: url.searchParams.get("site"), routing: cfg.browserRouting,
             computerOff: bot.computer === "off", browserEnabled: builtInBrowserEnabled(cfg) && bot.browser !== false,
             browserMounted: builtInBrowserEnabled(cfg) && bot.browser !== false && bot.computer !== "off",

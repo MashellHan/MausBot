@@ -3,7 +3,7 @@
 // names only those two, so a bot relays them to the person, who has no way to act on either.
 import { typeOneCharacterAtATime, typesInOneBurst } from "../electron/paced-typing.mjs";
 import { describeComputerCall } from "../shared/your-computer.ts";
-import { encodeTargetUrlsQuery, extractLocalComputerCallUrls } from "./browser-routing-guard.ts";
+import { encodeTargetUrlsQuery, extractLocalComputerCallUrlsDetailed } from "./browser-routing-guard.ts";
 import { HOST_FILE_TOOL_NAMES } from "./host-file-tools.ts";
 import type { ChildCalls, ToolCall } from "./mcp-bridge.ts";
 import { CLICK_TOOLS, unconfirmedClickResult } from "./unconfirmed-click.ts";
@@ -83,13 +83,14 @@ export function localComputerCallQuery(frame: unknown): Record<string, string> {
   const name = (frame as { params?: { name?: unknown } } | null)?.params?.name;
   if (typeof name === "string" && HOST_FILE_TOOL_NAMES.has(name)) return { files: "1" };
   const { app, site } = describeComputerCall(frame);
-  const targetUrls = extractLocalComputerCallUrls(frame);
+  const { urls: targetUrls, truncated } = extractLocalComputerCallUrlsDetailed(frame);
   const targetUrl = targetUrls[0];
   return {
     ...(app ? { app } : {}),
     ...(site ? { site } : {}),
     ...(targetUrl ? { targetUrl } : {}),
     ...(targetUrls.length > 1 ? { targetUrls: encodeTargetUrlsQuery(targetUrls) } : {}),
+    ...(truncated ? { targetUrlsTruncated: "1" } : {}),
   };
 }
 

@@ -422,8 +422,8 @@ export interface TrustedTurnBrowserRoutingHints {
   readonly explicitOverride?: BrowserRoutingTarget;
 }
 
-const NO_LOGIN_POSITIVE_RE = /(?:免登录|无需登录|不用登录|不需要登录|不登录|不用登录态|无需登录态|不带登录态|公开免登录|免登录验收|\bno[- ]?login\b|\bwithout\s+(?:logging|signing)\s+in\b|\bwithout\s+login\b|\blogged[- ]?out\b|\bpublic\s+no[- ]?login\b)/iu;
-const LOGIN_REQUIRED_RE = /(?:需要登录|需登录|要登录|已登录|用我的登录态|使用我的登录态|带登录态|登录后|账号登录|登录我的|\brequires?\s+login\b|\bneeds?\s+login\b|\bsign\s+in\b|\blog\s+in\b|\blogged\s+in\b|\bwith\s+my\s+(?:login|session|account)\b)/iu;
+const NO_LOGIN_POSITIVE_RE = /(?:免登录验收|公开免登录|不用登录态|无需登录态|不需要登录态|不带登录态|无需登录|不需要登录|不用登录|免登录|不登录|\bno[- ]?login\b|\bwithout\s+(?:logging|signing)\s+in\b|\bwithout\s+login\b|\blogged[- ]?out\b|\bpublic\s+no[- ]?login\b)/giu;
+const LOGIN_REQUIRED_RE = /(?:(?<![无不])需要登录|(?<![无不])需登录|(?<![无不])要登录|已登录|用我的登录态|使用我的登录态|(?<![无不])带登录态|登录后|账号登录|登录我的|需要登录态|需登录态|\brequires?\s+login\b|\bneeds?\s+login\b|\bsign\s+in\b|\blog\s+in\b|\blogged\s+in\b|\bwith\s+my\s+(?:login|session|account)\b)/iu;
 
 const OVERRIDE_BUILTIN_RE = /(?:(?:用|使用|走|在|切到|切换到|改用)\s*(?:内置浏览器|自带浏览器|内置\s*browser)|\b(?:use|open(?:\s+\S+){0,4}\s+(?:in|with)|via|switch\s+to)\s+(?:the\s+)?(?:built-?in|embedded)\s+browser\b)/iu;
 const OVERRIDE_LOCAL_RE = /(?:(?:用|使用|走|在|切到|切换到|改用)\s*(?:本机浏览器|本地浏览器|电脑(?:上的|自带的)?浏览器|这台电脑的?浏览器|(?:我的\s*)?(?:edge|microsoft\s+edge|chrome|google\s+chrome|safari|firefox|arc|brave))|\b(?:use|open(?:\s+\S+){0,4}\s+(?:in|with)|via|switch\s+to)\s+(?:my\s+|the\s+)?(?:local\s+browser|this\s+computer(?:'s)?\s+browser|desktop\s+browser|(?:microsoft\s+)?edge|(?:google\s+)?chrome|safari|firefox)\b)/iu;
@@ -444,8 +444,13 @@ export function extractTrustedTurnBrowserRoutingHints(text: string | null | unde
 
   const hints: { requiresLogin?: false; explicitOverride?: BrowserRoutingTarget } = {};
 
-  if (NO_LOGIN_POSITIVE_RE.test(prose) && !LOGIN_REQUIRED_RE.test(prose)) {
-    hints.requiresLogin = false;
+  NO_LOGIN_POSITIVE_RE.lastIndex = 0;
+  if (NO_LOGIN_POSITIVE_RE.test(prose)) {
+    NO_LOGIN_POSITIVE_RE.lastIndex = 0;
+    const withoutNoLoginPhrases = prose.replace(NO_LOGIN_POSITIVE_RE, " ");
+    if (!LOGIN_REQUIRED_RE.test(withoutNoLoginPhrases)) {
+      hints.requiresLogin = false;
+    }
   }
 
   if (!ROUTING_DISCUSSION_RE.test(prose)) {

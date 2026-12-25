@@ -21,7 +21,7 @@ const BUILTIN_URL_TOOLS: ReadonlySet<string> = new Set([
   "agent_browser_tab_new",
 ]);
 
-const MAX_LOCAL_CALL_URLS = 16;
+export const MAX_LOCAL_CALL_URLS = 16;
 const TAB_ID_RE = /^t[1-9]\d{0,8}$/u;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -186,7 +186,7 @@ export function extractReportedTabIds(result: unknown): { createdTab?: string; p
       const matched = openedIn?.[1] ?? openedAt?.[1];
       if (matched) createdTab = matched;
     }
-    for (const match of text.matchAll(/The page opened a new tab (t[1-9]\d{0,8}) at /gu)) {
+    for (const match of text.matchAll(/(?:^|; take a snapshot to act on it\. )The page opened a new tab (t[1-9]\d{0,8}) at /gu)) {
       const id = match[1];
       if (id && !seenPopups.has(id)) {
         seenPopups.add(id);
@@ -251,17 +251,23 @@ export function builtInBrowserRoutingRefusal(input: BuiltInRoutingGuardInput): s
   return `Blocked before navigation: ${displayUrl} is routed to this computer's local browser by ${matched}. It was not opened in the built-in browser — use this computer's browser tools (launch_app with urls) instead.`;
 }
 
+export interface ExtractedLocalComputerCallUrls {
+  readonly urls: string[];
+  readonly truncated: boolean;
+}
+
 /** Extracts all unique valid http(s) origins (`scheme//host[:port]`) from a local-computer MCP `tools/call` frame
- * (both `arguments.urls[]` and `arguments.url`), bounded to prevent oversized control-gate query strings. */
-export function extractLocalComputerCallUrls(frame: unknown): string[] {
+ * (both `arguments.urls[]` and `arguments.url`), recording `truncated: true` when more than `MAX_LOCAL_CALL_URLS`
+ * distinct valid origins appear so the routing gate can fail closed instead of silently dropping tail URLs. */
+export function extractLocalComputerCallUrlsDetailed(frame: unknown): ExtractedLocalComputerCallUrls {
   const params = (frame as { params?: { name?: unknown; arguments?: Record<string, unknown> } } | null)?.params;
   const args = params?.arguments;
-  if (!args || typeof args !== "object") return [];
+  if (!args || typeof args !== "object") return { urls: [], truncated: false };
   const urls = Array.isArray(args.urls) ? args.urls : [];
   const found: string[] = [];
   const seen = new Set<string>();
+  let truncated = false;
   for (const candidate of [...urls, args.url]) {
-    if (found.length >= MAX_LOCAL_CALL_URLS) break;
     if (typeof candidate !== "string") continue;
     const trimmed = candidate.trim();
     if (!trimmed || trimmed.length > 2_048) continue;
@@ -271,6 +277,10 @@ export function extractLocalComputerCallUrls(frame: unknown): string[] {
         // Send only scheme + host[:port] (no path, query, credentials, or fragment) to the loopback gate.
         const origin = `${parsed.protocol}//${parsed.host}`;
         if (!seen.has(origin)) {
+          if (found.length >= MAX_LOCAL_CALL_URLS) {
+            truncated = true;
+            break;
+          }
           seen.add(origin);
           found.push(origin);
         }
@@ -279,7 +289,13 @@ export function extractLocalComputerCallUrls(frame: unknown): string[] {
       continue;
     }
   }
-  return found;
+  return { urls: found, truncated };
+}
+
+/** Extracts all unique valid http(s) origins (`scheme//host[:port]`) from a local-computer MCP `tools/call` frame
+ * (both `arguments.urls[]` and `arguments.url`), bounded to `MAX_LOCAL_CALL_URLS`. */
+export function extractLocalComputerCallUrls(frame: unknown): string[] {
+  return extractLocalComputerCallUrlsDetailed(frame).urls;
 }
 
 /** Backward-compatible single-URL extractor: returns the first valid http(s) origin in a local-computer MCP call frame. */
@@ -292,28 +308,45 @@ export function encodeTargetUrlsQuery(urls: readonly string[]): string {
   return urls.slice(0, MAX_LOCAL_CALL_URLS).join(",");
 }
 
-/** Decodes `targetUrls` and/or `targetUrl` query parameters from `/api/internal/computer-control` into deduplicated candidates. */
-export function decodeTargetUrlsQuery(params: URLSearchParams): string[] {
+export interface DecodedTargetUrlsQuery {
+  readonly urls: string[];
+  readonly truncated: boolean;
+}
+
+/** Decodes `targetUrls`, `targetUrl`, and `targetUrlsTruncated` query parameters from `/api/internal/computer-control`,
+ * marking `truncated: true` if either the caller reported overflow or more than `MAX_LOCAL_CALL_URLS` unique origins were sent. */
+export function decodeTargetUrlsQueryDetailed(params: URLSearchParams): DecodedTargetUrlsQuery {
   const result: string[] = [];
   const seen = new Set<string>();
+  let truncated = params.get("targetUrlsTruncated") === "1";
   const push = (raw: string | null) => {
     if (!raw) return;
     for (const part of raw.split(",")) {
       const trimmed = part.trim();
       if (!trimmed || seen.has(trimmed)) continue;
-      if (result.length >= MAX_LOCAL_CALL_URLS) return;
+      if (result.length >= MAX_LOCAL_CALL_URLS) {
+        truncated = true;
+        return;
+      }
       seen.add(trimmed);
       result.push(trimmed);
     }
   };
   for (const value of params.getAll("targetUrls")) push(value);
   for (const value of params.getAll("targetUrl")) push(value);
-  return result;
+  return { urls: result, truncated };
+}
+
+/** Decodes `targetUrls` and/or `targetUrl` query parameters from `/api/internal/computer-control` into deduplicated candidates. */
+export function decodeTargetUrlsQuery(params: URLSearchParams): string[] {
+  return decodeTargetUrlsQueryDetailed(params).urls;
 }
 
 export interface LocalComputerRoutingGuardInput {
   /** All origins/URLs (`targetUrls` query param) from a batch call such as `launch_app({ urls: [...] })`. */
   targetUrls?: readonly string[] | null;
+  /** True when the batch carried more than `MAX_LOCAL_CALL_URLS` distinct origins (fail-closed when routing/override/Off applies). */
+  targetUrlsTruncated?: boolean;
   /** Single origin/URL (`targetUrl` query param) for backward compatibility. */
   targetUrl?: string | null;
   /** Bare host (`site` query param) fallback when no `targetUrls`/`targetUrl` was sent. */
@@ -344,9 +377,10 @@ export function localComputerRoutingRefusal(input: LocalComputerRoutingGuardInpu
   add(input.targetUrl);
   if (candidates.length === 0) add(input.site);
 
-  if (candidates.length === 0) return null;
   const hasOverride = Boolean(input.explicitOverride);
-  if (!input.computerOff && !hasOverride && !hasActiveBrowserRouting(input.routing)) return null;
+  const routingActive = Boolean(input.computerOff || hasOverride || hasActiveBrowserRouting(input.routing));
+  if (candidates.length === 0 && !input.targetUrlsTruncated) return null;
+  if (!routingActive) return null;
 
   for (const candidate of candidates) {
     const decision = resolveBrowserTarget({
@@ -378,6 +412,13 @@ export function localComputerRoutingRefusal(input: LocalComputerRoutingGuardInpu
       return `Opening ${display} in this computer's browser was refused before launch: ${decision.message}`;
     }
     return `Opening ${display} in this computer's browser was refused before launch because ${scope} routes it to the built-in browser. Use the built-in browser tools (agent_browser_open) instead; do not launch this computer's browser for it.`;
+  }
+
+  if (input.targetUrlsTruncated) {
+    if (input.computerOff) {
+      return "Works on is Off for this bot, so neither the built-in browser nor this computer's browser can be used.";
+    }
+    return `Opening more than ${MAX_LOCAL_CALL_URLS} distinct sites in one local browser batch was refused before launch because browser routing must verify every destination. Split the call into smaller batches of at most ${MAX_LOCAL_CALL_URLS} sites.`;
   }
 
   return null;
