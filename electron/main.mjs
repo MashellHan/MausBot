@@ -44,7 +44,7 @@ import { createActivityWindow } from "./lending-activity-window.mjs";
 import { installQuitTrace } from "./quit-trace.mjs"; import { createScreenControl } from "./screen-control.mjs"; import { createAskPrompt } from "./ask-prompt.mjs"; installQuitTrace({ app, log: (line) => { try { fs.appendFileSync(path.join(app.getPath("logs"), "server.log"), `[${new Date().toISOString()}] ${line}\n`); } catch {} } });
 let startupScreen = null;
 let desktopTray = null, linuxTray = null; // Linux: an Open/Quit icon the window never hides into, since not every desktop shows it.
-import { collisionFreeDownloadPath, defaultSaveName, openFileInApp, openFolder, openHtmlCopy, openHtmlFile, openLogsFolder, revealDownloadWhenDone, revealInFolder, withSavableFile } from "./save-file.mjs";
+import { collisionFreeDownloadPath, defaultSaveName, openFolder, openHtmlCopy, openHtmlFile, openLogsFolder, revealDownloadWhenDone, revealInFolder, withSavableFile } from "./save-file.mjs";
 import { installFolderPickers } from "./folder-pickers.mjs";
 import { desktopViewerPermissionAllowed } from "./desktop-viewer-permissions.mjs";
 import { receiveLocation } from "./desktop-location.mjs";
@@ -2122,7 +2122,7 @@ ipcMain.handle("engine:open-terminal", localOnly("engine:open-terminal", async (
 ipcMain.handle("clipboard:write-text", localOnly("clipboard:write-text", (_event, text) => writeClipboardText(clipboard, text)));
 
 installFolderPickers({ ipcMain, dialog, windowFor: (sender) => BrowserWindow.fromWebContents(sender), mainWindow: () => mainWindow, remote: () => Boolean(desktopRemoteAccess), t: nativeT });
-
+ipcMain.handle("desktop:retry-delay", localOrHome("desktop:retry-delay", (_event, ms) => new Promise(resolve => setTimeout(resolve, Number.isInteger(ms) && ms >= 500 && ms <= 10000 ? ms : 10000))));
 // Secrets are never read, and the report is redacted again on the way out.
 ipcMain.handle("desktop:export-diagnostics", localOrHome("desktop:export-diagnostics", async (event) => {
   const owner = BrowserWindow.fromWebContents(event.sender) ?? undefined;
@@ -2166,7 +2166,7 @@ ipcMain.handle("desktop:save-file", localOnly("desktop:save-file", async (event,
     return choice.filePath;
   });
 }));
-ipcMain.handle("desktop:reveal-file", localOnly("desktop:reveal-file", async (_event, rawPath) => { if (desktopRemoteAccess) throw new Error("That file is on the computer this app is connected to"); return revealInFolder(rawPath, { reveal: (target) => shell.showItemInFolder(target) }); })); ipcMain.handle("desktop:open-file", localOnly("desktop:open-file", async (_event, rawPath) => { if (desktopRemoteAccess) throw new Error("That file is on the computer this app is connected to"); return openFileInApp(rawPath, { open: (target) => shell.openPath(target) }); }));
+ipcMain.handle("desktop:reveal-file", localOnly("desktop:reveal-file", async (_event, rawPath) => { if (desktopRemoteAccess) throw new Error("That file is on the computer this app is connected to"); return revealInFolder(rawPath, { reveal: (target) => shell.showItemInFolder(target) }); }));
 ipcMain.handle("desktop:open-folder", localOnly("desktop:open-folder", async (_event, rawPath) => { if (desktopRemoteAccess) throw new Error("That folder is on the computer this app is connected to"); return openFolder(rawPath, { open: (target) => shell.openPath(target) }); }));
 ipcMain.handle("desktop:open-html", localOnly("desktop:open-html", (_event, source, name) => openHtmlCopy(source, name, { dir: path.join(app.getPath("userData"), "open-html"), t: nativeT, open: (file) => shell.openPath(file) })));
 ipcMain.handle("desktop:open-html-file", localOnly("desktop:open-html-file", async (_event, rawPath) => { if (desktopRemoteAccess) throw new Error("That file is on the computer this app is connected to"); return openHtmlFile(rawPath, { open: (target) => shell.openPath(target) }); }));

@@ -772,9 +772,6 @@
   "attach.retryAria": "Retry loading {name}",
   "attach.retrySaveAria": "Retry saving {name}",
   "attach.revealFailed": "Couldn't show that file in its folder. It may have been moved or deleted.",
-  "attach.openInApp": "Open in default app",
-  "attach.openBlocked": "This kind of file can't be opened from here. Use Show in folder instead.",
-  "attach.openFailed": "Couldn't open that file. It may have been moved or deleted.",
   "attach.revealMissing": "That file is no longer there",
   "attach.saveAria": "Save a copy of {name}",
   "attach.saveFailed": "That file could not be saved",
@@ -13783,5 +13780,6 @@
   "routines.misfireSkipHelp": "A run whose time passed while this computer was asleep or OpenMausBot was off is not made up; the next scheduled run is the next one.",
   "routines.misfireCatchUpHelp": "The newest run whose time passed while this computer was asleep or OpenMausBot was off runs once when it is back, if it is not too old.",
   "routines.misfireMaxDelayLabel": "Only if missed less than",
-  "voice.microphone.lost": "The microphone you chose was disconnected, so the call can't hear you. Reconnect it, or choose another microphone in Settings, then start the call again."
+  "voice.microphone.lost": "The microphone you chose was disconnected, so the call can't hear you. Reconnect it, or choose another microphone in Settings, then start the call again.",
+  "native.update.restartDeferred": "Restart paused. Wait for chats to finish before restarting the app to try again."
 }
