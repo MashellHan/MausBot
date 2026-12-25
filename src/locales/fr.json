@@ -3342,7 +3342,7 @@
   "settings.recovery.ownBackups": "Les bots qui ont leurs propres secours (Modèle → Modèles de secours de ce bot) utilisent ceux-là, que ceci soit activé ou non.",
   "settings.recovery.required": "Choisissez un fournisseur et un modèle de secours pour l'activer.",
   "settings.recovery.scopeHanded": "S'applique aux conversations directes avec les bots, y compris le Chef de cabinet et le travail confié. Les discussions de groupe ne sont pas incluses. Seule cette conversation change ; les réglages par défaut du bot restent inchangés.",
-  "settings.recovery.short": "Si un fournisseur échoue avant de démarrer, un remplaçant est essayé une fois.",
+  "settings.recovery.short": "Si un fournisseur échoue avant de démarrer, atteint une limite d’utilisation ou n’a plus de crédit, un remplaçant prend le relais.",
   "settings.recovery.title": "Récupération automatique",
   "settings.roomTurns.error": "Impossible d'enregistrer la limite de tour en groupe.",
   "settings.roomTurns.label": "Arrêter sans progression après",
