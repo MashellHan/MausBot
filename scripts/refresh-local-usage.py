@@ -35,6 +35,7 @@ ADO_RESOURCE = "499b84ac-1321-427f-aa17-267ca6975798"
 LOCAL_COLLECT_TIMEOUT = 120
 REPOSITORY_TIMEOUT = 15
 LEGACY_PUBLISH_RESERVE = 45
+AZURE_CLI_FALLBACK_TIMEOUT = 15
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 
 
@@ -653,14 +654,59 @@ class AzureMemorySession:
         self.azure_cli = str(azure_cli) if azure_cli else "az"
         self._fallback_token = None
         self._fallback_expires_at = 0.0
+        self.last_auth_error_code = None
+
+    def _raise_auth_error(self, code):
+        self.last_auth_error_code = code
+        raise local_usage_ado.AuthReadError(
+            code,
+            f"Microsoft sign-in is unavailable without an interactive login ({code})",
+        ) from None
+
+    def _fallback_cli_candidates(self):
+        candidates = []
+        seen = set()
+
+        def add(candidate):
+            if not candidate or candidate in seen:
+                return
+            seen.add(candidate)
+            candidates.append(candidate)
+
+        add(self.azure_cli)
+        # macOS MSAL broker ties ACL-protected keychain entries to the signed CLI/Python binary used during
+        # interactive `az login`, so a venv `az` may get errSecAuthFailed (-25293) while Homebrew/system `az` works.
+        if self.azure_cli != "az":
+            resolved = {os.path.realpath(self.azure_cli)}
+            for fallback in ("/opt/homebrew/bin/az", "/usr/local/bin/az"):
+                if Path(fallback).is_file() and os.access(fallback, os.X_OK):
+                    real_fallback = os.path.realpath(fallback)
+                    if real_fallback not in resolved:
+                        resolved.add(real_fallback)
+                        add(fallback)
+        return candidates
+
+    def _classify_cli_failure(self, completed):
+        stderr = (completed.stderr or "").casefold()
+        if "can't find token from msal cache" in stderr or "az login" in stderr:
+            return "ado-auth-cli-cache-miss"
+        if "interaction_required" in stderr or "interactive" in stderr or "mfa" in stderr:
+            return "ado-auth-interaction-required"
+        if "keychain" in stderr or "-25293" in stderr or "broker" in stderr:
+            return "ado-auth-broker-unavailable"
+        return f"ado-auth-cli-exit-{completed.returncode}"
 
     def token(self):
         with self.lock:
+            now = time.time()
+            if self._fallback_token and now < self._fallback_expires_at:
+                self.last_auth_error_code = None
+                return self._fallback_token
             if self.client is None:
                 try:
                     self.connect()
                 except Exception:
-                    raise ValueError("Microsoft sign-in is unavailable without an interactive login") from None
+                    self._raise_auth_error("ado-auth-connect-failed")
             try:
                 result = self.client.acquire_token_silent(
                     [ADO_RESOURCE + "/.default"], account=self.account
@@ -669,12 +715,14 @@ class AzureMemorySession:
                 result = {}
             token = result.get("access_token") if isinstance(result, dict) else None
             if isinstance(token, str) and token:
+                self.last_auth_error_code = None
                 return token
             return self._fallback_token_from_cli()
 
     def _fallback_token_from_cli(self):
         now = time.time()
         if self._fallback_token and now < self._fallback_expires_at:
+            self.last_auth_error_code = None
             return self._fallback_token
         env = child_environment()
         path_parts = [p for p in (os.environ.get("PATH") or "").split(os.pathsep) if p]
@@ -682,41 +730,58 @@ class AzureMemorySession:
             if extra not in path_parts:
                 path_parts.append(extra)
         env["PATH"] = os.pathsep.join(path_parts)
-        env["AZURE_CONFIG_DIR"] = os.environ.get("AZURE_CONFIG_DIR") or str(self.config_dir)
-        try:
-            completed = subprocess.run(
-                [
-                    self.azure_cli,
-                    "account",
-                    "get-access-token",
-                    "--resource",
-                    ADO_RESOURCE,
-                    "-o",
-                    "json",
-                ],
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                text=True,
-                timeout=15,
-                env=env,
-                check=False,
-            )
+        env["AZURE_CONFIG_DIR"] = str(self.config_dir)
+        last_code = "ado-auth-cli-unavailable"
+        for cli in self._fallback_cli_candidates():
+            try:
+                completed = subprocess.run(
+                    [
+                        cli,
+                        "account",
+                        "get-access-token",
+                        "--resource",
+                        ADO_RESOURCE,
+                        "-o",
+                        "json",
+                    ],
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    timeout=AZURE_CLI_FALLBACK_TIMEOUT,
+                    env=env,
+                    check=False,
+                )
+            except subprocess.TimeoutExpired:
+                last_code = "ado-auth-cli-timeout"
+                continue
+            except FileNotFoundError:
+                last_code = "ado-auth-cli-missing"
+                continue
+            except Exception:
+                last_code = "ado-auth-cli-error"
+                continue
             if completed.returncode != 0:
-                raise ValueError("Microsoft sign-in is unavailable without an interactive login")
-            payload = json.loads(completed.stdout)
-        except Exception:
-            raise ValueError("Microsoft sign-in is unavailable without an interactive login") from None
-        token = payload.get("accessToken") if isinstance(payload, dict) else None
-        if not isinstance(token, str) or not token.strip():
-            raise ValueError("Microsoft sign-in is unavailable without an interactive login")
-        expires_on = payload.get("expires_on")
-        if isinstance(expires_on, (int, float)) and not isinstance(expires_on, bool):
-            expires_at = float(expires_on) - 60.0
-        else:
-            expires_at = now + 300.0
-        self._fallback_token = token
-        self._fallback_expires_at = expires_at
-        return token
+                last_code = self._classify_cli_failure(completed)
+                continue
+            try:
+                payload = json.loads(completed.stdout)
+            except Exception:
+                last_code = "ado-auth-cli-invalid-json"
+                continue
+            token = payload.get("accessToken") if isinstance(payload, dict) else None
+            if not isinstance(token, str) or not token.strip():
+                last_code = "ado-auth-cli-empty-token"
+                continue
+            expires_on = payload.get("expires_on")
+            if isinstance(expires_on, (int, float)) and not isinstance(expires_on, bool):
+                expires_at = float(expires_on) - 60.0
+            else:
+                expires_at = now + 300.0
+            self._fallback_token = token
+            self._fallback_expires_at = expires_at
+            self.last_auth_error_code = None
+            return token
+        self._raise_auth_error(last_code)
 
     def connect(self):
         from azure.cli.core.auth.constants import AZURE_CLI_CLIENT_ID
@@ -1307,7 +1372,7 @@ def refresh(collector_path, config, azure_config_dir, *, publish=False, skip_api
     github = GitHubFileSession(config)
 
     original_refresh_prs = getattr(collector, "refresh_prs", None)
-    if original_refresh_prs is not None and projects:
+    if original_refresh_prs is not None:
         def authorized_remote(remote):
             try:
                 coords = collector.ado_coordinates(remote)
@@ -1316,10 +1381,26 @@ def refresh(collector_path, config, azure_config_dir, *, publish=False, skip_api
                 return False
 
         def refresh_prs(config, machines, *args, **kwargs):
-            eligible = [{**machine, "adoRepos": [remote for remote in machine.get("adoRepos", [])
-                                                 if isinstance(remote, str) and authorized_remote(remote)]}
-                        for machine in machines]
-            return original_refresh_prs(config, eligible, *args, **kwargs)
+            eligible = ([{**machine, "adoRepos": [remote for remote in machine.get("adoRepos", [])
+                                                  if isinstance(remote, str) and authorized_remote(remote)]}
+                         for machine in machines] if projects else machines)
+            result = original_refresh_prs(config, eligible, *args, **kwargs)
+            auth_code = azure.last_auth_error_code
+            if auth_code and isinstance(result, dict) and isinstance(result.get("sources"), list):
+                annotated = False
+                for source in result["sources"]:
+                    if (isinstance(source, dict) and isinstance(source.get("id"), str)
+                            and source["id"].startswith("ado:")
+                            and source.get("status") in ("stale", "unavailable")
+                            and source.get("error") in ("ValueError", "AuthReadError")):
+                        source["error"] = auth_code
+                        annotated = True
+                if annotated and not kwargs.get("skip") and storage is not None and callable(getattr(collector, "write_json", None)):
+                    try:
+                        collector.write_json(storage / "prs.json", result)
+                    except OSError:
+                        pass
+            return result
 
         collector.refresh_prs = refresh_prs
 
