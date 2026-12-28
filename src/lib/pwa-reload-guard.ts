@@ -23,6 +23,13 @@ export interface PwaBootSentinelRecord {
   safeMode?: boolean;
   safeModeEnteredAt?: number;
   reason?: string;
+  origin?: string;
+  bundle?: string;
+  updatedAt?: number;
+  phase?: string;
+  status?: "dirty" | "mounted" | "clean";
+  reloadCount?: number;
+  recentEvents?: unknown[];
 }
 
 export interface PwaBootStartResult {
@@ -71,16 +78,30 @@ function parseSentinel(raw: string | null): PwaBootSentinelRecord | null {
       ? Math.floor(parsed.dirtyCount)
       : 0;
     if (!bootId && startedAt <= 0 && dirtyCount <= 0) return null;
+    const rawDirtySince =
+      typeof parsed.dirtySince === "number" && Number.isFinite(parsed.dirtySince)
+        ? parsed.dirtySince
+        : typeof (parsed as { dirtyWindowStart?: unknown }).dirtyWindowStart === "number" &&
+            Number.isFinite((parsed as { dirtyWindowStart: number }).dirtyWindowStart)
+          ? (parsed as { dirtyWindowStart: number }).dirtyWindowStart
+          : undefined;
     return {
       bootId,
       startedAt,
       ...(typeof parsed.mountedAt === "number" && Number.isFinite(parsed.mountedAt) ? { mountedAt: parsed.mountedAt } : {}),
       ...(typeof parsed.cleanExitAt === "number" && Number.isFinite(parsed.cleanExitAt) ? { cleanExitAt: parsed.cleanExitAt } : {}),
       dirtyCount,
-      ...(typeof parsed.dirtySince === "number" && Number.isFinite(parsed.dirtySince) ? { dirtySince: parsed.dirtySince } : {}),
+      ...(rawDirtySince !== undefined ? { dirtySince: rawDirtySince } : {}),
       ...(parsed.safeMode === true ? { safeMode: true } : {}),
       ...(typeof parsed.safeModeEnteredAt === "number" && Number.isFinite(parsed.safeModeEnteredAt) ? { safeModeEnteredAt: parsed.safeModeEnteredAt } : {}),
       ...(typeof parsed.reason === "string" ? { reason: parsed.reason } : {}),
+      ...(typeof parsed.origin === "string" ? { origin: parsed.origin } : {}),
+      ...(typeof parsed.bundle === "string" ? { bundle: parsed.bundle } : {}),
+      ...(typeof parsed.updatedAt === "number" && Number.isFinite(parsed.updatedAt) ? { updatedAt: parsed.updatedAt } : {}),
+      ...(typeof parsed.phase === "string" ? { phase: parsed.phase } : {}),
+      ...(parsed.status === "dirty" || parsed.status === "mounted" || parsed.status === "clean" ? { status: parsed.status } : {}),
+      ...(typeof parsed.reloadCount === "number" && Number.isFinite(parsed.reloadCount) ? { reloadCount: parsed.reloadCount } : {}),
+      ...(Array.isArray(parsed.recentEvents) ? { recentEvents: parsed.recentEvents.slice(-25) } : {}),
     };
   } catch {
     return null;
@@ -109,6 +130,7 @@ function writePwaBootSentinel(record: PwaBootSentinelRecord, storage?: GuardStor
 function isDirtyRecord(record: PwaBootSentinelRecord, now: number): boolean {
   if (record.startedAt <= 0 || now < record.startedAt) return false;
   if (now - record.startedAt > PWA_CRASH_LOOP_WINDOW_MS) return false;
+  if (record.status === "mounted" || record.status === "clean") return false;
   return record.mountedAt === undefined && record.cleanExitAt === undefined;
 }
 
@@ -181,9 +203,16 @@ export function markPwaBootHealthy(options: { now?: number; storage?: GuardStora
   const now = options.now ?? Date.now();
   const current = readPwaBootSentinel(options.storage) ?? lastKnownSentinel;
   const next: PwaBootSentinelRecord = {
+    ...(current?.origin ? { origin: current.origin } : {}),
+    ...(current?.bundle ? { bundle: current.bundle } : {}),
+    ...(current?.phase ? { phase: current.phase } : {}),
+    ...(current?.reloadCount !== undefined ? { reloadCount: current.reloadCount } : {}),
+    ...(current?.recentEvents ? { recentEvents: current.recentEvents } : {}),
     bootId: current?.bootId ?? activeBootId ?? `b_${now}`,
     startedAt: current?.startedAt ?? now,
+    updatedAt: now,
     mountedAt: now,
+    status: "mounted",
     dirtyCount: 0,
     ...(current?.safeMode ? { safeMode: true, safeModeEnteredAt: current.safeModeEnteredAt ?? now, reason: current.reason ?? "safe_mode_entered" } : {}),
   };

@@ -56,6 +56,7 @@ const BRIDGE_ALLOW: ReadonlyArray<{ methods: readonly string[]; path: RegExp }> 
   { methods: ["GET"], path: /^\/api\/push\/web\/vapid-key$/ },
   { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/push\/web\/subscription$/ },
   { methods: ["POST"], path: /^\/api\/push\/web\/test$/ },
+  { methods: ["POST"], path: /^\/api\/diagnostics\/pwa-client-log$/ },
   { methods: ["GET"], path: /^\/api\/needs-you$/ },
   { methods: ["GET"], path: /^\/api\/updates\/check$/ },
   { methods: ["GET"], path: /^\/api\/team-map$/ },

@@ -12830,5 +12830,10 @@
   "skillsFinder.collision.keepBoth": "Manter ambas (-2)",
   "native.update.restartDeferred": "Reinício em pausa. Aguarde o fim das conversas antes de reiniciar o aplicativo para tentar de novo.",
   "chat.notice.acpQuietConnectionOpen": "{name} está em silêncio há {quiet} (ainda conectado).",
-  "chat.notice.acpQuietConnectionOpenStop": "{name} está em silêncio há {quiet} (ainda conectado; pode parar após {stop})."
+  "chat.notice.acpQuietConnectionOpenStop": "{name} está em silêncio há {quiet} (ainda conectado; pode parar após {stop}).",
+  "page.broken.logUploading": "Enviando registro de diagnóstico…",
+  "page.broken.logUploaded": "Registro de diagnóstico enviado automaticamente.",
+  "page.broken.logUploadFailed": "Não foi possível enviar o registro de diagnóstico.",
+  "page.broken.logUploadRetry": "Tentar enviar novamente",
+  "page.broken.clearCacheRecover": "Limpar cache local e recuperar (mantém o pareamento)"
 }

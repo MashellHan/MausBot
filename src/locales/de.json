@@ -5511,5 +5511,10 @@
   "native.update.restartDeferred": "Neustart pausiert. Warte, bis die Chats fertig sind, bevor du die App für einen neuen Versuch neu startest.",
   "settings.recovery.help": "Wenn ein Anbieter vor dem Start ausfällt, ein Nutzungslimit erreicht oder kein Guthaben mehr hat, kann ein Bot auf einen Ersatz wechseln. Bots mit eigener Ersatzliste verwenden diese statt dieser Standardeinstellung. Bereits ausgeführte Arbeit wird nicht wiederholt.",
   "chat.notice.acpQuietConnectionOpen": "{name} war seit {quiet} ruhig (noch verbunden).",
-  "chat.notice.acpQuietConnectionOpenStop": "{name} war seit {quiet} ruhig (noch verbunden; stoppt möglicherweise nach {stop})."
+  "chat.notice.acpQuietConnectionOpenStop": "{name} war seit {quiet} ruhig (noch verbunden; stoppt möglicherweise nach {stop}).",
+  "page.broken.logUploading": "Diagnoseprotokoll wird gesendet…",
+  "page.broken.logUploaded": "Diagnoseprotokoll automatisch gesendet.",
+  "page.broken.logUploadFailed": "Diagnoseprotokoll konnte nicht gesendet werden.",
+  "page.broken.logUploadRetry": "Senden wiederholen",
+  "page.broken.clearCacheRecover": "Lokalen Cache leeren & wiederherstellen (Kopplung bleibt erhalten)"
 }

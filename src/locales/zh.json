@@ -13565,5 +13565,10 @@
   "pwa.tablet.diffPane": "改动对比",
   "pwa.tablet.hideSidebar": "收起列表",
   "pwa.tablet.previewPane": "文件预览",
-  "pwa.tablet.showSidebar": "展开列表"
+  "pwa.tablet.showSidebar": "展开列表",
+  "page.broken.logUploading": "正在自动回传诊断日志…",
+  "page.broken.logUploaded": "已自动回传诊断日志。",
+  "page.broken.logUploadFailed": "诊断日志回传失败。",
+  "page.broken.logUploadRetry": "重试回传日志",
+  "page.broken.clearCacheRecover": "清理本地缓存并恢复（保留配对）"
 }

@@ -62,12 +62,62 @@
   if (meta) meta.setAttribute("content", bg);
 
   // Pre-React recovery guard: heals stale cached HTML -> 404 /assets/* deadlocks before main.tsx runs.
-  var RELOAD_KEY = "omb-stale-module-reload-at", RELOAD_GUARD_KEY = "omb.pwa.reload.guard.v1", BOOT_SENTINEL_KEY = "omb.pwa.boot.sentinel.v1";
-  var COOLDOWN_MS = 90000, CRASH_LOOP_WINDOW_MS = 120000, CRASH_LOOP_THRESHOLD = 2, WATCHDOG_MS = 12000;
+  var RELOAD_KEY = "omb-stale-module-reload-at", RELOAD_GUARD_KEY = "omb.pwa.reload.guard.v1";
+  var BOOT_SENTINEL_KEY = "omb.pwa.boot.sentinel.v1", CRASH_QUEUE_KEY = "omb.pwa.crash.queue.v1";
+  var LAST_PLACE_PREFIX = "omb.pwa.lastPlace.v1:";
+  var COOLDOWN_MS = 90000, CRASH_LOOP_WINDOW_MS = 120000, CRASH_LOOP_THRESHOLD = 2, WATCHDOG_MS = 12000, MAX_CRASH_QUEUE = 5;
   var reloadScheduled = false, disarmed = false, watchdogTimer = null;
   var pendingRecoveryMessage = null, domReadyBound = false;
   var bootPreviousDirty = false, bootSafeMode = false;
   var isMounted = function () { try { return Boolean(window.__ombBootMounted); } catch { return false; } };
+
+  function detectBundleName() {
+    try {
+      var scripts = document.querySelectorAll('script[type="module"][src]');
+      for (var i = 0; i < scripts.length; i += 1) {
+        var src = scripts[i].getAttribute("src") || "";
+        var m = /\/assets\/([A-Za-z0-9._-]+\.js)(?:[?#]|$)/.exec(src);
+        if (m && m[1]) return "assets/" + m[1];
+      }
+    } catch {}
+    return undefined;
+  }
+
+  function listStorages() {
+    var list = [];
+    try { if (window.localStorage) list.push(window.localStorage); } catch {}
+    try { if (window.sessionStorage) list.push(window.sessionStorage); } catch {}
+    return list;
+  }
+
+  function enqueueBootCrash(kind, code, message, extraEvents, explicitId) {
+    try {
+      var storages = listStorages();
+      var ls = storages.length > 0 ? storages[0] : null;
+      if (!ls || typeof ls.getItem !== "function" || typeof ls.setItem !== "function") return;
+      var now = Date.now();
+      var raw = ls.getItem(CRASH_QUEUE_KEY);
+      var parsed = raw ? JSON.parse(raw) : [];
+      var list = Array.isArray(parsed) ? parsed : [];
+      var id = explicitId || (kind + ":" + Math.floor(now / 1000) + ":" + String(code || "boot").replace(/[^A-Za-z0-9]/g, "").slice(0, 32));
+      for (var i = 0; i < list.length; i += 1) {
+        if (list[i] && list[i].id === id) return;
+      }
+      var payload = {
+        kind: kind,
+        occurredAt: now,
+        origin: window.location && window.location.origin ? window.location.origin : undefined,
+        pathname: window.location && window.location.pathname ? window.location.pathname : undefined,
+        bundle: detectBundleName(),
+        errorName: code || "BootRecovery",
+        errorMessage: String(message || "Pre-React boot recovery triggered").slice(0, 400),
+        source: "boot",
+      };
+      if (extraEvents && extraEvents.length) payload.recentEvents = extraEvents.slice(-25);
+      list.push({ id: id, payload: payload });
+      ls.setItem(CRASH_QUEUE_KEY, JSON.stringify(list.slice(-MAX_CRASH_QUEUE)));
+    } catch {}
+  }
 
   function clearShellCaches() {
     try {
@@ -80,6 +130,7 @@
     } catch { return Promise.resolve(); }
   }
 
+  // Strictly preserves omb-pwa-auth-v1 (pairing session and DPoP signing keys).
   function clearLocalPwaCachePreservingAuth() {
     try {
       var ls = window.localStorage;
@@ -87,48 +138,55 @@
         var toRemove = [];
         for (var k = 0; k < ls.length; k += 1) {
           var name = ls.key(k);
-          if (typeof name === "string" && name.indexOf("omb.pwa.lastPlace.v1:") === 0) toRemove.push(name);
+          if (typeof name === "string" && name.indexOf(LAST_PLACE_PREFIX) === 0) toRemove.push(name);
         }
-        for (var r = 0; r < toRemove.length; r += 1) ls.removeItem(toRemove[r]);
+        for (var r = 0; r < toRemove.length; r += 1) {
+          try { ls.removeItem(toRemove[r]); } catch {}
+        }
+        try { ls.removeItem(BOOT_SENTINEL_KEY); } catch {}
       }
     } catch {}
-    var idbPromise = Promise.resolve();
-    try {
-      var factory = typeof indexedDB !== "undefined" ? indexedDB : window.indexedDB;
-      if (factory && typeof factory.open === "function") {
-        idbPromise = new Promise(function (resolve) {
-          try {
-            var req = factory.open("omb-pwa-v1");
-            req.onerror = function () { resolve(); };
-            req.onblocked = function () { resolve(); };
-            req.onsuccess = function () {
-              var db = req.result;
-              try {
-                var names = [];
-                if (db.objectStoreNames && typeof db.objectStoreNames.contains === "function") {
-                  if (db.objectStoreNames.contains("snapshot")) names.push("snapshot");
-                  if (db.objectStoreNames.contains("prefs")) names.push("prefs");
-                }
-                if (!names.length) { db.close(); resolve(); return; }
-                var tx = db.transaction(names, "readwrite");
-                for (var idx = 0; idx < names.length; idx += 1) tx.objectStore(names[idx]).clear();
-                tx.oncomplete = function () { db.close(); resolve(); };
-                tx.onerror = function () { db.close(); resolve(); };
-                tx.onabort = function () { db.close(); resolve(); };
-              } catch { try { db.close(); } catch {} resolve(); }
-            };
-          } catch { resolve(); }
-        });
-      }
-    } catch {}
+    var idbPromise = new Promise(function (resolve) {
+      var done = false;
+      var finish = function () { if (done) return; done = true; resolve(); };
+      try {
+        var factory = typeof indexedDB !== "undefined" ? indexedDB : window.indexedDB;
+        if (!factory) return finish();
+        var timer = typeof setTimeout === "function" ? setTimeout(finish, 3000) : null;
+        var settled = function () { if (timer !== null) { try { clearTimeout(timer); } catch {} } finish(); };
+        if (typeof factory.deleteDatabase === "function") {
+          var delReq = factory.deleteDatabase("omb-pwa-v1");
+          delReq.onsuccess = settled;
+          delReq.onerror = settled;
+          delReq.onblocked = settled;
+          return;
+        }
+        if (typeof factory.open === "function") {
+          var req = factory.open("omb-pwa-v1");
+          req.onerror = settled;
+          req.onblocked = settled;
+          req.onsuccess = function () {
+            var db = req.result;
+            try {
+              var names = [];
+              if (db.objectStoreNames && typeof db.objectStoreNames.contains === "function") {
+                if (db.objectStoreNames.contains("snapshot")) names.push("snapshot");
+                if (db.objectStoreNames.contains("prefs")) names.push("prefs");
+              }
+              if (!names.length) { db.close(); settled(); return; }
+              var tx = db.transaction(names, "readwrite");
+              for (var idx = 0; idx < names.length; idx += 1) tx.objectStore(names[idx]).clear();
+              tx.oncomplete = function () { db.close(); settled(); };
+              tx.onerror = function () { db.close(); settled(); };
+              tx.onabort = function () { db.close(); settled(); };
+            } catch { try { db.close(); } catch {} settled(); }
+          };
+          return;
+        }
+        settled();
+      } catch { finish(); }
+    });
     return Promise.all([clearShellCaches(), idbPromise]).then(function () {}, function () {});
-  }
-
-  function listStorages() {
-    var list = [];
-    try { if (window.localStorage) list.push(window.localStorage); } catch {}
-    try { if (window.sessionStorage) list.push(window.sessionStorage); } catch {}
-    return list;
   }
 
   function recordBootSentinel() {
@@ -149,17 +207,55 @@
       now >= prevStartedAt &&
       now - prevStartedAt <= CRASH_LOOP_WINDOW_MS &&
       typeof prev.mountedAt !== "number" &&
-      typeof prev.cleanExitAt !== "number"
+      typeof prev.cleanExitAt !== "number" &&
+      prev.status !== "mounted" &&
+      prev.status !== "clean"
     );
     var prevDirtyCount = prev && typeof prev.dirtyCount === "number" && prev.dirtyCount >= 0 ? Math.floor(prev.dirtyCount) : 0;
-    var prevDirtySince = prev && typeof prev.dirtySince === "number" ? prev.dirtySince : 0;
+    var prevDirtySince = prev && typeof prev.dirtySince === "number"
+      ? prev.dirtySince
+      : (prev && typeof prev.dirtyWindowStart === "number" ? prev.dirtyWindowStart : 0);
     var withinWindow = prevDirtySince > 0 && now >= prevDirtySince && now - prevDirtySince <= CRASH_LOOP_WINDOW_MS;
     var dirtyCount = prevDirty ? (withinWindow ? prevDirtyCount : 0) + 1 : (withinWindow ? prevDirtyCount : 0);
     var dirtySince = dirtyCount > 0 ? (withinWindow ? prevDirtySince : (prevStartedAt || now)) : undefined;
     bootSafeMode = dirtyCount >= CRASH_LOOP_THRESHOLD;
     bootPreviousDirty = prevDirty || dirtyCount >= 1;
     var bootId = "b_" + now + "_" + Math.random().toString(36).slice(2, 8);
-    var next = { bootId: bootId, startedAt: now, dirtyCount: dirtyCount };
+    var bundle = detectBundleName();
+    var priorEvents = prev && Array.isArray(prev.recentEvents) ? prev.recentEvents.slice(-24) : [];
+    if (prevDirty && prev && typeof prev.bootId === "string" && prev.bootId) {
+      var eventsForReport = bootSafeMode
+        ? priorEvents.concat([{ at: now, type: "safe_mode_entered", count: dirtyCount }])
+        : priorEvents;
+      enqueueBootCrash(
+        "unclean_exit_recovered",
+        "UncleanExit",
+        "Previous boot did not complete (phase=" + String(prev.phase || "boot") + ", dirtyCount=" + dirtyCount + ")",
+        eventsForReport,
+        "unclean:" + prev.bootId
+      );
+      if (bootSafeMode) {
+        enqueueBootCrash(
+          "safe_mode_entered",
+          "CrashLoopSafeMode",
+          "Entered crash-loop safe mode after " + dirtyCount + " dirty boots",
+          eventsForReport,
+          "safe_mode:" + prev.bootId
+        );
+      }
+    }
+    var next = {
+      bootId: bootId,
+      startedAt: now,
+      updatedAt: now,
+      phase: "boot_theme",
+      status: "dirty",
+      reloadCount: 0,
+      dirtyCount: dirtyCount,
+      recentEvents: [{ at: now, type: "boot_milestone", code: "boot_theme" }],
+    };
+    if (window.location && window.location.origin) next.origin = window.location.origin;
+    if (bundle) next.bundle = bundle;
     if (dirtySince !== undefined) next.dirtySince = dirtySince;
     if (bootSafeMode) {
       next.safeMode = true;
@@ -222,8 +318,13 @@
     clearShellCaches().then(go, go);
   }
 
-  function clearCacheAndReload() {
-    var go = function () { try { if (window.location && typeof window.location.reload === "function") window.location.reload(); } catch {} };
+  function clearCacheAndRecoverHome() {
+    var go = function () {
+      try {
+        if (window.location && typeof window.location.assign === "function") window.location.assign("/");
+        else if (window.location && typeof window.location.reload === "function") window.location.reload();
+      } catch {}
+    };
     clearLocalPwaCachePreservingAuth().then(go, go);
   }
 
@@ -276,9 +377,9 @@
       var clearBtn = document.createElement("button");
       clearBtn.type = "button";
       clearBtn.setAttribute("data-boot-clear-cache", "");
-      clearBtn.textContent = "Clear cache";
-      clearBtn.style.cssText = "padding:8px 16px;border-radius:9999px;font-size:13px;font-weight:500;cursor:pointer;color:inherit;background:transparent;border:1px solid currentColor;opacity:0.85;";
-      clearBtn.onclick = function () { clearBtn.disabled = true; btn.disabled = true; clearCacheAndReload(); };
+      clearBtn.textContent = "Clear cache & recover (keeps pairing)";
+      clearBtn.style.cssText = "padding:8px 14px;border-radius:9999px;font-size:12px;font-weight:500;cursor:pointer;color:inherit;background:transparent;border:1px solid currentColor;opacity:0.85;";
+      clearBtn.onclick = function () { clearBtn.disabled = true; btn.disabled = true; clearCacheAndRecoverHome(); };
       actions.appendChild(btn);
       actions.appendChild(clearBtn);
       box.appendChild(text);
@@ -287,8 +388,14 @@
     } catch {}
   }
 
-  function attemptRecovery(reason) {
+  function attemptRecovery(reason, detail) {
     if (disarmed || isMounted() || reloadScheduled) return;
+    enqueueBootCrash(
+      "boot_recovery",
+      detail || "AssetLoadError",
+      reason || "The app could not finish loading.",
+      [{ at: Date.now(), type: "asset_error", code: detail || "asset" }]
+    );
     if (!claimReloadCooldown(Date.now())) {
       showRecoveryUi(reason || "The app could not finish loading. Tap Reload to refresh.");
       return;
@@ -313,12 +420,15 @@
     var target = event.target, tag = typeof target.tagName === "string" ? target.tagName.toUpperCase() : "";
     if (tag !== "SCRIPT" && tag !== "LINK") return;
     var rawUrl = (typeof target.getAttribute === "function" && (target.getAttribute("src") || target.getAttribute("href"))) || target.src || target.href || "";
-    if (isSameOriginAssetUrl(rawUrl)) attemptRecovery("A newer version of MausBot is available. Tap Reload to update.");
+    if (isSameOriginAssetUrl(rawUrl)) {
+      var assetName = String(rawUrl).split(/[?#]/)[0].split("/").pop() || "asset";
+      attemptRecovery("A newer version of MausBot is available. Tap Reload to update.", assetName);
+    }
   }
 
   function onSwMessage(event) {
     if (disarmed || isMounted() || !event || !event.data || typeof event.data !== "object") return;
-    if (event.data.type === "omb:stale-asset-reload") attemptRecovery("A newer version of MausBot is available. Tap Reload to update.");
+    if (event.data.type === "omb:stale-asset-reload") attemptRecovery("A newer version of MausBot is available. Tap Reload to update.", "sw_stale_asset");
   }
 
   var sw = null;
@@ -342,6 +452,12 @@
         watchdogTimer = null;
         if (disarmed || isMounted()) return;
         try { if (typeof document.querySelector !== "function" || !document.querySelector("[data-boot-shell]")) return; } catch { return; }
+        enqueueBootCrash(
+          "boot_recovery",
+          "BootWatchdogTimeout",
+          "Pre-React boot watchdog exceeded 12000ms",
+          [{ at: Date.now(), type: "boot_watchdog", ms: WATCHDOG_MS }]
+        );
         showRecoveryUi("Taking longer than expected to load. Check your connection or tap Reload.");
       }, WATCHDOG_MS);
     }

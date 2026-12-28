@@ -5213,5 +5213,10 @@
   "native.update.restartDeferred": "Redémarrage en pause. Attendez la fin des discussions avant de redémarrer l’application pour réessayer.",
   "settings.recovery.help": "Si un fournisseur échoue avant de démarrer, atteint une limite d'utilisation ou n'a plus de crédit, un bot peut basculer vers un modèle de secours. Les bots disposant de leur propre liste de secours l'utilisent à la place de ce paramètre par défaut. Le travail qui a peut-être déjà été exécuté n'est pas rejoué.",
   "chat.notice.acpQuietConnectionOpen": "{name} est silencieux depuis {quiet} (toujours connecté).",
-  "chat.notice.acpQuietConnectionOpenStop": "{name} est silencieux depuis {quiet} (toujours connecté ; peut s'arrêter après {stop})."
+  "chat.notice.acpQuietConnectionOpenStop": "{name} est silencieux depuis {quiet} (toujours connecté ; peut s'arrêter après {stop}).",
+  "page.broken.logUploading": "Envoi du journal de diagnostic…",
+  "page.broken.logUploaded": "Journal de diagnostic envoyé automatiquement.",
+  "page.broken.logUploadFailed": "Impossible d’envoyer le journal de diagnostic.",
+  "page.broken.logUploadRetry": "Réessayer l’envoi",
+  "page.broken.clearCacheRecover": "Vider le cache local et récupérer (conserve l’appairage)"
 }
