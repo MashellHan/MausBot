@@ -34,3 +34,9 @@ overrides:
   # cross-spawn 7.0.x passes a Windows batch file's arguments to cmd.exe in a way that lets them inject a command.
   # Every dependent asks for ^7.0.x, so the patched release is forced here.
   cross-spawn: 7.1.2
+  # Transitive runtime packages with published high/critical advisories whose parents still allow older ranges:
+  # htmlparser2/html-to-text -> domutils, mermaid -> es-toolkit, hast-util-from-html -> parse5, fumadocs-mdx -> vite.
+  domutils: ">=4.1.0"
+  es-toolkit: ">=1.53.1"
+  parse5: ">=8.1.1"
+  vite: ">=7.3.8 <8"
