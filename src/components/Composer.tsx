@@ -401,6 +401,9 @@ export function Composer({
   const {
     queuedMessages,
     pendingCount,
+    steerable,
+    commandQueued,
+    queuedNeedStop,
     sendStops,
     canSteerQueued,
     roomSteers,
@@ -425,6 +428,7 @@ export function Composer({
     canSteer,
     steerSupport,
     steerImages: steerCapabilities?.steerImages,
+    agentsMcp: steerCapabilities?.agentsMcp,
     groupBusyBotId,
     dispatch,
   });
@@ -683,7 +687,7 @@ export function Composer({
         <PointedChips threadId={threadId} onPictureRemoved={(name) => { const picture = attachments.find((attachment) => "name" in attachment && attachment.name === name); if (picture) removeAttachment(picture.id); }} />{!group && bot && <SetupRequestChip bot={bot} threadId={threadId} />}
         <ComposerAttachments {...attachmentProps} showItems={!inlineAttachments} />
         <QueuedComposerMessages
-          items={queuedMessages}
+          items={queuedMessages} steerable={steerable}
           oneThreadPerBot={state.config?.cloudStarter === true}
           onSeePlans={() => dispatch({ type: "toggleAppSettings", open: true, section: "cloudAccount" })}
           onSteer={canSteerQueued && (group ? roomSteers : canSteer || sendStops) ? steerQueued : undefined}
@@ -838,7 +842,7 @@ export function Composer({
                 return;
               }
               if (
-                (group ? roomSteers : canSteer) &&
+                (group ? roomSteers : canSteer && !(commandQueued && queuedNeedStop)) &&
                 doubleEnterSteersQueue(steerAgainUntilRef.current, Date.now(), pendingCount, hasContent)
               ) {
                 steerAgainUntilRef.current = 0;
