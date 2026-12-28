@@ -78,8 +78,8 @@ it("sends only the conversations a change touched, and every app ends with the b
 
   try {
     let third = "", fork = "", project = "";
-    const secondMessages = (await api("GET", `/api/threads/${second}/messages`)).messages as Array<{ id: string }>;
-    const forkAnchor = secondMessages.at(-1)!.id;
+    const secondMessages = (await api("GET", `/api/threads/${second}/messages`)).messages as Array<{ id: string; kind?: string; role?: string }>;
+    const forkAnchor = secondMessages.findLast((m) => m.kind === "text" && (m.role === "user" || m.role === "bot"))!.id;
     expect(await carried(async () => { third = await made({ title: "Third", select: false }); })).toEqual([[third], null]);
     expect(await carried(async () => { fork = (await api("POST", `${at}/tasks/${second}/forks`, { messageId: forkAnchor })).task.threadId; })).toEqual([[fork], null]);
     expect(await carried(() => api("POST", `${at}/tasks/${third}?messages=0`))).toEqual([[third], null]);
