@@ -12,9 +12,14 @@ const mockTransport = vi.hoisted(() => ({
 vi.mock("./pwa-transport.ts", () => mockTransport);
 
 import {
+  MAX_CACHED_IMAGE_BLOBS,
+  MAX_CACHED_IMAGE_BYTES,
+  MAX_CONCURRENT_IMAGE_FETCHES,
+  RemoteMediaError,
   clearCachedMediaBlob,
   downloadRemoteUrl,
   resolveRemoteMediaUrl,
+  retainMediaBlobUrl,
   revokeMediaBlobCache,
 } from "./pwa-media.ts";
 
@@ -38,16 +43,33 @@ function makeFakeResponse(opts: {
   contentType?: string | null;
   blobType?: string;
   bodyText?: string;
+  byteLength?: number;
+  retryAfter?: string | null;
 }): Response {
-  const { ok = true, status = 200, contentType = "image/png", blobType = "", bodyText = "bytes" } = opts;
-  const blob = new Blob([bodyText], blobType ? { type: blobType } : undefined);
+  const {
+    ok = true,
+    status = 200,
+    contentType = "image/png",
+    blobType = "",
+    bodyText = "bytes",
+    byteLength,
+    retryAfter = null,
+  } = opts;
+  const payload = byteLength !== undefined ? new Uint8Array(byteLength) : bodyText;
+  const blob = new Blob([payload], blobType ? { type: blobType } : undefined);
   return {
     ok,
     status,
     headers: {
-      get: (name: string) => (name.toLowerCase() === "content-type" ? contentType : null),
+      get: (name: string) => {
+        const lower = name.toLowerCase();
+        if (lower === "content-type") return contentType;
+        if (lower === "retry-after") return retryAfter;
+        return null;
+      },
     },
     blob: async () => blob,
+    text: async () => bodyText,
     arrayBuffer: async () => new TextEncoder().encode(bodyText).buffer,
   } as unknown as Response;
 }
@@ -169,27 +191,131 @@ describe("pwa-media", () => {
     expect(u2).toBe(u1);
   });
 
-  it("enforces LRU eviction at 32 entries and promotes recently accessed items", async () => {
+  it("enforces LRU eviction at image pool limit and promotes recently accessed items", async () => {
     mockTransport.remoteFetch.mockImplementation(async () => makeFakeResponse({ contentType: "image/png" }));
 
-    for (let i = 1; i <= 32; i += 1) {
+    for (let i = 1; i <= MAX_CACHED_IMAGE_BLOBS; i += 1) {
       await resolveRemoteMediaUrl(`/api/media/item-${i}`);
     }
     expect(revokeObjectURL).not.toHaveBeenCalled();
 
     // Touch item-1 so item-2 becomes the least-recently-used entry.
     await expect(resolveRemoteMediaUrl("/api/media/item-1")).resolves.toBe("blob:https://app.example/1");
-    expect(mockTransport.remoteFetch).toHaveBeenCalledTimes(32);
+    expect(mockTransport.remoteFetch).toHaveBeenCalledTimes(MAX_CACHED_IMAGE_BLOBS);
 
-    await expect(resolveRemoteMediaUrl("/api/media/item-33")).resolves.toBe("blob:https://app.example/33");
+    await expect(resolveRemoteMediaUrl(`/api/media/item-${MAX_CACHED_IMAGE_BLOBS + 1}`)).resolves.toBe(
+      `blob:https://app.example/${MAX_CACHED_IMAGE_BLOBS + 1}`,
+    );
     expect(revokeObjectURL).toHaveBeenCalledTimes(1);
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:https://app.example/2");
 
     // item-1 is still cached; item-2 was evicted and must re-fetch.
     await resolveRemoteMediaUrl("/api/media/item-1");
-    expect(mockTransport.remoteFetch).toHaveBeenCalledTimes(33);
+    expect(mockTransport.remoteFetch).toHaveBeenCalledTimes(MAX_CACHED_IMAGE_BLOBS + 1);
     await resolveRemoteMediaUrl("/api/media/item-2");
-    expect(mockTransport.remoteFetch).toHaveBeenCalledTimes(34);
+    expect(mockTransport.remoteFetch).toHaveBeenCalledTimes(MAX_CACHED_IMAGE_BLOBS + 2);
+  });
+
+  it("caps concurrent image fetches at MAX_CONCURRENT_IMAGE_FETCHES and cancels queued requests on AbortSignal", async () => {
+    let active = 0;
+    let peak = 0;
+    const resolvers: Array<() => void> = [];
+    mockTransport.remoteFetch.mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          active += 1;
+          peak = Math.max(peak, active);
+          resolvers.push(() => {
+            active -= 1;
+            resolve(makeFakeResponse({ contentType: "image/png" }));
+          });
+        }),
+    );
+
+    const abortedController = new AbortController();
+    const promises: Array<Promise<string>> = [];
+    for (let i = 1; i <= 12; i += 1) {
+      const opts = i === 10 ? { signal: abortedController.signal } : undefined;
+      promises.push(resolveRemoteMediaUrl(`/api/media/grid-${i}.png`, opts));
+    }
+
+    expect(peak).toBe(MAX_CONCURRENT_IMAGE_FETCHES);
+    expect(mockTransport.remoteFetch).toHaveBeenCalledTimes(MAX_CONCURRENT_IMAGE_FETCHES);
+
+    // Abort a queued item before it starts: it rejects immediately and never hits remoteFetch.
+    abortedController.abort();
+    await expect(promises[9]).rejects.toThrow("Aborted");
+
+    while (resolvers.length > 0) {
+      const next = resolvers.shift()!;
+      next();
+      await Promise.resolve();
+      await Promise.resolve();
+    }
+
+    const settled = await Promise.allSettled(promises);
+    expect(settled.filter((entry) => entry.status === "fulfilled")).toHaveLength(11);
+    expect(mockTransport.remoteFetch).toHaveBeenCalledTimes(11);
+    expect(peak).toBe(MAX_CONCURRENT_IMAGE_FETCHES);
+  });
+
+  it("retries transient 429/503/network failures with Retry-After and backoff, but fails fast on 403/404", async () => {
+    mockTransport.remoteFetch
+      .mockResolvedValueOnce(makeFakeResponse({ ok: false, status: 429, retryAfter: "0" }))
+      .mockResolvedValueOnce(makeFakeResponse({ ok: false, status: 503 }))
+      .mockRejectedValueOnce(new TypeError("network down"))
+      .mockResolvedValueOnce(makeFakeResponse({ ok: true, status: 200, contentType: "image/png" }));
+
+    const url = await resolveRemoteMediaUrl("/api/media/flaky.png", { retryDelaysMs: [1, 1, 1] });
+    expect(url).toBe("blob:https://app.example/1");
+    expect(mockTransport.remoteFetch).toHaveBeenCalledTimes(4);
+
+    mockTransport.remoteFetch
+      .mockResolvedValueOnce(makeFakeResponse({ ok: false, status: 403 }))
+      .mockResolvedValueOnce(
+        makeFakeResponse({
+          ok: false,
+          status: 404,
+          contentType: "application/json",
+          bodyText: JSON.stringify({ code: "media_link_expired", error: "expired" }),
+        }),
+      );
+
+    await expect(resolveRemoteMediaUrl("/api/media/denied.png", { retryDelaysMs: [1, 1] })).rejects.toMatchObject({
+      status: 403,
+      retryable: false,
+    });
+    const expiredErr = await resolveRemoteMediaUrl("/api/threads/t/messages/m/file?media=abc", {
+      retryDelaysMs: [1, 1],
+    }).catch((err: unknown) => err);
+    expect(expiredErr).toBeInstanceOf(RemoteMediaError);
+    expect((expiredErr as RemoteMediaError).status).toBe(404);
+    expect((expiredErr as RemoteMediaError).code).toBe("media_link_expired");
+    expect(mockTransport.remoteFetch).toHaveBeenCalledTimes(6);
+  });
+
+  it("never revokes retained active blobs under LRU/byte-budget pressure until released", async () => {
+    const bigChunk = Math.floor(MAX_CACHED_IMAGE_BYTES / 2) + 1024;
+    mockTransport.remoteFetch.mockImplementation(async () =>
+      makeFakeResponse({ contentType: "image/png", byteLength: bigChunk }),
+    );
+
+    const firstUrl = await resolveRemoteMediaUrl("/api/media/huge-1.png");
+    const releaseFirst = retainMediaBlobUrl(firstUrl);
+
+    const secondUrl = await resolveRemoteMediaUrl("/api/media/huge-2.png");
+    // Combined bytes exceed MAX_CACHED_IMAGE_BYTES, but firstUrl is actively retained so it must stay alive.
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+
+    const thirdUrl = await resolveRemoteMediaUrl("/api/media/huge-3.png");
+    // secondUrl has refCount 0 and gets evicted; firstUrl remains untouched.
+    expect(revokeObjectURL).toHaveBeenCalledWith(secondUrl);
+    expect(revokeObjectURL).not.toHaveBeenCalledWith(firstUrl);
+    expect(thirdUrl).toBe("blob:https://app.example/3");
+
+    // Releasing firstUrl triggers byte-budget cleanup now that it is idle.
+    releaseFirst();
+    expect(revokeObjectURL).toHaveBeenCalledWith(firstUrl);
   });
 
   it("isolates cache by ownerKey and rejects if session changes mid-flight", async () => {

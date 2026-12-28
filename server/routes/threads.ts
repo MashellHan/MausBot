@@ -9,7 +9,7 @@ import { isSecretName, mask, redactSecretsInText } from "../redact.ts";
 import { KEPT_ORIGINALS_DIR, keptOriginal } from "../attachment-originals.ts";
 import {
   ATTACHMENTS_DIR, attachmentStorageUsage, clearAttachments, deleteAttachment, extensionForMime, FILE_MAX_BYTES, IMAGE_MAX_BYTES,
-  openAttachment, parseAudioRange, saveFile, saveImageUpload, validateAttachmentUploadId, type SavedAttachment,
+  openAttachment, parseByteRange, saveFile, saveImageUpload, validateAttachmentUploadId, type SavedAttachment,
 } from "../attachments.ts";
 import { saveXmindUpload, XMIND_MIME } from "../xmind.ts";
 import { deliveredCopy } from "../bot-attachment.ts";
@@ -576,7 +576,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
         const inline = streamsMessageImage || Boolean(mediaGrant);
         const rawRange = Array.isArray(req.headers.range) ? req.headers.range[0] : req.headers.range;
         // Without a Range header (Save As) the whole file streams; a player's range never ties up more than one chunk.
-        const range = mediaGrant ? cappedMediaRange(parseAudioRange(rawRange, file.bytes)) : { kind: "none" as const };
+        const range = mediaGrant ? cappedMediaRange(parseByteRange(rawRange, file.bytes)) : { kind: "none" as const };
         if (range.kind === "unsatisfiable") {
           res.writeHead(416, { "content-range": `bytes */${file.bytes}`, "cache-control": "private, no-store", "x-content-type-options": "nosniff" });
           return res.end();
@@ -773,16 +773,17 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
         "cache-control": "private, no-store",
         "x-content-type-options": "nosniff",
       };
-      if (attachment.mime.startsWith("audio/")) {
+      if (attachment.mime.startsWith("audio/") || attachment.mime.startsWith("video/")) {
+        const rangeHeaders = { ...headers, "accept-ranges": "bytes" };
         const rawRange = Array.isArray(req.headers.range) ? req.headers.range[0] : req.headers.range;
-        const range = parseAudioRange(rawRange, size);
+        const range = parseByteRange(rawRange, size);
         if (range.kind === "unsatisfiable") {
-          res.writeHead(416, { ...headers, "content-range": `bytes */${size}` });
+          res.writeHead(416, { ...rangeHeaders, "content-range": `bytes */${size}` });
           return res.end();
         }
         if (range.kind === "range") {
           res.writeHead(206, {
-            ...headers,
+            ...rangeHeaders,
             "content-length": String(range.end - range.start + 1),
             "content-range": `bytes ${range.start}-${range.end}/${size}`,
           });
@@ -790,6 +791,9 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
           await pipeline(attachment.stream(range.start, range.end), res).catch(() => {});
           return;
         }
+        res.writeHead(200, { ...rangeHeaders, "content-length": String(size) });
+        await pipeline(attachment.stream(), res).catch(() => {});
+        return;
       }
       res.writeHead(200, { ...headers, "content-length": String(size) });
       await pipeline(attachment.stream(), res).catch(() => {});

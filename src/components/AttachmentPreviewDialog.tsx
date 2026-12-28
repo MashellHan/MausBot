@@ -78,7 +78,7 @@ export function AttachmentPreviewDialog({
   const [loadedSources, setLoadedSources] = useState<Set<string>>(() => new Set());
   const [failedSource, setFailedSource] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const remoteImage = useRemoteMediaUrl(current.src, attempt);
+  const remoteImage = useRemoteMediaUrl(current.src, attempt, { kind: "image", priority: "high" });
   const zoom = usePreviewZoom();
   useLayoutEffect(() => zoom.reset(), [current.src, zoom.reset]);
 
@@ -302,7 +302,13 @@ export function AttachmentPreviewDialog({
               src={remoteImage.url}
               alt={current.name}
               onLoad={() => setLoadedSources((sources) => new Set(sources).add(current.src))}
-              onError={() => setFailedSource(current.src)}
+              onError={() => {
+                if (remoteImage.url?.startsWith("blob:") && remoteImage.recoverBrokenBlob()) {
+                  setFailedSource(null);
+                  return;
+                }
+                setFailedSource(current.src);
+              }}
               className={cn(
                 "block max-h-full max-w-full rounded-lg object-contain shadow-2xl transition-opacity duration-150",
                 loaded ? "opacity-100" : "opacity-0",

@@ -890,7 +890,7 @@ export function attachmentExists(name: string): boolean {
 }
 
 function attachmentPath(name: string): string | null {
-  if (!/^[A-Za-z0-9-]+\.(png|jpg|jpeg|gif|webp|mp3|wav)$/.test(name)) return null;
+  if (!/^[A-Za-z0-9-]+\.(png|jpg|jpeg|gif|webp|mp3|wav|mp4|m4v|webm|mov)$/.test(name)) return null;
   const path = join(ATTACHMENTS_DIR, name);
   return extname(path) === ".jpeg" ? null : path;
 }
@@ -950,23 +950,21 @@ export function openAttachment(name: string): { size: number; mime: string; stre
   };
 }
 
+const MIME_BY_EXT: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
+  ".mp4": "video/mp4",
+  ".m4v": "video/x-m4v",
+  ".webm": "video/webm",
+  ".mov": "video/quicktime",
+};
+
 function mimeForExt(ext: string): string {
-  switch (ext) {
-    case ".png":
-      return "image/png";
-    case ".jpg":
-      return "image/jpeg";
-    case ".gif":
-      return "image/gif";
-    case ".webp":
-      return "image/webp";
-    case ".mp3":
-      return "audio/mpeg";
-    case ".wav":
-      return "audio/wav";
-    default:
-      return "application/octet-stream";
-  }
+  return MIME_BY_EXT[ext] ?? "application/octet-stream";
 }
 
 /** `none`: answer as if no Range header (absent, malformed, non-bytes, multi-range); `unsatisfiable`: a start at or past EOF, answered 416. */
@@ -976,7 +974,7 @@ export type AudioRange =
   | { kind: "range"; start: number; end: number };
 
 /** Honours only `a-b`, `a-` and `-n`; anything else gets the whole file, always a correct answer to a GET. */
-export function parseAudioRange(header: string | undefined, size: number): AudioRange {
+export function parseByteRange(header: string | undefined, size: number): AudioRange {
   const raw = header?.trim();
   if (!raw) return { kind: "none" };
   const m = raw.match(/^bytes=(\d*)-(\d*)$/);
@@ -997,3 +995,5 @@ export function parseAudioRange(header: string | undefined, size: number): Audio
   if (end < start) return { kind: "none" };
   return { kind: "range", start, end: Math.min(end, size - 1) };
 }
+
+export const parseAudioRange = parseByteRange;

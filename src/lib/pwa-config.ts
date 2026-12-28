@@ -49,8 +49,14 @@ import { randomUuid } from "./random-uuid.ts";
 import {
   clearCachedMediaBlob,
   downloadRemoteUrl,
+  notifyPwaMediaReconnect,
   resolveRemoteMediaUrl,
+  retainMediaBlobUrl,
   revokeMediaBlobCache,
+  subscribePwaMediaReconnect,
+  RemoteMediaError,
+  type MediaPoolKind,
+  type ResolveRemoteMediaOptions,
 } from "./pwa-media.ts";
 import {
   fetchWithDpopClockRetry,
@@ -96,20 +102,26 @@ export {
   isRelayTarget,
   isRemoteClientSession,
   isRemotePwaMode,
+  notifyPwaMediaReconnect,
   openPwaAuthDb,
   openPwaDb,
   readDpopKey,
   remoteFetch,
   remoteFetchInit,
   remoteUrl,
+  RemoteMediaError,
   resolveRemoteMediaUrl,
+  retainMediaBlobUrl,
   revokeMediaBlobCache,
   setActiveDpopKey,
+  subscribePwaMediaReconnect,
   whenPwaStorageIdle,
   writeDpopKey,
+  type MediaPoolKind,
   type PwaAuthRecord,
   type PwaAuthResetCode,
   type PwaAuthResetNotice,
+  type ResolveRemoteMediaOptions,
 };
 
 export function defaultDeviceLabel(userAgent: string = typeof navigator !== "undefined" ? navigator.userAgent : ""): string {

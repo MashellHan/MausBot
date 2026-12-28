@@ -456,4 +456,40 @@ describe("createThreadRoutes", () => {
     expect(errors).toHaveLength(1);
     expect(errors[0]!.message).toMatch(/aborted/i);
   });
+
+  it("supports HTTP 206 Range, Accept-Ranges, and 416 responses for video attachments on GET /api/attachments/:name", async () => {
+    const store = new Store(() => sonnet);
+    const { base } = await serve({ store });
+    const name = "clip-range-test.mp4";
+    mkdirSync(ATTACHMENTS_DIR, { recursive: true });
+    const filePath = join(ATTACHMENTS_DIR, name);
+    const payload = Buffer.from("0123456789abcdef");
+    writeFileSync(filePath, payload);
+
+    try {
+      const fullRes = await fetch(`${base}/api/attachments/${name}`);
+      expect(fullRes.status).toBe(200);
+      expect(fullRes.headers.get("content-type")).toBe("video/mp4");
+      expect(fullRes.headers.get("accept-ranges")).toBe("bytes");
+      expect(Buffer.from(await fullRes.arrayBuffer())).toEqual(payload);
+
+      const partialRes = await fetch(`${base}/api/attachments/${name}`, {
+        headers: { range: "bytes=4-9" },
+      });
+      expect(partialRes.status).toBe(206);
+      expect(partialRes.headers.get("content-type")).toBe("video/mp4");
+      expect(partialRes.headers.get("accept-ranges")).toBe("bytes");
+      expect(partialRes.headers.get("content-range")).toBe("bytes 4-9/16");
+      expect(partialRes.headers.get("content-length")).toBe("6");
+      expect(await partialRes.text()).toBe("456789");
+
+      const oobRes = await fetch(`${base}/api/attachments/${name}`, {
+        headers: { range: "bytes=64-128" },
+      });
+      expect(oobRes.status).toBe(416);
+      expect(oobRes.headers.get("content-range")).toBe("bytes */16");
+    } finally {
+      rmSync(filePath, { force: true });
+    }
+  });
 });
