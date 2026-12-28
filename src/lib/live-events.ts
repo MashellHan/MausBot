@@ -3,7 +3,7 @@ import { isDirectWebBrowser, websocketEvents } from "./websocket-events";
 import type { ServerFrame } from "../../shared/wire";
 import { cloudAsleep, markCloudAsleep, markCloudResumed, onCloudPower, sleepingFrame } from "./cloud-power";
 import { peerProxyBase } from "./active-peer";
-import { isJsonResponse, isRemotePwaMode, remoteFetch, remoteUrl } from "./pwa-config";
+import { isJsonResponse, isRemotePwaMode, notifyPwaMediaReconnect, remoteFetch, remoteUrl } from "./pwa-config";
 import { recordBotTextMessage, recordRuntimeEvent } from "./voice-latency-probe";
 import { forgetTurnLive, noteTurnEvent } from "@/state/turn-status";
 import { forgetLiveReplies, noteLiveReplyEvent, noteLiveReplyMessage } from "@/state/live-reply";
@@ -101,13 +101,14 @@ export interface LiveEventsHandlers {
 
 /** `screens: false` asks the server to leave out live screen frames; `window=1` tells it an app window is open;
  * `frames=thread` that this client keeps a bot's other threads when a bot frame says `tasksPartial`. */
-export function liveEventsUrl(options?: { since?: string | null; screens?: boolean; ticket?: string | null; peerId?: string | null }): string {
+export function liveEventsUrl(options?: { since?: string | null; screens?: boolean; ticket?: string | null; peerId?: string | null; compact?: boolean }): string {
   const params = new URLSearchParams();
   if (options?.since) params.set("since", options.since);
   if (options?.screens === false) params.set("screens", "off");
   if (options?.ticket) params.set("ticket", options.ticket);
   params.set("window", "1");
   params.set("frames", "thread");
+  if (options?.compact) params.set("compact", "1");
   const basePath = options?.peerId
     ? `${peerProxyBase(options.peerId)}${LIVE_EVENTS_PATH}`
     : LIVE_EVENTS_PATH;
@@ -518,7 +519,7 @@ export function openLiveEvents(
       helloReceived = false;
       helloBudget = HELLO_BUDGET_MS;
       sourceIsSocket = socketFeed && !ticket;
-      const url = remoteUrl(liveEventsUrl({ since: cursor, screens: sourceScreens, ticket, ...(handlers.peerId !== undefined ? { peerId: handlers.peerId } : {}) }));
+      const url = remoteUrl(liveEventsUrl({ since: cursor, screens: sourceScreens, ticket, ...(isRemotePwaMode() ? { compact: true } : {}), ...(handlers.peerId !== undefined ? { peerId: handlers.peerId } : {}) }));
       current = sourceIsSocket && platform.createWebSocket ? platform.createWebSocket(url) : platform.createEventSource(url);
     } catch {
       socketMissed();
@@ -534,6 +535,7 @@ export function openLiveEvents(
       if (stopped || source !== current || sourceIsSocket) return;
       lastHeardAt = platform.now();
       livePhaseNow = "open";
+      notifyPwaMediaReconnect();
       handlers.onOpen?.();
     };
     current.onerror = () => connectionLost(current);
@@ -561,6 +563,7 @@ export function openLiveEvents(
           clearTimeout(helloTimer);
           helloTimer = undefined;
           livePhaseNow = "open";
+          notifyPwaMediaReconnect();
           handlers.onOpen?.();
         }
         // Replay frames follow `resumed:true`: advancing to hello's cursor now could skip one if the socket dies mid-replay.

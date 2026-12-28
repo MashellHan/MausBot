@@ -122,7 +122,7 @@ export function AgentTeamView({ snapshot, active = true, readActivity }: {
               className="text-[11px] tabular-nums text-ink-secondary">{teamTokens[period].shown}</span>)}
           </div>
           <div className="flex shrink-0 items-start gap-2">
-            {teamRules?.teamId === selectedTeam.id && (teamRules.status === "ready" || teamRules.status === "error") &&
+            {teamRules?.teamId === selectedTeam.id && (teamRules.status === "ready" || teamRules.status === "error" || teamRules.status === "too_large") &&
               <button type="button" aria-haspopup="dialog" onClick={() => setViewer({ kind: "team", teamId: selectedTeam.id, name: selectedTeam.name })}
                 className="shrink-0 rounded-md px-1.5 py-1 text-[11px] font-medium text-ink-secondary hover:bg-raised-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
                 {t("computer.agentTeam.config.teamRules")}

@@ -7,6 +7,12 @@ const MINIMUM: Record<string, readonly [number, number, number]> = {
   tar: [8, 1, 9],
   "cross-spawn": [7, 1, 2],
   dompurify: [3, 5, 1],
+  papaparse: [5, 7, 1],
+  parse5: [8, 1, 1],
+  domutils: [4, 1, 0],
+  "es-toolkit": [1, 53, 1],
+  vite: [7, 3, 8],
+  "better-auth": [1, 7, 16],
 };
 
 function supported(version: string, minimum: readonly number[]) {
@@ -20,10 +26,10 @@ function supported(version: string, minimum: readonly number[]) {
 function lockedVersions(): Map<string, Set<string>> {
   const text = readFileSync(new URL("pnpm-lock.yaml", ROOT), "utf8");
   const found = new Map<string, Set<string>>();
-  // The lockfile writes a package as "<name>@<version>:" on its own line, in both the packages and the snapshots
-  // sections. The name may be scoped ("@scope/name"), which keeps its own "@".
+  // The lockfile writes a package as "<name>@<version>:" in packages and "<name>@<version>(<peers>):" in snapshots.
+  // Strip peer-dependency suffixes while keeping prerelease suffixes intact so supported() still rejects prereleases.
   for (const line of text.split(/\r?\n/)) {
-    const match = /^ {2}'?((?:@[^/\s]+\/)?[^@\s']+)@(\d[^:']*)'?:\s*$/u.exec(line);
+    const match = /^ {2}'?((?:@[^/\s]+\/)?[^@\s']+)@(\d[^:('\s]*)(?:\(.+\))?'?:\s*$/u.exec(line);
     if (!match) continue;
     const [, name, version] = match;
     if (!name || !version) continue;

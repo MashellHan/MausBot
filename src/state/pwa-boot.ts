@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { Action, AppState, Bot, ConfigStatus, Group } from "./store";
 import { getPwaAuth, isRemotePwaMode } from "@/lib/pwa-config";
 import { pwaPerf } from "@/lib/pwa-perf";
+import { isPwaCrashLoopSafeMode } from "@/lib/pwa-reload-guard";
 import {
   consumeBootPwaCache,
   forgetDeletedPwaBot,
@@ -84,6 +85,10 @@ function initialPwaPhoneLayout(): boolean {
 }
 
 export function initialStoreStateFromPwaCache(base: AppState): AppState {
+  if (isPwaCrashLoopSafeMode()) {
+    consumeBootPwaCache();
+    return { ...base, activeView: "chat", requestedMiniAppId: null, notificationsOpen: false };
+  }
   const cache = consumeBootPwaCache();
   if (!cache) {
     if (!isRemotePwaMode()) return base;
@@ -141,6 +146,9 @@ export function resolveLiveResumeId(
   fallbackId?: string,
 ): string | undefined {
   if (isRemotePwaMode()) {
+    if (isPwaCrashLoopSafeMode()) {
+      return bots.find((bot) => !bot.hidden)?.id ?? bots[0]?.id ?? groups[0]?.id ?? fallbackId;
+    }
     const auth = getPwaAuth();
     const picked = resolvePwaLaunchSelection({
       queryBotId: readQueryBotFromLocation(),
@@ -160,7 +168,7 @@ export function resolveLiveResumeThreadId(
   selectedId: string | undefined,
   options?: { activeView?: AppState["activeView"]; notificationsOpen?: boolean },
 ): string | undefined {
-  if (!isRemotePwaMode() || !selectedId) return undefined;
+  if (!isRemotePwaMode() || !selectedId || isPwaCrashLoopSafeMode()) return undefined;
   if (options?.activeView && options.activeView !== "chat") return undefined;
   if (options?.notificationsOpen) return undefined;
   const auth = getPwaAuth();

@@ -14,7 +14,7 @@ import { compressImageForOutbox } from "@/lib/pwa-image-compress";
 import { OMB_PWA_OUTBOX_THREAD_INDEX, makePwaOwnerKey } from "@/lib/pwa-config";
 import { setActivePwaAuth } from "@/lib/pwa-transport";
 import { ApiError } from "./api";
-import { createOutboxManager } from "./pwa-outbox";
+import { OUTBOX_ATTACHMENT_UPLOAD_TIMEOUT_MS, createOutboxManager } from "./pwa-outbox";
 import { clearOutboxPreviewCacheForTests, mergeOutboxUserAttachments } from "./pwa-outbox-attachments";
 import { AttachmentGallery } from "@/components/AttachmentGallery";
 
@@ -306,7 +306,7 @@ describe("Stage 7 compressImageForOutbox and outbox attachment durability", () =
     expect(messageAttempts).toBe(1);
     expect(requests[0]!.path).toBe("/api/attachments?uploadId=11111111-1111-4111-8111-111111111111");
     expect(requests[1]!.path).toBe("/api/attachments?uploadId=11111111-1111-4111-8111-111111111111");
-    expect(requests[1]!.timeoutMs).toBe(30_000);
+    expect(requests[1]!.timeoutMs).toBe(OUTBOX_ATTACHMENT_UPLOAD_TIMEOUT_MS);
 
     await mgr.reloadFromDb(OWNER);
     record = mgr.getRecord("send-receipt-1");

@@ -897,7 +897,8 @@ describe("pwa-relay bridge", () => {
         uploadHeaderTimeoutMs: 5_000,
         maxWsBufferedBytes: 1024,
         maxFrameBytes: 16 * 1024,
-        maxPendingBodyBytes: 16 * 1024,
+        maxPendingBodyBytes: 1024,
+        maxBodyBytes: 32 * 1024 * 1024,
       }),
       { log: () => {} },
     );
@@ -934,40 +935,102 @@ describe("pwa-relay bridge", () => {
     await mac.waitForFrame((f) => f.type === "req.cancel");
 
     // 2. Relay-wide maxPendingBodyBytes returns 503 bridge_busy when pending chunks exceed cap under backpressure.
-    const macSocket = (mac.ws as unknown as { _socket?: { pause: () => void; resume: () => void } })._socket;
+    // Use a dedicated bridge instance with a generous idleUploadTimeoutMs so CPU contention on CI runners
+    // cannot trip 408 request_timeout between paced write turns.
+    const busyBridge = await startBridge(
+      makeConfig({
+        idleUploadTimeoutMs: 5_000,
+        uploadHeaderTimeoutMs: 5_000,
+        maxWsBufferedBytes: 1024,
+        maxFrameBytes: 16 * 1024,
+        maxPendingBodyBytes: 1024,
+        maxBodyBytes: 32 * 1024 * 1024,
+      }),
+      { log: () => {} },
+    );
+    bridges.push(busyBridge);
+    const busyMac = await connectMockMac(busyBridge.port);
+    await busyMac.waitForFrame((f) => f.type === "hello");
+    const macSocket = (busyMac.ws as unknown as { _socket?: { pause: () => void; resume: () => void } })._socket;
     assert.ok(macSocket);
     macSocket.pause();
 
-    const overflowRes = await new Promise<{ status: number; retryAfter: string | undefined; body: Record<string, unknown> }>((resolve, reject) => {
-      const req = httpRequest(
-        {
-          host: "127.0.0.1",
-          port: bridge.port,
-          method: "POST",
-          path: "/api/attachments?uploadId=over-buf",
-          headers: AUTH_HEADER,
-        },
-        (res) => {
-          const chunks: Buffer[] = [];
-          res.on("data", (c) => chunks.push(c));
-          res.on("end", () =>
-            resolve({
-              status: res.statusCode ?? 0,
-              retryAfter: typeof res.headers["retry-after"] === "string" ? res.headers["retry-after"] : undefined,
-              body: JSON.parse(Buffer.concat(chunks).toString("utf8")),
-            }),
-          );
-        },
-      );
-      req.on("error", () => {});
-      req.end(Buffer.alloc(4 * 1024 * 1024, 0x65));
-      setTimeout(() => reject(new Error("Timed out waiting for 503 bridge_busy")), 3000).unref();
-    });
+    // Pace 64 KiB chunks asynchronously (one write per macrotask turn) instead of a tight synchronous
+    // write loop: on loopback sockets, writing while the server sends 503 + Connection: close triggers
+    // TCP RST/EPIPE before Node's HTTP client reads the 503 response. Keeping maxPendingBodyBytes=1024
+    // ensures any paused chunk leaves >1 KiB queued even on Linux runners with larger loopback buffers.
+    const overflowRes = await new Promise<{ status: number; retryAfter: string | undefined; body: Record<string, unknown> }>(
+      (resolve, reject) => {
+        let done = false;
+        let stopWriting = false;
+        let pumpTimer: ReturnType<typeof setTimeout> | undefined;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const finish = (fn: () => void) => {
+          if (done) return;
+          done = true;
+          stopWriting = true;
+          if (pumpTimer) clearTimeout(pumpTimer);
+          if (timer) clearTimeout(timer);
+          fn();
+        };
+        const chunk = Buffer.alloc(64 * 1024, 0x65);
+        const totalBytes = 32 * 1024 * 1024;
+        const req = httpRequest(
+          {
+            host: "127.0.0.1",
+            port: busyBridge.port,
+            method: "POST",
+            path: "/api/attachments?uploadId=over-buf",
+            headers: { ...AUTH_HEADER, "content-length": String(totalBytes) },
+          },
+          (res) => {
+            stopWriting = true;
+            if (pumpTimer) clearTimeout(pumpTimer);
+            const chunks: Buffer[] = [];
+            res.on("data", (c) => chunks.push(c));
+            res.on("end", () =>
+              finish(() =>
+                resolve({
+                  status: res.statusCode ?? 0,
+                  retryAfter: typeof res.headers["retry-after"] === "string" ? res.headers["retry-after"] : undefined,
+                  body: JSON.parse(Buffer.concat(chunks).toString("utf8")),
+                }),
+              ),
+            );
+          },
+        );
+        req.on("error", () => {});
+        let written = 0;
+        const pump = () => {
+          if (stopWriting || req.destroyed) return;
+          if (written >= totalBytes) {
+            req.end();
+            return;
+          }
+          const nextLen = Math.min(chunk.length, totalBytes - written);
+          const slice = nextLen === chunk.length ? chunk : chunk.subarray(0, nextLen);
+          written += slice.length;
+          req.write(slice, () => {
+            if (!stopWriting && !req.destroyed) {
+              pumpTimer = setTimeout(pump, 5);
+              pumpTimer.unref();
+            }
+          });
+        };
+        pump();
+        timer = setTimeout(() => {
+          req.destroy();
+          finish(() => reject(new Error("Timed out waiting for 503 bridge_busy")));
+        }, 10_000);
+        timer.unref();
+      },
+    );
     assert.equal(overflowRes.status, 503);
     assert.equal(overflowRes.retryAfter, "1");
     assert.equal(overflowRes.body.code, "bridge_busy");
 
     macSocket.resume();
+    busyMac.ws.close();
     mac.ws.close();
   });
 

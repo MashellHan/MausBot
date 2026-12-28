@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readdir, realpath } from "node:fs/promises";
+import { lstat, readdir, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
@@ -9,18 +9,34 @@ import { LOCAL_AGENT_PANE_ID, LOCAL_AGENT_TEAM_ID, type LocalAgentConfigurationD
 import { herdrRows, runHerdr, type HerdrRunner } from "./local-agent-teams.ts";
 import { localAgentOccupantId } from "./local-agent-occupant.ts";
 import { discoverCodexSkills, type CodexSkillDiscovery } from "./local-agent-skill-discovery.ts";
-import { inside, memberRole, readDocument, teamRoleRoster, teamSource, verifiedLocalAgentMembers, type TeamSource } from "./local-agent-association.ts";
+import { inside, MAX_PLAYBOOK_DOCUMENT_BYTES, memberRole, readDocument, teamRoleRoster, teamSource, verifiedLocalAgentMembers, type TeamSource } from "./local-agent-association.ts";
 import { getLocalAgentRoleDocument, roleFrontMatter, saveLocalAgentRoleDocument,
   type LocalAgentRoleSource, type RoleFileExchange } from "./local-agent-role-document.ts";
 
 const PANE_ID = LOCAL_AGENT_PANE_ID;
 const TEAM_ID = LOCAL_AGENT_TEAM_ID;
 const SKILL_ID = /^s[0-9a-f]{16}$/;
+const DEFAULT_TEAM_RULES_CACHE_TTL_MS = 2_500;
 const empty = (status: LocalAgentConfigurationDocument["status"]): LocalAgentConfigurationDocument => ({ status, markdown: null });
 const digest = (value: string) => createHash("sha256").update(value).digest("hex").slice(0, 16);
 
 type LiveRows = { workspaces: Record<string, unknown>[]; agents: Record<string, unknown>[] };
 type SkillReference = { path: string; association: "agent" | "team" | "codex"; name?: string; codexAvailable?: boolean };
+type CachedFileStat = {
+  mtimeMs: number;
+  ctimeMs: number;
+  size: number;
+  dev: number;
+  ino: number;
+};
+type TeamRulesCacheEntry = {
+  root: string;
+  playbook: string;
+  playbookStat: CachedFileStat;
+  session?: { path: string; stat: CachedFileStat };
+  cachedAt: number;
+  result: LocalAgentTeamRulesResponse;
+};
 
 async function liveRows(run: HerdrRunner): Promise<LiveRows | null> {
   try {
@@ -49,7 +65,7 @@ async function agentDocument(source: TeamSource, role: { label: string; file: st
   for (const name of names) {
     const file = join(source.roles, name);
     const doc = await readDocument(source.root, file);
-    if (doc.status === "error") return { doc };
+    if (doc.status === "error" || doc.status === "too_large") return { doc };
     const declaredName = /^name:\s*(.+)$/m.exec(doc.markdown ?? "")?.[1]?.toLowerCase();
     if (declaredName && declaredName.includes(role.label.toLowerCase())) matches.push({ doc, file });
   }
@@ -101,10 +117,39 @@ async function readSkill(home: string, cwd: string, path: string): Promise<Local
   return readDocument(allowed.root, path);
 }
 
-export function createLocalAgentConfigurationProvider({ run = runHerdr, home = homedir(), discoverSkills = discoverCodexSkills, roleFileExchange }: {
-  run?: HerdrRunner; home?: string; discoverSkills?: (cwd: string) => Promise<CodexSkillDiscovery>;
+export function createLocalAgentConfigurationProvider({
+  run = runHerdr,
+  home = homedir(),
+  discoverSkills = discoverCodexSkills,
+  roleFileExchange,
+  now = Date.now,
+  teamRulesCacheTtlMs = DEFAULT_TEAM_RULES_CACHE_TTL_MS,
+}: {
+  run?: HerdrRunner;
+  home?: string;
+  discoverSkills?: (cwd: string) => Promise<CodexSkillDiscovery>;
   roleFileExchange?: RoleFileExchange;
+  now?: () => number;
+  teamRulesCacheTtlMs?: number;
 } = {}) {
+  const teamRulesCache = new Map<string, TeamRulesCacheEntry>();
+
+  async function readVerifiedFileStat(root: string, file: string): Promise<CachedFileStat | null> {
+    if (!isAbsolute(root) || !isAbsolute(file) || !inside(resolve(root), resolve(file))) return null;
+    try {
+      const base = await realpath(root);
+      const entry = await lstat(file);
+      if (entry.isSymbolicLink() || !entry.isFile()) return null;
+      const canonical = await realpath(file);
+      if (!inside(base, canonical)) return null;
+      return { mtimeMs: entry.mtimeMs, ctimeMs: entry.ctimeMs, size: entry.size, dev: entry.dev, ino: entry.ino };
+    } catch { return null; }
+  }
+
+  const sameFileStat = (left: CachedFileStat, right: CachedFileStat) =>
+    left.mtimeMs === right.mtimeMs && left.ctimeMs === right.ctimeMs
+    && left.size === right.size && left.dev === right.dev && left.ino === right.ino;
+
   async function context(teamId: string, agentId?: string, options: { includeWorktrees?: boolean } = {}) {
     const live = await liveRows(run);
     if (!live || live.workspaces.filter((workspace) => workspace.workspace_id === teamId).length !== 1) return null;
@@ -112,7 +157,8 @@ export function createLocalAgentConfigurationProvider({ run = runHerdr, home = h
     const member = agentId ? agents.filter((agent) => agent.pane_id === agentId && agent.workspace_id === teamId) : [];
     if (agentId && member.length !== 1) return null;
     const selected = await teamSource(agents, teamId, home, undefined, options);
-    const playbook = selected.source ? await readDocument(selected.source.root, selected.source.playbook)
+    const playbook = selected.source
+      ? await readDocument(selected.source.root, selected.source.playbook, { maxBytes: MAX_PLAYBOOK_DOCUMENT_BYTES })
       : empty(selected.error ? "error" : "unverified");
     return { source: selected.source, sourceError: selected.error, playbook, member: member[0] ?? null,
       team: agents.filter((agent) => agent.workspace_id === teamId) };
@@ -126,7 +172,7 @@ export function createLocalAgentConfigurationProvider({ run = runHerdr, home = h
         || localAgentOccupantId(found.member, agentId) !== occupantId) return null;
     const { source, playbook, member } = found;
     const readme = dirname(source.playbook) === source.root ? await readDocument(source.root, join(source.root, "README.md")) : empty("unverified");
-    if (readme.status === "error") return null;
+    if (readme.status === "error" || readme.status === "too_large") return null;
     const roster = teamRoleRoster(playbook, readme, true);
     const resolved = new Map<string, ReturnType<typeof resolveRole>>();
     async function resolveRole(role: NonNullable<ReturnType<typeof memberRole>>) {
@@ -156,11 +202,13 @@ export function createLocalAgentConfigurationProvider({ run = runHerdr, home = h
       && verifiedLocalAgentMembers(current.agents).some((agent) => agent.pane_id === agentId && agent.cwd === member.cwd
         && agent.name === member.name && localAgentOccupantId(agent, agentId) === occupantId);
     if (!stillBound) return null;
-    const sources = [[source.playbook, playbook] as const];
-    if (dirname(source.playbook) === source.root) sources.push([join(source.root, "README.md"), readme]);
-    if (source.sessionDocument) sources.push([join(source.root, "session.json"), source.sessionDocument]);
-    for (const [path, before] of sources) {
-      const after = await readDocument(source.root, path);
+    const sources: Array<readonly [string, LocalAgentConfigurationDocument, number | undefined]> = [
+      [source.playbook, playbook, MAX_PLAYBOOK_DOCUMENT_BYTES],
+    ];
+    if (dirname(source.playbook) === source.root) sources.push([join(source.root, "README.md"), readme, undefined]);
+    if (source.sessionDocument) sources.push([join(source.root, "session.json"), source.sessionDocument, undefined]);
+    for (const [path, before, maxBytes] of sources) {
+      const after = await readDocument(source.root, path, maxBytes === undefined ? undefined : { maxBytes });
       if (before.status !== after.status || before.markdown !== after.markdown) return null;
     }
     return { root: source.root, roles: source.roles, file, agentName: String(member.name),
@@ -215,10 +263,14 @@ export function createLocalAgentConfigurationProvider({ run = runHerdr, home = h
       return source && getLocalAgentRoleDocument(source);
     },
     async saveRoleDocument(input: LocalAgentRoleDocumentWrite, assertCurrent: () => void): Promise<LocalAgentRoleSaveResult> {
+      const teamId = input.agentId.split(":")[0];
+      if (teamId) teamRulesCache.delete(teamId);
       const source = await roleSource(input);
       if (!source) return { status: "unavailable" };
       assertCurrent();
-      return saveLocalAgentRoleDocument(source, input, roleFileExchange);
+      const result = saveLocalAgentRoleDocument(source, input, roleFileExchange);
+      if (teamId) teamRulesCache.delete(teamId);
+      return result;
     },
     async getAgent(agentId: string): Promise<LocalAgentConfigurationResponse> {
       return (await memberConfiguration(agentId)).response;
@@ -232,8 +284,49 @@ export function createLocalAgentConfigurationProvider({ run = runHerdr, home = h
     },
     async getTeamRules(teamId: string): Promise<LocalAgentTeamRulesResponse> {
       if (!TEAM_ID.test(teamId)) return { teamId, ...empty("unavailable") };
+      const nowMs = now();
+      if (teamRulesCacheTtlMs > 0) {
+        const cached = teamRulesCache.get(teamId);
+        if (cached) {
+          if (nowMs - cached.cachedAt < teamRulesCacheTtlMs) {
+            const currentPlaybook = await readVerifiedFileStat(cached.root, cached.playbook);
+            const sessionValid = !cached.session || await (async () => {
+              try {
+                if (!inside(await realpath(home), await realpath(cached.root))) return false;
+              } catch { return false; }
+              const currentSession = await readVerifiedFileStat(cached.root, cached.session!.path);
+              return Boolean(currentSession && sameFileStat(currentSession, cached.session!.stat));
+            })();
+            if (currentPlaybook && sameFileStat(currentPlaybook, cached.playbookStat) && sessionValid) {
+              return cached.result;
+            }
+          }
+          teamRulesCache.delete(teamId);
+        }
+      }
       const found = await context(teamId, undefined, { includeWorktrees: false });
-      return { teamId, ...(found?.playbook ?? empty("unavailable")) };
+      const result: LocalAgentTeamRulesResponse = { teamId, ...(found?.playbook ?? empty("unavailable")) };
+      if (teamRulesCacheTtlMs > 0 && found?.source && !found.sourceError
+          && (result.status === "ready" || result.status === "too_large")) {
+        const playbookStat = await readVerifiedFileStat(found.source.root, found.source.playbook);
+        const sessionPath = found.source.sessionDocument ? join(found.source.root, "session.json") : null;
+        const sessionStat = sessionPath ? await readVerifiedFileStat(found.source.root, sessionPath) : null;
+        if (playbookStat && (!sessionPath || sessionStat)) {
+          teamRulesCache.set(teamId, {
+            root: found.source.root,
+            playbook: found.source.playbook,
+            playbookStat,
+            ...(sessionPath && sessionStat ? { session: { path: sessionPath, stat: sessionStat } } : {}),
+            cachedAt: now(),
+            result,
+          });
+        } else {
+          teamRulesCache.delete(teamId);
+        }
+      } else {
+        teamRulesCache.delete(teamId);
+      }
+      return result;
     },
   };
 }

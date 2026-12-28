@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { clearPwaReloadGuard, resetPwaReloadGuardForTests } from "./pwa-reload-guard";
 import { guardStaleChunk, STALE_CHUNK_WINDOW_MS, type StaleChunkDeps } from "./stale-chunk";
 
 function fixture(overrides: Partial<StaleChunkDeps> = {}) {
@@ -18,6 +19,16 @@ function fixture(overrides: Partial<StaleChunkDeps> = {}) {
 const preloadError = () => new Event("vite:preloadError", { cancelable: true });
 
 describe("guardStaleChunk", () => {
+  beforeEach(() => {
+    clearPwaReloadGuard();
+    resetPwaReloadGuardForTests();
+  });
+
+  afterEach(() => {
+    clearPwaReloadGuard();
+    resetPwaReloadGuardForTests();
+  });
+
   it("reloads once on a failed preload, so the document picks up the current chunk map", () => {
     const { state, deps } = fixture();
     const event = preloadError();

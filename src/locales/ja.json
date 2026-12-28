@@ -12805,5 +12805,10 @@
   "skillsFinder.collision.keepBoth": "両方残す (-2)",
   "native.update.restartDeferred": "再起動を保留しました。チャットが終わってからアプリを再起動して、もう一度お試しください。",
   "chat.notice.acpQuietConnectionOpen": "{name} は {quiet} 間応答がありません（接続は維持されています）。",
-  "chat.notice.acpQuietConnectionOpenStop": "{name} は {quiet} 間応答がありません（接続は維持されています。{stop} 後に停止する場合があります）。"
+  "chat.notice.acpQuietConnectionOpenStop": "{name} は {quiet} 間応答がありません（接続は維持されています。{stop} 後に停止する場合があります）。",
+  "page.broken.logUploading": "診断ログを送信しています…",
+  "page.broken.logUploaded": "診断ログを自動送信しました。",
+  "page.broken.logUploadFailed": "診断ログを送信できませんでした。",
+  "page.broken.logUploadRetry": "ログ送信を再試行",
+  "page.broken.clearCacheRecover": "ローカルキャッシュを消去して復旧（ペアリング維持）"
 }

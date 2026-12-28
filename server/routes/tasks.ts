@@ -20,6 +20,7 @@ import type { ThreadStarters } from "../thread-starters.ts";
 import { titleConversationExcerpt, type ThreadTitleSource } from "../thread-title.ts";
 import type { MessagePage } from "./channels.ts";
 import { bulkDeleteThreadIds, type BulkDeleteRefusal } from "./bulk-delete.ts";
+import { compactBotTasks } from "./compact-bot-tasks.ts";
 import { parseBotForkRequest } from "./fork-request.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import { readMessage } from "../message-db.ts";
@@ -305,8 +306,11 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
       sawThread(m[2]);
       deps.threadRead?.(auth, m[2]);
       readThreadNotifications(m[2], broadcast, notificationListed(auth));
+      const compact = url.searchParams.get("compact") === "1";
       const wiredSwitch = wireBot(switched);
-      const switchedSettings = { ...wiredSwitch, tasks: wiredSwitch.tasks ?? [] };
+      const switchedSettings = compact
+        ? compactBotTasks({ ...wiredSwitch, tasks: wiredSwitch.tasks ?? [] })
+        : { ...wiredSwitch, tasks: wiredSwitch.tasks ?? [] };
       // "0": settings only; a positive page: that tail; omitted: the whole thread (search hits can be older than a page).
       const responseBot = requestedMessages === "0"
         ? switchedSettings

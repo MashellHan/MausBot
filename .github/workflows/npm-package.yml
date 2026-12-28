@@ -13,6 +13,7 @@ on:
       - server/tailscale.ts
       - server/pair-cli.ts
       - scripts/build-npm-package.mjs
+      - scripts/bundle-ascii.mjs
       - scripts/bundle-server.mjs
       - .github/workflows/npm-package.yml
 
@@ -48,9 +49,9 @@ jobs:
           test ! -d node_modules
           node cli.js --help | grep -q "openmausbot serve"
           HOME=/tmp/omb-pack/home node cli.js serve --no-pair --port 18799 --data-dir /tmp/omb-pack/data --label ci --public-url https://ci.example > serve.log 2>&1 &
-          for i in $(seq 1 60); do curl -sf http://127.0.0.1:18799/api/health >/dev/null && break; sleep 1; done
+          for _ in $(seq 1 60); do curl -sf http://127.0.0.1:18799/api/health >/dev/null && break; sleep 1; done
           # The server answers /api/health before the CLI prints its "running" line, so wait for the line too.
-          for i in $(seq 1 30); do grep -q "^Reach .*https://ci.example" serve.log && break; sleep 1; done
+          for _ in $(seq 1 30); do grep -q "^Reach .*https://ci.example" serve.log && break; sleep 1; done
           grep -q "^Reach .*https://ci.example" serve.log
           grep -q "Get a pairing code: openmausbot pair" serve.log
           OMB_PORT=18799 node cli.js status | grep -q 'Server "ci"'
@@ -145,7 +146,7 @@ jobs:
           # successful upload, so do not gate notes/artifacts on an immediate read.
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json body --jq .body > "$RUNNER_TEMP/notes.md"
-            printf '\n\n**npm:** `npx openmausbot@%s` · https://www.npmjs.com/package/openmausbot/v/%s\n' "$version" "$version" >> "$RUNNER_TEMP/notes.md"
+            printf '\n\n**npm:** %snpx openmausbot@%s%s · https://www.npmjs.com/package/openmausbot/v/%s\n' '`' "$version" '`' "$version" >> "$RUNNER_TEMP/notes.md"
             gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --notes-file "$RUNNER_TEMP/notes.md"
           fi
       # The same tarball beside the desktop installers on the GitHub release,
