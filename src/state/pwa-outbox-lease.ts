@@ -2,6 +2,7 @@ import { randomUuid } from "@/lib/random-uuid";
 import { OMB_PWA_OUTBOX_LEASES_STORE, OMB_PWA_OUTBOX_STORE } from "@/lib/pwa-config";
 import {
   OUTBOX_LEASE_CHANNEL,
+  OUTBOX_LEASE_RENEW_INTERVAL_MS,
   OUTBOX_LEASE_TTL_MS,
   StaleOutboxLeaseError,
   makeOutboxLeaseKey,
@@ -99,6 +100,65 @@ export function createOutboxLeaseCoordinator(options: {
     return result.kind === "acquired" ? result.handle : null;
   };
 
+  const renewIdbLease = async (handle: OutboxLeaseHandle): Promise<boolean> => {
+    const db = await options.openDb().catch(() => null);
+    if (!db) return false;
+    try {
+      let renewed = false;
+      const tx = db.transaction(OMB_PWA_OUTBOX_LEASES_STORE, "readwrite");
+      const store = tx.objectStore(OMB_PWA_OUTBOX_LEASES_STORE);
+      const existing = (await requestPromise(store.get(handle.leaseKey))) as OutboxLeaseRecord | undefined;
+      const ts = options.now();
+      if (
+        existing &&
+        existing.leaseOwner === handle.leaseOwner &&
+        existing.leaseToken === handle.leaseToken &&
+        existing.leaseExpiresAt > ts
+      ) {
+        store.put(
+          {
+            leaseOwner: handle.leaseOwner,
+            leaseToken: handle.leaseToken,
+            leaseExpiresAt: ts + OUTBOX_LEASE_TTL_MS,
+          } satisfies OutboxLeaseRecord,
+          handle.leaseKey,
+        );
+        renewed = true;
+      }
+      await transactionDone(tx);
+      return renewed;
+    } catch {
+      return false;
+    } finally {
+      db.close();
+    }
+  };
+
+  const startLeaseHeartbeat = (handle: OutboxLeaseHandle | null): (() => void) => {
+    if (!handle) return () => {};
+    let stopped = false;
+    let renewing = false;
+    const timer = setInterval(() => {
+      if (stopped || renewing) return;
+      renewing = true;
+      void renewIdbLease(handle)
+        .then((ok) => {
+          if (!ok && !stopped) {
+            stopped = true;
+            clearInterval(timer);
+          }
+        })
+        .finally(() => {
+          renewing = false;
+        });
+    }, OUTBOX_LEASE_RENEW_INTERVAL_MS);
+    (timer as ReturnType<typeof setInterval> & { unref?: () => void }).unref?.();
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  };
+
   const releaseIdbLease = async (handle: OutboxLeaseHandle): Promise<void> => {
     const db = await options.openDb().catch(() => null);
     if (!db) return;
@@ -177,17 +237,21 @@ export function createOutboxLeaseCoordinator(options: {
       if (locks) {
         return locks.request(makeOutboxLockName(ownerKey, threadId), { mode: "exclusive" }, async () => {
           const handle = await claimIdbLease(ownerKey, threadId, true);
+          const stopHeartbeat = startLeaseHeartbeat(handle);
           try {
             return await fn(handle);
           } finally {
+            stopHeartbeat();
             if (handle) await releaseIdbLease(handle);
           }
         }) as Promise<T>;
       }
       const handle = await waitForFallbackLease(ownerKey, threadId);
+      const stopHeartbeat = startLeaseHeartbeat(handle);
       try {
         return await fn(handle);
       } finally {
+        stopHeartbeat();
         if (handle) await releaseIdbLease(handle);
       }
     };
@@ -248,6 +312,7 @@ export function createOutboxLeaseCoordinator(options: {
 
   return {
     claimIdbLease,
+    renewIdbLease,
     releaseIdbLease,
     withThreadLease,
     mutateWithFencedLease,

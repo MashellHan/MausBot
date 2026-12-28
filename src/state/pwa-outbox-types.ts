@@ -8,9 +8,11 @@ import { ApiError } from "./api";
 import { optimisticMessageId } from "./optimistic-send";
 import type { Action, AppState, Message } from "./store";
 
-export const OUTBOX_TEXT_POST_TIMEOUT_MS = 5_000;
-export const OUTBOX_ATTACHMENT_UPLOAD_TIMEOUT_MS = 30_000;
-export const OUTBOX_LEASE_TTL_MS = 15_000;
+export const OUTBOX_TEXT_POST_TIMEOUT_MS = 20_000;
+export const OUTBOX_ATTACHMENT_UPLOAD_TIMEOUT_MS = 60_000;
+export const OUTBOX_LEASE_TTL_MS = 30_000;
+export const OUTBOX_LEASE_RENEW_INTERVAL_MS = 10_000;
+export const OUTBOX_ATTACHMENT_UPLOAD_CONCURRENCY = 2;
 export const OUTBOX_AUTO_RETRY_DELAYS_MS = [1_000, 3_000, 8_000] as const;
 export const OUTBOX_MAX_AUTO_ATTEMPTS = OUTBOX_AUTO_RETRY_DELAYS_MS.length;
 export const OUTBOX_LEASE_CHANNEL = "omb-outbox-lease";
@@ -74,6 +76,7 @@ export interface OutboxSummary {
   failedCount: number;
   queuedCount: number;
   sendingCount: number;
+  resendingCount: number;
   rejectedCount: number;
   priorSessionCount: number;
 }
@@ -149,7 +152,15 @@ export function classifyOutboxError(error: unknown): OutboxErrorClassification {
     if (error.status === 401) {
       return { kind: "auth", ...(code ? { code } : {}), message };
     }
-    if (error.status === 429 || error.status === 500 || error.status === 502 || error.status === 503 || error.status === 504) {
+    if (
+      error.status === 408 ||
+      error.status === 425 ||
+      error.status === 429 ||
+      error.status === 500 ||
+      error.status === 502 ||
+      error.status === 503 ||
+      error.status === 504
+    ) {
       return {
         kind: "retryable",
         ...(error.retryAfterMs !== undefined ? { retryAfterMs: error.retryAfterMs } : {}),
