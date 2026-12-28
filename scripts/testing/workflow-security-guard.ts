@@ -21,6 +21,47 @@ export interface WorkflowSecurityFinding {
   detail: string;
 }
 
+function stripYamlComment(value: string): string {
+  return value.replace(/\s+#.*$/, "").trim();
+}
+
+function hasPersistCredentialsFalse(lines: readonly string[], usesIndex: number): boolean {
+  const usesLine = lines[usesIndex]!;
+  const isListItem = /^\s*-\s+uses:/.test(usesLine);
+  // Step key indent: for `- uses:`, the `uses` key starts after `- `; for `  uses:` under `- name:`, it is leading spaces.
+  const keyIndent = isListItem
+    ? usesLine.indexOf("uses:")
+    : usesLine.match(/^(\s*)/)![1]!.length;
+
+  let withIndent: number | null = null;
+  for (let idx = usesIndex + 1; idx < lines.length; idx += 1) {
+    const raw = lines[idx]!;
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const indent = raw.match(/^(\s*)/)![1]!.length;
+
+    if (indent < keyIndent) break;
+    if (indent === keyIndent && trimmed.startsWith("-")) break;
+
+    if (withIndent !== null) {
+      if (indent <= withIndent) {
+        withIndent = null;
+      } else {
+        const clean = stripYamlComment(trimmed);
+        if (/^persist-credentials\s*:\s*['"]?false['"]?$/i.test(clean)) {
+          return true;
+        }
+        continue;
+      }
+    }
+
+    if (indent === keyIndent && /^with\s*:\s*(?:#.*)?$/.test(trimmed)) {
+      withIndent = indent;
+    }
+  }
+  return false;
+}
+
 export function auditWorkflowFiles(workflowsDir = WORKFLOWS_DIR): WorkflowSecurityFinding[] {
   const findings: WorkflowSecurityFinding[] = [];
   const files = readdirSync(workflowsDir)
@@ -37,7 +78,7 @@ export function auditWorkflowFiles(workflowsDir = WORKFLOWS_DIR): WorkflowSecuri
 
       const usesMatch = /^(?:-\s+)?uses:\s*(.+)$/.exec(trimmed);
       if (usesMatch) {
-        const rawRef = usesMatch[1]!.replace(/\s+#.*$/, "").trim().replace(/^['"]|['"]$/g, "");
+        const rawRef = stripYamlComment(usesMatch[1]!).replace(/^['"]|['"]$/g, "");
         if (!rawRef.startsWith("./") && !rawRef.startsWith("docker://") && !FULL_SHA_PIN.test(rawRef)) {
           findings.push({
             file,
@@ -48,28 +89,12 @@ export function auditWorkflowFiles(workflowsDir = WORKFLOWS_DIR): WorkflowSecuri
         }
 
         if (rawRef.startsWith("actions/checkout@") && !CHECKOUT_PUSH_ALLOWED_WORKFLOWS.has(file)) {
-          const stepIndent = line.match(/^(\s*)/)![1]!.length;
-          let end = i + 1;
-          while (end < lines.length) {
-            const next = lines[end]!;
-            const nextTrimmed = next.trim();
-            if (!nextTrimmed || nextTrimmed.startsWith("#")) {
-              end += 1;
-              continue;
-            }
-            const nextIndent = next.match(/^(\s*)/)![1]!.length;
-            if (nextIndent < stepIndent || (nextIndent === stepIndent && nextTrimmed.startsWith("-"))) {
-              break;
-            }
-            end += 1;
-          }
-          const stepBlock = lines.slice(i, end).join("\n");
-          if (!/persist-credentials\s*:\s*false\b/.test(stepBlock)) {
+          if (!hasPersistCredentialsFalse(lines, i)) {
             findings.push({
               file,
               line: i + 1,
               rule: "persist-credentials",
-              detail: "actions/checkout must set `persist-credentials: false` unless explicitly allowlisted for git push",
+              detail: "actions/checkout must set `persist-credentials: false` under `with:` unless explicitly allowlisted for git push",
             });
           }
         }

@@ -499,7 +499,7 @@ jobs:
             OMB_BROWSER_CONNECTION=/tmp/omb-foss/browser-connection.json OMB_LICENSE_KEY=omb1.not.real \
             node --experimental-strip-types server/index.ts > /tmp/omb-foss/server.log 2>&1 &
           SERVER_PID=$!
-          for i in $(seq 1 60); do curl -sf http://127.0.0.1:18797/api/health >/dev/null && break; sleep 1; done
+          for _ in $(seq 1 60); do curl -sf http://127.0.0.1:18797/api/health >/dev/null && break; sleep 1; done
           curl -sf http://127.0.0.1:18797/api/edition | tee /tmp/omb-foss/edition.json; echo
           grep -q '"edition":"oss"' /tmp/omb-foss/edition.json
           grep -q 'no enterprise layer exists' /tmp/omb-foss/edition.json

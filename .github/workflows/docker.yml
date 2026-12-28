@@ -223,7 +223,7 @@ jobs:
           # As a stock Ubuntu 24.04 server has it; a CI runner may relax it.
           if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1; fi
           healthy() { # container
-            for i in $(seq 1 40); do
+            for _ in $(seq 1 40); do
               if docker exec "$1" curl -sf http://127.0.0.1:8799/api/health | grep -q openmausbot; then return 0; fi
               sleep 2
             done
@@ -308,7 +308,7 @@ jobs:
           docker run -d --init --shm-size=512m --name omb-checkfail "${box[@]}" -e OMB_BOT_BOX=required -e OMB_BOX_SELF_CHECK_MUTATE=bind-data openmausbot:ci >/dev/null
           healthy omb-checkfail
           selfcheck omb-checkfail
-          for i in $(seq 1 15); do docker logs omb-checkfail 2>&1 | grep -q "bot box: REQUIRED and its self-check failed (" && break; sleep 2; done
+          for _ in $(seq 1 15); do docker logs omb-checkfail 2>&1 | grep -q "bot box: REQUIRED and its self-check failed (" && break; sleep 2; done
           docker logs omb-checkfail 2>&1 | grep -F "bot box: REQUIRED and its self-check failed (" | grep -F "config-hidden"
           jq -e '.engines == 0 and .sandbox == "refusing"' <<<"$(engines omb-checkfail)"
           docker stop -t 30 omb-checkfail >/dev/null && docker rm omb-checkfail >/dev/null
@@ -346,7 +346,7 @@ jobs:
           docker run -d --name home --cap-add SYS_RESOURCE -p 127.0.0.1:18080:8080 -v omb-home-ci:/data "${contract[@]}" omb-cloud-home:ci
           E=http://127.0.0.1:18080
           healthy() {
-            for i in $(seq 1 45); do
+            for _ in $(seq 1 45); do
               curl -sf --max-time 2 "$E/api/health" | grep -q openmausbot && return 0
               sleep 2
             done

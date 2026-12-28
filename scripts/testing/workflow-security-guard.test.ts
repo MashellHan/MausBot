@@ -10,7 +10,7 @@ describe("workflow security guard", () => {
     expect(auditWorkflowFiles()).toEqual([]);
   });
 
-  it("rejects unpinned tag refs and non-push actions/checkout without persist-credentials: false", () => {
+  it("rejects unpinned tag refs, commented-out persist-credentials, and supports named checkout steps", () => {
     const dir = mkdtempSync(join(tmpdir(), "omb-wf-guard-"));
     try {
       writeFileSync(
@@ -26,7 +26,14 @@ describe("workflow security guard", () => {
           "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
           "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
           "        with:",
-          "          persist-credentials: false",
+          "          # persist-credentials: false",
+          "          fetch-depth: 1",
+          "      - name: Named checkout without persist-credentials",
+          "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+          "      - name: Named checkout with persist-credentials",
+          "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+          "        with:",
+          "          persist-credentials: false # inline comment allowed",
           "      - uses: ./local/action",
         ].join("\n"),
       );
@@ -35,6 +42,8 @@ describe("workflow security guard", () => {
         expect.objectContaining({ file: "sample.yml", line: 7, rule: "full-sha-pin" }),
         expect.objectContaining({ file: "sample.yml", line: 7, rule: "persist-credentials" }),
         expect.objectContaining({ file: "sample.yml", line: 8, rule: "persist-credentials" }),
+        expect.objectContaining({ file: "sample.yml", line: 9, rule: "persist-credentials" }),
+        expect.objectContaining({ file: "sample.yml", line: 14, rule: "persist-credentials" }),
       ]);
     } finally {
       removeTempDir(dir);
