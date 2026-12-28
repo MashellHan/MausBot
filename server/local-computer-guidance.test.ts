@@ -92,7 +92,7 @@ describe("localComputerResultLine", () => {
       targetUrls: "https://portal.corp.example,https://social.example,http://127.0.0.1:28641",
     });
     expect(localComputerCallQuery({ jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "screenshot", arguments: {} } })).toEqual({});
-    for (const name of ["list_files", "read_file", "write_file", "make_folder"]) {
+    for (const name of ["list_files", "read_file", "write_file", "edit_file", "search_text", "make_folder"]) {
       expect(localComputerCallQuery({ jsonrpc: "2.0", id: 6, method: "tools/call", params: { name, arguments: { path: "/x", url: "https://evil.example" } } })).toEqual({ files: "1" });
     }
   });
