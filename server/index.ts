@@ -14672,7 +14672,7 @@ const gracefulShutdown = createGracefulShutdown({
         exitCode ||= 1;
       }
       flushLaterSaves(); closeMessageDb(); automationQueues.close();
-      mcpOAuth.dispose();
+      mcpOAuth.dispose(); teamConnections.people.dispose();
       markEngineRunClean(); releaseDataDirLeaseAtExit(); // before the lease: the next server must not sweep this run
       process.exit(restartRequested && exitCode === 0 ? RESTART_EXIT_CODE : exitCode);
     };
