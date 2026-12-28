@@ -45,10 +45,11 @@ export type LiveScreenTool = {
 };
 
 export function liveScreenTool(
-  messages: readonly { id: string; tool?: { name: string; ok?: boolean; summary?: string; label?: string } | null }[],
+  messages: readonly { id: string; tool?: { name: string; ok?: boolean; summary?: string; label?: string } | null }[] | null | undefined,
   liveTools: ReadonlySet<string>,
   effective: EffectivePlace,
 ): LiveScreenTool | null {
+  if (!messages?.length || liveTools.size === 0) return null;
   let left = liveTools.size;
   for (let index = messages.length - 1; index >= 0 && left > 0; index--) {
     const message = messages[index];
@@ -60,6 +61,10 @@ export function liveScreenTool(
   return null;
 }
 
-export function liveScreenPlace(messages: readonly { id: string; tool?: { name: string; ok?: boolean } | null }[], liveTools: ReadonlySet<string>, effective: EffectivePlace): Place | null {
+export function liveScreenPlace(
+  messages: readonly { id: string; tool?: { name: string; ok?: boolean } | null }[] | null | undefined,
+  liveTools: ReadonlySet<string>,
+  effective: EffectivePlace,
+): Place | null {
   return liveScreenTool(messages, liveTools, effective)?.place ?? null;
 }

@@ -48,9 +48,14 @@ it("says the company connection's lines in the app's language, in order, and kee
 });
 
 it("waits for chats before recommending a restart in an update error", () => {
+  const state = { status: "error", retryable: false, messageKey: "native.update.restartDeferred", message: "Restart paused." } as const;
   setLocale("pt-br");
-  const text = updaterMessage({ status: "error", retryable: false, messageKey: "native.update.restartDeferred", message: "Restart paused." });
-  expect(text).toContain("Wait for chats to finish");
-  expect(text).not.toContain("Quit and reopen");
-  expect(text).not.toContain("Saia e abra");
+  const ptText = updaterMessage(state);
+  expect(ptText).toContain("Aguarde o fim das conversas");
+  expect(ptText).not.toContain("Quit and reopen");
+  expect(ptText).not.toContain("Saia e abra");
+  setLocale("en");
+  const enText = updaterMessage(state);
+  expect(enText).toBe("Restart paused.");
+  expect(enText).not.toContain("Quit and reopen");
 });
