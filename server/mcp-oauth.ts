@@ -4,7 +4,6 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { subscribe } from "node:diagnostics_channel";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { isDeepStrictEqual } from "node:util";
 
 import type { McpServerSpec } from "./contracts.ts";
 import { discoverMcpAuth, isMicrosoftIdentityIssuer, type McpAuthMetadata } from "./mcp-oauth-discovery.ts";
@@ -13,6 +12,8 @@ import { httpsOrigin, MCP_OAUTH_CALLBACK_PATH, MCP_OAUTH_CLIENT_METADATA_PATH, m
 import { publicMcpUrl } from "./mcp-public-url.ts";
 export { MCP_OAUTH_CALLBACK_PATH, MCP_OAUTH_CLIENT_METADATA_PATH, mcpCallbackOrigin, mcpClientMetadataAnswer, mcpClientMetadataDocument, mcpClientMetadataUrl, type McpClientMetadataDocument };
 import type { McpOAuthClientConfig } from "./mcp-registry.ts";
+import { McpRenewals, sameSignIn, TokenRequest, type McpRefreshOutcome, type McpRefreshResult, type Renewal } from "./mcp-oauth-renewals.ts";
+export type { McpRefreshOutcome };
 
 export type McpSignInPhase = "waiting" | "succeeded" | "failed" | "cancelled" | "expired";
 
@@ -43,9 +44,6 @@ export class McpOAuthError extends Error {
 
 export type McpAuthState = "signed-in" | "needs-sign-in" | "none";
 
-/** How a token refresh ended: a new token, refused for good (the sign-in ended), nothing could refresh an expired token, or
- * no answer from the authorization server. */
-export type McpRefreshOutcome = "refreshed" | "rejected" | "expired" | "unreachable";
 /** A server refused a sign-in's token on a real call: a refresh got a new one, the sign-in has ended, the server refused
  * a token renewed moments ago (the sign-in lacks something), or nothing could be learned. */
 export type McpTokenRefusal = "refreshed" | "ended" | "again" | "unknown";
@@ -212,14 +210,13 @@ function resourceField(issuer: string | undefined, resource: string): { resource
 /** Whether a token request reached the wire. Node's fetch (undici) announces each request it creates and the moment its
  * headers are written; a request created but never written was never seen by the server, whatever ended it (a timeout
  * while a stalled host was still connecting, say). A fetch that announces nothing is treated as maybe sent. */
-interface Attempt { requests: Set<object>; written: boolean }
-const attempts = new AsyncLocalStorage<Attempt>();
-const open = new Set<Attempt>();
+const attempts = new AsyncLocalStorage<TokenRequest>();
+const open = new Set<TokenRequest>();
 const unsent = new WeakSet<object>();
 subscribe("undici:request:create", (message) => { attempts.getStore()?.requests.add((message as { request: object }).request); });
 subscribe("undici:client:sendHeaders", (message) => {
   const { request } = message as { request: object };
-  for (const attempt of open) if (attempt.requests.has(request)) attempt.written = true;
+  for (const attempt of open) if (attempt.requests.has(request)) attempt.markSent();
 });
 
 export async function postForm(
@@ -228,6 +225,7 @@ export async function postForm(
   client?: ClientAuth,
   timeoutMs = REQUEST_TIMEOUT_MS,
   fetchImpl: typeof fetch = fetch,
+  attempt = new TokenRequest(timeoutMs),
 ): Promise<{ status: number; body: Record<string, unknown> }> {
   const headers: Record<string, string> = { "content-type": "application/x-www-form-urlencoded", accept: "application/json" };
   const fields = { ...form };
@@ -237,19 +235,18 @@ export async function postForm(
     fields.client_id = client.id;
     if (client.method === "client_secret_post" && client.secret) fields.client_secret = client.secret;
   }
-  const attempt: Attempt = { requests: new Set(), written: false };
   open.add(attempt);
   let response: Response;
   try {
     response = await attempts.run(attempt, () => fetchImpl(url, {
       method: "POST",
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: attempt.signal,
       headers,
       body: new URLSearchParams(fields).toString(),
       redirect: "error",
     }));
   } catch (error) {
-    if (attempt.requests.size > 0 && !attempt.written && typeof error === "object" && error !== null) unsent.add(error);
+    if (attempt.surelyUnsent && typeof error === "object" && error !== null) unsent.add(error);
     throw error;
   } finally {
     open.delete(attempt);
@@ -300,7 +297,7 @@ export class McpOAuthManager {
   private readonly flows = new Map<string, Flow>();
   private readonly listeners = new Map<number, Promise<Listener>>();
   private readonly starting = new Map<string, StartingFlow>();
-  private readonly refreshing = new Map<string, Promise<{ token: string | null; outcome: McpRefreshOutcome | null }>>();
+  private readonly renewals: McpRenewals;
   private readonly renewedAfterRefusal = new Map<string, number>();
   private readonly clients: (name: string, url: string) => McpOAuthClientConfig | undefined;
   private readonly clientMetadataOrigins: () => ReadonlyArray<string | null | undefined>;
@@ -323,7 +320,9 @@ export class McpOAuthManager {
     onSettled?(name: string, phase: McpSignInPhase, owner: string): void;
     onRefresh?(name: string, outcome: McpRefreshOutcome): void;
     seal?: SignInSeal;
+    reconnectWaitMs?: number;
   }) {
+    this.renewals = new McpRenewals(options.reconnectWaitMs);
     this.store = new McpOAuthStore(options.file, options.seal);
     this.isOwnerLive = options.isOwnerLive ?? (() => true);
     this.onSettled = options.onSettled ?? (() => {});
@@ -367,6 +366,7 @@ export class McpOAuthManager {
     if (current && this.authState(name, url) === "signed-in" && !replaces?.(current)) return "kept";
     this.cancel(name);
     this.store.put(name, { ...record, url, state: record.tokens ? "signed-in" : "needs-sign-in" });
+    this.renewals.forget(name);
     // The sign-in that was replaced brought its own token: the mark of the old one no longer means anything.
     this.store.forgetSpentRefresh(name);
     return "adopted";
@@ -483,6 +483,7 @@ export class McpOAuthManager {
     this.cancel(name);
     const record = this.store.get(name, url);
     this.store.delete(name);
+    this.renewals.forget(name);
     const token = record?.tokens?.refresh ?? record?.tokens?.access;
     if (record?.revocationEndpoint && token) {
       await postForm(record.revocationEndpoint, { token }, this.recordClient(name, record) ?? undefined, this.requestTimeoutMs).catch(() => undefined);
@@ -493,14 +494,16 @@ export class McpOAuthManager {
     this.cancel(name);
     this.flows.delete(name);
     this.store.delete(name);
+    this.renewals.forget(name);
   }
 
-  accessToken(name: string, url: string): Promise<string | null> {
+  /** The sign-in's token, renewed when it is about to expire. */
+  async accessToken(name: string, url: string): Promise<string | null> {
     const record = this.store.get(name, url);
-    if (!record || record.state !== "signed-in" || !record.tokens) return Promise.resolve(null);
+    if (!record || record.state !== "signed-in" || !record.tokens) return null;
     const { tokens } = record;
-    if (!tokens.expiresAt || tokens.expiresAt > Date.now() + REFRESH_MARGIN_MS) return Promise.resolve(tokens.access);
-    return this.renew(name, record, false).then((renewed) => renewed.token);
+    if (!tokens.expiresAt || tokens.expiresAt > Date.now() + REFRESH_MARGIN_MS) return tokens.access;
+    return this.renewals.token(this.renew(name, record, false), () => sameSignIn(this.store.get(name, url), record));
   }
 
   /** When this sign-in ends for good: its token's expiry, when nothing can refresh it; null otherwise. */
@@ -510,20 +513,30 @@ export class McpOAuthManager {
     return this.renewable(name, record) ? null : record.tokens.expiresAt;
   }
 
+  /** When the person signed in, for a sign-in that can be renewed and holds `access`, or gave it out while its renewal went on
+   * (0: signed in before this was kept): the same through every renewal, another once they sign in again. Null for any other. */
+  renewableSince(name: string, url: string, access: string): number | null {
+    const record = this.store.get(name, url);
+    if (record?.state !== "signed-in" || !this.renewable(name, record)) return null;
+    return record.tokens?.access === access || this.renewals.gaveOut(name, record, access) ? record.signedInAt ?? 0 : null;
+  }
+
   /** The server refused this sign-in's token on a real call (HTTP 401): it is refreshed now, or, when nothing can refresh
    * it, the sign-in has ended. A token refused again right after a refresh is left as it is. */
-  async tokenRefused(name: string, url: string): Promise<McpTokenRefusal> {
+  async tokenRefused(name: string, url: string, refused?: string): Promise<McpTokenRefusal> {
     const record = this.store.get(name, url);
     if (!record || record.state !== "signed-in" || !record.tokens) return record?.state === "needs-sign-in" ? "ended" : "unknown";
+    if (refused !== undefined && refused !== record.tokens.access) return "refreshed";
     const renewed = this.renewedAfterRefusal.get(name);
     if (renewed !== undefined && Date.now() - renewed < REFUSED_RENEW_MS) return "again";
-    this.renewedAfterRefusal.set(name, Date.now());
-    const { outcome } = await this.renew(name, record, true);
+    const { outcome } = await this.renew(name, record, true).done;
+    if (outcome === "refreshed") this.renewedAfterRefusal.set(name, Date.now());
     return outcome === "refreshed" ? "refreshed" : outcome === "rejected" || outcome === "expired" ? "ended" : "unknown";
   }
 
   dispose(): void {
     this.disposed = true;
+    this.renewals.abandonUnsent((name, refresh) => this.store.clearSpentRefresh(name, refresh));
     for (const pending of this.starting.values()) pending.cancelled = true;
     for (const flow of this.flows.values()) this.finish(flow, "cancelled", "Sign-in cancelled.");
     this.flows.clear();
@@ -542,21 +555,17 @@ export class McpOAuthManager {
 
   /** One refresh at a time per server. `forced`: a server refused the token, so it is renewed whatever its expiry says, and
    * a token nothing can renew has ended. */
-  private renew(name: string, record: McpOAuthRecord, forced: boolean): Promise<{ token: string | null; outcome: McpRefreshOutcome | null }> {
-    const key = JSON.stringify([name, record]);
-    const pending = this.refreshing.get(key);
-    if (pending) return pending;
-    const renewed = this.refresh(name, record, forced).then((result) => {
+  private renew(name: string, record: McpOAuthRecord, forced: boolean): Renewal {
+    return this.renewals.run(name, record, async (request) => {
+      const result = await this.refresh(name, record, forced, request);
       if (result.outcome) {
         try { this.onRefresh(name, result.outcome); } catch (error) { console.error("mcp sign-in: onRefresh failed", error); }
       }
       return result;
-    }).finally(() => this.refreshing.delete(key));
-    this.refreshing.set(key, renewed);
-    return renewed;
+    }, this.requestTimeoutMs);
   }
 
-  private async refresh(name: string, record: McpOAuthRecord, forced: boolean): Promise<{ token: string | null; outcome: McpRefreshOutcome | null }> {
+  private async refresh(name: string, record: McpOAuthRecord, forced: boolean, request: TokenRequest): Promise<McpRefreshResult> {
     const tokens = record.tokens!;
     const stillValid = !forced && tokens.expiresAt !== undefined && tokens.expiresAt > Date.now();
     const client = this.recordClient(name, record);
@@ -565,16 +574,10 @@ export class McpOAuthManager {
       this.markNeedsSignIn(name, record.url);
       return { token: null, outcome: "expired" };
     }
-    // A refresh token the server may already have rotated must never be presented again: such a server revokes the
-    // whole grant when it sees one of them a second time. A token this server already sent is therefore spent, whatever
-    // the answer was, and the sign-in ends rather than being refreshed a second time with it.
-    // The mark lives in the store, not in memory: a restart must not present the token either.
     if (this.store.spentRefreshFor(name) === tokens.refresh) {
       this.markNeedsSignIn(name, record.url);
       return { token: null, outcome: "expired" };
     }
-    // Remember it before the request leaves: if the answer is lost the server may have rotated it, and the next
-    // attempt must not send it again.
     const sent = tokens.refresh;
     this.store.markSpentRefresh(name, sent);
     let answer: Awaited<ReturnType<typeof postForm>>;
@@ -583,21 +586,18 @@ export class McpOAuthManager {
         grant_type: "refresh_token",
         refresh_token: tokens.refresh,
         ...resourceField(record.issuer, record.url),
-      }, client, this.requestTimeoutMs);
+      }, client, this.requestTimeoutMs, fetch, request);
     } catch (error) {
-      // A connection that never opened sent nothing, so the token is still good. Any other lost answer keeps it spent,
-      // because the server may have rotated it.
-      if (neverSent(error)) this.store.clearSpentRefresh(name, sent);
-      if (!isDeepStrictEqual(this.store.get(name, record.url), record)) return { token: null, outcome: null };
-      return { token: stillValid ? tokens.access : null, outcome: "unreachable" };
+      const unconnected = neverSent(error);
+      if (unconnected) this.store.clearSpentRefresh(name, sent);
+      if (!sameSignIn(this.store.get(name, record.url), record)) return { token: null, outcome: null };
+      return { token: stillValid ? tokens.access : null, outcome: "unreachable", ...(unconnected ? { unconnected } : {}) };
     }
-    if (!isDeepStrictEqual(this.store.get(name, record.url), record)) return { token: null, outcome: null };
+    if (!sameSignIn(this.store.get(name, record.url), record)) return { token: null, outcome: null };
     const next = answer.status >= 200 && answer.status < 300 ? tokensFrom(answer.body, tokens) : null;
     if (!next) {
       const dead = (answer.status === 400 || answer.status === 401)
         && (answer.body.error === "invalid_grant" || answer.body.error === "invalid_client");
-      // The server answered without a token (busy, rate-limited, down for a moment): it issued nothing, so the token is
-      // still good and the next attempt may present it.
       if (!dead) {
         this.store.clearSpentRefresh(name, sent);
         return { token: stillValid ? tokens.access : null, outcome: "unreachable" };
@@ -605,8 +605,6 @@ export class McpOAuthManager {
       this.markNeedsSignIn(name, record.url);
       return { token: null, outcome: "rejected" };
     }
-    // The server answered and kept the same refresh token: it is still valid (RFC 6749 section 6), so it may be
-    // presented again later. A rotated token leaves its mark: the one that was sent is dead for good.
     if (next.refresh === sent) this.store.clearSpentRefresh(name, sent);
     this.store.put(name, { ...record, state: "signed-in", tokens: next });
     return { token: next.access, outcome: "refreshed" };
@@ -978,6 +976,8 @@ export function withoutPendingSignIn(
     !isUrlServer(server) || manager.authState(name, server.url) !== "needs-sign-in"));
 }
 
+/** The token `withMcpSignIn` put in. */
+export const signInTokenOf = (headers: Record<string, string>): string | undefined => headers.Authorization?.replace(/^Bearer /, "");
 export async function withMcpSignIn(
   servers: Record<string, McpServerSpec>,
   manager: McpOAuthManager,
