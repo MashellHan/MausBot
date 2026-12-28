@@ -1,6 +1,6 @@
 import type { ReportKind } from "./report-mini-app.ts";
 
-const HTML = String.raw`<!DOCTYPE html>
+const HTML = `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -181,7 +181,7 @@ const HTML = String.raw`<!DOCTYPE html>
       function node(tag, className, value) { const result = document.createElement(tag); if (className) result.className = className; if (value !== undefined) result.textContent = String(value); return result; }
       function date(value) {
         if (!value) return word("dateUnavailable");
-        if (/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return String(value);
+        if (/^\\d{4}-\\d{2}-\\d{2}$/.test(String(value))) return String(value);
         const parsed = new Date(value);
         if (Number.isNaN(parsed.getTime())) return word("dateUnavailable");
         return new Intl.DateTimeFormat(document.documentElement.lang || "en", { timeZone: "Asia/Shanghai", year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(parsed) + (document.documentElement.lang.toLowerCase().startsWith("zh") ? "（中国时间）" : " (China time)");

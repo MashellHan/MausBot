@@ -130,14 +130,6 @@ await build({
   banner: NODE_REQUIRE,
 });
 
-// openhongguo 0.3.0 locates its Go WASM runtime relative to index.js.
-const hongguoSdk = join(root, "dist-server", "hongguo-sdk");
-rmSync(hongguoSdk, { recursive: true, force: true });
-mkdirSync(hongguoSdk, { recursive: true });
-for (const name of ["index.js", "package.json", "dist", "LICENSE", "GO_LICENSE", "README.md"]) {
-  cpSync(join(root, "node_modules", "openhongguo", name), join(hongguoSdk, name), { recursive: true });
-}
-
 // External MCP clients launch this as an independent stdio process, so release
 // users need no repository, TypeScript, pnpm or node_modules.
 await build({
@@ -228,6 +220,16 @@ await build({ entryPoints: [piMcpExtSrc], outfile: piMcpExtDest, bundle: true,
   platform: "node", target: "node24", format: "esm", external: ["typebox"], });
 
 makeBundlesAscii(outdir);
+
+// openhongguo 0.3.0 locates its Go WASM runtime relative to index.js. Copied
+// after makeBundlesAscii so the vendored SDK stays untouched while every
+// MausBot server bundle is strictly ASCII.
+const hongguoSdk = join(root, "dist-server", "hongguo-sdk");
+rmSync(hongguoSdk, { recursive: true, force: true });
+mkdirSync(hongguoSdk, { recursive: true });
+for (const name of ["index.js", "package.json", "dist", "LICENSE", "GO_LICENSE", "README.md"]) {
+  cpSync(join(root, "node_modules", "openhongguo", name), join(hongguoSdk, name), { recursive: true });
+}
 
 // Desktop resources live outside app.asar, so its package.json cannot mark
 // these .js bundles as ESM. Do not inherit a user's CommonJS package scope.
