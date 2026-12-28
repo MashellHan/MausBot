@@ -158,7 +158,16 @@ export function createPersonRooms(deps: PersonRoomsDeps) {
     const { lastReadMessageId: _shared, ...rest } = task;
     return { ...rest, unread, ...(readUpTo ? { lastReadMessageId: readUpTo } : {}) } as T;
   }
+  function broadcastRead(person: string, threadId: string, room?: GroupRecord) {
+    if (room) {
+      deps.broadcast({ kind: "group", group: deps.publicGroupState(room) }, { person });
+      return;
+    }
+    const bot = deps.store().botByThread(threadId), frame = bot ? deps.wireBot(bot.id) : null;
+    if (frame) deps.broadcast({ kind: "bot", bot: frame }, { person });
+  }
   return {
+    broadcastRead,
     reads,
     groupForPerson,
     taskForPerson,
@@ -209,8 +218,7 @@ export function createPersonRooms(deps: PersonRoomsDeps) {
         const newest = deps.newestMessageId(threadId);
         if (newest) reads.read(key, person, newest);
       }
-      const bot = deps.store().botByThread(threadId), frame = bot ? deps.wireBot(bot.id) : null;
-      if (frame) deps.broadcast({ kind: "bot", bot: frame }, { person });
+      broadcastRead(person, threadId);
       return true;
     } } : {}),
   };

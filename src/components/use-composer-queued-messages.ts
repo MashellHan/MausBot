@@ -28,6 +28,7 @@ export function useComposerQueuedMessages({
   locked,
   blocking,
   canSteer,
+  steerSupport,
   steerImages,
   groupBusyBotId,
   dispatch,
@@ -44,6 +45,7 @@ export function useComposerQueuedMessages({
   locked: boolean;
   blocking: boolean;
   canSteer: boolean;
+  steerSupport: "yes" | "no" | "unknown";
   steerImages?: boolean;
   groupBusyBotId: string | null | undefined;
   dispatch: (action: Action) => void;
@@ -54,6 +56,7 @@ export function useComposerQueuedMessages({
   );
   const pendingCount = queuedMessages.length;
   const queuedImagesNeedStop = queuedImageNeedsStop(queuedMessages[0]?.text, steerImages, Boolean(group));
+  const sendStops = !group && (steerSupport === "no" || queuedImagesNeedStop);
   const canSteerQueued = composerCanSteerQueuedMessages(
     busy,
     locked,
@@ -78,7 +81,7 @@ export function useComposerQueuedMessages({
       else settle();
     } else if (bot && canSteer && !queuedImagesNeedStop) {
       dispatch({ type: "steerQueued", botId: bot.id, threadId, queueId: queueHeadId, onError: settle, onSettled: settle });
-    } else if (bot) {
+    } else if (bot && sendStops) {
       dispatch({ type: "interrupt", botId: bot.id, threadId, onError: settle });
     } else {
       settle();
@@ -153,6 +156,7 @@ export function useComposerQueuedMessages({
     queuedMessages,
     pendingCount,
     queuedImagesNeedStop,
+    sendStops,
     canSteerQueued,
     roomSteers,
     steering,

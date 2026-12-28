@@ -79,7 +79,7 @@ import { useStackedField, useTallPill } from "./composer-wrap";
 import { ComposerReplyStrip } from "./ReplyQuote";
 import { escapeCancelsReply } from "@/lib/replies";
 import { useThreadRefs } from "./ThreadRefs";
-import { QueuedComposerMessages, doubleEnterSteersQueue } from "./ComposerQueuedMessages";
+import { QueuedComposerMessages, composerSteerSupport, doubleEnterSteersQueue } from "./ComposerQueuedMessages";
 import { useComposerQueuedMessages } from "./use-composer-queued-messages";
 import { handleComposerPaste } from "./composer-paste";
 import { skillAuthoringEnabled, skillReviewEnabled, supportsAgents } from "@/lib/feature-flags";
@@ -146,7 +146,7 @@ export function Composer({
     ? members?.find((member) => member.id === groupBusyBotId)?.modelSelection.instanceId
     : bot?.modelSelection.instanceId;
   const steerCapabilities = state.instances.find((i) => i.instanceId === steerInstanceId)?.capabilities;
-  const canSteer = steerCapabilities?.queueing === true;
+  const steerSupport = composerSteerSupport(state.instances, steerInstanceId), canSteer = steerSupport === "yes";
   const composerTask = profile?.tasks?.find((task) => task.threadId === threadId);
   // Visible branch only: an approval left on an abandoned branch must not block the composer.
   const approvals = pendingApprovals(group ? group.messages : bot ? visibleMessages(bot) : []);
@@ -401,7 +401,7 @@ export function Composer({
   const {
     queuedMessages,
     pendingCount,
-    queuedImagesNeedStop,
+    sendStops,
     canSteerQueued,
     roomSteers,
     steering,
@@ -423,6 +423,7 @@ export function Composer({
     locked,
     blocking,
     canSteer,
+    steerSupport,
     steerImages: steerCapabilities?.steerImages,
     groupBusyBotId,
     dispatch,
@@ -685,8 +686,8 @@ export function Composer({
           items={queuedMessages}
           oneThreadPerBot={state.config?.cloudStarter === true}
           onSeePlans={() => dispatch({ type: "toggleAppSettings", open: true, section: "cloudAccount" })}
-          onSteer={canSteerQueued && (!group || roomSteers) ? steerQueued : undefined}
-          steerInterrupts={!group && (!canSteer || queuedImagesNeedStop)}
+          onSteer={canSteerQueued && (group ? roomSteers : canSteer || sendStops) ? steerQueued : undefined}
+          steerInterrupts={sendStops}
           held={Boolean(group) && busy && !roomSteers}
           steerMode={group ? "next" : "all"}
           steering={steering}
