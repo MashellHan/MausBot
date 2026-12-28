@@ -34,6 +34,7 @@ import type { BotRecord, GroupRecord, Message, Store } from "../store.ts";
 import { answerAsleep, backgroundWhileAsleep } from "../cloud-power.ts";
 import { heldTail } from "../host/snapshot-tail.ts";
 import { TASK_WORKSPACES_DIR } from "../workspace.ts";
+import { compactBotTasks } from "./compact-bot-tasks.ts";
 import { createJobRoutes } from "./jobs.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
@@ -265,27 +266,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
         ...(cursor === undefined ? {} : { cursor }),
         bots: shownBots.map((bot) => {
           const item = shownBot(bot, visible, limit, open.has(bot.id) ? undefined : tail);
-          if (!compact || !Array.isArray(item.tasks)) return item;
-          const filtered = item.tasks.filter(
-            (task) => !task.routineRunId || task.threadId === item.threadId || task.busy === true || task.activity === "working",
-          );
-          if (filtered.length <= 24) {
-            return { ...item, tasks: filtered };
-          }
-          const pinnedOrActive = filtered.filter(
-            (task) =>
-              task.threadId === item.threadId ||
-              task.threadId === item.mainThreadId ||
-              task.pinned === true ||
-              task.busy === true ||
-              task.unread === true,
-          );
-          const keptIds = new Set(pinnedOrActive.map((task) => task.threadId));
-          const recent = filtered
-            .filter((task) => !keptIds.has(task.threadId))
-            .sort((a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0))
-            .slice(0, Math.max(0, 24 - pinnedOrActive.length));
-          return { ...item, tasks: [...pinnedOrActive, ...recent] };
+          return compact ? compactBotTasks(item) : item;
         }),
         botQueuedMessages: visible.everything ? queued : Object.fromEntries(Object.entries(queued).filter(([threadId]) => visible.thread(threadId))),
         sections: visible.sections(store.sections),
@@ -314,7 +295,9 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       if (!bot || !visible.bot(bot.id)) return json(res, 404, { error: NO_SUCH_BOT });
       const limit = pageSize(url.searchParams.get("messages"));
       if (limit === null) return json(res, 400, { error: "messages must be a non-negative whole number" });
-      return json(res, 200, { bot: shownBot(bot, visible, limit) });
+      const compact = url.searchParams.get("compact") === "1";
+      const item = shownBot(bot, visible, limit);
+      return json(res, 200, { bot: compact ? compactBotTasks(item) : item });
     }
 
     m = path.match(/^\/api\/threads\/([\w-]+)\/goals$/);

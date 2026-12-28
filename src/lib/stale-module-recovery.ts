@@ -1,5 +1,7 @@
+import { claimPwaAutoReloadBudget, PWA_RELOAD_BUDGET_MS } from "./pwa-reload-guard";
+
 const STALE_MODULE_RELOAD_KEY = "omb-stale-module-reload-at";
-const STALE_MODULE_RELOAD_COOLDOWN_MS = 60_000;
+const STALE_MODULE_RELOAD_COOLDOWN_MS = PWA_RELOAD_BUDGET_MS;
 let reloadScheduled = false;
 
 const CHUNK_LOAD_ERROR_PATTERNS = [
@@ -54,10 +56,13 @@ function claimStaleModuleReloadCooldown(now: number, explicit: CooldownStorage |
   for (const storage of candidates) {
     try {
       const last = Number(storage.getItem(STALE_MODULE_RELOAD_KEY) ?? 0);
-      if (Number.isFinite(last) && last > 0 && now - last < STALE_MODULE_RELOAD_COOLDOWN_MS) {
+      if (Number.isFinite(last) && last > 0 && now - last >= 0 && now - last < STALE_MODULE_RELOAD_COOLDOWN_MS) {
         return false;
       }
     } catch {}
+  }
+  if (!claimPwaAutoReloadBudget({ source: "stale-module-recovery", now, storage: explicit })) {
+    return false;
   }
   for (const storage of candidates) {
     try {

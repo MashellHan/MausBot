@@ -108,6 +108,7 @@ describe("live events URL", () => {
     expect(liveEventsUrl({ since: "ab12cd34:9" })).toBe("/api/events?since=ab12cd34%3A9&window=1&frames=thread");
     expect(liveEventsUrl({ since: "ab12cd34:9", screens: false })).toBe("/api/events?since=ab12cd34%3A9&screens=off&window=1&frames=thread");
     expect(liveEventsUrl({ screens: true })).toBe("/api/events?window=1&frames=thread");
+    expect(liveEventsUrl({ compact: true })).toBe("/api/events?window=1&frames=thread&compact=1");
   });
 });
 
