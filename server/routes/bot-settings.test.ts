@@ -353,7 +353,7 @@ describe("createBotSettingsRoutes", () => {
   });
 
   describe("POST /api/bots/:id/read", () => {
-    it("marks thread read, broadcasts only when unread/cursor changed, and supports personMarkThread", async () => {
+    it("marks thread read via patchTask without a redundant whole-bot broadcast, and supports personMarkThread", async () => {
       const threadRead = vi.fn();
       const { store, bot, broadcasts, call } = fixture({
         deps: {
@@ -362,20 +362,24 @@ describe("createBotSettingsRoutes", () => {
         },
       });
       store.patchTask(bot.id, bot.threadId, { unread: true });
+      const patchTask = vi.spyOn(store, "patchTask");
 
       const first = await call("POST", `/api/bots/${bot.id}/read`, { body: {} });
       expect(first.response?.status).toBe(200);
       expect(sawThreadMock).toHaveBeenCalledWith(bot.threadId);
       expect(threadRead).toHaveBeenCalledWith(ownerAuth, bot.threadId);
       expect(readThreadNotificationsMock).toHaveBeenCalledTimes(1);
+      expect(patchTask).toHaveBeenCalledTimes(1);
       expect(store.taskByThread(bot.id, bot.threadId)?.unread).toBe(false);
       expect(store.taskByThread(bot.id, bot.threadId)?.lastReadMessageId).toBe("msg-9");
-      expect(broadcasts).toHaveLength(1);
+      // store.patchTask already emits the read thread's frame; route must not broadcast the whole bot again.
+      expect(broadcasts).toHaveLength(0);
 
-      // Calling again with no change does not re-broadcast.
+      // Calling again with no change does not re-patch or broadcast.
       const second = await call("POST", `/api/bots/${bot.id}/read`, { body: {} });
       expect(second.response?.status).toBe(200);
-      expect(broadcasts).toHaveLength(1);
+      expect(patchTask).toHaveBeenCalledTimes(1);
+      expect(broadcasts).toHaveLength(0);
 
       // Shared Team Cloud personMarkThread short-circuits global task patch.
       const personMarkThread = vi.fn(() => true);
