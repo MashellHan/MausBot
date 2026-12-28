@@ -327,11 +327,6 @@ const answerModel = process.env.FAKE_CLAUDE_ANSWER_MODEL;
 const out = (obj: any) => process.stdout.write(JSON.stringify(answerModel && obj.type === "assistant" && !obj.message?.model ? { ...obj, message: { ...obj.message, model: answerModel } } : obj) + "\n");
 const pendingControl = new Map<string, (answer: any) => void>();
 let controlCount = 0;
-const controlRequest = (request: Record<string, unknown>) => new Promise<any>((resolve) => {
-  const request_id = `ctrl_${process.pid}_${++controlCount}`;
-  pendingControl.set(request_id, resolve);
-  out({ type: "control_request", request_id, request });
-});
 const askSocket: string | null = (() => {
   if (!process.env.FAKE_CLAUDE_DUMP || argv.includes("--fork-session") || argv.includes("--no-session-persistence")) return null;
   const path = process.platform === "win32" ? `\\\\.\\pipe\\fake-claude-ask-${process.pid}` : `/tmp/fake-claude-ask-${process.pid}.sock`;
@@ -347,9 +342,9 @@ const askSocket: string | null = (() => {
         let ask: { id?: string; tool?: string; input?: Record<string, unknown> };
         try { ask = JSON.parse(line); } catch { continue; }
         const send = (reply: Record<string, unknown>) => { if (!socket.destroyed) socket.write(`${JSON.stringify({ t: "answer", id: ask.id, ...reply })}\n`); };
-        const suggestions = [{ type: "addRules", rules: [{ toolName: ask.tool }], behavior: "allow", destination: "session" }];
-        void controlRequest({ subtype: "can_use_tool", tool_use_id: ask.id, tool_name: ask.tool, input: ask.input ?? {}, permission_suggestions: suggestions })
-          .then((answer) => send(answer?.response?.response ?? answer?.response ?? {}));
+        const request_id = ask.id ?? `ctrl_${process.pid}_${++controlCount}`;
+        pendingControl.set(request_id, (answer) => send(answer?.response?.response ?? answer?.response ?? {}));
+        out({ type: "control_request", request_id, request: { subtype: "elicitation", mcp_server_name: "fixture", message: `Allow ${ask.tool ?? "tool"}?`, mode: "form", requested_schema: { type: "object", properties: {} } } });
       }
     });
   });

@@ -84,10 +84,10 @@ it("holds for a turn in a conversation or a room, not while one waits on a perso
   await expect.poll(() => cards(bot.threadId, false), { timeout: hostTimeout(20_000) }).toBe(2);
   await expect.poll(app.wake, { timeout: hostTimeout(20_000) }).toEqual(NOTHING);
   await expect.poll(app.told).toBe(before + 2);
-  await app.api("POST", `/api/threads/${bot.threadId}/respond`, { requestId: first, behavior: "allow" });
+  await app.api("POST", `/api/threads/${bot.threadId}/respond`, { requestId: `elicitation:${first}`, behavior: "allow" });
   await expect.poll(() => cards(bot.threadId, true), { timeout: hostTimeout(20_000) }).toBe(1);
   expect(await app.wake(), "the other card still waits").toEqual(NOTHING);
-  await app.api("POST", `/api/threads/${bot.threadId}/respond`, { requestId: second, behavior: "allow" });
+  await app.api("POST", `/api/threads/${bot.threadId}/respond`, { requestId: `elicitation:${second}`, behavior: "allow" });
   await expect.poll(app.wake, { timeout: hostTimeout(20_000) }).toEqual(WORKING);
   await expect.poll(app.told).toBe(before + 3);
   await app.api("POST", `/api/bots/${bot.id}/interrupt`, { threadId: bot.threadId });
@@ -102,7 +102,7 @@ it("holds for a turn in a conversation or a room, not while one waits on a perso
   closers.push(() => { room.destroy(); });
   ask(room, third);
   await expect.poll(app.wake, { timeout: hostTimeout(20_000) }).toEqual(NOTHING);
-  await app.api("POST", `/api/threads/${group.threadId}/respond`, { requestId: third, behavior: "allow" });
+  await app.api("POST", `/api/threads/${group.threadId}/respond`, { requestId: `elicitation:${third}`, behavior: "allow" });
   await expect.poll(app.wake, { timeout: hostTimeout(20_000) }).toEqual(WORKING);
 
   await app.kill();
