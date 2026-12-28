@@ -4075,6 +4075,7 @@
   "computer.agentTeam.config.teamRules": "Team rules",
   "computer.agentTeam.config.teamSource": "Verified Herdr team playbook.md",
   "computer.agentTeam.config.title": "Configuration",
+  "computer.agentTeam.config.tooLarge": "The referenced file is too large to display.",
   "computer.agentTeam.config.unavailable": "This configuration is unavailable.",
   "computer.agentTeam.config.unverified": "This source could not be verified.",
   "computer.agentTeam.context": "Context",
