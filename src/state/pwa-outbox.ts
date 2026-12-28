@@ -93,19 +93,14 @@ export function createOutboxManager(initialDeps: OutboxRuntimeDeps = {}) {
       if (record.status === "failed") failedCount += 1;
       else if (record.status === "queued") queuedCount += 1;
       else if (record.status === "sending") sendingCount += 1;
-      else if (record.status === "resending") {
-        sendingCount += 1;
-        resendingCount += 1;
-      } else if (record.status === "rejected") rejectedCount += 1;
+      else if (record.status === "resending") { sendingCount += 1; resendingCount += 1; }
+      else if (record.status === "rejected") rejectedCount += 1;
     }
     const priorSessionCount = priorRecords.size;
     if (
-      summaryCache.failedCount !== failedCount ||
-      summaryCache.queuedCount !== queuedCount ||
-      summaryCache.sendingCount !== sendingCount ||
-      summaryCache.resendingCount !== resendingCount ||
-      summaryCache.rejectedCount !== rejectedCount ||
-      summaryCache.priorSessionCount !== priorSessionCount
+      summaryCache.failedCount !== failedCount || summaryCache.queuedCount !== queuedCount ||
+      summaryCache.sendingCount !== sendingCount || summaryCache.resendingCount !== resendingCount ||
+      summaryCache.rejectedCount !== rejectedCount || summaryCache.priorSessionCount !== priorSessionCount
     ) {
       summaryCache = { failedCount, queuedCount, sendingCount, resendingCount, rejectedCount, priorSessionCount };
     }
