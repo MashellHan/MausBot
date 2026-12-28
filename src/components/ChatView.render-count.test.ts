@@ -18,7 +18,13 @@ vi.mock("@/lib/drafts", async (importOriginal) => {
 });
 vi.mock("./SidebarBotActivity", async (importOriginal) => {
   const original = await importOriginal<typeof import("./SidebarBotActivity")>();
-  return { ...original, sidebarBotActivityTasks: (...args: Parameters<typeof original.sidebarBotActivityTasks>) => { renders.header++; return original.sidebarBotActivityTasks(...args); } };
+  return {
+    ...original,
+    botElsewhereActivityTasks: (...args: Parameters<typeof original.botElsewhereActivityTasks>) => {
+      renders.header++;
+      return original.botElsewhereActivityTasks(...args);
+    },
+  };
 });
 vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   ...await importOriginal<typeof import("./DesktopCapabilities")>(),
