@@ -143,6 +143,7 @@ interface Job {
   push: PhonePushNotification;
   routine?: true;
   collapseId?: string;
+  preview?: string;
   queuedAt: number;
   notBefore: number;
   attempts: number;
@@ -166,7 +167,8 @@ function pushableOf(value: unknown): PushableNotification | null {
   return { kind, botId, botName, threadId, ...(typeof groupId === "string" ? { groupId } : {}), ...(routine === true ? { routine: true } : {}), ...(typeof pushLine === "string" ? { pushLine } : {}) };
 }
 
-function silenced(device: StoredDevice, job: { push: { botId: string }; routine?: true }): boolean {
+function silenced(device: StoredDevice, job: Pick<Job, "push" | "routine">): boolean {
+  if (!device.kinds.some(kind => kind === job.push.kind)) return true;
   return Boolean(device.mutedBots?.includes(job.push.botId) || (job.routine && device.routineReports === false));
 }
 
@@ -370,14 +372,19 @@ export class PhonePush {
       const push = phonePushNotification(notification, this.options.room(notification));
       if (!push) return;
       const collapseId = phonePushCollapseId(push.threadId, frame.seq);
+      // A sequence restarts with the process. A reply uses its unique notification log id
+      // so a delayed alert can never fetch a later message from the same thread.
+      const id = (frame.notification as { id?: unknown }).id;
+      const reply = push.kind === "done" && !notification.routine && !notification.pushLine
+        && typeof id === "string" && z.uuidv4().safeParse(id).success ? id : undefined;
       const routine = push.kind === "done" && notification.routine ? { routine: true as const } : {};
       const now = this.now();
       for (const device of this.devices) {
-        if (!device.kinds.includes(notification.kind) || silenced(device, { push, ...routine }) || (this.phonePausedUntil.get(device.key) ?? 0) > now || this.options.live(device.key) || !reaches(device.key)) continue;
+        if (silenced(device, { push, ...routine }) || (this.phonePausedUntil.get(device.key) ?? 0) > now || this.options.live(device.key) || !reaches(device.key)) continue;
         const slot = `${device.key}|${push.kind}|${push.threadId}`;
         const waiting = this.outbox.get(slot);
         if (!waiting && now - (this.lastBySlot.get(slot) ?? -Infinity) < PUSH_COALESCE_MS) continue;
-        this.outbox.set(slot, { key: device.key, slot, push, ...routine, ...(collapseId ? { collapseId } : {}), queuedAt: now, notBefore: waiting?.notBefore ?? now, attempts: waiting?.attempts ?? 0 });
+        this.outbox.set(slot, { key: device.key, slot, push, preview: reply, ...routine, ...(collapseId ? { collapseId } : {}), queuedAt: now, notBefore: waiting?.notBefore ?? now, attempts: waiting?.attempts ?? 0 });
       }
       this.kick();
     } catch (error) {
@@ -437,6 +444,19 @@ export class PhonePush {
     }
   }
 
+  private sendNotification(device: StoredDevice, job: Job) {
+    const body = {
+      v: PHONE_PUSH_WIRE_VERSION,
+      token: device.token,
+      ...(device.pairing ? { pairing: device.pairing } : {}),
+      ...(job.collapseId ? { collapseId: job.collapseId } : {}),
+      ...(device.botChannels?.includes(job.push.botId) && this.viaInstallation() ? { botChannel: true } : {}),
+      notification: job.push,
+    };
+    const preview = device.platform === "apns" && device.pairing ? job.preview : undefined;
+    return this.relay(PHONE_PUSH_RELAY_PATHS.send, body, preview);
+  }
+
   private async attempt(job: Job, now: number): Promise<PushOutcome> {
     const device = this.devices.find((candidate) => candidate.key === job.key);
     if (!device || !this.options.enabled()) return "gone";
@@ -447,23 +467,17 @@ export class PhonePush {
     if (this.options.live(job.key)) return "live";
     // Near the hour's cap a finished reply gives way, so the asks still get through.
     if (!this.roomFor(job.key, job.push.kind === "done" ? "other" : "ask", now)) return "dropped";
-    const body = {
-      v: PHONE_PUSH_WIRE_VERSION,
-      token: device.token,
-      ...(device.pairing ? { pairing: device.pairing } : {}),
-      ...(job.collapseId ? { collapseId: job.collapseId } : {}),
-      ...(device.botChannels?.includes(job.push.botId) ? { botChannel: true } : {}),
-      notification: job.push,
-    };
-    let answer = await this.relay(PHONE_PUSH_RELAY_PATHS.send, body);
+    let answer = await this.sendNotification(device, job);
     if (answer?.status === 404 && answer.code === PUSH_RELAY_ERRORS.unknownDevice) {
       const registered = await this.relay(PHONE_PUSH_RELAY_PATHS.register, this.registerBody(device));
       if (registered && registered.status < 300) {
         // The phone may have gone, or switched this alert off, while it registered again.
         const current = this.devices.find((candidate) => candidate.key === job.key);
-        if (!current) return "gone";
+        if (!current || !this.options.enabled()) return "gone";
         if (silenced(current, job)) return "dropped";
-        answer = await this.relay(PHONE_PUSH_RELAY_PATHS.send, body);
+        if (this.options.live(job.key)) return "live";
+        if (current.token !== device.token) return "retry";
+        answer = await this.sendNotification(current, job);
       }
     }
     if (!answer) return "retry";
@@ -474,7 +488,8 @@ export class PhonePush {
       return "sent";
     }
     if (answer.status === 410 || answer.code === PUSH_RELAY_ERRORS.unregistered) {
-      this.devices = this.devices.filter((candidate) => candidate.token !== device.token);
+      const token = device.token;
+      this.devices = this.devices.filter((candidate) => candidate.token !== token);
       this.persist();
       return "gone";
     }
@@ -495,13 +510,17 @@ export class PhonePush {
 
   /** One POST to the relay; null when it could not be reached. The credential travels only in the Authorization header,
    * to the control plane's own origin, and is never logged. */
-  private async relay(path: string, body: unknown): Promise<RelayAnswer | null> {
+  private async relay(path: string, body: unknown, preview?: string): Promise<RelayAnswer | null> {
     const access = this.options.access();
     if (!access) return null;
     try {
       const response = await this.fetchImpl(`${access.controlPlane}${path}`, {
         method: "POST",
-        headers: { authorization: `Bearer ${access.credential}`, "content-type": "application/json" },
+        headers: {
+          authorization: `Bearer ${access.credential}`,
+          "content-type": "application/json",
+          ...(preview ? { "x-omb-reply-preview": preview } : {}),
+        },
         body: JSON.stringify(body),
         redirect: "error",
         signal: AbortSignal.timeout(RELAY_TIMEOUT_MS),
