@@ -29,6 +29,7 @@ export function DeferredMiniAppsHost({ enabled, children }: { enabled: boolean; 
   );
 }
 export const LazyPlacesRail = lazyScreen("PlacesRail", async () => (await import("./PlacesRail")).PlacesRail);
+export const LazyRailFootRelay = lazyScreen("RailFootRelay", async () => (await import("./RailFoot")).RailFootRelay);
 export const LazyNewLocalFromMenu = lazyScreen("NewLocalFromMenu", async () => (await import("./PlaceAddSheet")).NewLocalFromMenu);
 export const LazyConversationShareDialogs = lazyScreen("ConversationShareDialogs", async () => (await import("./conversation-share/ConversationShareDialogs")).ConversationShareDialogs);
 export const LazyForkPanel = lazyScreen("ForkPanel", async () => (await import("./ForkPanel")).ForkPanel);
