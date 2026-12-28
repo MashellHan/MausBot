@@ -890,7 +890,7 @@ export function attachmentExists(name: string): boolean {
 }
 
 function attachmentPath(name: string): string | null {
-  if (!/^[A-Za-z0-9-]+\.(png|jpg|jpeg|gif|webp|mp3|wav)$/.test(name)) return null;
+  if (!/^[A-Za-z0-9-]+\.(png|jpg|jpeg|gif|webp|mp3|wav|mp4|m4v|webm|mov)$/.test(name)) return null;
   const path = join(ATTACHMENTS_DIR, name);
   return extname(path) === ".jpeg" ? null : path;
 }
@@ -964,6 +964,14 @@ function mimeForExt(ext: string): string {
       return "audio/mpeg";
     case ".wav":
       return "audio/wav";
+    case ".mp4":
+      return "video/mp4";
+    case ".m4v":
+      return "video/x-m4v";
+    case ".webm":
+      return "video/webm";
+    case ".mov":
+      return "video/quicktime";
     default:
       return "application/octet-stream";
   }
@@ -976,7 +984,7 @@ export type AudioRange =
   | { kind: "range"; start: number; end: number };
 
 /** Honours only `a-b`, `a-` and `-n`; anything else gets the whole file, always a correct answer to a GET. */
-export function parseAudioRange(header: string | undefined, size: number): AudioRange {
+export function parseByteRange(header: string | undefined, size: number): AudioRange {
   const raw = header?.trim();
   if (!raw) return { kind: "none" };
   const m = raw.match(/^bytes=(\d*)-(\d*)$/);
@@ -997,3 +1005,5 @@ export function parseAudioRange(header: string | undefined, size: number): Audio
   if (end < start) return { kind: "none" };
   return { kind: "range", start, end: Math.min(end, size - 1) };
 }
+
+export const parseAudioRange = parseByteRange;

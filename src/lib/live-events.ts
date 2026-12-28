@@ -3,7 +3,7 @@ import { isDirectWebBrowser, websocketEvents } from "./websocket-events";
 import type { ServerFrame } from "../../shared/wire";
 import { cloudAsleep, markCloudAsleep, markCloudResumed, onCloudPower, sleepingFrame } from "./cloud-power";
 import { peerProxyBase } from "./active-peer";
-import { isJsonResponse, isRemotePwaMode, remoteFetch, remoteUrl } from "./pwa-config";
+import { isJsonResponse, isRemotePwaMode, notifyPwaMediaReconnect, remoteFetch, remoteUrl } from "./pwa-config";
 import { recordBotTextMessage, recordRuntimeEvent } from "./voice-latency-probe";
 import { forgetTurnLive, noteTurnEvent } from "@/state/turn-status";
 import { forgetLiveReplies, noteLiveReplyEvent, noteLiveReplyMessage } from "@/state/live-reply";
@@ -525,6 +525,7 @@ export function openLiveEvents(
       if (stopped || source !== current || sourceIsSocket) return;
       lastHeardAt = platform.now();
       livePhaseNow = "open";
+      notifyPwaMediaReconnect();
       handlers.onOpen?.();
     };
     current.onerror = () => connectionLost(current);

@@ -375,17 +375,47 @@ export function AttachmentThumbnail({
   const [outsideWorkspace, setOutsideWorkspace] = useState(false);
   const [ratio, setRatio] = useState<number | null>(null);
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
-  const remoteImage = useRemoteMediaUrl(image.src, attempt);
+  const containerRef = useRef<HTMLSpanElement>(null);
+  const [inViewport, setInViewport] = useState(
+    () => eager || typeof IntersectionObserver === "undefined",
+  );
+
+  useEffect(() => {
+    if (eager || inViewport) return;
+    const element = containerRef.current;
+    if (!element || typeof IntersectionObserver === "undefined") {
+      setInViewport(true);
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) return;
+      setInViewport(true);
+      observer.disconnect();
+    }, { rootMargin: "300px" });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [eager, inViewport]);
+
+  const remoteImage = useRemoteMediaUrl(image.src, attempt, {
+    enabled: eager || inViewport,
+    kind: "image",
+    priority: eager ? "high" : "normal",
+    autoRecover: !outsideWorkspace,
+  });
   const sized: CSSProperties | undefined = ratio ? { aspectRatio: String(ratio), ...(size ? { "--image-w": `${size.width}px`, "--image-h": `${size.height}px` } : {}) } : undefined;
 
   useEffect(() => {
-    if (!remoteImage.failed) return;
-    setState("failed");
-    if (explainRefusal) void messageImageOutsideWorkspace(image.src).then(setOutsideWorkspace);
-  }, [remoteImage.failed, explainRefusal, image.src]);
+    if (remoteImage.failed) {
+      setState("failed");
+      if (explainRefusal) void messageImageOutsideWorkspace(image.src).then(setOutsideWorkspace);
+    } else if (remoteImage.loading && state === "failed") {
+      setState("loading");
+    }
+  }, [remoteImage.failed, remoteImage.loading, explainRefusal, image.src, state]);
 
   return (
     <span
+      ref={containerRef}
       style={sized}
       className={cn("group/image relative block aspect-[4/3] min-w-0 overflow-hidden rounded-xl border border-hairline/40 bg-inset", className)}
     >
@@ -456,6 +486,10 @@ export function AttachmentThumbnail({
               setState("ready");
             }}
             onError={() => {
+              if (remoteImage.url?.startsWith("blob:") && remoteImage.recoverBrokenBlob()) {
+                setState("loading");
+                return;
+              }
               setState("failed");
               if (explainRefusal) void messageImageOutsideWorkspace(image.src).then(setOutsideWorkspace);
             }}
