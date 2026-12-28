@@ -127467,7 +127467,10 @@
       "botOverview.model.ownThread": "c46dada5eb7e20e86411f3cc6c3565ee683dbd0178cd4fa909ed9e5772eafd2e",
       "botOverview.model.inheritsBot": "03e27f6a84fd1299b59ce959869af7bfbba782d4dfff56b6d9dcad157ea0b5ea",
       "chat.workers.cancelled": "d353a99eb4556847ceeb3c306ac886cf6b4fa13043eb1864b9aeb0607fd5f2cc",
-      "chat.workers.elapsed": "e838846a72722bf68ed8aaed9eb979bd6a2eb7286728579fe3487ff663d4ef61"
+      "chat.workers.elapsed": "e838846a72722bf68ed8aaed9eb979bd6a2eb7286728579fe3487ff663d4ef61",
+      "chat.workers.elsewhereCount": "389ea09b663855eaeeb60b80d27cfb99c1babb57ab04bb1786e26cc6587d122c",
+      "chat.workers.elsewhereOne": "fa74a864cacd847332e43d084fa6a61715d37060bd8cba896ebaa85a1bf06c01",
+      "chat.workers.waitingOnTarget": "b7e6da340e6ea603dd242ec06844c9a91047ebd8ea6c975f1082c2ac58cea85e"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -140334,7 +140337,10 @@
       "botOverview.model.ownThread": "c46dada5eb7e20e86411f3cc6c3565ee683dbd0178cd4fa909ed9e5772eafd2e",
       "botOverview.model.inheritsBot": "03e27f6a84fd1299b59ce959869af7bfbba782d4dfff56b6d9dcad157ea0b5ea",
       "chat.workers.cancelled": "d353a99eb4556847ceeb3c306ac886cf6b4fa13043eb1864b9aeb0607fd5f2cc",
-      "chat.workers.elapsed": "e838846a72722bf68ed8aaed9eb979bd6a2eb7286728579fe3487ff663d4ef61"
+      "chat.workers.elapsed": "e838846a72722bf68ed8aaed9eb979bd6a2eb7286728579fe3487ff663d4ef61",
+      "chat.workers.elsewhereCount": "389ea09b663855eaeeb60b80d27cfb99c1babb57ab04bb1786e26cc6587d122c",
+      "chat.workers.elsewhereOne": "fa74a864cacd847332e43d084fa6a61715d37060bd8cba896ebaa85a1bf06c01",
+      "chat.workers.waitingOnTarget": "b7e6da340e6ea603dd242ec06844c9a91047ebd8ea6c975f1082c2ac58cea85e"
     }
   }
 }
