@@ -128,7 +128,7 @@ export function olderThanHeld(state: AppState, action: Action): boolean {
 }
 /** A short tail is filled up to one page, the page a snapshot sends for the open conversation: with more rows held, a
  * reconnect that reads a new snapshot would drop the oldest ones and move the reader. */
-const olderPageSize = (owner: HeldOwner) => {
+export const olderPageSize = (owner: Pick<HeldOwner, "messages" | "hasMore">) => {
   const pageLimit = activeMessagePageSize();
   return shortHeld(owner) ? pageLimit - owner.messages.length : pageLimit;
 };
