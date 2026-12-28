@@ -176,7 +176,7 @@ function skillStateDir(botId: string): string {
   return join(DATA_DIR, "skill-state", botId);
 }
 
-function manifestPath(botId: string): string {
+export function manifestPath(botId: string): string {
   return join(skillStateDir(botId), "skills.json");
 }
 
