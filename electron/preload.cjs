@@ -104,6 +104,10 @@ function hearRailLook(cb) {
   if (railLook) cb(railLook);
   return () => ipcRenderer.removeListener("rail:look", handler);
 }
+// Likewise the page beside's news dot, for the rail's foot: null until that page says (main, electron/chrome-rail.mjs).
+const railNews = (unread) => (typeof unread === "boolean" ? unread : null);
+let railUnread = null;
+if (isLocalPage) ipcRenderer.on("rail:unread", (_event, unread) => { railUnread = railNews(unread); });
 // Where the rail's places sit as tabs in the top bar of the page beside, in the window's points: null at its left edge.
 const tabsRoomOf = (room) => (room && typeof room === "object" ? { x: Number(room.x), width: Number(room.width), height: Number(room.height) } : null);
 let railTabs = null;
@@ -154,6 +158,7 @@ ipcRenderer.on("rail:check-paint", (_event, ticket) => {
     observer.observe(root, { childList: true });
   } else ready();
 });
+const RAIL_ACTIONS = new Set(["team-map", "plan", "announcements", "shortcuts", "about", "usage"]);
 const railState = (state) => ({ available: state?.available === true, hidden: state?.hidden === true });
 ipcRenderer.on("rail:beside", (_event, width, framed) => {
   railBeside = Math.max(0, Math.min(200, Number(width) || 0));
@@ -330,8 +335,23 @@ const bridge = {
     openComputer: (page) => navigator.userActivation?.isActive === true
       ? ipcRenderer.invoke("rail:open-computer", typeof page === "string" && /^[a-z-]{1,32}$/.test(page) ? page : "")
       : Promise.reject(new Error("Choose Switch to This computer.")),
+    onAct: (cb) => {
+      const handler = (_event, action) => { if (RAIL_ACTIONS.has(action)) cb(action); };
+      ipcRenderer.on("rail:act", handler);
+      return () => ipcRenderer.removeListener("rail:act", handler);
+    },
+    setUnread: (unread) => ipcRenderer.invoke("rail:unread", unread === true),
     showLook: (look) => ipcRenderer.send("rail:look", look),
     ...(isLocalPage ? {
+      act: (action) => navigator.userActivation?.isActive === true && RAIL_ACTIONS.has(action)
+        ? ipcRenderer.invoke("rail:act", action) : Promise.reject(new Error("Choose what to open.")),
+      onUnread: (cb) => {
+        const handler = (_event, unread) => cb(railNews(unread));
+        ipcRenderer.on("rail:unread", handler);
+        // The foot loads after the rail's page, and main may have told it already.
+        if (railUnread !== null) cb(railUnread);
+        return () => ipcRenderer.removeListener("rail:unread", handler);
+      },
       expand: (on) => ipcRenderer.invoke("rail:expand", on === true),
       onTabs: (cb) => {
         const handler = (_event, room) => cb(tabsRoomOf(room));

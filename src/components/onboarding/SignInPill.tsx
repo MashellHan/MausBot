@@ -47,7 +47,10 @@ export function useSignInPill(instance: InstanceInfo | undefined) {
   const provider = deviceSignInProvider(instance?.driverKind ?? "");
   const base = `/api/instances/${encodeURIComponent(id)}`;
   const live = useRef(true);
-  useEffect(() => () => { live.current = false; }, []);
+  useEffect(() => {
+    live.current = true;
+    return () => { live.current = false; };
+  }, []);
 
   const done = useCallback(async () => {
     engineSignedIn(method === "paste-code" ? "claude" : provider,

@@ -12,6 +12,8 @@ export declare function readTabsRoom(value: unknown, zoom?: number): TabsRoom | 
 export declare const TABS_ROOM_MIN_WIDTH: number;
 /** Whether a page's room for the tabs is squeezed to nothing: its bar before it heard there are several places. */
 export declare function collapsedTabsRoom(value: unknown, zoom?: number): boolean;
+export type RailAction = "team-map" | "plan" | "announcements" | "shortcuts" | "about" | "usage";
+export declare const RAIL_ACTIONS: readonly RailAction[];
 /** What the page beside the window's rail knows of it: whether this window has one (two places or more) and whether the
  * person hid it. Never the places on it. */
 export interface ChromeRailState { available: boolean; hidden: boolean }
@@ -48,6 +50,15 @@ export interface ChromeRailBridge {
   openComputer?(page?: string): Promise<void>;
   /** Whether the page beside the rail draws the window's frame, as main hears it. */
   onFramed?(callback: (framed: boolean) => void): () => void;
+  /** The rail's own page, from the person's click on its foot: the page beside it opens that. */
+  act?(action: RailAction): Promise<void>;
+  /** The page beside the rail: what the rail's foot asked it to open. */
+  onAct?(callback: (action: RailAction) => void): () => void;
+  /** The page beside the rail: whether it has announcements new to the person, for the rail's dot. */
+  setUnread?(unread: boolean): Promise<void>;
+  /** The rail's own page: whether the page beside it has announcements new to the person; null while that page hasn't
+   * said (it can't open what the foot asks for yet, or ever, on an older Cloud). */
+  onUnread?(callback: (unread: boolean | null) => void): () => void;
 }
 export interface ChromeRail {
   recent(origin: string): boolean;
