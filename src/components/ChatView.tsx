@@ -131,6 +131,7 @@ import { useCanWriteIn, useSpeakerViewer } from "@/lib/cloud-guest";
 import { useMayAct, useSharedRun } from "./SharedQueueLine";
 import { latestFailure, latestReply, type TranscriptSnapshot } from "@/lib/transcript-announcer"; import { transcriptRowKeys } from "@/lib/transcript-row-keys";
 import { pendingApprovals } from "./PendingApproval";
+import { OneHandedApprovalBar, isOneHandedApprovalEligible } from "./OneHandedApprovalBar";
 import { TranscriptAnnouncer } from "./TranscriptAnnouncer";
 import { isBlockingWait } from "@/lib/blocking-wait";
 import { JumpToLatestButton } from "./JumpToLatestButton";
@@ -583,6 +584,11 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
   });
 
   const waitingTarget = useMemo(() => activeWaitingTarget(messages, { busy: Boolean(bot.busy) }), [messages, bot.busy]);
+  const openApprovals = useMemo(() => pendingApprovals(messages), [messages]);
+  const oneHandedApproval = (phone || remotePwa) && canWrite !== false && isOneHandedApprovalEligible(openApprovals[0])
+    ? openApprovals[0]
+    : null;
+  const suppressWaitingJump = Boolean(oneHandedApproval && waitingTarget?.messageId === oneHandedApproval.message.id);
   const waitingTargetDrawn = Boolean(waitingTarget && windowedMessages.some((message) => message.id === waitingTarget.messageId));
   const waitingFallback = isBlockingWait(bot) && !waitingTarget && bot.hasMore === true;
   const jumpToWaiting = useCallback(() => {
@@ -981,7 +987,19 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
           <JumpToLatestButton onClick={jumpToLatest} className="pointer-events-auto bottom-2" />
         </div>
       )}
-      <WaitingJumpBar target={waitingTarget} fallbackWaiting={waitingFallback} drawn={waitingTargetDrawn} scrollRef={scrollRef} transcriptRef={transcriptRef} onJump={jumpToWaiting} />
+      {!suppressWaitingJump && (
+        <WaitingJumpBar target={waitingTarget} fallbackWaiting={waitingFallback} drawn={waitingTargetDrawn} scrollRef={scrollRef} transcriptRef={transcriptRef} onJump={jumpToWaiting} />
+      )}
+      {oneHandedApproval && (
+        <OneHandedApprovalBar
+          key={`one-hand:${oneHandedApproval.requestId}`}
+          pending={oneHandedApproval}
+          count={openApprovals.length}
+          threadId={bot.threadId}
+          bot={profile}
+          onJumpToCard={() => dispatch({ type: "focusMessage", threadId: bot.threadId, messageId: oneHandedApproval.message.id })}
+        />
+      )}
       <ActiveWorkersStrip key={`workers:${bot.threadId}`} botId={bot.id} threadId={bot.threadId} canStop={canWrite !== false} />
       <LiveCallBar bot={bot} /><CallOverlay bot={bot} />
       {canWrite === false ? (
