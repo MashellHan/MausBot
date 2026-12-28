@@ -408,10 +408,10 @@ export function AttachmentThumbnail({
     if (remoteImage.failed) {
       setState("failed");
       if (explainRefusal) void messageImageOutsideWorkspace(image.src).then(setOutsideWorkspace);
-    } else if (remoteImage.loading && state === "failed") {
-      setState("loading");
+    } else if (remoteImage.loading) {
+      setState((prev) => (prev === "failed" ? "loading" : prev));
     }
-  }, [remoteImage.failed, remoteImage.loading, explainRefusal, image.src, state]);
+  }, [remoteImage.failed, remoteImage.loading, explainRefusal, image.src]);
 
   return (
     <span

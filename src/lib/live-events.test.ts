@@ -16,6 +16,7 @@ import {
   type LiveEventsPlatform,
 } from "./live-events";
 import { cloudAsleep, markCloudAwake, resetCloudPowerForTests } from "./cloud-power";
+import { subscribePwaMediaReconnect } from "./pwa-media";
 import { liveReplies, noteLiveReplyEvent, resetLiveReplies } from "@/state/live-reply";
 import { noteTurnEvent, resetTurnLive, turnLive } from "@/state/turn-status";
 
@@ -1325,6 +1326,22 @@ describe("the WebSocket feed", () => {
     expect(h.sockets).toHaveLength(4);
     expect(h.sources).toHaveLength(1);
     stop();
+  });
+
+  it("notifies PWA media reconnect listeners when a WebSocket receives hello", () => {
+    const h = socketHarness();
+    const win = new EventTarget();
+    vi.stubGlobal("window", win);
+    const onMediaReconnect = vi.fn();
+    const unsub = subscribePwaMediaReconnect(onMediaReconnect);
+    const stop = openLiveEvents({ onFrame: vi.fn(), onSnapshotRequired: async () => true }, h.platform);
+    try {
+      h.sockets[0]!.message({ kind: "hello", cursor: "epoch:1", resumed: true });
+      expect(onMediaReconnect).toHaveBeenCalledTimes(1);
+    } finally {
+      stop();
+      unsub();
+    }
   });
 
 });

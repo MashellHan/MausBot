@@ -553,6 +553,7 @@ export function openLiveEvents(
           clearTimeout(helloTimer);
           helloTimer = undefined;
           livePhaseNow = "open";
+          notifyPwaMediaReconnect();
           handlers.onOpen?.();
         }
         // Replay frames follow `resumed:true`: advancing to hello's cursor now could skip one if the socket dies mid-replay.

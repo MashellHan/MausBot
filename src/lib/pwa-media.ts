@@ -517,7 +517,12 @@ export function resolveRemoteMediaUrl(
         const retryable = err instanceof RemoteMediaError ? err.retryable : false;
         if (!retryable || attempt >= maxRetries) throw err;
         const retryAfter = (err as { retryAfterMs?: number | null }).retryAfterMs;
-        const delayMs = retryAfter != null ? retryAfter : (retryDelays[attempt] ?? RETRY_BASE_DELAYS_MS[RETRY_BASE_DELAYS_MS.length - 1]);
+        const baseDelay = retryDelays[attempt] ?? RETRY_BASE_DELAYS_MS[RETRY_BASE_DELAYS_MS.length - 1];
+        const delayMs = retryAfter != null
+          ? retryAfter
+          : options.retryDelaysMs
+            ? baseDelay
+            : Math.round(baseDelay * (0.85 + Math.random() * 0.3));
         await waitWithAbort(delayMs, flightController.signal);
       }
     }
