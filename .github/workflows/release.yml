@@ -213,8 +213,10 @@ jobs:
             codesign --verify --strict "$bin"
             app_team=$(codesign -dv --verbose=4 "$app" 2>&1 | sed -n 's/^TeamIdentifier=//p')
             bin_team=$(codesign -dv --verbose=4 "$bin" 2>&1 | sed -n 's/^TeamIdentifier=//p')
-            test -n "$app_team" && test "$bin_team" = "$app_team" || {
-              echo "::error::cloudflared is not signed by the app's Developer ID team in $app"; exit 1; }
+            if [ -z "$app_team" ] || [ "$bin_team" != "$app_team" ]; then
+              echo "::error::cloudflared is not signed by the app's Developer ID team in $app"
+              exit 1
+            fi
             for browser_bin in "$app/Contents/Resources/browser-engine/agent-browser" "$app/Contents/Resources/browser-engine/chrome/"*/chrome-headless-shell; do
               test -x "$browser_bin"
               codesign --verify --strict "$browser_bin"

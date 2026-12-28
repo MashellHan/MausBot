@@ -1,0 +1,353 @@
+# Temporary OSV-Scanner policy baseline for MausBot.
+# Every entry carries an explicit effectiveUntil review date and reason.
+# PR 2 upgrades runtime/production dependencies and removes resolved advisories.
+
+[[IgnoredVulns]]
+id = "GHSA-27p8-2357-5qqv"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (@xmldom/xmldom@0.8.13; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-2883-xcg3-v3hh"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (js-yaml@4.3.1; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-2gqq-gqf2-x968"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (undici@7.29.0; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-2jfj-6hjv-fm6j"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (undici@7.29.0; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-2m3w-6mh6-8j3w"
+effectiveUntil = 2027-01-11
+reason = "Tracked for immediate T151 PR 2 production dependency upgrade (papaparse@5.7.0)."
+
+[[IgnoredVulns]]
+id = "GHSA-2m5v-pch6-74hx"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (undici@7.29.0; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-37g9-w4hg-h9qr"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (ws@8.21.0; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-3wwx-pv8p-q78v"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (undici@7.29.0; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-3xpg-4rpp-hhhm"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (undici@7.29.0; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-42h4-gpjh-8xhf"
+effectiveUntil = 2027-01-11
+reason = "Tracked for immediate T151 PR 2 production dependency upgrade (domutils@3.2.2)."
+
+[[IgnoredVulns]]
+id = "GHSA-4qv8-2p9j-2685"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (undici@7.29.0; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-4w3w-2rp5-g8jm"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (@xmldom/xmldom@0.8.13; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-4w7w-5xrc-9h26"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (undici@7.29.0; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-55wc-3pg8-jfw6"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (undici@7.29.0; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-587h-7wmj-h5pm"
+effectiveUntil = 2027-01-11
+reason = "Tracked for immediate T151 PR 2 production dependency upgrade (vite@7.3.6)."
+
+[[IgnoredVulns]]
+id = "GHSA-5pwf-qwq7-cwxj"
+effectiveUntil = 2027-01-11
+reason = "Tracked for immediate T151 PR 2 production dependency upgrade (domutils@3.2.2)."
+
+[[IgnoredVulns]]
+id = "GHSA-67qx-9g9r-35qr"
+effectiveUntil = 2027-01-11
+reason = "Tracked for immediate T151 PR 2 production dependency upgrade (domutils@3.2.2)."
+
+[[IgnoredVulns]]
+id = "GHSA-698v-4r3x-3vcv"
+effectiveUntil = 2027-01-11
+reason = "Tracked for immediate T151 PR 2 production dependency upgrade (vite@7.3.6)."
+
+[[IgnoredVulns]]
+id = "GHSA-6gmq-8vp8-gcm6"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (@xmldom/xmldom@0.8.13; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-6h8r-xr42-gp59"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (@xmldom/xmldom@0.8.13; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-6j4f-fj2g-mc7p"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (brace-expansion@1.1.18, brace-expansion@2.1.4, brace-expansion@5.0.9; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-6jpm-p5cq-9q44"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (terser@5.16.9; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-7qx7-33qx-rqx2"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (next@16.4.3; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-8344-3jmq-59r6"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (@xmldom/xmldom@0.8.13; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-8436-99hf-9mmv"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (undici@7.29.0; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-93r5-fhx6-vmg9"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (@xmldom/xmldom@0.8.13; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-965w-775f-mr7g"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (@xmldom/xmldom@0.8.13; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-9fm3-97px-rjf6"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (undici@7.29.0; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-9jrq-w75r-8gcw"
+effectiveUntil = 2027-01-11
+reason = "Tracked for immediate T151 PR 2 production dependency upgrade (vite@7.3.6)."
+
+[[IgnoredVulns]]
+id = "GHSA-c7q8-3ch8-vqpv"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (@xmldom/xmldom@0.8.13; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (minimatch@10.2.6, minimatch@9.0.9; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-f27v-pv5m-c5g6"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (http-cache-semantics@4.2.0; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-f3mh-rxg3-f5g2"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (next@16.4.3; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-f3vc-4w2g-4762"
+effectiveUntil = 2027-01-11
+reason = "Tracked for immediate T151 PR 2 production dependency upgrade (domutils@3.2.2)."
+
+[[IgnoredVulns]]
+id = "GHSA-f72v-6w45-q472"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (undici@7.29.0; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-g3hv-75wg-m249"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (minimatch@10.2.6, minimatch@9.0.9; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-mc5p-3gj7-h877"
+effectiveUntil = 2027-01-11
+reason = "Tracked for immediate T151 PR 2 production dependency upgrade (es-toolkit@1.52.0)."
+
+[[IgnoredVulns]]
+id = "GHSA-mfr8-8qww-v76h"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (next@16.4.3; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-mrhx-c7xc-m3w5"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (zod@4.4.3; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-p4f5-76q4-ffq7"
+effectiveUntil = 2027-01-11
+reason = "Tracked for immediate T151 PR 2 production dependency upgrade (vite@7.3.6)."
+
+[[IgnoredVulns]]
+id = "GHSA-pc58-hwjq-p385"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (next@16.4.3; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-pmjh-fq2x-6v4x"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (undici@7.29.0; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-pvqx-4ghw-x6gp"
+effectiveUntil = 2027-01-11
+reason = "Tracked for immediate T151 PR 2 production dependency upgrade (domutils@3.2.2)."
+
+[[IgnoredVulns]]
+id = "GHSA-q2hr-2g5m-vwhr"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (brace-expansion@1.1.18, brace-expansion@2.1.4, brace-expansion@5.0.9; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-q747-mqgr-4gh7"
+effectiveUntil = 2027-01-11
+reason = "Tracked for immediate T151 PR 2 production dependency upgrade (better-auth@1.7.7)."
+
+[[IgnoredVulns]]
+id = "GHSA-qhr7-859c-m2p7"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (brace-expansion@1.1.18, brace-expansion@2.1.4, brace-expansion@5.0.9; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-qrxm-fqhp-jwvm"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (undici@7.29.0; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-qx47-vpjg-465w"
+effectiveUntil = 2027-01-11
+reason = "Tracked for immediate T151 PR 2 production dependency upgrade (domutils@3.2.2)."
+
+[[IgnoredVulns]]
+id = "GHSA-qxg6-89mg-rqv8"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (@vitest/mocker@4.1.11; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-r53p-7pc4-xj5r"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (undici@7.29.0; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-r825-w8mm-5pxw"
+effectiveUntil = 2027-01-11
+reason = "Tracked for immediate T151 PR 2 production dependency upgrade (vite@7.3.6)."
+
+[[IgnoredVulns]]
+id = "GHSA-rfgr-cjwv-66j6"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (semver@5.7.2, semver@6.3.1, semver@7.7.4, semver@7.8.5; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-rfgv-xxqx-mfg5"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (undici@7.29.0; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-rgj7-g3m4-5g8c"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (sharp@0.35.2; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-rhh4-g77r-r9qj"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (next@16.4.3; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-rq7h-c2jc-7f22"
+effectiveUntil = 2027-01-11
+reason = "Tracked for immediate T151 PR 2 production dependency upgrade (vite@7.3.6)."
+
+[[IgnoredVulns]]
+id = "GHSA-rx4f-c7p8-82vq"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (undici@7.29.0; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-vc7v-qv4w-wrv8"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (next@16.4.3; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-vvgp-ww4w-46vf"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (next@16.4.3; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-w293-vg96-wgc3"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (undici@7.29.0; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-w2rr-34g9-rvrj"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (@xmldom/xmldom@0.8.13; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-wp8c-jm64-5g84"
+effectiveUntil = 2027-01-11
+reason = "Tracked for immediate T151 PR 2 production dependency upgrade (parse5@7.3.0)."
+
+[[IgnoredVulns]]
+id = "GHSA-wq5f-xc86-pv6w"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (sharp@0.35.2; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-x4fp-j954-r2f4"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (@xmldom/xmldom@0.8.13; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-xjj6-f33q-929c"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (undici@7.29.0; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-xp26-3454-mjgp"
+effectiveUntil = 2027-01-28
+reason = "Tracked for T151 PR 2 / upstream dependency refresh (@vitest/mocker@4.1.11; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0620"
+effectiveUntil = 2027-01-28
+reason = "infra/relay/rust/Cargo.lock (curve25519-dalek@4.1.3) — scheduled for T151 PR 2 Rust relay dependency audit and upgrade."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0649"
+effectiveUntil = 2027-01-28
+reason = "infra/relay/rust/Cargo.lock (serde_json@1.0.154) — scheduled for T151 PR 2 Rust relay dependency audit and upgrade."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0650"
+effectiveUntil = 2027-01-28
+reason = "infra/relay/rust/Cargo.lock (serde_json@1.0.154) — scheduled for T151 PR 2 Rust relay dependency audit and upgrade."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0659"
+effectiveUntil = 2027-01-28
+reason = "infra/relay/rust/Cargo.lock (serde_json@1.0.154) — scheduled for T151 PR 2 Rust relay dependency audit and upgrade."
