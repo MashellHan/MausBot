@@ -161,6 +161,17 @@ export class FakeDataDatabase implements BotDatabase {
     }));
   }
 
+  async readSourceTable(schema: string, name: string): Promise<MiniAppSourceTable | null> {
+    this.calls.push({ method: "readSourceTable", target: `${schema}.${name}` });
+    if (schema !== "main") return null;
+    const table = this.tables.get(name);
+    if (!table) return null;
+    return {
+      schema: "main", name, rowCount: table.rows.length,
+      columns: table.columns.map(({ name: columnName, type }) => ({ name: columnName, type })),
+    };
+  }
+
   interrupt(connection: DataConnection): void {
     this.interrupted.push(connection);
   }
