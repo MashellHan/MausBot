@@ -5,11 +5,13 @@ import { contextSizes } from "./context.ts";
 import { bareToolName, scoreCase, summarize, type ToolChoiceCase } from "./score.ts";
 
 describe("tool-choice scoring", () => {
-  it("counts the right tool, direct or looked up first, and nothing else", () => {
+  it("counts the right tool, direct or looked up first, and enforces negative constraints", () => {
     expect(scoreCase({ tools: ["trigger"] }, ["mcp__agents__trigger"])).toEqual({ pass: true, chosen: "trigger", searched: false });
     expect(scoreCase({ tools: ["trigger"] }, ["find_tool", "trigger"])).toEqual({ pass: true, chosen: "trigger", searched: true });
     expect(scoreCase({ tools: ["trigger"] }, ["find_tool", "Bash"])).toEqual({ pass: false, chosen: "Bash", searched: true });
     expect(scoreCase({ tools: ["trigger"] }, [])).toEqual({ pass: false, chosen: undefined, searched: false });
+    expect(scoreCase({ tools: [], never: ["propose_profile", "app_settings"] }, ["Bash"])).toEqual({ pass: true, chosen: "Bash", searched: false });
+    expect(scoreCase({ tools: [], never: ["propose_profile", "app_settings"] }, ["mcp__agents__app_settings"])).toEqual({ pass: false, chosen: "app_settings", searched: false });
   });
 
   it("strips the server from a tool name, including one with an underscore", () => {
@@ -24,11 +26,11 @@ describe("tool-choice scoring", () => {
       .toEqual({ cases: 2, passed: 1, searched: 1, costUsd: 0.3, inputTokens: 12 });
   });
 
-  it("every case names a real failure and at least one tool", () => {
+  it("every case names a real failure and at least one tool or negative constraint", () => {
     const cases = JSON.parse(readFileSync(new URL("./cases.json", import.meta.url), "utf8")) as ToolChoiceCase[];
     expect(new Set(cases.map((item) => item.id)).size).toBe(cases.length);
     for (const item of cases) {
-      expect(item.tools.length, item.id).toBeGreaterThan(0);
+      expect(item.tools.length + (item.never?.length ?? 0), item.id).toBeGreaterThan(0);
       expect(item.why.length, item.id).toBeGreaterThan(0);
     }
   });
