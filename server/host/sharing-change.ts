@@ -37,8 +37,8 @@ const threadIdsOf = (record: BotRecord | GroupRecord) => [record.threadId, ...(r
 
 const sharingOf = ({ id, section, hidden, defaultBot, createdBy, reportsTo, visibility, access }: BotRecord) =>
   ({ id, section, hidden, defaultBot, createdBy, reportsTo, visibility, access });
-const audienceOfRoom = ({ id, memberIds, section, peopleOnly, defaultKind, audienceFloor, crossDepartment }: GroupRecord) =>
-  ({ id, memberIds, section, peopleOnly, defaultKind, audienceFloor, crossDepartment });
+const audienceOfRoom = ({ id, memberIds, section, defaultKind, audienceFloor, crossDepartment }: GroupRecord) =>
+  ({ id, memberIds, section, defaultKind, audienceFloor, crossDepartment });
 
 export function createSharingChange<Stream extends MemberStream>(deps: SharingChangeDeps<Stream>) {
   function read(botId: string): Reading<Stream> {
