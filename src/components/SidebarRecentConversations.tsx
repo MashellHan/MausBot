@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useStoreSelector } from "@/state/store-select";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { CheckCircle2, ChevronRight, Zap } from "lucide-react";
 import { isBlockingWait } from "@/lib/blocking-wait";
 import { cn } from "@/lib/cn";
@@ -14,6 +14,9 @@ import { readAheadIntent } from "@/state/use-thread-prefetch";
 import { attentionRowStatus, roomThreadActivity, runningRoutineRuns, type AttentionThread } from "./SidebarBotActivity";
 import { rowSelectedSurface } from "./SidebarRowMarkers";
 import { formatUpdatedAt, isArchived, threadRecency, threadUpdatedLabel, useRelativeNow } from "./SidebarThreadRow";
+import { ThreadRenameField } from "./ThreadRenameField";
+import { canRenameBotThread, canRenameGroupThread } from "./thread-rename";
+import { useThreadRenameMenu } from "./ThreadContextMenu";
 
 type RecentThreadStatus = "working" | "waiting" | "finished";
 
@@ -35,6 +38,7 @@ export function SidebarRecentConversations({ bots, groups, routineRuns, viewerEm
   selectedId: string | null;
   onOpen: (target: ThreadTarget) => void;
 }) {
+  const dispatch = useStoreDispatch();
   const openRoomThread = useStoreSelector((state) => state.forkPanel?.kind === "group" && state.forkPanel.ownerId === selectedId ? state.forkPanel.threadId : null);
   const queued = useStoreSelector((state) => state.pendingQueued);
   const [expanded, setExpanded] = useState(true);
@@ -60,6 +64,11 @@ export function SidebarRecentConversations({ bots, groups, routineRuns, viewerEm
     const rest = rows.filter(({ status }) => status !== "working");
     return { entries: [...working, ...rest].slice(0, Math.max(RECENT_ROWS, working.length)), runs };
   }, [bots, groups, routineRuns, viewerEmail, welcoming, queued]);
+  const list = useThreadRenameMenu(entries, {
+    keyOf: ({ owner, task }) => `${owner.id}:${task.threadId}`,
+    titleOf: ({ task }) => task.title ? localizedTaskTitle(task.title) : t("task.untitledChat"),
+    canRename: ({ owner, task }) => "memberIds" in owner ? canRenameGroupThread(owner, bots, task) : canRenameBotThread(owner, task),
+  });
   if (!entries.length && !runs.length) return null;
 
   const label = t("sidebar.section.recentConversations");
@@ -70,7 +79,9 @@ export function SidebarRecentConversations({ bots, groups, routineRuns, viewerEm
       <span className="truncate">{label}</span>
     </button>
     {expanded && <>
-      {entries.map(({ owner, task, status }) => {
+      {entries.map((entry) => {
+        const { owner, task, status } = entry;
+        const key = `${owner.id}:${task.threadId}`;
         const current = selectedId === owner.id && task.threadId === (openRoomThread ?? owner.threadId);
         const title = task.title ? localizedTaskTitle(task.title) : t("task.untitledChat");
         const { Icon, colorClass, label: statusLabel } = status === "finished"
@@ -85,7 +96,17 @@ export function SidebarRecentConversations({ bots, groups, routineRuns, viewerEm
           ? activityStepLabel({ name: last.tool.name }) : statusLabel;
         const at = Math.max(task.updatedAt ?? 0, last?.at ?? 0, started);
         const stamp = active && at > 0 && Number.isFinite(new Date(at).getTime()) ? formatUpdatedAt(at) : "";
-        return <button key={`${owner.id}:${task.threadId}`} type="button" data-sidebar-recent-thread={task.threadId} data-sidebar-recent-status={status}
+        if (list.renamingKey === key) {
+          return <div key={key} data-sidebar-recent-thread={task.threadId} data-sidebar-recent-status={status}
+            className={cn(ROW_CLASS, "ps-6 text-[13px] text-ink", current && rowSelectedSurface)}>
+            <Icon size={12} aria-hidden="true" className={cn("shrink-0", colorClass)} />
+            <ThreadRenameField title={task.title} className="flex-1"
+              onDone={(next, refocus) => list.finishRename(entry, next, refocus, (title) => dispatch("memberIds" in owner
+                ? { type: "renameGroupTask", groupId: owner.id, threadId: task.threadId, title }
+                : { type: "renameTask", botId: owner.id, threadId: task.threadId, title }))} />
+          </div>;
+        }
+        return <button key={key} {...list.rowProps(entry)} type="button" data-sidebar-recent-thread={task.threadId} data-sidebar-recent-status={status}
           aria-current={current ? "page" : undefined} title={`${title} · ${owner.name} · ${activity}${stamp ? " · " + stamp : ""}`}
           onClick={() => onOpen({ botId: owner.id, threadId: task.threadId })} {...readAheadIntent(owner.id, task.threadId)}
           className={cn(ROW_CLASS, "ps-6 text-[13px] text-ink", current && rowSelectedSurface)}>
@@ -113,5 +134,6 @@ export function SidebarRecentConversations({ bots, groups, routineRuns, viewerEm
         </button>
       ))}
     </>}
+    {list.menu}
   </section>;
 }

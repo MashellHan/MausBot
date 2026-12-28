@@ -1876,6 +1876,9 @@
   "browser.dialog.takeControl": "Take control to respond.",
   "browser.extensions.empty": "No extensions with a page to open in this browser.",
   "browser.extensions.takeControl": "Take control to open an extension.",
+  "browser.extensions.pin": "Pin {name} to the toolbar",
+  "browser.extensions.unpin": "Unpin {name} from the toolbar",
+  "browser.extensions.pinned": "Pinned extensions",
   "browser.extensions.title": "Extensions",
   "browser.input.notReaching": "Your clicks and typing are not reaching the page.",
   "browser.input.tooSlow": "Browser input stopped because the browser is not keeping up with it (it may be stuck, or the connection may be slow). Reconnect the view before typing again. If it stays stuck, restart the browser.",
@@ -13813,5 +13816,11 @@
   "routines.misfireCatchUpHelp": "The newest run whose time passed while this computer was asleep or OpenMausBot was off runs once when it is back, if it is not too old.",
   "routines.misfireMaxDelayLabel": "Only if missed less than",
   "voice.microphone.lost": "The microphone you chose was disconnected, so the call can't hear you. Reconnect it, or choose another microphone in Settings, then start the call again.",
-  "native.update.restartDeferred": "Restart paused. Wait for chats to finish before restarting the app to try again."
+  "native.update.restartDeferred": "Restart paused. Wait for chats to finish before restarting the app to try again.",
+  "sidebar.unreadFilter.bots": "Bots",
+  "sidebar.unreadFilter.close": "Show all",
+  "sidebar.unreadFilter.count": "Unread, {count}",
+  "sidebar.unreadFilter.empty": "All read",
+  "sidebar.unreadFilter.label": "Unread",
+  "sidebar.unreadFilter.rooms": "Rooms"
 }
