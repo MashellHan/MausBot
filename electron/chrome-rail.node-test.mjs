@@ -782,7 +782,7 @@ test("preload waits for content and a paint opportunity, dropping superseded che
   const root = { firstElementChild: null }, frames = new Map();
   let notify, next = 0;
   const page = pageWithPreload(undefined, undefined, undefined, {
-    setTimeout, clearTimeout, document: { getElementById: () => root },
+    setTimeout, clearTimeout, document: { addEventListener() {}, getElementById: () => root },
     MutationObserver: class {
       constructor(callback) { notify = callback; }
       observe(target) { assert.equal(target, root); }
