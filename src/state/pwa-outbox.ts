@@ -70,6 +70,7 @@ export function createOutboxManager(initialDeps: OutboxRuntimeDeps = {}) {
     failedCount: 0,
     queuedCount: 0,
     sendingCount: 0,
+    resendingCount: 0,
     rejectedCount: 0,
     priorSessionCount: 0,
   };
@@ -86,22 +87,22 @@ export function createOutboxManager(initialDeps: OutboxRuntimeDeps = {}) {
     let failedCount = 0;
     let queuedCount = 0;
     let sendingCount = 0;
+    let resendingCount = 0;
     let rejectedCount = 0;
     for (const record of activeRecords.values()) {
       if (record.status === "failed") failedCount += 1;
       else if (record.status === "queued") queuedCount += 1;
-      else if (record.status === "sending" || record.status === "resending") sendingCount += 1;
+      else if (record.status === "sending") sendingCount += 1;
+      else if (record.status === "resending") { sendingCount += 1; resendingCount += 1; }
       else if (record.status === "rejected") rejectedCount += 1;
     }
     const priorSessionCount = priorRecords.size;
     if (
-      summaryCache.failedCount !== failedCount ||
-      summaryCache.queuedCount !== queuedCount ||
-      summaryCache.sendingCount !== sendingCount ||
-      summaryCache.rejectedCount !== rejectedCount ||
-      summaryCache.priorSessionCount !== priorSessionCount
+      summaryCache.failedCount !== failedCount || summaryCache.queuedCount !== queuedCount ||
+      summaryCache.sendingCount !== sendingCount || summaryCache.resendingCount !== resendingCount ||
+      summaryCache.rejectedCount !== rejectedCount || summaryCache.priorSessionCount !== priorSessionCount
     ) {
-      summaryCache = { failedCount, queuedCount, sendingCount, rejectedCount, priorSessionCount };
+      summaryCache = { failedCount, queuedCount, sendingCount, resendingCount, rejectedCount, priorSessionCount };
     }
   };
 
@@ -150,6 +151,7 @@ export function createOutboxManager(initialDeps: OutboxRuntimeDeps = {}) {
   const openDb = () => openPwaDb(deps.idbFactory);
   const {
     claimIdbLease,
+    renewIdbLease,
     releaseIdbLease,
     withThreadLease,
     mutateWithFencedLease,
@@ -904,6 +906,7 @@ export function createOutboxManager(initialDeps: OutboxRuntimeDeps = {}) {
     overlayOnState,
     mutateWithFencedLease,
     claimIdbLease,
+    renewIdbLease,
     releaseIdbLease,
     resetForTests,
   };

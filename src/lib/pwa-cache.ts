@@ -41,6 +41,79 @@ export {
 
 export const PWA_SNAPSHOT_MESSAGE_LIMIT = 30;
 export const PWA_SNAPSHOT_TASK_LIMIT = 24;
+export const PWA_SNAPSHOT_MESSAGE_TEXT_LIMIT = 8_000;
+
+function trimMessageForSnapshot<T extends Bot["messages"][number]>(message: T): T {
+  const textTooLong = typeof message.text === "string" && message.text.length > PWA_SNAPSHOT_MESSAGE_TEXT_LIMIT;
+  const hasInlinePng = typeof (message as { png?: unknown }).png === "string" && ((message as { png?: string }).png?.length ?? 0) > 0;
+  const toolOutputTooLong =
+    typeof message.tool?.output === "string" && message.tool.output.length > 2_000;
+  if (!textTooLong && !hasInlinePng && !toolOutputTooLong) return message;
+  const next = { ...message } as T & { png?: string };
+  if (textTooLong && typeof next.text === "string") {
+    next.text = next.text.slice(0, PWA_SNAPSHOT_MESSAGE_TEXT_LIMIT);
+  }
+  if (hasInlinePng) {
+    delete next.png;
+  }
+  if (toolOutputTooLong && next.tool) {
+    next.tool = { ...next.tool, output: next.tool.output!.slice(0, 2_000) };
+  }
+  return next;
+}
+
+function capTasksForSnapshot<T extends {
+  threadId: string;
+  routineRunId?: string;
+  pinned?: boolean;
+  busy?: boolean;
+  unread?: boolean;
+  working?: boolean;
+  busyBotId?: string | null;
+  activity?: string;
+  updatedAt?: number;
+  createdAt?: number;
+}>(
+  tasks: readonly T[] | undefined,
+  currentThreadId: string | undefined,
+  mainThreadId?: string,
+  limit = PWA_SNAPSHOT_TASK_LIMIT,
+): T[] | undefined {
+  if (!tasks) return undefined;
+  const filtered = tasks.filter(
+    (task) =>
+      !task.routineRunId ||
+      task.threadId === currentThreadId ||
+      task.busy === true ||
+      task.working === true ||
+      Boolean(task.busyBotId) ||
+      task.pinned === true ||
+      task.unread === true ||
+      task.activity === "working" ||
+      task.activity === "waiting-on-you" ||
+      task.activity === "running",
+  );
+  if (filtered.length <= limit) return filtered;
+  const priority = filtered.filter(
+    (task) =>
+      task.threadId === currentThreadId ||
+      (mainThreadId !== undefined && task.threadId === mainThreadId) ||
+      task.pinned === true ||
+      task.busy === true ||
+      task.working === true ||
+      Boolean(task.busyBotId) ||
+      task.unread === true ||
+      task.activity === "working" ||
+      task.activity === "waiting-on-you" ||
+      task.activity === "running",
+  );
+  const keptIds = new Set(priority.map((task) => task.threadId));
+  const recent = filtered
+    .filter((task) => !keptIds.has(task.threadId))
+    .sort((a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0))
+    .slice(0, Math.max(0, limit - priority.length));
+  return [...priority, ...recent];
+}
 
 export interface PwaPrefsRecord {
   ownerKey: string;
@@ -173,23 +246,8 @@ export function setActivePwaPrefs(prefs: PwaPrefsRecord | null): void {
 export function trimBotForSnapshot(bot: Bot, limit = PWA_SNAPSHOT_MESSAGE_LIMIT): Bot {
   const nonOptimistic = bot.messages.filter((message) => !message.id.startsWith("optimistic-"));
   const sliced = nonOptimistic.length > limit;
-  const messages = sliced ? nonOptimistic.slice(-limit) : nonOptimistic;
-  const rawTasks = bot.tasks?.filter(
-    (task) => !task.routineRunId || task.threadId === bot.threadId || task.busy === true || task.activity === "working",
-  );
-  const cappedTasks = rawTasks && rawTasks.length > PWA_SNAPSHOT_TASK_LIMIT
-    ? (() => {
-        const pinnedOrActive = rawTasks.filter(
-          (task) => task.threadId === bot.threadId || task.threadId === bot.mainThreadId || task.pinned === true || task.busy === true,
-        );
-        const keptIds = new Set(pinnedOrActive.map((task) => task.threadId));
-        const recent = rawTasks
-          .filter((task) => !keptIds.has(task.threadId))
-          .sort((a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0))
-          .slice(0, Math.max(0, PWA_SNAPSHOT_TASK_LIMIT - pinnedOrActive.length));
-        return [...pinnedOrActive, ...recent];
-      })()
-    : rawTasks;
+  const messages = (sliced ? nonOptimistic.slice(-limit) : nonOptimistic).map(trimMessageForSnapshot);
+  const cappedTasks = capTasksForSnapshot(bot.tasks, bot.threadId, bot.mainThreadId);
   const tasks = cappedTasks?.map((task) => ({
     ...task,
     busy: false,
@@ -212,8 +270,9 @@ export function trimBotForSnapshot(bot: Bot, limit = PWA_SNAPSHOT_MESSAGE_LIMIT)
 export function trimGroupForSnapshot(group: Group, limit = PWA_SNAPSHOT_MESSAGE_LIMIT): Group {
   const nonOptimistic = group.messages.filter((message) => !message.id.startsWith("optimistic-"));
   const sliced = nonOptimistic.length > limit;
-  const messages = sliced ? nonOptimistic.slice(-limit) : nonOptimistic;
-  const tasks = group.tasks?.map((task) => ({
+  const messages = (sliced ? nonOptimistic.slice(-limit) : nonOptimistic).map(trimMessageForSnapshot);
+  const cappedTasks = capTasksForSnapshot(group.tasks, group.threadId);
+  const tasks = cappedTasks?.map((task) => ({
     ...task,
     busyBotId: null,
     working: false,
@@ -550,6 +609,53 @@ export async function deletePwaOwnerCache(ownerKey: string, idbFactory?: IDBFact
       tx.onabort = () => resolve();
     });
   } finally {
+    db.close();
+  }
+}
+
+/**
+ * Clears poisoned PWA snapshot and `lastPlace` state in `omb-pwa-v1` / `localStorage` during
+ * crash-loop recovery while leaving `omb-pwa-auth-v1` pairing credentials and DPoP keys untouched.
+ */
+export async function clearPwaSnapshotCachePreservingAuth(
+  ownerKey?: string,
+  idbFactory?: IDBFactory,
+): Promise<void> {
+  bootCache = null;
+  activePrefs = null;
+  loadedPrefsOwnerKey = null;
+  dirtyIdbLastPlaceOwners.clear();
+  if (idbFactory === undefined) {
+    if (ownerKey) deletePwaLastPlaceSync(ownerKey);
+    else clearAllPwaLastPlacesSync();
+  }
+  notifyPrefsListeners();
+  const db = await openPwaDb(idbFactory).catch(() => null);
+  if (!db) return;
+  const release = beginPwaIdbActivity();
+  try {
+    const hasSnapshot = db.objectStoreNames?.contains?.(OMB_PWA_SNAPSHOT_STORE) !== false;
+    const hasPrefs = db.objectStoreNames?.contains?.(OMB_PWA_PREFS_STORE) !== false;
+    const storeNames = [
+      ...(hasSnapshot ? [OMB_PWA_SNAPSHOT_STORE] : []),
+      ...(hasPrefs ? [OMB_PWA_PREFS_STORE] : []),
+    ];
+    if (!storeNames.length) return;
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(storeNames, "readwrite");
+      for (const name of storeNames) {
+        const store = tx.objectStore(name);
+        if (ownerKey) store.delete(ownerKey);
+        else store.clear();
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
+    });
+  } catch {
+    // Best-effort cache cleanup; never block safe-mode boot.
+  } finally {
+    release();
     db.close();
   }
 }

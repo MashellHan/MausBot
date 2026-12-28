@@ -23,6 +23,10 @@ export interface PersonWait {
   requeue?(note?: string): void;
   /** True when the message is already waiting in the send queue, so stopping the turn will drain and run it next. */
   queued?: boolean;
+  /** Already waiting in the queue: adds `note` after the person's words, for the turn that runs them. */
+  note?(note: string): void;
+  /** It runs in a turn of its own (a command), so that turn is told even when a steered message is queued again too. */
+  alone?: boolean;
   /** A tool call returned since it was steered, so the engine may have read it. */
   read?: boolean;
 }
@@ -105,7 +109,7 @@ export function createPersonFirst(deps: PersonFirstDeps) {
   };
 
   const current = (wait: PersonWait) => wait.current?.() ?? true;
-  const hasNextAnswer = (watch: Watch): boolean => watch.waits.some((wait) => current(wait) && Boolean(wait.requeue || wait.queued));
+  const hasNextAnswer = (watch: Watch): boolean => watch.waits.some((wait) => current(wait) && Boolean(wait.requeue || wait.queued || wait.note));
 
   const act = (threadId: string, watch: Watch, tool: RunningTool) => {
     if (!hasNextAnswer(watch)) return;
@@ -121,8 +125,10 @@ export function createPersonFirst(deps: PersonFirstDeps) {
       const waits = watch.waits.splice(0).filter(current);
       if (!waits.length) { watch.acted = false; return; }
       const noted = waits.findLast((wait) => wait.requeue && !wait.read);
+      const told = waits.find((wait) => wait.note && (wait.alone || !waits.some((other) => other.requeue)));
       for (const wait of waits) {
         if (watches.get(threadId) !== watch || !current(wait)) continue;
+        if (wait === told) wait.note?.(stoppedNote(tool.label, ran));
         wait.requeue?.(wait.read ? readNote(tool.label, ran) : wait === noted ? stoppedNote(tool.label, ran) : undefined);
       }
       if (watches.get(threadId) === watch && waits.some(current)) return deps.stop(threadId, stoppedLine(ran, conversationLanguage(threadId)));
@@ -166,6 +172,15 @@ export function createPersonFirst(deps: PersonFirstDeps) {
       check(threadId);
     },
 
+    /** Before a stop after which the queue runs: every steered message the engine has not read is queued again. */
+    requeueUnread(threadId: string): void {
+      const watch = watches.get(threadId);
+      if (!watch) return;
+      const unread = watch.waits.filter((wait) => wait.requeue && !wait.read && current(wait));
+      watch.waits = watch.waits.filter((wait) => !unread.includes(wait));
+      for (const wait of unread) wait.requeue?.();
+    },
+
     onEvent(event: RuntimeEvent): void {
       const { threadId } = event;
       switch (event.type) {
@@ -188,7 +203,7 @@ export function createPersonFirst(deps: PersonFirstDeps) {
           if (event.itemId) watch.tools.delete(event.itemId);
           // The engine's next step reads a steered message with this result. Stopping a long call after this one still
           // ends the turn that would answer it, so it is queued again, with a note not to repeat what was done for it.
-          watch.waits = watch.waits.map((wait) => (wait.queued ? wait : { ...wait, read: true }));
+          watch.waits = watch.waits.map((wait) => (wait.queued || wait.note ? wait : { ...wait, read: true }));
           check(threadId);
           return;
         }

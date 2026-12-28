@@ -68,6 +68,36 @@ export async function executeNamedRead(connection: NamedConnection, input: MiniA
   return { page: { columns: compiled.columns, rows, revision }, hasMore: result.rows.length > compiled.pageSize };
 }
 
+const EXCLUDED_SOURCE_SCHEMAS = new Set(["information_schema", "pg_catalog", "omb_results", "omb_data_internal", "temp"]);
+
+async function describeSourceTable(connection: NamedConnection, schema: string, name: string): Promise<MiniAppSourceTable> {
+  const columnsSql = `SELECT column_name, data_type FROM information_schema.columns
+    WHERE table_catalog = current_database() AND table_schema = ? AND table_name = ? ORDER BY ordinal_position`;
+  const columns = await connection.read(columnsSql, 257, [schema, name]);
+  if (columns.rows.length > 256) throw new DataFailure({ code: "output_too_large", message: "Data source has too many columns." });
+  const count = await connection.read(`SELECT count(*) FROM ${quoteIdentifier(schema)}.${quoteIdentifier(name)}`, 1);
+  const rowCount = Number(count.rows[0]?.[0] ?? 0);
+  if (!Number.isSafeInteger(rowCount) || rowCount < 0) throw new DataFailure({ code: "output_too_large", message: "Data source row count exceeds the supported range." });
+  return { schema, name, rowCount, columns: columns.rows.map((row) => ({ name: String(row[0]), type: String(row[1]) })) };
+}
+
+export async function readSourceTable(connection: NamedConnection, schema: string, table: string): Promise<MiniAppSourceTable | null> {
+  const normalizedSchema = schema.toLowerCase();
+  if (!schema || !table || EXCLUDED_SOURCE_SCHEMAS.has(normalizedSchema) || normalizedSchema.startsWith("duckdb_")) return null;
+  await connection.run("BEGIN TRANSACTION");
+  try {
+    const tableSql = `SELECT table_schema, table_name FROM information_schema.tables
+      WHERE table_catalog = current_database() AND table_schema = ? AND table_name = ? AND table_type = 'BASE TABLE'`;
+    const found = await connection.read(tableSql, 2, [schema, table]);
+    const source = found.rows.length === 1 ? await describeSourceTable(connection, String(found.rows[0]![0]), String(found.rows[0]![1])) : null;
+    await connection.run("COMMIT");
+    return source;
+  } catch (error) {
+    await connection.run("ROLLBACK").catch(() => undefined);
+    throw error;
+  }
+}
+
 export async function listSourceTables(connection: NamedConnection): Promise<MiniAppSourceTable[]> {
   await connection.run("BEGIN TRANSACTION");
   try {
@@ -80,15 +110,7 @@ export async function listSourceTables(connection: NamedConnection): Promise<Min
     if (tables.rows.length > 100) throw new DataFailure({ code: "output_too_large", message: "Too many Data source tables." });
     const sources: MiniAppSourceTable[] = [];
     for (const [schemaCell, nameCell] of tables.rows) {
-      const schema = String(schemaCell), name = String(nameCell);
-      const columnsSql = `SELECT column_name, data_type FROM information_schema.columns
-        WHERE table_catalog = current_database() AND table_schema = ? AND table_name = ? ORDER BY ordinal_position`;
-      const columns = await connection.read(columnsSql, 257, [schema, name]);
-      if (columns.rows.length > 256) throw new DataFailure({ code: "output_too_large", message: "Data source has too many columns." });
-      const count = await connection.read(`SELECT count(*) FROM ${quoteIdentifier(schema)}.${quoteIdentifier(name)}`, 1);
-      const rowCount = Number(count.rows[0]?.[0] ?? 0);
-      if (!Number.isSafeInteger(rowCount) || rowCount < 0) throw new DataFailure({ code: "output_too_large", message: "Data source row count exceeds the supported range." });
-      sources.push({ schema, name, rowCount, columns: columns.rows.map((row) => ({ name: String(row[0]), type: String(row[1]) })) });
+      sources.push(await describeSourceTable(connection, String(schemaCell), String(nameCell)));
     }
     await connection.run("COMMIT");
     return sources;

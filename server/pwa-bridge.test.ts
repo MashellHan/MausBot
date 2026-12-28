@@ -1301,6 +1301,86 @@ describe("PWA bridge unit, config, and route enforcement", () => {
     });
     expect(afterTimeout.status).toBe(200);
   });
+
+  it("renews request body idle timeout on streaming chunks, times out truly idle streams, and enforces total body timeout ceiling", async () => {
+    const relay = await MockBridgeRelay.start();
+    relays.push(relay);
+    const dir = mkdtempSync(join(tmpdir(), "omb-pwa-bridge-body-timeout-"));
+    dirs.push(dir);
+    let receivedLen = 0;
+    const bridge = startPwaBridge({
+      dataDir: dir,
+      bodyTimeoutMs: 120,
+      maxBodyTotalTimeoutMs: 360,
+      handle: async (req, res) => {
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) chunks.push(Buffer.from(chunk));
+        receivedLen = Buffer.concat(chunks).length;
+        json(res, 200, { ok: true, bytes: receivedLen });
+      },
+    })!;
+    bridges.push(bridge);
+
+    bridge.applyConfig({
+      enabled: true,
+      relayUrl: relay.url,
+      hostId: "mac-body-timeout",
+      bridgeSecret: "bridge-timeout-secret-0123456789abcdef",
+      pwaOrigin: "https://mausbot.mxhan.com",
+      defaultBotId: null,
+    });
+    await relay.waitForHost();
+
+    // 1. Streaming non-empty chunks every 70ms (total 210ms > bodyTimeoutMs 120ms, < maxBodyTotalTimeoutMs 360ms) succeeds.
+    const streamOk = relay.openStream({
+      method: "POST",
+      path: "/api/attachments",
+      headers: { "content-type": "image/webp" },
+      omitEof: true,
+    });
+    const chunkB64 = Buffer.from("abcd").toString("base64");
+    for (let i = 0; i < 3; i += 1) {
+      await new Promise((r) => setTimeout(r, 70));
+      relay.ws!.send(JSON.stringify({ type: "req.body", streamId: streamOk.streamId, chunkB64, eof: i === 2 }));
+    }
+    const okHead = await streamOk.head;
+    const okBody = JSON.parse((await streamOk.body).toString("utf8")) as { ok: boolean; bytes: number };
+    expect(okHead.status).toBe(200);
+    expect(okBody).toEqual({ ok: true, bytes: 12 });
+
+    // 2. Truly idle stream with no chunks times out with 408 request_timeout after bodyTimeoutMs.
+    const streamIdle = relay.openStream({
+      method: "POST",
+      path: "/api/attachments",
+      headers: { "content-type": "image/webp" },
+      omitEof: true,
+    });
+    const idleHead = await streamIdle.head;
+    const idleBody = JSON.parse((await streamIdle.body).toString("utf8")) as { code: string };
+    expect(idleHead.status).toBe(408);
+    expect(idleBody.code).toBe("request_timeout");
+
+    // 3. Slow-drip stream that keeps sending chunks past maxBodyTotalTimeoutMs still times out with 408.
+    const streamDrip = relay.openStream({
+      method: "POST",
+      path: "/api/attachments",
+      headers: { "content-type": "image/webp" },
+      omitEof: true,
+    });
+    const dripInterval = setInterval(() => {
+      if (relay.ws?.readyState === 1) {
+        relay.ws.send(JSON.stringify({ type: "req.body", streamId: streamDrip.streamId, chunkB64, eof: false }));
+      }
+    }, 60);
+    try {
+      const dripHead = await streamDrip.head;
+      const dripBody = JSON.parse((await streamDrip.body).toString("utf8")) as { code: string };
+      expect(dripHead.status).toBe(408);
+      expect(dripBody.code).toBe("request_timeout");
+    } finally {
+      clearInterval(dripInterval);
+    }
+  });
 });
 
 describe("PWA bridge real handleRequest integration", () => {

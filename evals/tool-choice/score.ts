@@ -2,6 +2,8 @@ export interface ToolChoiceCase {
   id: string;
   /** Any of these counts: picking one directly, or reaching it through use_tool. */
   tools: string[];
+  /** Tools that must not be called for a negative/one-off case. */
+  never?: string[];
   text: string;
   /** The real failure this came from, in neutral words. */
   why: string;
@@ -20,11 +22,21 @@ export interface CaseScore {
 }
 
 /** The first of the turn's tool calls that isn't a lookup decides the case; a later right tool still counts, since the tool list is what's on trial. */
-export function scoreCase(testCase: Pick<ToolChoiceCase, "tools">, calls: readonly string[]): CaseScore {
+export function scoreCase(testCase: Pick<ToolChoiceCase, "tools" | "never">, calls: readonly string[]): CaseScore {
   const names = calls.map(bareToolName);
   const lookups = new Set(["find_tool", "ToolSearch"]);
+  const forbidden = testCase.never?.length ? names.find((name) => testCase.never!.includes(name)) : undefined;
   const chosen = names.find((name) => testCase.tools.includes(name));
-  return { pass: chosen !== undefined, chosen: chosen ?? names.find((name) => !lookups.has(name)), searched: names.some((name) => lookups.has(name)) };
+  const pass = forbidden !== undefined
+    ? false
+    : testCase.tools.length > 0
+      ? chosen !== undefined
+      : Boolean(testCase.never?.length);
+  return {
+    pass,
+    chosen: forbidden ?? chosen ?? names.find((name) => !lookups.has(name)),
+    searched: names.some((name) => lookups.has(name)),
+  };
 }
 
 /** Pass rate, plus what a bridge or a shorter prompt has to beat. */

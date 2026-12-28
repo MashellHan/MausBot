@@ -626,6 +626,56 @@ a Cloud team machine) and a hosted workspace (any of `OMB_ADMIN_URL`,
 `OMB_ADMIN_WORKSPACE` or `OMB_ADMIN_MEMBERSHIP` set) keep 100 and log one line
 that they ignored it.
 
+## Your own welcome
+
+MausBot greets whoever first opens a new workspace, and asks someone with no
+AI yet to sign in to one, such as Claude or ChatGPT. If you run the server for
+other people, it can say both in your words. Put a `welcome.json` in the data
+folder (`/data/.openmausbot` in the Docker image), or name a file anywhere else
+with `OMB_WELCOME_FILE`, such as one your platform mounts, and restart:
+
+```json
+{
+  "en": {
+    "intro": [
+      "Hi! I'm the assistant for your Acme team.",
+      "I think with Acme AI. To switch models, open the model menu at the top right of this chat."
+    ],
+    "followup": {
+      "none": "I still need an AI to think with. Choose Connect in the bar above this chat to use Acme AI."
+    }
+  },
+  "fr": {
+    "intro": ["Bonjour! Je suis l'assistant de votre équipe Acme."]
+  }
+}
+```
+
+| Key | What it replaces |
+| --- | --- |
+| `intro` | MausBot's first messages, with one to three of yours. |
+| `followup.none` | The message after them, while no AI works. |
+| `followup.backup` | The same message, while only the free backup model works. |
+| `followup.own` | The same message, once an AI works: what MausBot found among your bots, routines and apps. |
+
+Advanced mode shows the intro alone, as it does with MausBot's own words.
+
+- **By language.** Name each by the app's lowercase tag (`en`, `fr`, `pt-br`).
+  Someone whose language is not in the file reads your English. Anything a
+  language leaves out, and everything when there is no English to fall back
+  on, stays in MausBot's own words.
+- **Plain text**, at most 600 characters a message. Markup shows as you typed
+  it, and a line break becomes a space. The buttons under the messages stay
+  MausBot's.
+- **No secrets.** Everyone who can open the chat can read the file's text.
+
+The server reads the file when it starts and logs one line: the languages it
+found, or what is wrong. With a mistake anywhere in the file, MausBot keeps its
+own words. You can add, change or remove the file until an owner or admin first
+opens the chat, someone answers the **Meet MausBot** popup (**Not now** and
+Escape count too), or anyone writes in the chat. After that, the conversation
+keeps the words it began with.
+
 ## From source
 
 Requirements: Node 24+, pnpm, and at least one agent CLI installed and
@@ -1135,11 +1185,13 @@ their messages, images, exports, reactions, cards, sends, routines, runs and
 attachments exactly as it answers an id that does not exist (404), and leaves
 the bot out of the bot list, search results, routines, webhooks, the team map
 and the live event stream. Every bot a user is sent, by any route, comes
-without its audience list or the ids of teammates they cannot see. When an
-admin changes a bot's audience, every user's open app reconnects and
-reloads exactly what that person may now see (a user who was away and
-resumes from an older point gets the same fresh load); admins' apps are left
-alone.
+without its audience list or the ids of teammates they cannot see. When a
+bot's audience changes, the open apps of everyone it changes something for
+reconnect and reload exactly what that person may now see: whoever gains or
+loses the bot or a room with it, or may do something else with it. Everyone
+else's app stays connected and keeps what it shows; when the server cannot
+tell, every user's app reloads. A user who was away and resumes from an older
+point gets the same fresh load, and admins' apps are left alone.
 
 - **Rooms.** A room is one shared transcript, so its bots must be visible
   to the same people: creating a room, adding a bot to one, or scheduling a
@@ -1907,3 +1959,11 @@ engine credentials, browser state, and external workspaces. For Docker, the
 whole `/data` volume includes the CLI homes. See the
 [backup and restore instructions](deploy-vps.md#back-up) for the exact scope
 and stop/start commands.
+
+The supported way back after an update is that copy, together with the old
+version: `update.sh --rollback` on Docker and Podman, or restore the copy and
+start the old version. Do not start the older version on data the newer one
+has already written. An older version may not read it. If the server refuses
+and says the data "was written by a newer OpenMausBot", nothing was changed:
+install the version the message names, or restore the copy from before the
+update.

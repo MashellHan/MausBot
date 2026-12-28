@@ -7,6 +7,7 @@ import { onWorkspaceServer, operatorEnvKey } from "../credential-env.ts";
 import { isLoopback } from "../provider-key-check.ts";
 import { isGlmOrigin } from "../../shared/glm-provider.ts";
 import { lmStudioV1Catalog } from "./local-inject.ts";
+import { openAIReplacement } from "./model-not-found.ts";
 import { isContextName, isOllama, pickedName, serveWithWindow } from "./ollama-context.ts";
 import { isOllamaServer, OLLAMA_PLACEHOLDER_KEY, ollamaOrigin, ollamaUnavailable, onOllamaPort, probeOllama, thinkingEffort, type OllamaModel, type OllamaStatus } from "./ollama.ts";
 import { createOpenAIChatRuntime } from "./openai-chat.ts";
@@ -82,10 +83,10 @@ const DEFAULT_KEY_ENV = "OPENAI_COMPAT_API_KEY";
 const OWN_KEY_ENVS = new Set(["OMB_OPENAI_API_KEY", "OMB_OPENROUTER_API_KEY"]);
 
 const OPENAI_MODELS: ModelCatalog = {
-  default: "gpt-5",
+  default: "gpt-6.2-sol",
   options: [
-    { id: "gpt-5", label: "gpt-5" },
-    { id: "gpt-5-mini", label: "gpt-5-mini" },
+    { id: "gpt-6.2-sol", label: "gpt-6.2-sol" },
+    { id: "gpt-6.1-terra", label: "gpt-6.1-terra" },
   ],
 };
 
@@ -154,7 +155,8 @@ function positiveTokens(value: unknown): number | undefined {
 }
 
 /** The window a /models row advertises: OpenRouter's context_length and top_provider.context_length, vLLM's
- * max_model_len and the like. A serving provider may cap the usable window below the model's nominal one. */
+ * max_model_len and the like. A serving provider may cap the usable window below the model's nominal one.
+ * LiteLLM reports only max_input_tokens, on the row or under model_info; its max_tokens is the output budget. */
 export function advertisedContextWindow(row: Record<string, unknown>): number | undefined {
   const limits = ["context_length", "context_window", "max_model_len", "max_context_length", "contextWindow"].map((key) => positiveTokens(row[key]));
   const provider = row.top_provider;
@@ -165,7 +167,9 @@ export function advertisedContextWindow(row: Record<string, unknown>): number | 
     limits.push(positiveTokens(nested.context_window), positiveTokens(nested.context_length));
   }
   const valid = limits.filter((value): value is number => value !== undefined);
-  return valid.length ? Math.min(...valid) : undefined;
+  if (valid.length) return Math.min(...valid);
+  const info = row.model_info;
+  return positiveTokens(row.max_input_tokens) ?? (info && typeof info === "object" ? positiveTokens((info as Record<string, unknown>).max_input_tokens) : undefined);
 }
 
 function isOpenRouterUrl(url: string): boolean {
@@ -238,6 +242,12 @@ function decodeConfig(raw: unknown): OpenAICompatConfig {
   };
 }
 
+/** `openmausbot setup` saves the model a connection was made on: once OpenAI shuts it down, its replacement stands in. */
+function withLiveModel(config: OpenAICompatConfig): OpenAICompatConfig {
+  const replacement = config.model ? openAIReplacement(config.url, config.model) : null;
+  return replacement ? { ...config, model: replacement } : config;
+}
+
 export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
   driverKind: DRIVER_KIND,
   metadata: {
@@ -255,7 +265,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
   defaultConfig: () => decodeConfig({}),
 
   async create(input) {
-    const { config } = input;
+    const config = withLiveModel(input.config);
     // An instance naming its own key variable reads only that one: the workspace key must not reach its host.
     const ownKeyVariable = config.apiKeyEnv !== DEFAULT_KEY_ENV;
     const savedKey =

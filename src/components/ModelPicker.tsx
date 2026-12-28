@@ -70,7 +70,7 @@ export function ModelPicker({
   size?: "sm" | "md";
   /** The header's pill folds to its mark while Settings or Computer narrows the chat. */
   folded?: boolean;
-  /** Bot settings: a pick is the bot's own model (rooms and new threads run on it), even when `threadId` names the
+  /** A pick is the bot's own model (rooms and new threads run on it), even when `threadId` names the
    * conversation it also moves. */
   setsBotModel?: boolean;
 }) {

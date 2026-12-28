@@ -60,12 +60,25 @@ export function parseVisibility(value: unknown):
   return { ok: true, visibility: people.length ? { people } : "admins" };
 }
 
+let listsRead: WeakMap<object, BotVisibility> | null = null;
+
+/** Runs `work`, which must be synchronous and change no sharing, parsing each stored list of people only once. */
+export function readingEachListOnce<T>(work: () => T): T {
+  listsRead = new WeakMap();
+  try { return work(); } finally { listsRead = null; }
+}
+
 /** Anything unrecognised fails closed to admins only: a hand-edited or damaged field must never widen access. */
 export function storedVisibility(value: unknown): BotVisibility {
   if (value === undefined || value === null || value === "everyone") return "everyone";
   if (value === "admins") return "admins";
+  const list = typeof value === "object" ? value : null;
+  const read = list && listsRead?.get(list);
+  if (read) return read;
   const parsed = parseVisibility(value);
-  return parsed.ok ? parsed.visibility : "admins";
+  const visibility = parsed.ok ? parsed.visibility : "admins";
+  if (list) listsRead?.set(list, visibility);
+  return visibility;
 }
 
 export function isRestricted(value: unknown): boolean {
@@ -286,6 +299,11 @@ export class VisibleSet {
     return seen && this.audienceShows(threadId);
   }
 
+  /** All that `thread` weighs besides which bots and rooms the viewer sees; the same for every viewer. */
+  threadBasis(threadId: string): readonly unknown[] {
+    return [this.ownerOf(threadId) ?? null, this.audiences?.of(threadId) ?? null, this.audiences?.readers?.(threadId) ?? null];
+  }
+
   /** A conversation that is someone else's, there or deleted: what a request or a row naming it is refused for. */
   hides(threadId: string): boolean {
     if (this.everything) return false;
@@ -371,9 +389,13 @@ export type PathSubject =
   | { kind: "routine-run"; id: string }
   | { kind: "attachment"; name: string };
 
+/** Routes under `/api/bots/` that name no bot in their path: each checks the bots its body names itself. Whole paths, so
+ * nothing else under the same word goes unchecked. */
+const NO_BOT_IN_PATH: ReadonlySet<string> = new Set(["/api/bots/order", "/api/bots/access/bulk-apply", "/api/bots/access/bulk-undo"]);
+
 export function pathSubject(path: string): PathSubject | null {
   let m = /^\/api\/bots\/([\w-]+)(?:\/|$)/.exec(path);
-  if (m && m[1] !== "order") return { kind: "bot", id: m[1]! };
+  if (m && !NO_BOT_IN_PATH.has(path)) return { kind: "bot", id: m[1]! };
   m = /^\/api\/threads\/([\w-]+)(?:\/|$)/.exec(path);
   if (m) return { kind: "thread", id: m[1]! };
   m = /^\/api\/groups\/([\w-]+)(?:\/|$)/.exec(path);

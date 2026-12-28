@@ -1,3 +1,5 @@
+import { offerWarmSnapshot } from "../harness/warm-snapshot.ts";
+import { WARM_HEADER } from "../../shared/warm-snapshot.ts";
 import { userError } from "../user-errors.ts";
 import { basename, join } from "node:path";
 import { pipeline } from "node:stream/promises";
@@ -9,7 +11,7 @@ import { isSecretName, mask, redactSecretsInText } from "../redact.ts";
 import { KEPT_ORIGINALS_DIR, keptOriginal } from "../attachment-originals.ts";
 import {
   ATTACHMENTS_DIR, attachmentStorageUsage, clearAttachments, deleteAttachment, extensionForMime, FILE_MAX_BYTES, IMAGE_MAX_BYTES,
-  openAttachment, parseAudioRange, saveFile, saveImageUpload, validateAttachmentUploadId, type SavedAttachment,
+  openAttachment, parseByteRange, saveFile, saveImageUpload, validateAttachmentUploadId, type SavedAttachment,
 } from "../attachments.ts";
 import { saveXmindUpload, XMIND_MIME } from "../xmind.ts";
 import { deliveredCopy } from "../bot-attachment.ts";
@@ -34,6 +36,7 @@ import type { BotRecord, GroupRecord, Message, Store } from "../store.ts";
 import { answerAsleep, backgroundWhileAsleep } from "../cloud-power.ts";
 import { heldTail } from "../host/snapshot-tail.ts";
 import { TASK_WORKSPACES_DIR } from "../workspace.ts";
+import { compactBotTasks } from "./compact-bot-tasks.ts";
 import { createJobRoutes } from "./jobs.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
@@ -261,31 +264,14 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       const shownBots = (deps.botOrderFor?.(auth, store.bots) ?? store.bots).filter((bot) => visible.bot(bot.id));
       const queued = publicBotQueuedMessages();
       const cursor = deps.streamCursor?.();
+      if (cursor && (auth.kind === "session" || auth.desktopViewer)) {
+        offerWarmSnapshot(res, req.headers[WARM_HEADER], auth.kind === "session" ? "session:" + auth.session.id : "desktop");
+      }
       return json(res, 200, {
         ...(cursor === undefined ? {} : { cursor }),
         bots: shownBots.map((bot) => {
           const item = shownBot(bot, visible, limit, open.has(bot.id) ? undefined : tail);
-          if (!compact || !Array.isArray(item.tasks)) return item;
-          const filtered = item.tasks.filter(
-            (task) => !task.routineRunId || task.threadId === item.threadId || task.busy === true || task.activity === "working",
-          );
-          if (filtered.length <= 24) {
-            return { ...item, tasks: filtered };
-          }
-          const pinnedOrActive = filtered.filter(
-            (task) =>
-              task.threadId === item.threadId ||
-              task.threadId === item.mainThreadId ||
-              task.pinned === true ||
-              task.busy === true ||
-              task.unread === true,
-          );
-          const keptIds = new Set(pinnedOrActive.map((task) => task.threadId));
-          const recent = filtered
-            .filter((task) => !keptIds.has(task.threadId))
-            .sort((a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0))
-            .slice(0, Math.max(0, 24 - pinnedOrActive.length));
-          return { ...item, tasks: [...pinnedOrActive, ...recent] };
+          return compact ? compactBotTasks(item) : item;
         }),
         botQueuedMessages: visible.everything ? queued : Object.fromEntries(Object.entries(queued).filter(([threadId]) => visible.thread(threadId))),
         sections: visible.sections(store.sections),
@@ -314,7 +300,9 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       if (!bot || !visible.bot(bot.id)) return json(res, 404, { error: NO_SUCH_BOT });
       const limit = pageSize(url.searchParams.get("messages"));
       if (limit === null) return json(res, 400, { error: "messages must be a non-negative whole number" });
-      return json(res, 200, { bot: shownBot(bot, visible, limit) });
+      const compact = url.searchParams.get("compact") === "1";
+      const item = shownBot(bot, visible, limit);
+      return json(res, 200, { bot: compact ? compactBotTasks(item) : item });
     }
 
     m = path.match(/^\/api\/threads\/([\w-]+)\/goals$/);
@@ -473,7 +461,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
         const senderId = directBot?.id ?? message.from?.botId;
         const ownedTaskWorkspaceRoots = senderId
           ? (store.tasks(senderId) ?? [])
-            .filter((task) => !hidesThread(visible, task.threadId))
+            .filter((task) => !task.routineRunId && !hidesThread(visible, task.threadId))
             .flatMap((task) => {
               const ownFolder = /^[A-Za-z0-9_-]{1,128}$/.test(senderId) && /^[A-Za-z0-9_-]{1,128}$/.test(task.threadId)
                 ? join(TASK_WORKSPACES_DIR, senderId, task.threadId)
@@ -496,11 +484,11 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
         }
         const runThread = message.automation?.executionThreadId;
         const fromRun = runThread && store.botByThread(runThread)?.id === senderId ? messageFileRootsForThread(senderId, runThread) : [];
-        // Allow read-only preview of files created in the same bot's own task-workspace threads
-        // (e.g. a child thread's report linked in the parent thread), while keeping other bots and
-        // sensitive DATA_DIR files strictly outside the roots.
+        // Allow read-only preview of files created in the same bot's own non-routine task-workspace threads
+        // (e.g. a child thread's report linked in the parent thread). Routine execution threads remain isolated
+        // to their automation report messages (`fromRun`), and other bots / sensitive DATA_DIR files stay outside.
         const ownedTaskWorkspaceRoots = (store.tasks(senderId) ?? [])
-          .filter((task) => !hidesThread(visible, task.threadId))
+          .filter((task) => !task.routineRunId && !hidesThread(visible, task.threadId))
           .flatMap((task) => {
             const ownFolder = /^[A-Za-z0-9_-]{1,128}$/.test(senderId) && /^[A-Za-z0-9_-]{1,128}$/.test(task.threadId)
               ? join(TASK_WORKSPACES_DIR, senderId, task.threadId)
@@ -576,7 +564,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
         const inline = streamsMessageImage || Boolean(mediaGrant);
         const rawRange = Array.isArray(req.headers.range) ? req.headers.range[0] : req.headers.range;
         // Without a Range header (Save As) the whole file streams; a player's range never ties up more than one chunk.
-        const range = mediaGrant ? cappedMediaRange(parseAudioRange(rawRange, file.bytes)) : { kind: "none" as const };
+        const range = mediaGrant ? cappedMediaRange(parseByteRange(rawRange, file.bytes)) : { kind: "none" as const };
         if (range.kind === "unsatisfiable") {
           res.writeHead(416, { "content-range": `bytes */${file.bytes}`, "cache-control": "private, no-store", "x-content-type-options": "nosniff" });
           return res.end();
@@ -773,16 +761,17 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
         "cache-control": "private, no-store",
         "x-content-type-options": "nosniff",
       };
-      if (attachment.mime.startsWith("audio/")) {
+      if (attachment.mime.startsWith("audio/") || attachment.mime.startsWith("video/")) {
+        const rangeHeaders = { ...headers, "accept-ranges": "bytes" };
         const rawRange = Array.isArray(req.headers.range) ? req.headers.range[0] : req.headers.range;
-        const range = parseAudioRange(rawRange, size);
+        const range = parseByteRange(rawRange, size);
         if (range.kind === "unsatisfiable") {
-          res.writeHead(416, { ...headers, "content-range": `bytes */${size}` });
+          res.writeHead(416, { ...rangeHeaders, "content-range": `bytes */${size}` });
           return res.end();
         }
         if (range.kind === "range") {
           res.writeHead(206, {
-            ...headers,
+            ...rangeHeaders,
             "content-length": String(range.end - range.start + 1),
             "content-range": `bytes ${range.start}-${range.end}/${size}`,
           });
@@ -790,6 +779,9 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
           await pipeline(attachment.stream(range.start, range.end), res).catch(() => {});
           return;
         }
+        res.writeHead(200, { ...rangeHeaders, "content-length": String(size) });
+        await pipeline(attachment.stream(), res).catch(() => {});
+        return;
       }
       res.writeHead(200, { ...headers, "content-length": String(size) });
       await pipeline(attachment.stream(), res).catch(() => {});

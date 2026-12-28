@@ -3,7 +3,9 @@
 // Eve is not added. Every route a member reaches is tried as each of them, the live stream follows a change, sharing
 // moves with the bot's owner, and bots set up before levels keep exactly the access they had. The engine is the
 // synthetic Claude CLI.
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import { chmodSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { launchCloudSendFixture, type CloudSendFixture, type CloudTeamFixture } from "../scripts/testing/cloud-send-fixture.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
@@ -36,10 +38,10 @@ async function until(done: () => Promise<boolean> | boolean, timeoutMs = 60_000)
 }
 const idle = async () => (await bots("ada")).every((bot) => !(bot as { busy?: boolean }).busy);
 
-/** One person's live stream: every frame it was sent. */
-async function listen(who: string) {
+/** One person's live stream: every frame it was sent. With a cursor it is a window that comes back after losing its connection. */
+async function listen(who: string, since?: string) {
   const controller = new AbortController();
-  const stream = await fetch(`${team.base}/api/events`, { headers: { ...fx.edge, authorization: `Bearer ${token[who]}`, accept: "text/event-stream" }, signal: controller.signal });
+  const stream = await fetch(`${team.base}/api/events${since ? `?since=${encodeURIComponent(since)}` : ""}`, { headers: { ...fx.edge, authorization: `Bearer ${token[who]}`, accept: "text/event-stream" }, signal: controller.signal });
   expect(stream.status).toBe(200);
   const reader = stream.body!.getReader();
   const decoder = new TextDecoder();
@@ -50,7 +52,8 @@ async function listen(who: string) {
     const data = part.split("\n").find((line) => line.startsWith("data: "));
     try { return data ? [JSON.parse(data.slice(6)) as Record<string, any>] : []; } catch { return []; }
   });
-  return { frames, ended: () => ended, close: async () => { controller.abort(); await done; } };
+  const cursor = () => [...text.matchAll(/^id: (.+)$/gm)].at(-1)?.[1] ?? (frames()[0]!.cursor as string);
+  return { frames, cursor, ended: () => ended, close: async () => { controller.abort(); await done; } };
 }
 
 beforeAll(async () => {
@@ -396,6 +399,127 @@ describe("a team bot shared with a level per person", () => {
     }
   });
 
+  it("ends only the streams of the people a sharing change concerns, all of each person's, and every member's when it opens to everyone", async () => {
+    const people = (levels: Record<string, string>) => ({ everyone: "none", people: levels });
+    expect((await share("ada", helpdesk.id, { everyone: "view", people: {} })).status).toBe(200);
+    expect((await share("ada", payroll.id, people({ [BOB.email]: "view", [CARA.email]: "chat", [DAN.email]: "chat" }))).status).toBe(200);
+    const started = await as("cara", "POST", `/api/bots/${payroll.id}/tasks`, { title: "Cara and Dan" });
+    expect(started.status, JSON.stringify(started.body)).toBe(201);
+    const conversation = started.body.task.threadId as string;
+    const between = await as("cara", "POST", `/api/bots/${payroll.id}/tasks/${conversation}/share`, { with: { email: DAN.email } });
+    expect(between.status, JSON.stringify(between.body)).toBe(200);
+    const desk = await as("ada", "POST", "/api/groups", { memberIds: [payroll.id, mirror.id], name: "Pay desk 2", setup: { bulletin: "", defaultResponder: { kind: "everyone" } } });
+    expect(desk.status, JSON.stringify(desk.body)).toBe(201);
+    const deskThread = desk.body.group.threadId as string;
+    const reads = async (who: string, threadId: string) => (await as(who, "GET", `/api/threads/${threadId}/messages`)).status;
+
+    const windows = [["ada", "ada"], ["bob", "bob"], ["bob's phone", "bob"], ["cara", "cara"], ["dan", "dan"], ["eve", "eve"]] as const;
+    const open = new Map<string, Awaited<ReturnType<typeof listen>>>();
+    const openAll = async () => { for (const [name, who] of windows) if (open.get(name)?.ended() !== false) open.set(name, await listen(who)); };
+    let turn = 0;
+    /** The windows a change to Payroll's sharing ended; every other one was sent the event that came next. */
+    const ended = async (access: Parameters<typeof share>[2]) => {
+      await openAll();
+      expect((await share("ada", payroll.id, access)).status).toBe(200);
+      const title = `Desk ${turn += 1}`;
+      expect((await as("ada", "PATCH", `/api/bots/${helpdesk.id}`, { title })).status).toBe(200);
+      const next = (stream: Awaited<ReturnType<typeof listen>>) => stream.frames().some((frame) => frame.kind === "bot" && frame.bot?.id === helpdesk.id && frame.bot.title === title);
+      await until(() => [...open.values()].every((stream) => stream.ended() || next(stream)), 10_000);
+      return windows.map(([name]) => name).filter((name) => open.get(name)!.ended());
+    };
+    try {
+      expect(await reads("bob", deskThread)).toBe(200);
+      expect(await ended(people({ [CARA.email]: "chat", [DAN.email]: "chat" })), "Bob loses it and its room").toEqual(["bob", "bob's phone"]);
+      expect(await botOf("bob", payroll.id)).toBeUndefined();
+      expect(await reads("bob", deskThread)).toBe(404);
+
+      expect(await ended(people({ [BOB.email]: "view", [CARA.email]: "chat", [DAN.email]: "chat" })), "Bob gains it").toEqual(["bob", "bob's phone"]);
+      expect(await botOf("bob", payroll.id)).toMatchObject({ yourAccess: "view" });
+
+      expect(await ended(people({ [CARA.email]: "view", [DAN.email]: "chat" })), "Cara keeps it at another level").toEqual(["bob", "bob's phone", "cara"]);
+      expect(await botOf("cara", payroll.id)).toMatchObject({ yourAccess: "view" });
+
+      expect(await reads("dan", conversation)).toBe(200);
+      expect(await ended(people({ [CARA.email]: "view" })), "Dan loses the conversation Cara shared with them").toEqual(["dan"]);
+      expect(await reads("dan", conversation)).toBe(404);
+      expect(await reads("cara", conversation)).toBe(200);
+
+      expect(await ended({ everyone: "view", people: {} }), "it opens to everyone").toEqual(["bob", "bob's phone", "cara", "dan", "eve"]);
+      expect(await botOf("eve", payroll.id)).toMatchObject({ yourAccess: "view" });
+    } finally {
+      for (const stream of open.values()) await stream.close();
+    }
+  });
+
+  it("cuts someone taken out off in every open window at once, and a window whose connection had dropped comes back to nothing of the bot", async () => {
+    const people = (levels: Record<string, string>) => ({ everyone: "none", people: levels });
+    expect((await share("ada", payroll.id, people({ [BOB.email]: "view", [CARA.email]: "chat" }))).status).toBe(200);
+    const [laptop, phone, tablet, cara, carasPhone] = await Promise.all(["bob", "bob", "bob", "cara", "cara"].map((who) => listen(who)));
+    const back: Array<Awaited<ReturnType<typeof listen>>> = [];
+    const titled = async (id: string, title: string) => expect((await as("ada", "PATCH", `/api/bots/${id}`, { title })).status).toBe(200);
+    const heard = (stream: Awaited<ReturnType<typeof listen>>, title: string) => stream.frames().some((frame) => frame.kind === "bot" && frame.bot?.title === title);
+    try {
+      await titled(payroll.id, "Pays on the 25th");
+      await until(() => [laptop, phone, tablet, cara, carasPhone].every((stream) => heard(stream!, "Pays on the 25th")), 10_000);
+      await Promise.all([tablet!.close(), carasPhone!.close()]);
+
+      expect((await share("ada", payroll.id, people({ [CARA.email]: "chat" }))).status).toBe(200);
+      await titled(payroll.id, "Pays a day late");
+      await until(() => heard(cara!, "Pays a day late"), 10_000);
+      await until(() => laptop!.ended() && phone!.ended(), 2_000);
+      expect(cara!.ended()).toBe(false);
+      expect([laptop, phone].some((stream) => heard(stream!, "Pays a day late"))).toBe(false);
+
+      for (const stream of [laptop, phone, tablet]) back.push(await listen("bob", stream!.cursor()));
+      await titled(payroll.id, "Pays two days late");
+      await titled(helpdesk.id, "Back at the desk");
+      await until(() => back.every((stream) => heard(stream, "Back at the desk")), 10_000);
+      for (const stream of back) {
+        expect(stream.frames()[0]).toMatchObject({ kind: "hello", resumed: false });
+        expect(JSON.stringify(stream.frames())).not.toContain(payroll.id);
+        expect(JSON.stringify(stream.frames())).not.toContain("days late");
+      }
+      expect(await botOf("bob", payroll.id)).toBeUndefined();
+      expect((await as("bob", "GET", `/api/threads/${payroll.threadId}/messages`)).status).toBe(404);
+
+      const returned = await listen("cara", carasPhone!.cursor());
+      back.push(returned);
+      expect(returned.frames()[0]).toMatchObject({ kind: "hello", resumed: false });
+      expect(await botOf("cara", payroll.id)).toMatchObject({ yourAccess: "chat", title: "Pays two days late" });
+    } finally {
+      for (const stream of [laptop, phone, tablet, cara, carasPhone, ...back]) await stream!.close();
+      await share("ada", payroll.id, { everyone: "view", people: {} });
+    }
+  });
+
+  const onlyCara: Array<[string, () => ReturnType<typeof as>]> = [
+    ["sharing", () => share("ada", payroll.id, { everyone: "none", people: { [CARA.email]: "chat" } })],
+    ["visibility", () => as("ada", "PATCH", `/api/bots/${payroll.id}`, { visibility: { people: [CARA.email] } })],
+  ];
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0).each(onlyCara)("cuts someone taken out off although saving the bot's %s fails, and keeps everyone else connected", async (_written, write) => {
+    const people = (levels: Record<string, string>) => ({ everyone: "none", people: levels });
+    expect((await share("ada", payroll.id, people({ [BOB.email]: "view", [CARA.email]: "chat" }))).status).toBe(200);
+    const [laptop, phone, cara] = await Promise.all(["bob", "bob", "cara"].map((who) => listen(who)));
+    const data = join(team.home, ".openmausbot");
+    try {
+      chmodSync(data, 0o555);
+      const refused = await write();
+      chmodSync(data, 0o755);
+      expect(refused.status, JSON.stringify(refused.body)).toBe(500);
+      await until(() => laptop!.ended() && phone!.ended(), 2_000);
+      expect(await botOf("bob", payroll.id)).toBeUndefined();
+      expect((await as("bob", "GET", `/api/threads/${payroll.threadId}/messages`)).status).toBe(404);
+
+      expect((await as("ada", "PATCH", `/api/bots/${payroll.id}`, { title: "Saved again" })).status).toBe(200);
+      await until(() => cara!.frames().some((frame) => frame.kind === "bot" && frame.bot?.title === "Saved again"), 10_000);
+      expect(cara!.ended()).toBe(false);
+    } finally {
+      chmodSync(data, 0o755);
+      for (const stream of [laptop, phone, cara]) await stream!.close();
+      await share("ada", payroll.id, { everyone: "view", people: {} });
+    }
+  });
+
   it("lets everyone in the team view a bot set to Everyone · Can view, and admins edit it whatever its sharing", async () => {
     expect((await share("ada", helpdesk.id, { everyone: "view", people: { [CARA.email]: "chat" } })).status).toBe(200);
     expect((await botOf("eve", helpdesk.id))).toMatchObject({ yourAccess: "view" });
@@ -427,6 +551,94 @@ describe("the owner of a bot", () => {
     const own = (await bots("eve")).find((bot) => (bot as { defaultBot?: { person?: string } }).defaultBot?.person === EVE.email);
     expect(own).toMatchObject({ yourAccess: "edit" });
     expect(await botOf("cara", own!.id)).toBeUndefined();
+  });
+});
+
+describe("copying connected-app access to several bots", () => {
+  const APPLY = "/api/bots/access/bulk-apply", UNDO = "/api/bots/access/bulk-undo";
+  const READS = { gmail: "read" };
+  type AppsBot = Bot & { connectorScopes?: { apps: Record<string, string> }; defaultBot?: { person?: string } };
+  let source: AppsBot, target: AppsBot, chatOnly: AppsBot, adminsOnly: AppsBot, caras: AppsBot;
+  const appsOf = async (who: string, id: string) => (await botOf(who, id) as AppsBot | undefined)?.connectorScopes?.apps;
+  const apply = (who: string, sourceBotId: string, targetBotIds: string[]) => as(who, "POST", APPLY, { sourceBotId, targetBotIds, confirmWiden: true });
+
+  beforeAll(async () => {
+    const create = async (name: string, access: { everyone: string; people: Record<string, string> }, apps: Record<string, string>) => {
+      const made = await as("ada", "POST", "/api/bots", { name });
+      expect(made.status, JSON.stringify(made.body)).toBe(201);
+      expect((await share("ada", made.body.bot.id, access)).status).toBe(200);
+      expect((await as("ada", "PATCH", `/api/bots/${made.body.bot.id}`, { connectorScopes: { apps } })).status).toBe(200);
+      return made.body.bot as AppsBot;
+    };
+    const dans = { everyone: "none", people: { [DAN.email]: "edit", [BOB.email]: "chat" } };
+    source = await create("Mail reader", dans, READS);
+    target = await create("Mail helper", dans, {});
+    chatOnly = await create("Front desk", { everyone: "chat", people: {} }, {});
+    adminsOnly = await create("Board papers", { everyone: "none", people: {} }, {});
+    caras = (await bots("cara") as AppsBot[]).find((bot) => bot.defaultBot?.person === CARA.email)!;
+    expect(caras, "Cara has a MausBot of her own").toBeTruthy();
+  });
+
+  it.each(["olive", "ada", "dan"])("copies and undoes for %s, who can edit every bot in it", async (who) => {
+    const copied = await apply(who, source.id, [target.id]);
+    expect(copied.status, JSON.stringify(copied.body)).toBe(200);
+    expect(copied.body).toMatchObject({ changed: 1, bots: [{ id: target.id }] });
+    expect(await appsOf(who, target.id)).toEqual(READS);
+    const undone = await as(who, "POST", UNDO, { token: copied.body.undoToken });
+    expect(undone.status, JSON.stringify(undone.body)).toBe(200);
+    expect(await appsOf(who, target.id)).toEqual({});
+  });
+
+  it("refuses a bot the person sees but cannot edit, as the source, a target or in an Undo, and changes nothing", async () => {
+    for (const [who, from, to] of [["bob", source.id, [target.id]], ["dan", source.id, [target.id, chatOnly.id]], ["dan", chatOnly.id, [target.id]]] as const) {
+      expect((await apply(who, from, [...to])).status, `${who}: ${from} to ${to.join()}`).toBe(403);
+    }
+    expect(await appsOf("ada", target.id)).toEqual({});
+    const adas = await apply("ada", source.id, [target.id, chatOnly.id, adminsOnly.id]);
+    expect(adas.body).toMatchObject({ changed: 3 });
+    for (const who of ["bob", "dan"]) expect((await as(who, "POST", UNDO, { token: adas.body.undoToken })).status, who).toBe(403);
+    expect(await appsOf("ada", target.id)).toEqual(READS);
+    expect((await as("ada", "POST", UNDO, { token: adas.body.undoToken })).status).toBe(200);
+    for (const bot of [target, chatOnly, adminsOnly]) expect(await appsOf("ada", bot.id)).toEqual({});
+  });
+
+  it("answers for a bot hidden from the person exactly as for an id no bot has, as the source or among the targets", async () => {
+    const carasBefore = await botOf("cara", caras.id);
+    for (const [who, hidden] of [["olive", caras], ["ada", caras], ["dan", caras], ["bob", caras], ["dan", adminsOnly], ["bob", adminsOnly]] as const) {
+      const missing = randomUUID();
+      expect(await botOf(who, hidden.id), `${who} is not shown ${hidden.name}`).toBeUndefined();
+      for (const ask of [(id: string) => apply(who, id, [target.id]), (id: string) => apply(who, source.id, [id]),
+        (id: string) => apply(who, source.id, [target.id, id]), (id: string) => apply(who, source.id, [chatOnly.id, id])]) {
+        const told = await ask(hidden.id);
+        expect(told, `${who}, ${hidden.name}`).toEqual(await ask(missing));
+        expect([403, 404]).toContain(told.status);
+      }
+    }
+    expect(await appsOf("ada", target.id)).toEqual({});
+    expect(await botOf("cara", caras.id)).toEqual(carasBefore);
+  });
+
+  it("lets Cara copy to and from her own MausBot, and nobody undo it for her", async () => {
+    const own = await share("ada", source.id, { everyone: "none", people: { [CARA.email]: "edit", [DAN.email]: "edit", [BOB.email]: "chat" } });
+    expect(own.status).toBe(200);
+    const before = await appsOf("cara", caras.id);
+    const copied = await apply("cara", source.id, [caras.id]);
+    expect(copied.status, JSON.stringify(copied.body)).toBe(200);
+    expect(await appsOf("cara", caras.id)).toEqual(READS);
+    for (const who of ["olive", "ada", "dan"]) {
+      const refused = await as(who, "POST", UNDO, { token: copied.body.undoToken });
+      expect(refused.status, who).toBe(403);
+      expect(JSON.stringify(refused.body)).not.toContain(caras.name);
+    }
+    expect((await as("cara", "POST", UNDO, { token: copied.body.undoToken })).status).toBe(200);
+    expect(await appsOf("cara", caras.id)).toEqual(before);
+    // The admins' Activity lists the copies to team bots, and none to her own.
+    for (const who of ["olive", "ada"]) {
+      const activity = JSON.stringify((await as(who, "GET", "/api/admin-activity?limit=200")).body);
+      expect(activity, who).toContain("bot.access.bulk-apply");
+      expect(activity, who).toContain(target.id);
+      expect(activity, who).not.toContain(caras.id);
+    }
   });
 });
 

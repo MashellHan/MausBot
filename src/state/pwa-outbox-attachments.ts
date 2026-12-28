@@ -7,7 +7,9 @@ import {
   type TranscriptImageAttachment,
 } from "@/lib/composer-attachments";
 import {
+  OUTBOX_ATTACHMENT_UPLOAD_CONCURRENCY,
   OUTBOX_ATTACHMENT_UPLOAD_TIMEOUT_MS,
+  StaleOutboxLeaseError,
   type OutboxImageAttachment,
   type OutboxRecord,
 } from "./pwa-outbox-types";
@@ -79,6 +81,7 @@ export async function uploadPendingOutboxAttachments(params: {
   now: () => number;
   persistRecord: (next: OutboxRecord) => Promise<void>;
   isDiscarded?: () => boolean;
+  concurrency?: number;
 }): Promise<OutboxRecord> {
   let current = params.record;
   let currentAttachments = current.attachments ?? [];
@@ -87,42 +90,87 @@ export async function uploadPendingOutboxAttachments(params: {
     return current;
   }
 
+  const pendingIndices: number[] = [];
   for (let i = 0; i < currentAttachments.length; i += 1) {
-    if (params.isDiscarded?.()) return current;
-    const att = currentAttachments[i]!;
-    if (att.uploadedPath) continue;
-    const body =
-      typeof att.compressedBlob.arrayBuffer === "function"
-        ? new Uint8Array(await att.compressedBlob.arrayBuffer())
-        : att.compressedBlob;
-    if (params.isDiscarded?.()) return current;
-    const saved = await params.request<{ path?: string }>(
-      `/api/attachments?uploadId=${encodeURIComponent(att.uploadId)}`,
-      {
-        method: "POST",
-        timeoutMs: OUTBOX_ATTACHMENT_UPLOAD_TIMEOUT_MS,
-        headers: { "content-type": att.mime || att.compressedBlob.type || "image/webp" },
-        body,
-      },
+    if (!currentAttachments[i]!.uploadedPath) pendingIndices.push(i);
+  }
+
+  if (pendingIndices.length > 0) {
+    const concurrency = Math.max(
+      1,
+      Math.min(params.concurrency ?? OUTBOX_ATTACHMENT_UPLOAD_CONCURRENCY, pendingIndices.length),
     );
-    if (params.isDiscarded?.()) {
-      if (saved?.path && typeof saved.path === "string") discardUploadedOutboxAttachment(att, saved.path);
-      return current;
-    }
-    if (!saved?.path || typeof saved.path !== "string") {
-      throw new Error("upload returned an invalid response");
-    }
-    currentAttachments = currentAttachments.map((item, idx) =>
-      idx === i ? { ...item, uploadedPath: saved.path } : item,
-    );
-    current = {
-      ...current,
-      attachments: currentAttachments,
-      updatedAt: params.now(),
+    let cursor = 0;
+    let firstError: unknown = null;
+    let hasError = false;
+    let persistQueue: Promise<void> = Promise.resolve();
+
+    const enqueuePersist = (index: number, savedPath: string, att: OutboxImageAttachment): Promise<void> => {
+      const task = persistQueue.then(async () => {
+        if (params.isDiscarded?.()) {
+          discardUploadedOutboxAttachment(att, savedPath);
+          return;
+        }
+        currentAttachments = currentAttachments.map((item, idx) =>
+          idx === index ? { ...item, uploadedPath: savedPath } : item,
+        );
+        current = {
+          ...current,
+          attachments: currentAttachments,
+          updatedAt: params.now(),
+        };
+        const cached = previewUrlsByUploadId.get(att.uploadId);
+        if (cached) handoffAttachmentImagePreview(savedPath, cached.url);
+        await params.persistRecord(current);
+      });
+      persistQueue = task.catch(() => {});
+      return task;
     };
-    const cached = previewUrlsByUploadId.get(att.uploadId);
-    if (cached) handoffAttachmentImagePreview(saved.path, cached.url);
-    await params.persistRecord(current);
+
+    const runWorker = async () => {
+      for (;;) {
+        if (hasError || params.isDiscarded?.()) return;
+        const nextIdx = pendingIndices[cursor];
+        if (nextIdx === undefined) return;
+        cursor += 1;
+        const att = currentAttachments[nextIdx]!;
+        if (att.uploadedPath) continue;
+        try {
+          const body =
+            typeof att.compressedBlob.arrayBuffer === "function"
+              ? new Uint8Array(await att.compressedBlob.arrayBuffer())
+              : att.compressedBlob;
+          if (hasError || params.isDiscarded?.()) return;
+          const saved = await params.request<{ path?: string }>(
+            `/api/attachments?uploadId=${encodeURIComponent(att.uploadId)}`,
+            {
+              method: "POST",
+              timeoutMs: OUTBOX_ATTACHMENT_UPLOAD_TIMEOUT_MS,
+              headers: { "content-type": att.mime || att.compressedBlob.type || "image/webp" },
+              body,
+            },
+          );
+          if (params.isDiscarded?.()) {
+            if (saved?.path && typeof saved.path === "string") discardUploadedOutboxAttachment(att, saved.path);
+            return;
+          }
+          if (!saved?.path || typeof saved.path !== "string") {
+            throw new Error("upload returned an invalid response");
+          }
+          await enqueuePersist(nextIdx, saved.path, att);
+        } catch (error) {
+          if (!hasError || (error instanceof StaleOutboxLeaseError && !(firstError instanceof StaleOutboxLeaseError))) {
+            hasError = true;
+            firstError = error;
+          }
+          return;
+        }
+      }
+    };
+
+    await Promise.all(Array.from({ length: concurrency }, () => runWorker()));
+    await persistQueue;
+    if (hasError) throw firstError;
   }
 
   if (params.isDiscarded?.()) return current;

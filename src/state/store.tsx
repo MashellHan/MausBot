@@ -22,7 +22,7 @@ import { bumpThreadUpdatedAt, mergeTaskStamps, rewindThreadUpdatedAt } from "./t
 import { botOpensTo, prepareThreadSwitch, closeTrayUnlessShown, closeUnpinnedTray, dropPendingSwitch, focusSwitchedWait, openBot, openThread, visibleNotificationThread, withRememberedTrayPin } from "./thread-navigation";
 import { patchGroupTask } from "./thread-edits"; import { unreadBeyondFrame, wholeBotFrame } from "./bot-thread-frame";
 import type { EngineInstall } from "./engine-install";
-import { leafAfterOptimisticRollback, nextLiveSendNonce, optimisticMessageId, optimisticUserMessage, sendArrived, sendReconciled } from "./optimistic-send"; import { createOptimisticIntake, mergeMessageIntake, type ConcurrentWorkerMeta, type MessageIntake } from "@/lib/progressive-intake-ui";
+import { leafAfterOptimisticRollback, nextLiveSendNonce, optimisticMessageId, optimisticUserMessage, sendArrived, sendReconciled } from "./optimistic-send"; import { applyDirectSendReceipt, applySteerQueuedReceipt } from "./send-receipt"; import { createOptimisticIntake, mergeMessageIntake, type ConcurrentWorkerMeta, type MessageIntake } from "@/lib/progressive-intake-ui";
 import { applyRoomSnapshot, patchedGroups, roomAnswers, type GroupSnapshotAction } from "./room-frames";
 import { savedStateAction, type SavedOwner, type SavedSnapshot } from "./saved-state";
 import { createOlderMessagesLoader } from "./older-message-pages";
@@ -68,7 +68,7 @@ import { t } from "@/lib/i18n";
 export { formatTime } from "@/lib/clock-time";
 import { createBotPatchQueue, flushWhenLeaving, keepaliveFits, stateOverlay, type BotUpdatePatch } from "./bot-patch-queue"; import { createNewTaskOnce } from "./new-task-once"; import { createNewChat, reduceNewChat, type NewChatAction, type NewChat } from "./new-chat";
 import { liveCallFromFrame, nextLiveCallLookup } from "./live-call";
-import { isNoAiRefusal, useChatErrorClear } from "./chat-error";
+import { isNoAiRefusal, useChatErrorClear } from "./chat-error"; import { useAwaitedChat } from "./awaited-chat";
 import { openLiveEvents, publishLiveFrame, publishMissedFrames, withoutScreenPixels } from "@/lib/live-events";
 import { getPwaAuth, isRemoteClientSession, isRemotePwaMode, remoteFetch } from "@/lib/pwa-config"; import { setMacOffline } from "@/lib/pwa-transport"; import { applyPwaResumeThreadOnHydrate, dispatchPwaResumeThread, initialStoreStateFromPwaCache, reduceHydrateFromCache, resolveLiveResumeId, resolveLiveResumeThreadId, usePwaCacheSync, type HydrateFromCacheAction } from "./pwa-boot"; import { enqueuePwaBotSend, enqueuePwaGroupSend, noteOutboxSendArrived, overlayPwaOutboxOnState } from "./pwa-outbox";
 import { noteRefusedRequest } from "@/lib/session-ended";
@@ -121,7 +121,7 @@ export type SecretRequestCardData = Omit<import("../../shared/wire").SecretReque
 
 export type ComputerControlState = { held: boolean; helpReason: string | null; help?: import("../../shared/wire").ComputerHelpRef | null };
 
-export interface Message extends Pick<import("../../shared/wire").WireMessage, "steered" | "steerUnconfirmed" | "widget" | "app" | "fromApp" | "pointed" | "routedBy" | "quickModel" | "aside" | "relayed" | "automated" | "waitId" | "waitContinuation" | "automation" | "publishedPage" | "template" | "media" | "sender" | "setupSuggestion" | "settingsCard" | "emailDraft" | "draftBlock" | "helperIntro" | "helperFollowup" | "setupOffer" | "savedSteps" | "setupChoices" | "setupChoicesPending" | "setupChoicesUpdating" | "setupRequest" | "relay" | "inbox" | "sentDirectly" | "doneWhen" | "checkBack" | "checkRound" | "checkChanges" | "handoff" | "bugReport" | "engineCompaction" | "stoppedBy" | "askedBy" | "subagent" | "spawn"> {
+export interface Message extends Pick<import("../../shared/wire").WireMessage, "steered" | "steerUnconfirmed" | "widget" | "app" | "fromApp" | "pointed" | "routedBy" | "quickModel" | "aside" | "relayed" | "automated" | "waitId" | "waitContinuation" | "automation" | "publishedPage" | "template" | "media" | "sender" | "setupSuggestion" | "settingsCard" | "emailDraft" | "draftBlock" | "helperIntro" | "helperWords" | "helperFollowup" | "setupOffer" | "savedSteps" | "setupChoices" | "setupChoicesPending" | "setupChoicesUpdating" | "setupRequest" | "relay" | "inbox" | "sentDirectly" | "doneWhen" | "checkBack" | "checkRound" | "checkChanges" | "handoff" | "bugReport" | "engineCompaction" | "stoppedBy" | "askedBy" | "subagent" | "spawn"> {
   itemId?: string;
   id: string;
   role: "bot" | "user";
@@ -735,7 +735,7 @@ export type Action =
   | { type: "loadDataSheet"; botId: string; onError?: (message: string) => void }
   | { type: "modelVariantRuntime"; event: RuntimeEvent }
   | { type: "setModel"; botId: string; selection: ModelSelection; threadId?: string; updateBotDefault?: boolean; resetApprovalToAsk?: boolean; orChatAlone?: ChatAlone }
-  | { type: "interrupt"; botId: string; threadId?: string; onError?: () => void }
+  | { type: "interrupt"; botId: string; threadId?: string; sendQueued?: true; onError?: () => void }
   | { type: "connected"; value: boolean }
   | { type: "error"; message: string | null }
   | { type: "notice"; notice: AppState["notice"] }
@@ -1219,8 +1219,8 @@ function reduceApp(state: AppState, action: Action): AppState {
       }
       if ((switchedThread || (before.awaitingThreadSnapshot && action.bot.threadId === before.threadId)) &&
           Array.isArray(action.bot.messages)) {
-        // The slim deletion broadcast can beat the full snapshot; later duplicate snapshots must not overwrite newer messages.
-        const switched = reducer(switching, { type: "taskSwitched", bot: { ...before, ...action.bot, computer: action.bot.computer, sharedComputerId: action.bot.sharedComputerId, sharedComputerName: action.bot.sharedComputerName, section: action.bot.section, toolScope: action.bot.toolScope, managedSections: action.bot.managedSections, messages: action.bot.messages, browserProfile: action.bot.browserProfile, vpsAlias: action.bot.vpsAlias, phoneApps: action.bot.phoneApps, onlyPeopleAdded: action.bot.onlyPeopleAdded, liveVoice: action.bot.liveVoice, liveOverride: action.bot.liveOverride, newThreadModel: action.bot.newThreadModel, defaultBot: action.bot.defaultBot, sidebarHidden: action.bot.sidebarHidden } });
+        // The slim deletion broadcast can beat the full snapshot; later duplicate snapshots must not overwrite newer messages. Neither leaves a blank new chat.
+        const switched = { ...reducer(switching, { type: "taskSwitched", bot: { ...before, ...action.bot, computer: action.bot.computer, sharedComputerId: action.bot.sharedComputerId, sharedComputerName: action.bot.sharedComputerName, section: action.bot.section, toolScope: action.bot.toolScope, managedSections: action.bot.managedSections, messages: action.bot.messages, browserProfile: action.bot.browserProfile, vpsAlias: action.bot.vpsAlias, phoneApps: action.bot.phoneApps, onlyPeopleAdded: action.bot.onlyPeopleAdded, liveVoice: action.bot.liveVoice, liveOverride: action.bot.liveOverride, newThreadModel: action.bot.newThreadModel, defaultBot: action.bot.defaultBot, sidebarHidden: action.bot.sidebarHidden } }), newChat: switching.newChat };
         return demotionNotice ? { ...switched, notice: demotionNotice } : switched;
       }
       const updated = updateBot(switching, action.bot.id, (b) => {
@@ -1972,7 +1972,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const clearChatError = useCallback(() => {
     rawDispatch({ type: "error", message: null });
   }, []);
-  useChatErrorClear(state.error, clearChatError);
+  useChatErrorClear(state.error, clearChatError); useAwaitedChat(state, store.getState, rawDispatch);
   useEffect(() => {
     if (state.selectedId) rememberConversation(state.selectedId);
   }, [state.selectedId]);
@@ -2020,7 +2020,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     );
     const showSavedState = (owner: SavedOwner) => (error: unknown) => {
       showError(error);
-      void api<SavedSnapshot>("/api/bots?messages=0").then((snapshot) => {
+      void api<SavedSnapshot>(isRemotePwaMode() ? "/api/bots?messages=0&compact=1" : "/api/bots?messages=0").then((snapshot) => {
         const saved = savedStateAction(owner, snapshot);
         if (saved?.type === "botPatched") rawDispatch({ ...saved, bot: withTaskWrites({ ...saved.bot, ...botPatchQueue.overlayFor(saved.bot.id) }) });
         else if (saved) rawDispatch(saved);
@@ -2226,16 +2226,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         case "steerQueued":
           void api(`/api/bots/${action.botId}/queue/${action.queueId}/steer`, { method: "POST", body: JSON.stringify({ threadId: action.threadId }) })
             .then((body) => {
-              if (body?.steered === true && Array.isArray(body.messages) && typeof body.threadId === "string") {
-                for (const message of body.messages) {
-                  rawDispatch({ type: "messageAdded", threadId: body.threadId, message });
-                }
-                for (const queueId of body.queueIds ?? []) {
-                  rawDispatch({ type: "consumePendingQueued", threadId: body.threadId, queueId });
-                }
-              } else if (body?.queued === true && body.blockedBy === "images") {
-                wrapped({ type: "notice", notice: { kind: "steer-images", botName: null, threadId: body.threadId } });
-              }
+              applySteerQueuedReceipt({
+                body, held: t("composer.queued.steerHeld"), dispatch: rawDispatch as never, notice: wrapped as never,
+                missing: () => { showError(new Error(t("composer.error.sendMissing"))); action.onError?.(); },
+              });
               action.onSettled?.();
             })
             .catch((error) => {
@@ -2305,25 +2299,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               }), arrived))
             .then((sent) => {
               if (!("body" in sent)) return;
-              const body = sent.body;
-              if (body?.message && typeof body.threadId === "string") {
-                rawDispatch({ type: "messageAdded", threadId: body.threadId, message: body.message });
-                rawDispatch({ type: "forkPanelMessage", threadId: body.threadId, message: body.message });
-              }
-              if (body?.queued && typeof body.threadId === "string" && typeof body.queueId === "string") {
-                const alreadyInTranscript = Boolean(body.message && body.message.queueId === body.queueId);
-                rawDispatch({ type: "optimisticMessageRemoved", threadId: body.threadId, sendId });
-                if (!alreadyInTranscript) {
-                  rawDispatch({
-                    type: "pendingQueued",
-                    threadId: body.threadId,
-                    queueId: body.queueId,
-                    text: action.text,
-                    reason: body.reason === "capacity" || body.reason === "group-turn" ? body.reason : undefined,
-                  });
-                }
-                if (body.blockedBy === "images") wrapped({ type: "notice", notice: { kind: "steer-images", botName: null, threadId: body.threadId } });
-              }
+              applyDirectSendReceipt({
+                body: sent.body, sendId, text: action.text, followUp: action.followUp, held: t("composer.queued.steerHeld"), arrived,
+                dispatch: rawDispatch as never, notice: wrapped as never,
+                missing: () => {
+                  if (threadId) rawDispatch({ type: "optimisticMessageRemoved", threadId, sendId });
+                  showError(new Error(t("composer.error.sendMissing")));
+                  action.onError?.();
+                },
+              });
             })
             .catch((error) => {
               if (threadId) {
@@ -2712,7 +2696,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             : Promise.resolve();
           void ready.then(() => api<{ bot: Bot }>(action.type === "newTask"
             ? `/api/bots/${action.botId}/tasks`
-            : `/api/bots/${action.botId}/tasks/${action.threadId}${action.whole ? "" : `?messages=${SWITCH_MESSAGE_COUNT}`}`, { method: "POST", body: JSON.stringify(action.type === "newTask" ? { projectId: action.projectId, cwd: action.cwd } : {}) }))
+            : `/api/bots/${action.botId}/tasks/${action.threadId}${action.whole ? (isRemotePwaMode() ? "?compact=1" : "") : `?messages=${SWITCH_MESSAGE_COUNT}${isRemotePwaMode() ? "&compact=1" : ""}`}`, { method: "POST", body: JSON.stringify(action.type === "newTask" ? { projectId: action.projectId, cwd: action.cwd } : {}) }))
             .then((r) => {
               if (action.type === "newTask") { settle(null); action.onCreated?.(); }
               if (navigation.get(action.botId) !== revision) return;

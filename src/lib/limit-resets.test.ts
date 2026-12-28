@@ -10,6 +10,7 @@ vi.mock("@/state/store", () => ({
 }));
 
 vi.mock("@/lib/admin-scope", () => ({
+  asAdmin: unlessRefusedMock,
   unlessRefused: unlessRefusedMock,
 }));
 

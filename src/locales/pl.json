@@ -651,8 +651,8 @@
   "automations.title": "Automatyzacje",
   "automations.toggle": "Włącz lub wyłącz „{name}”",
   "automations.view": "Pokaż jako",
-  "automations.wake": "Utrzymuj ten komputer w gotowości do zaplanowanych automatyzacji",
-  "automations.wakeBattery": "Podłącz zasilanie, aby utrzymać gotowość.",
+  "automations.wake": "Nie usypiaj tego komputera, gdy boty pracują, i na potrzeby zaplanowanych automatyzacji",
+  "automations.wakeBattery": "(na baterii tylko wtedy, gdy boty pracują)",
   "automations.when.between": "{when}, {start}–{end}",
   "automations.when.custom": "Według własnego harmonogramu",
   "automations.when.everyDay": "Codziennie o {time}",
@@ -6113,7 +6113,7 @@
   "settings.search.showHelper": "Pokazuj pomocnika na pasku bocznym",
   "settings.search.talk": "Skrót do mówienia",
   "settings.search.turnOnAdvanced": "Włącz tryb zaawansowany",
-  "settings.search.wakeAutomations": "Nie usypiaj tego komputera dla zaplanowanych automatyzacji",
+  "settings.search.wakeAutomations": "Nie usypiaj tego komputera, gdy boty pracują, i na potrzeby zaplanowanych automatyzacji",
   "settings.searchAria": "Szukaj w ustawieniach",
   "settings.section.activity": "Aktywność",
   "settings.section.appearance": "Wygląd",
@@ -8503,5 +8503,10 @@
   "skillsFinder.collision.keepBoth": "Zachowaj obie (-2)",
   "native.update.restartDeferred": "Wstrzymano ponowne uruchomienie. Poczekaj na zakończenie czatów, a potem uruchom aplikację ponownie i spróbuj jeszcze raz.",
   "chat.notice.acpQuietConnectionOpen": "{name} milczy od {quiet} (nadal połączony).",
-  "chat.notice.acpQuietConnectionOpenStop": "{name} milczy od {quiet} (nadal połączony; może zatrzymać się po {stop})."
+  "chat.notice.acpQuietConnectionOpenStop": "{name} milczy od {quiet} (nadal połączony; może zatrzymać się po {stop}).",
+  "page.broken.logUploading": "Wysyłanie dziennika diagnostycznego…",
+  "page.broken.logUploaded": "Dziennik diagnostyczny został wysłany automatycznie.",
+  "page.broken.logUploadFailed": "Nie udało się wysłać dziennika diagnostycznego.",
+  "page.broken.logUploadRetry": "Ponów wysyłanie dziennika",
+  "page.broken.clearCacheRecover": "Wyczyść pamięć podręczną i odzyskaj (zachowuje parowanie)"
 }

@@ -6,7 +6,7 @@ import { AFTER_RESET_MS, NEAR_LIMIT_PERCENT, nearLimit, type EngineLimit, type E
 import { ANTIGRAVITY_ALLOWANCE_NAMES, antigravityQuotaFamily } from "../../shared/antigravity-quota";
 import { intlLocale, t } from "@/lib/i18n";
 import type { Routine } from "@/lib/routines";
-import { unlessRefused } from "@/lib/admin-scope";
+import { asAdmin } from "@/lib/admin-scope";
 import { api } from "@/state/store";
 
 export { AFTER_RESET_MS, nearLimit, NEAR_LIMIT_PERCENT, isLimitResetSchedule, type EngineLimit, type LimitResetSchedule } from "../../shared/limit-reset";
@@ -32,7 +32,7 @@ export function rememberLimits(next: Partial<EngineLimitsReport> | null | undefi
 }
 
 function readLimits(request: () => Promise<EngineLimitsReport>): Promise<void> {
-  return unlessRefused("/api/limit-resets", request, null)
+  return asAdmin("/api/limit-resets", request, null)
     .then((next) => { if (next) rememberLimits(next); }, () => undefined);
 }
 
@@ -51,10 +51,12 @@ export async function releaseLimit(engine: string): Promise<void> {
 /** When the server last read the engines' usage; 0 before any read. */
 export const limitsCheckedAt = () => report?.checkedAt ?? 0;
 
-/** Every engine's limit, kept fresh while something on screen shows it. */
-export function useEngineLimits(): EngineLimit[] {
+/** Every engine's limit, kept fresh while something on screen shows it. `enabled` false reads nothing: another place's
+ * engine is never this computer's to ask about. */
+export function useEngineLimits(enabled = true): EngineLimit[] {
   const [engines, setEngines] = useState<EngineLimit[]>(() => report?.engines ?? []);
   useEffect(() => {
+    if (!enabled) return;
     const listener = (next: EngineLimitsReport) => setEngines(next.engines);
     listeners.add(listener);
     if (report) setEngines(report.engines);
@@ -83,7 +85,7 @@ export function useEngineLimits(): EngineLimit[] {
         }
       }
     };
-  }, []);
+  }, [enabled]);
   return engines;
 }
 

@@ -651,8 +651,8 @@
   "automations.title": "Автоматизации",
   "automations.toggle": "Включить или выключить «{name}»",
   "automations.view": "Вид",
-  "automations.wake": "Не давать этому компьютеру засыпать для запланированных автоматизаций",
-  "automations.wakeBattery": "Подключите питание, чтобы бодрствование сохранялось.",
+  "automations.wake": "Не давать этому компьютеру засыпать, пока боты работают, и для запланированных автоматизаций",
+  "automations.wakeBattery": "(от батареи — только пока боты работают)",
   "automations.when.between": "{when}, {start}–{end}",
   "automations.when.custom": "По собственному расписанию",
   "automations.when.everyDay": "Каждый день в {time}",
@@ -6168,7 +6168,7 @@
   "settings.search.showHelper": "Показывать помощника на боковой панели",
   "settings.search.talk": "Сочетание для разговора",
   "settings.search.turnOnAdvanced": "Включить расширенный режим",
-  "settings.search.wakeAutomations": "Не давать этому компьютеру засыпать ради запланированных автоматизаций",
+  "settings.search.wakeAutomations": "Не давать этому компьютеру засыпать, пока боты работают, и для запланированных автоматизаций",
   "settings.searchAria": "Поиск по настройкам",
   "settings.section.activity": "Активность",
   "settings.section.appearance": "Внешний вид",
@@ -8557,5 +8557,10 @@
   "skillsFinder.collision.keepBoth": "Сохранить оба (-2)",
   "native.update.restartDeferred": "Перезапуск отложен. Дождитесь окончания чатов, затем перезапустите приложение и попробуйте снова.",
   "chat.notice.acpQuietConnectionOpen": "{name} молчит уже {quiet} (соединение всё ещё открыто).",
-  "chat.notice.acpQuietConnectionOpenStop": "{name} молчит уже {quiet} (соединение всё ещё открыто; может остановиться через {stop})."
+  "chat.notice.acpQuietConnectionOpenStop": "{name} молчит уже {quiet} (соединение всё ещё открыто; может остановиться через {stop}).",
+  "page.broken.logUploading": "Отправка журнала диагностики…",
+  "page.broken.logUploaded": "Журнал диагностики отправлен автоматически.",
+  "page.broken.logUploadFailed": "Не удалось отправить журнал диагностики.",
+  "page.broken.logUploadRetry": "Повторить отправку",
+  "page.broken.clearCacheRecover": "Очистить локальный кэш и восстановить (сохраняет сопряжение)"
 }

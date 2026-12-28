@@ -95,6 +95,12 @@ function createFixture(overrides: Partial<TaskRouteDeps> = {}) {
     projectId: task.projectId,
     archivedAt: task.archivedAt,
     pinned: task.pinned,
+    unread: task.unread,
+    busy: task.busy,
+    activity: task.activity,
+    routineRunId: task.routineRunId,
+    createdAt: task.createdAt,
+    updatedAt: task.updatedAt,
     snoozedUntil: task.snoozedUntil,
     link: task.link,
     surface: task.surface,
@@ -448,5 +454,55 @@ describe("task deletion, bulk delete, and exported deleteTasks helper", () => {
     const deletedSingle = await invoke({ method: "DELETE", path: `/api/bots/${bot.id}/tasks/${t1.threadId}` });
     expect(deletedSingle.status).toBe(200);
     expect(store.taskByThread(bot.id, t1.threadId)).toBeUndefined();
+  });
+
+  it("compacts POST /api/bots/:id/tasks/:threadId?compact=1 under 1,500+ historical routine tasks", async () => {
+    const bulkRoutines = Array.from({ length: 1_510 }, (_, i) => ({
+      threadId: `routine-bulk-${i}`,
+      title: `Routine ${i}`,
+      createdAt: 1_000 + i,
+      updatedAt: 1_000 + i,
+      routineRunId: `run-${i}`,
+      modelSelection: sonnet,
+    } as unknown as WireTask));
+    const storeRef: { current?: Store } = {};
+    const { store, bot, invoke } = createFixture({
+      wireBot: (record: BotRecord) => ({
+        id: record.id,
+        name: record.name,
+        threadId: record.threadId,
+        modelSelection: record.modelSelection,
+        tasks: [
+          ...(storeRef.current?.tasks(record.id) ?? []).map((task) => ({
+            threadId: task.threadId,
+            title: task.title,
+            pinned: task.pinned,
+            unread: task.unread,
+            busy: task.busy,
+            activity: task.activity,
+            routineRunId: task.routineRunId,
+            createdAt: task.createdAt,
+            updatedAt: task.updatedAt,
+            modelSelection: task.modelSelection ?? record.modelSelection,
+          } as unknown as WireTask)),
+          ...bulkRoutines,
+        ],
+      } as unknown as WireBot),
+    });
+    storeRef.current = store;
+    const target = store.createTask(bot.id, "Target task", false)!;
+    const pinned = store.createTask(bot.id, "Pinned task", false)!;
+    store.patchTask(bot.id, pinned.threadId, { pinned: true });
+
+    const full = await invoke({ method: "POST", path: `/api/bots/${bot.id}/tasks/${target.threadId}?messages=0` });
+    expect(full.status).toBe(200);
+    expect(full.body.bot.tasks.length).toBeGreaterThan(1_500);
+
+    const compact = await invoke({ method: "POST", path: `/api/bots/${bot.id}/tasks/${target.threadId}?messages=0&compact=1` });
+    expect(compact.status).toBe(200);
+    expect(compact.body.bot.tasks.length).toBeLessThanOrEqual(24);
+    const ids = new Set((compact.body.bot.tasks as Array<{ threadId: string }>).map((t) => t.threadId));
+    expect(ids.has(target.threadId)).toBe(true);
+    expect(ids.has(pinned.threadId)).toBe(true);
   });
 });

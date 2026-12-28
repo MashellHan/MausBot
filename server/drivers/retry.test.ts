@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { BACKOFF_BASE_MS, RETRY_MAX_ATTEMPTS, classifyError, computeBackoff, mayResendTurn } from "./retry.ts";
+import { BACKOFF_BASE_MS, RETRY_AFTER_MAX_MS, RETRY_MAX_ATTEMPTS, classifyError, computeBackoff, mayResendTurn, providerRetryDelay } from "./retry.ts";
 
 describe("classifyError", () => {
   it.each([
@@ -178,6 +178,20 @@ describe("classifyError", () => {
     }
   });
 
+  it.each([
+    "upstream HTTP 404: The model `gpt-5` does not exist or you do not have access to it. (model_not_found)",
+    "upstream HTTP 400: Unknown model gpt-5 (model_not_found)",
+  ])("classes a refusal that carries the code model_not_found as an unknown model: %s", (text) => {
+    expect(classifyError({ text })).toEqual({ transient: false, reason: "unknown_model" });
+  });
+
+  it.each([
+    ["upstream HTTP 503: No available channel for model gpt-5.6-sol under group default (model_not_found)", "server_error"],
+    ["upstream HTTP 429: The upstream load is saturated (model_not_found)", "rate_limited"],
+  ])("waits out a gateway that sends that code while its model is only busy: %s", (text, reason) => {
+    expect(classifyError({ text })).toEqual({ transient: true, reason });
+  });
+
   it("keeps a transient no-model provider response retryable", () => {
     const text = "upstream HTTP 503: No models loaded, warming up";
     for (const error of [new Error(text), { text }, { exitCode: 1, stderr: text }]) {
@@ -340,5 +354,33 @@ describe("classifyError — Antigravity transient vs permanent HTTP 404", () => 
       .toEqual({ transient: false, reason: "unknown_model" });
     expect(classifyError({ text: '{"error":{"message":"Requested entity was not found (invalid endpoint URL)","status":"NOT_FOUND"}}', status: 404 }))
       .toEqual({ transient: false, reason: "unknown" });
+  });
+});
+
+describe("providerRetryDelay", () => {
+  const now = Date.parse("2026-12-15T12:00:00Z");
+  const headers = (entries: Record<string, string>) => new Headers(entries);
+
+  it.each([429, 503])("reads Retry-After seconds on HTTP %i", (status) => {
+    expect(providerRetryDelay(status, headers({ "retry-after": "20" }), now)).toBe(20_000);
+  });
+
+  it("prefers retry-after-ms and reads an HTTP date", () => {
+    expect(providerRetryDelay(429, headers({ "retry-after-ms": "1500", "retry-after": "20" }), now)).toBe(1_500);
+    expect(providerRetryDelay(429, headers({ "retry-after": "Tue, 15 Dec 2026 12:00:30 GMT" }), now)).toBe(30_000);
+  });
+
+  it("caps a long wait", () => {
+    expect(providerRetryDelay(429, headers({ "retry-after": "3600" }), now)).toBe(RETRY_AFTER_MAX_MS);
+  });
+
+  it("leaves the schedule alone without a usable header or for another status", () => {
+    expect(providerRetryDelay(429, headers({}), now)).toBeUndefined();
+    expect(providerRetryDelay(429, headers({ "retry-after": "soon" }), now)).toBeUndefined();
+    expect(providerRetryDelay(429, headers({ "retry-after": "-5" }), now)).toBeUndefined();
+    expect(providerRetryDelay(429, headers({ "retry-after": "-2030" }), now)).toBeUndefined();
+    expect(providerRetryDelay(429, headers({ "retry-after": "2030-01-01" }), now)).toBeUndefined();
+    expect(providerRetryDelay(429, headers({ "retry-after": "Tue, 15 Dec 2026 11:00:00 GMT" }), now)).toBeUndefined();
+    expect(providerRetryDelay(500, headers({ "retry-after": "20" }), now)).toBeUndefined();
   });
 });

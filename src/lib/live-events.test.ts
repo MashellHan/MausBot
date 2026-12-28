@@ -16,6 +16,7 @@ import {
   type LiveEventsPlatform,
 } from "./live-events";
 import { cloudAsleep, markCloudAwake, resetCloudPowerForTests } from "./cloud-power";
+import { subscribePwaMediaReconnect } from "./pwa-media";
 import { liveReplies, noteLiveReplyEvent, resetLiveReplies } from "@/state/live-reply";
 import { noteTurnEvent, resetTurnLive, turnLive } from "@/state/turn-status";
 
@@ -107,6 +108,7 @@ describe("live events URL", () => {
     expect(liveEventsUrl({ since: "ab12cd34:9" })).toBe("/api/events?since=ab12cd34%3A9&window=1&frames=thread");
     expect(liveEventsUrl({ since: "ab12cd34:9", screens: false })).toBe("/api/events?since=ab12cd34%3A9&screens=off&window=1&frames=thread");
     expect(liveEventsUrl({ screens: true })).toBe("/api/events?window=1&frames=thread");
+    expect(liveEventsUrl({ compact: true })).toBe("/api/events?window=1&frames=thread&compact=1");
   });
 });
 
@@ -1242,6 +1244,68 @@ describe("the WebSocket feed", () => {
     stop();
   });
 
+  /** The page's main thread is busy for `ms`: a timer that comes due runs once, and what it sets counts from the end. */
+  function busyFor(ms: number) {
+    const freeAt = Date.now() + ms;
+    const schedule = globalThis.setTimeout;
+    const spy = vi.spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, delay = 0) =>
+      schedule(run, freeAt - Date.now() + delay)) as typeof setTimeout);
+    vi.advanceTimersByTime(ms);
+    spy.mockRestore();
+  }
+
+  it.each([[[20_000]], [[1_300, 300, 650, 1_100, 600, 1_100]]])("keeps a socket whose hello waited while the page was busy for %j ms", (stretches) => {
+    const h = socketHarness();
+    const onOpen = vi.fn();
+    const onError = vi.fn();
+    const stop = openLiveEvents({ onFrame: vi.fn(), onOpen, onError, onSnapshotRequired: async () => true }, { ...h.platform, now: Date.now });
+    for (const ms of stretches) {
+      busyFor(ms);
+      vi.advanceTimersByTime(10);
+    }
+    h.sockets[0]!.message({ kind: "hello", cursor: "epoch:1", resumed: true });
+    vi.advanceTimersByTime(5_000);
+    expect(onOpen).toHaveBeenCalledOnce();
+    expect(onError).not.toHaveBeenCalled();
+    expect(h.sockets).toHaveLength(1);
+    expect(h.sockets[0]!.close).not.toHaveBeenCalled();
+    expect(h.sources).toHaveLength(0);
+    stop();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("gives up a silent socket once the page has been free for the hello budget, and falls back to the event stream", () => {
+    const h = socketHarness();
+    const stop = openLiveEvents({ onFrame: vi.fn(), onSnapshotRequired: async () => true }, { ...h.platform, now: Date.now });
+    busyFor(20_000);
+    vi.advanceTimersByTime(2_749);
+    expect(h.sockets[0]!.close).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(h.sockets[0]!.close).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(500);
+    expect(h.sockets).toHaveLength(1);
+    expect(h.sources).toHaveLength(1);
+    stop();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("takes one slice at most from the hello budget for a busy stretch that ends hidden", () => {
+    const h = socketHarness();
+    const stop = openLiveEvents({ onFrame: vi.fn(), onSnapshotRequired: async () => true }, { ...h.platform, now: Date.now });
+    vi.setSystemTime(Date.now() + 20_000);
+    h.setVisible(false);
+    h.documentTarget.emit("visibilitychange");
+    h.setVisible(true);
+    h.documentTarget.emit("visibilitychange");
+    expect(h.sockets).toHaveLength(1);
+    vi.advanceTimersByTime(2_749);
+    expect(h.sockets[0]!.close).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(h.sockets[0]!.close).toHaveBeenCalledOnce();
+    stop();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("clears the handshake timer after hello and releases all timers on close", async () => {
     const h = socketHarness();
     const stop = openLiveEvents({ onFrame: vi.fn(), onSnapshotRequired: async () => true }, h.platform);
@@ -1325,6 +1389,22 @@ describe("the WebSocket feed", () => {
     expect(h.sockets).toHaveLength(4);
     expect(h.sources).toHaveLength(1);
     stop();
+  });
+
+  it("notifies PWA media reconnect listeners when a WebSocket receives hello", () => {
+    const h = socketHarness();
+    const win = new EventTarget();
+    vi.stubGlobal("window", win);
+    const onMediaReconnect = vi.fn();
+    const unsub = subscribePwaMediaReconnect(onMediaReconnect);
+    const stop = openLiveEvents({ onFrame: vi.fn(), onSnapshotRequired: async () => true }, h.platform);
+    try {
+      h.sockets[0]!.message({ kind: "hello", cursor: "epoch:1", resumed: true });
+      expect(onMediaReconnect).toHaveBeenCalledTimes(1);
+    } finally {
+      stop();
+      unsub();
+    }
   });
 
 });

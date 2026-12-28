@@ -1,6 +1,7 @@
 // How a chat-completions provider says no to a request, and what that means for the turn.
 import { TEXT_ONLY_ATTACHMENT_NOTE, TEXT_ONLY_SCREENSHOT_NOTE, type OpenAIChatMessage } from "./openai-chat.ts";
 import { ChatProtocolError, object } from "./openai-chat-protocol.ts";
+import { computeBackoff } from "./retry.ts";
 import { sseFrameData } from "./sse-frames.ts";
 
 export interface ProviderBody {
@@ -49,9 +50,12 @@ function classifyImageError(error: Error, detail: unknown): void {
 
 export class ChatHttpError extends Error {
   readonly status: number;
-  constructor(status: number, message: string, body?: string) {
+  /** The capped wait the provider asked for before another try. */
+  readonly retryAfterMs: number | undefined;
+  constructor(status: number, message: string, body?: string, retryAfterMs?: number) {
     super(message);
     this.status = status;
+    this.retryAfterMs = retryAfterMs;
     if (body && IMAGE_REFUSAL_STATUSES.has(status)) {
       try {
         const value = JSON.parse(body);
@@ -62,6 +66,10 @@ export class ChatHttpError extends Error {
     }
   }
 }
+
+/** The provider's own wait when its refusal named one, else the usual backoff. */
+export const chatRetryDelay = (error: unknown, attempt: number): number =>
+  (error instanceof ChatHttpError ? error.retryAfterMs : undefined) ?? computeBackoff(attempt);
 
 export class ChatCompletionError extends ChatProtocolError {
   readonly status: number;

@@ -253,6 +253,12 @@ workflows. Platform builds, native resource checks, signing and publication
 integrity remain required where applicable. These checks do not claim runtime
 test coverage for a retired platform.
 
+## Image and installer workflows
+
+- **Docker image** (`docker.yml`) and **Server installer** (`server-installer.yml`)
+  do not run for a change to only test files, which `.dockerignore` keeps out of
+  the image. The installer still runs for its own test (`scripts/server-installer.test.ts`).
+
 ## Flaky tests and execution timeouts
 
 In CI only (`CI=true`), every test that fails runs once more (`retry: 1` in

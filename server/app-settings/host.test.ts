@@ -42,6 +42,7 @@ function fixture(options: { owner?: boolean; afterPeer?: boolean; automated?: bo
   const colorCalls: Array<{ botId: string; color: string }> = [];
   const archiveCalls: Array<{ botId: string; archived: boolean; demoteChief: boolean }> = [];
   const botPatches: Array<{ botId: string; body: Record<string, unknown> }> = [];
+  const pictureFiles = { taken: [] as string[], discarded: [] as string[] };
   const helperCalls: Array<{ botId: string; shown: boolean }> = [];
   const engineCalls: unknown[] = [];
   const chosen = new Set(options.chosen ?? []);
@@ -151,6 +152,13 @@ function fixture(options: { owner?: boolean; afterPeer?: boolean; automated?: bo
     activeGroupTurnForBot: () => null,
     notify: (notification) => notified.push(notification),
     language: () => undefined,
+    pictures: {
+      take: async (_turn, path) => {
+        pictureFiles.taken.push(path);
+        return { avatarUrl: `/api/attachments/stored-${pictureFiles.taken.length}.png` };
+      },
+      discard: (avatarUrl) => { pictureFiles.discarded.push(avatarUrl); },
+    },
   });
   const turn = { botId: "kiwi", threadId: "t-kiwi", generation: "gen-1" };
   const set = (id: string, value?: unknown, generation = turn.generation, ended?: AbortSignal) => host.handle({ action: "set", id, ...(value === undefined ? {} : { value }) }, { ...turn, generation }, ended);
@@ -246,6 +254,34 @@ describe("reads", () => {
       expect((await denied.set("general.language", "de")).status).toBe(403);
       expect(denied.saved).toEqual([]);
     }
+  });
+
+  it("allows safe bot picture updates (with Undo) for a verified single-owner session on a service-trust server while blocking engines, secrets and shared service servers", async () => {
+    const singleOwnerService = { owner: false, ownerRefusal: "service" as const, afterPeer: true };
+    const fx = fixture(singleOwnerService);
+    const done = await fx.set("bots.picture", JSON.stringify({ botId: "clive", path: "/work/clive.png" }));
+    expect(done.status).toBe(200);
+    const second = await fx.set("bots.picture", JSON.stringify({ botId: "kiwi", path: "/work/kiwi.png" }));
+    expect(second.status).toBe(200);
+    expect(fx.botPatches).toEqual([
+      { botId: "clive", body: { avatarUrl: "/api/attachments/stored-1.png", avatarCrop: "circle", avatarZoom: 1, avatarFocusX: 0.5, avatarFocusY: 0.5 } },
+      { botId: "kiwi", body: { avatarUrl: "/api/attachments/stored-2.png", avatarCrop: "circle", avatarZoom: 1, avatarFocusX: 0.5, avatarFocusY: 0.5 } },
+    ]);
+    // Undoing an earlier teammate's picture after another bot's picture was updated still succeeds independently.
+    expect(await fx.host.undo({ threadId: fx.turn.threadId, requestId: String(fx.cards()[0]!.card.requestId) })).toEqual({ claimed: true, state: "undone" });
+    expect(fx.botPatches[2]).toEqual({ botId: "clive", body: { avatarUrl: null, avatarCrop: "mascot", avatarZoom: 1, avatarFocusX: 0.5, avatarFocusY: 0.5 } });
+
+    expect((await fx.set("engines", JSON.stringify({ kind: "ollama", url: "http://127.0.0.1:11434" }))).status).toBe(403);
+    expect((await fx.set("keys.openaiApiKey")).status).toBe(403);
+    expect((await fx.set("profile.photo", JSON.stringify({ path: "/work/me.png" }))).status).toBe(403);
+    expect((await fx.host.handle({ action: "show_card", card: "ai-sign-in" }, fx.turn)).status).toBe(403);
+
+    const sharedService = fixture({ owner: false, ownerRefusal: "service", afterPeer: false });
+    const refused = await sharedService.set("bots.picture", JSON.stringify({ botId: "clive", path: "/work/clive.png" }));
+    expect(refused.status).toBe(403);
+    expect(refused.body.error).toBe("Settings are available only in the owner's own conversation.");
+    expect(whyNotOwners("service", "Settings → Bots")).toContain("set up as a shared or hosted server");
+    expect(sharedService.botPatches).toEqual([]);
   });
 
   it("blocks every settings action in non-owner and guest turns without revealing read access", async () => {

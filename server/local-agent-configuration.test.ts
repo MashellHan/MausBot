@@ -1,10 +1,11 @@
 import { renameSync, writeFileSync } from "node:fs";
-import { mkdtemp, mkdir, readdir, readFile, rm, symlink, unlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, readFile, rm, symlink, unlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { removeTempDir } from "./testing/cleanup.ts";
+import { MAX_PLAYBOOK_DOCUMENT_BYTES } from "./local-agent-association.ts";
 import { createLocalAgentConfigurationProvider } from "./local-agent-configuration.ts";
 import { getLocalAgentRoleDocument, saveLocalAgentRoleDocument } from "./local-agent-role-document.ts";
 
@@ -384,5 +385,98 @@ describe("verified local Agent Team configuration", () => {
     await rm(teamsRoot, { recursive: true });
     await symlink(escaped, teamsRoot);
     expect((await provider.getTeamRules("w7")).status).toBe("error");
+  });
+
+  it("reads playbooks over 128 KiB and reports too_large cleanly above 512 KiB", async () => {
+    const data = await fixture();
+    const playbook = join(data.repo, ".agents/team/playbook.md");
+    const base = await readFile(playbook, "utf8");
+    const medium = `${base}\n${"m".repeat(256 * 1024)}`;
+    await data.put(playbook, medium);
+    const provider = createLocalAgentConfigurationProvider({ home: data.home, run: data.run, discoverSkills: noDiscovery });
+
+    const ready = await provider.getTeamRules("w6");
+    expect(ready).toEqual({ teamId: "w6", status: "ready", markdown: medium });
+
+    const oversized = `${base}\n${"z".repeat(MAX_PLAYBOOK_DOCUMENT_BYTES + 1024)}`;
+    await data.put(playbook, oversized);
+    expect(await provider.getTeamRules("w6")).toEqual({ teamId: "w6", status: "too_large", markdown: null });
+  });
+
+  it("caches getTeamRules per provider instance within TTL and invalidates on mtime, content, expiry, deletion, or saveRoleDocument", async () => {
+    const data = await fixture();
+    const playbook = join(data.repo, ".agents/team/playbook.md");
+    let clock = 10_000;
+    const run = vi.fn(data.run);
+    const provider = createLocalAgentConfigurationProvider({
+      home: data.home,
+      run,
+      discoverSkills: noDiscovery,
+      roleFileExchange: fixtureExchange,
+      now: () => clock,
+      teamRulesCacheTtlMs: 2_500,
+    });
+
+    const first = await provider.getTeamRules("w6");
+    expect(first.status).toBe("ready");
+    expect(run).toHaveBeenCalledTimes(2);
+
+    clock += 1_000;
+    const cached = await provider.getTeamRules("w6");
+    expect(cached).toEqual(first);
+    expect(run).toHaveBeenCalledTimes(2);
+
+    // Separate provider instances never share cache state.
+    const otherRun = vi.fn(data.run);
+    const otherProvider = createLocalAgentConfigurationProvider({
+      home: data.home,
+      run: otherRun,
+      discoverSkills: noDiscovery,
+      now: () => clock,
+    });
+    expect((await otherProvider.getTeamRules("w6")).status).toBe("ready");
+    expect(otherRun).toHaveBeenCalledTimes(2);
+
+    // Same-size content edit with bumped mtime invalidates immediately within TTL.
+    const sameLength = first.markdown!.replace("# MausBot development team", "# MausBot UPDATED!!   team");
+    expect(Buffer.byteLength(sameLength)).toBe(Buffer.byteLength(first.markdown!));
+    await data.put(playbook, sameLength);
+    await utimes(playbook, new Date(2026, 0, 2), new Date(2026, 0, 2));
+    clock += 200;
+    const afterMtime = await provider.getTeamRules("w6");
+    expect(afterMtime.markdown).toContain("# MausBot UPDATED!!   team");
+    expect(run).toHaveBeenCalledTimes(4);
+
+    // Cache hit again until TTL expires.
+    clock += 2_499;
+    expect((await provider.getTeamRules("w6")).markdown).toContain("# MausBot UPDATED!!   team");
+    expect(run).toHaveBeenCalledTimes(4);
+
+    clock += 1;
+    expect((await provider.getTeamRules("w6")).markdown).toContain("# MausBot UPDATED!!   team");
+    expect(run).toHaveBeenCalledTimes(6);
+
+    // saveRoleDocument invalidates the cached team rules immediately.
+    const selected = await provider.getAgent("w6:p2");
+    const target = { agentId: selected.agentId, occupantId: selected.occupantId! };
+    const doc = (await provider.getRoleDocument(target))!;
+    const callsBeforeSave = run.mock.calls.length;
+    const saved = await provider.saveRoleDocument(
+      { ...target, documentId: doc.documentId, expectedHash: doc.hash, text: "# Updated design rules" },
+      () => {},
+    );
+    expect(saved.status).toBe("saved");
+    const callsAfterSave = run.mock.calls.length;
+    expect(callsAfterSave).toBeGreaterThan(callsBeforeSave);
+    expect((await provider.getTeamRules("w6")).status).toBe("ready");
+    expect(run.mock.calls.length).toBe(callsAfterSave + 2);
+
+    // Replacing playbook with a symlink invalidates the cached entry immediately.
+    await unlink(playbook);
+    const outside = join(data.home, "outside-rules.md");
+    await data.put(outside, "# Escaped rules");
+    await symlink(outside, playbook);
+    clock += 100;
+    expect(await provider.getTeamRules("w6")).toEqual({ teamId: "w6", status: "error", markdown: null });
   });
 });

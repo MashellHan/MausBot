@@ -31,6 +31,8 @@
 // older release with no such button, so the rail hides only beside a document that offered one; a new document has a
 // few seconds to offer it, and the rail comes back beside one that doesn't, or that stops responding.
 
+import { warmWorkspaces } from "./warm-workspaces.mjs";
+import { PAGE_SETTLE_MS } from "./place-switch.mjs";
 import { isKnownSkin } from "./skin-overlay.cjs";
 import { FRAME_BAR_HEIGHT, TRAFFIC_LIGHTS, lightsInBar } from "./window-chrome.mjs";
 
@@ -63,6 +65,8 @@ export function readTabsRoom(value, zoom = 1) {
   if (!(x >= 0 && width > 0 && height > 0 && height <= TABS_ROOM_MAX_HEIGHT)) return null;
   return { x: Math.round(x * scale), width: Math.round(width * scale), height: Math.round(height * scale) };
 }
+/** What the rail's foot asks the page beside it to open: Plan & billing, Announcements, Usage, the keyboard shortcuts, About. */
+export const RAIL_ACTIONS = Object.freeze(["team-map", "plan", "announcements", "shortcuts", "about", "usage"]);
 /** How long a rail the person hid stays hidden, and a framed window stays framed, for the page's next document. */
 export const RAIL_OFFER_GRACE_MS = 5_000;
 /** The most of those few seconds a document still loading gets, in all, to say where its tabs go and that it draws the
@@ -128,7 +132,7 @@ export function createChromeRail({ createView, preload, args, url, wanted, sever
   let offered = false, grace = null, hung = false, told = "";
   // How the page beside looks, told again to a rail's page that loads after that page said it: the skin main hears from
   // any of its documents, and the whole look its document told, which wins until the next document.
-  let skin = null, look = null;
+  let skin = null, look = null, unread = null;
   const worn = () => look ?? (skin ? { skin, paint: {} } : null);
   const tellLook = () => { const now = worn(); if (now) rail.send("rail:look", now); };
   const alive = () => Boolean(win && !win.isDestroyed());
@@ -195,12 +199,12 @@ export function createChromeRail({ createView, preload, args, url, wanted, sever
   };
   const awaitTabs = (left = TABS_LOADING_GRACES) => {
     stopTabsGrace();
-    tabsGrace = setTimeout(() => (left > 1 && loading() ? awaitTabs(left - 1) : placeTabs(null)), RAIL_OFFER_GRACE_MS);
+    tabsGrace = setTimeout(() => (left > 1 && (loading() || finishPaint) ? awaitTabs(left - 1) : placeTabs(null)), RAIL_OFFER_GRACE_MS);
   };
   /** A framed window stays framed while the next document has its few seconds to say it draws the frame too. */
   const awaitFrame = (left = TABS_LOADING_GRACES) => {
     clearTimeout(frameGrace);
-    frameGrace = framed ? setTimeout(() => (left > 1 && loading() ? awaitFrame(left - 1) : frameDrawn(false)), RAIL_OFFER_GRACE_MS) : null;
+    frameGrace = framed ? setTimeout(() => (left > 1 && (loading() || finishPaint) ? awaitFrame(left - 1) : frameDrawn(false)), RAIL_OFFER_GRACE_MS) : null;
   };
   /** The page beside the rail has another document, or lost the one it had. */
   const nextDocument = () => {
@@ -209,6 +213,7 @@ export function createChromeRail({ createView, preload, args, url, wanted, sever
     // The next document tells its own look, or its skin alone; the last one's theme isn't its.
     look = null;
     tellLook();
+    if (unread !== null) { unread = null; rail.send("rail:unread", null); }
     if (keep) startGrace(); else stopGrace();
     awaitFrame();
     if (tabs) awaitTabs();
@@ -216,6 +221,39 @@ export function createChromeRail({ createView, preload, args, url, wanted, sever
   };
   /** The page beside the rail asks: the window's own page, in its main frame (never a frame inside it). */
   const pageBeside = (event) => Boolean(page() && event?.sender === win.webContents && event.senderFrame === win.webContents.mainFrame);
+  const warm = warmWorkspaces();
+  let paintTicket = 0, finishPaint = null;
+  function pageSettled() {
+    finishPaint?.();
+    const contents = page();
+    if (!contents || (!shown && !loading())) return;
+    return new Promise(resolve => {
+      const finish = () => {
+        clearTimeout(timer);
+        contents.removeListener("did-navigate", waitForDocument);
+        contents.removeListener("did-stop-loading", check);
+        contents.removeListener("destroyed", finish);
+        finishPaint = null;
+        resolve();
+      };
+      const check = () => {
+        if (!shown || contents !== page()) return finish();
+        try { contents.send("rail:check-paint", paintTicket); } catch { finish(); }
+      };
+      const waitForDocument = () => {
+        paintTicket++;
+        contents.removeListener("did-stop-loading", check);
+        if (loading()) contents.once("did-stop-loading", check);
+        else check();
+      };
+      const timer = setTimeout(finish, PAGE_SETTLE_MS);
+      timer.unref?.();
+      finishPaint = finish;
+      contents.once("destroyed", finish);
+      contents.on("did-navigate", waitForDocument);
+      waitForDocument();
+    });
+  }
   const load = (contents) => { void contents.loadURL(url()).catch((error) => log(`chrome rail: ${error?.message ?? error}`)); };
   const ensureView = () => {
     if (view) return view;
@@ -227,18 +265,21 @@ export function createChromeRail({ createView, preload, args, url, wanted, sever
     contents.on("will-navigate", stay);
     contents.on("will-redirect", stay);
     contents.on("render-process-gone", () => { log("chrome rail: its page went away; loading it again"); void contents.loadURL(url()).catch(() => {}); });
-    contents.on("did-finish-load", () => { contents.send("rail:framed", framed); const now = worn(); if (now) contents.send("rail:look", now); contents.send("rail:tabs", tabs); });
+    contents.on("did-finish-load", () => { contents.send("rail:framed", framed); const now = worn(); if (now) contents.send("rail:look", now); contents.send("rail:unread", unread); contents.send("rail:tabs", tabs); });
     // Only a load's failing says so: the error page that replaces it finishes loading too.
     contents.on("did-fail-load", (_event, code, _description, _url, mainFrame) => { if (mainFrame && code !== ABORTED) unloaded = true; });
     load(contents);
     return view;
   };
   const rail = {
+    pageSettled,
+    accountChanged: warm.accountChanged,
+    recent: warm.recent,
     /** The window the rail stands beside: its size moves the rail, and each of its documents gets the room again. */
     attach(next) {
       win = next;
       shown = false; expanded = false; held = false; htmlFullscreen = false; offered = false; hung = false; told = "";
-      skin = null; look = null; tabs = null;
+      skin = null; look = null; tabs = null; unread = null;
       framed = prefs()?.windowFrame?.() !== false;
       lights = framed ? TRAFFIC_LIGHTS.framed : TRAFFIC_LIGHTS.unframed;
       // The window's first document has the same time as any other to offer the button, to draw the frame and to say
@@ -254,14 +295,17 @@ export function createChromeRail({ createView, preload, args, url, wanted, sever
         if (shown) tellPage();
       });
       contents.on("did-navigate", nextDocument);
-      contents.on("render-process-gone", nextDocument);
+      const failed = () => { finishPaint?.(); nextDocument(); };
+      contents.on("render-process-gone", failed);
       // Electron 43 reports an error page that replaced the document here, not as did-navigate.
-      contents.on("did-fail-load", (_event, code, _description, _url, mainFrame) => { if (mainFrame && code !== ABORTED) nextDocument(); });
+      contents.on("did-fail-load", (_event, code, _description, _url, mainFrame) => { if (mainFrame && code !== ABORTED) failed(); });
       contents.on("unresponsive", () => { hung = true; rail.refresh(); });
       contents.on("responsive", () => { hung = false; rail.refresh(); });
       contents.on("enter-html-full-screen", () => { htmlFullscreen = true; rail.refresh(); });
       contents.on("leave-html-full-screen", () => { htmlFullscreen = false; rail.refresh(); });
       win.once("closed", () => {
+        warm.clear();
+        finishPaint?.();
         if (view && !view.webContents.isDestroyed()) view.webContents.close?.({ waitForBeforeUnload: false });
         stopGrace(); stopTabsGrace(); clearTimeout(frameGrace); frameGrace = null;
         view = null; win = null; shown = false; expanded = false; htmlFullscreen = false; offered = false;
@@ -312,6 +356,10 @@ export function createChromeRail({ createView, preload, args, url, wanted, sever
     /** The rail's page asks for the whole window while a sheet of its own is open, and gives it back after. The page
      * beside it offers the button that hides and shows it; asking is the offer, made again by each document. */
     install(ipcMain) {
+      warm.install(ipcMain, pageBeside);
+      ipcMain.on("rail:painted", (event, ticket) => {
+        if (ticket === paintTicket && pageBeside(event)) finishPaint?.();
+      });
       ipcMain.handle("rail:expand", (event, on) => {
         if (!rail.owns(event)) throw new Error("rail:expand is only available to the window's rail");
         rail.expand(on === true);
@@ -333,6 +381,18 @@ export function createChromeRail({ createView, preload, args, url, wanted, sever
         if (!pageBeside(event)) throw new Error("rail:open-computer is only available to the page beside the window's rail");
         if (!openComputer) throw new Error("rail:open-computer is not available");
         return openComputer(typeof page === "string" && /^[a-z-]{1,32}$/.test(page) ? page : "");
+      });
+      // Security: the rail's page names one of a fixed few things for the page beside it to open; it never reaches into that page.
+      ipcMain.handle("rail:act", (event, action) => {
+        if (!rail.owns(event)) throw new Error("rail:act is only available to the window's rail");
+        if (!RAIL_ACTIONS.includes(action)) throw new Error(`rail:act opens only ${RAIL_ACTIONS.join(", ")}`);
+        page()?.send("rail:act", action);
+        page()?.focus?.();
+      });
+      ipcMain.handle("rail:unread", (event, on) => {
+        if (!pageBeside(event)) throw new Error("rail:unread is only available to the page beside the window's rail");
+        unread = on === true;
+        rail.send("rail:unread", unread);
       });
       // Every page tells its look as it changes; only the page beside the rail's is the rail's to wear.
       ipcMain.on("rail:look", (event, value) => {

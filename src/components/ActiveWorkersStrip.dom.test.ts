@@ -431,4 +431,116 @@ describe("ActiveWorkersStrip", () => {
     act(() => root.render(createElement(ActiveWorkersStrip, { botId: "b1", threadId: "main" })));
     expect(host.querySelector('[data-active-worker-timer="w-repeat"]')?.textContent).toBe("Elapsed 00:05");
   });
+
+  it("includes idle child threads waiting on teammates and surfaces grandchild teammate targets for direct jump", () => {
+    const parent = makeBot("b1", "Goutui", [
+      makeTask({ threadId: "main", title: "Main chat", busy: false }),
+      makeTask({
+        threadId: "child-wait",
+        title: "Release checklist",
+        busy: false,
+        activity: "idle",
+        waitingForTeammates: true,
+        openedBy: { botId: "b1", name: "Goutui", threadId: "main", at: 100 },
+      }),
+    ]);
+    const teammate = makeBot("b2", "Lobster", [
+      makeTask({
+        threadId: "grandchild-wait",
+        title: "Confirm deployment credentials",
+        busy: true,
+        activity: "waiting-on-you",
+        openedBy: { botId: "b1", name: "Goutui", threadId: "child-wait", at: 200 },
+      }),
+      makeTask({
+        threadId: "grandchild-work",
+        title: "Secondary scan",
+        busy: true,
+        activity: "working",
+        openedBy: { botId: "b1", name: "Goutui", threadId: "child-wait", at: 150 },
+      }),
+    ]);
+    fixture.bots = [parent, teammate];
+
+    const workers = selectActiveWorkers(fixture.bots, "b1", "main");
+    expect(workers).toHaveLength(1);
+    expect(workers[0]!.threadId).toBe("child-wait");
+    expect(workers[0]!.state).toBe("waiting");
+    expect(workers[0]!.waitingOnTeammate).toBe(true);
+    // Prioritize waiting-on-you grandchild over working grandchild.
+    expect(workers[0]!.downstream).toMatchObject({
+      botId: "b2",
+      botName: "Lobster",
+      threadId: "grandchild-wait",
+      state: "waiting",
+    });
+
+    act(() => root.render(createElement(ActiveWorkersStrip, { botId: "b1", threadId: "main" })));
+    expect(host.querySelector('[data-active-worker-status="child-wait"]')?.textContent).toBe("Waiting on Lobster · Waiting");
+
+    act(() => {
+      host.querySelector<HTMLButtonElement>('[data-active-worker-open="child-wait"]')!.click();
+    });
+    expect(fixture.opened).toContainEqual({ botId: "b2", threadId: "grandchild-wait" });
+  });
+
+  it("shows a collapsible fallback strip when another same-bot thread is waiting on a teammate, deduplicating and excluding archived/closed threads", () => {
+    const parent = makeBot("b1", "Goutui", [
+      makeTask({ threadId: "main", title: "Main chat", busy: false }),
+      makeTask({
+        threadId: "other-wait",
+        title: "Independent follow-up",
+        busy: false,
+        activity: "idle",
+        waitingForTeammates: true,
+        openedBy: { botId: "b3", name: "Helper", threadId: "external-parent", at: 50 },
+      }),
+      makeTask({
+        threadId: "archived-wait",
+        title: "Archived wait",
+        busy: false,
+        waitingForTeammates: true,
+        archivedAt: 10,
+      }),
+      makeTask({
+        threadId: "closed-wait",
+        title: "Closed wait",
+        busy: false,
+        waitingForTeammates: true,
+        closedBy: { botId: "b1", name: "Goutui", at: 20 },
+      }),
+    ]);
+    const teammate = makeBot("b2", "Architect", [
+      makeTask({
+        threadId: "other-downstream",
+        title: "Review PR",
+        busy: true,
+        activity: "working",
+        openedBy: { botId: "b1", name: "Goutui", threadId: "other-wait", at: 80 },
+      }),
+    ]);
+    fixture.bots = [parent, teammate];
+
+    const workers = selectActiveWorkers(fixture.bots, "b1", "main");
+    expect(workers.map((w) => w.threadId)).toEqual(["other-wait"]);
+    expect(workers[0]!.elsewhere).toBe(true);
+    expect(workers[0]!.downstream?.threadId).toBe("other-downstream");
+
+    act(() => root.render(createElement(ActiveWorkersStrip, { botId: "b1", threadId: "main" })));
+    const toggle = host.querySelector<HTMLButtonElement>("[data-active-workers-elsewhere-toggle]")!;
+    expect(toggle).not.toBeNull();
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle.textContent).toContain("1 other thread waiting on a teammate");
+    expect(host.querySelector('[data-active-worker="other-wait"]')).toBeNull();
+
+    act(() => { toggle.click(); });
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const rowStatus = host.querySelector('[data-active-worker-status="other-wait"]');
+    expect(rowStatus?.textContent).toBe("Waiting on Architect · Working");
+
+    act(() => {
+      host.querySelector<HTMLButtonElement>('[data-active-worker-open="other-wait"]')!.click();
+    });
+    expect(fixture.opened).toContainEqual({ botId: "b2", threadId: "other-downstream" });
+  });
 });

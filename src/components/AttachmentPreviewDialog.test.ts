@@ -377,7 +377,7 @@ describe("AttachmentPreviewDialog", () => {
       vi.stubGlobal("fetch", vi.fn(async () => {
         fetches += 1;
         if (fetches === 1) {
-          return new Response("gateway error", { status: 502, headers: { "content-type": "text/plain" } });
+          return new Response("not found", { status: 404, headers: { "content-type": "text/plain" } });
         }
         return new Response(new Blob(["ok"], { type: "image/png" }), {
           status: 200,
@@ -399,6 +399,28 @@ describe("AttachmentPreviewDialog", () => {
       expect(fetches).toBe(2);
       expect(dialog()!.querySelector('[role="alert"]')).toBeNull();
       expect(previewImg()?.getAttribute("src")).toBe("blob:https://mausbot.mxhan.com/retry-ok");
+    });
+
+    it("transparently self-heals a broken remote blob URL once when the dialog <img> fires error", async () => {
+      setActivePwaAuth(pwaAuth);
+      let seq = 0;
+      vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:https://mausbot.mxhan.com/dlg-${++seq}`);
+      vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+      const fetchMock = vi.fn(async () => new Response(new Blob(["ok"], { type: "image/png" }), {
+        status: 200,
+        headers: { "content-type": "image/png" },
+      }));
+      vi.stubGlobal("fetch", fetchMock);
+
+      await mount({ image: { src: "/api/attachments/reclaimed.png", name: "reclaimed.png" } });
+      await act(async () => {});
+      expect(previewImg()?.getAttribute("src")).toBe("blob:https://mausbot.mxhan.com/dlg-1");
+
+      await act(async () => { previewImg()!.dispatchEvent(new Event("error")); });
+      await act(async () => {});
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(dialog()!.querySelector('[role="alert"]')).toBeNull();
+      expect(previewImg()?.getAttribute("src")).toBe("blob:https://mausbot.mxhan.com/dlg-2");
     });
   });
 });

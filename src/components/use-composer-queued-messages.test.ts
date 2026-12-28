@@ -83,6 +83,7 @@ describe("useComposerQueuedMessages", () => {
         locked: false,
         blocking: false,
         canSteer: props.canSteer ?? true,
+        steerSupport: (props.canSteer ?? true) ? "yes" : "no",
         groupBusyBotId: props.useGroup ? bot.id : null,
         dispatch,
       });
@@ -155,6 +156,7 @@ describe("useComposerQueuedMessages", () => {
         locked: false,
         blocking: false,
         canSteer: true,
+        steerSupport: "yes",
         groupBusyBotId: null,
         dispatch,
       });

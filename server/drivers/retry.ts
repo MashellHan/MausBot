@@ -60,7 +60,7 @@ export const USAGE_LIMIT = /\busage limit\b|\breached your (?:specified )?(?:API
  * data: {service: "session", errorName: "provider.no-route"}}`. */
 export const MODEL_NO_ROUTE = /\bunsupported package for\b|\bprovider\.no-route\b/i;
 /** The same failure in the plain words a person is shown, which stay as final as the raw ones. */
-const MODEL_NO_ROUTE_PLAIN = /\bcan't use (?:the|this bot's) model\b/i;
+const MODEL_NO_ROUTE_PLAIN = /\bcan't use (?:the|this bot's) model\b|\bhas shut down the model\b/i;
 
 const STATUS_404 = /\b404\b/;
 const TRANSIENT_ENTITY_NOT_FOUND_PHRASE = /\brequested entity was not found\b/i;
@@ -94,6 +94,7 @@ const TERMINAL_PATTERNS: Array<{ pattern: RegExp; followedBy?: RegExp; reason: T
   { pattern: MODEL_NO_ROUTE_PLAIN, reason: "unknown_model" },
   { pattern: /\b413\b|\b(?:request entity|payload|request) too large\b/i, reason: "request_too_large" },
   { pattern: /\bHTTP 400\b/i, followedBy: /\bno models? loaded\b/i, reason: "unknown_model" },
+  { pattern: /\bHTTP 40[04]\b/i, followedBy: /\bmodel_not_found\b/i, reason: "unknown_model" },
   { pattern: INVALID_ENCRYPTED_CONTENT, reason: "invalid_request" },
   { pattern: /\b400\b|\b422\b|\binvalid request\b|\binvalid_request_error\b|\bmalformed\b/i, reason: "invalid_request" },
   { pattern: STATUS_404, reason: "not_found" },
@@ -258,6 +259,22 @@ export function computeBackoff(attempt: number, random: () => number = Math.rand
   const base = BACKOFF_BASE_MS[Math.min(Math.max(attempt, 0), BACKOFF_BASE_MS.length - 1)];
   const jitter = base * 0.25;
   return Math.round(base - jitter + random() * jitter * 2);
+}
+
+/** The longest single wait a provider's Retry-After is followed for. With RETRY_MAX_ATTEMPTS it bounds a turn's waiting to two minutes. */
+export const RETRY_AFTER_MAX_MS = 60_000;
+
+/** The wait a 429 or 503 asks for: `retry-after-ms` (OpenAI and Azure OpenAI send it) before RFC 9110 `Retry-After`,
+ * which is delay-seconds or an HTTP date. Every HTTP-date format starts with the day's name; Date.parse alone also reads
+ * "-2030" as a year. */
+export function providerRetryDelay(status: number, headers: Headers, now = Date.now()): number | undefined {
+  if (status !== 429 && status !== 503) return undefined;
+  const millis = headers.get("retry-after-ms")?.trim();
+  const seconds = headers.get("retry-after")?.trim();
+  const asked = millis && /^\d+(?:\.\d+)?$/.test(millis) ? Number(millis)
+    : seconds && /^\d+$/.test(seconds) ? Number(seconds) * 1_000
+      : seconds && /^[A-Za-z]/.test(seconds) ? Date.parse(seconds) - now : NaN;
+  return Number.isFinite(asked) && asked >= 0 ? Math.min(Math.ceil(asked), RETRY_AFTER_MAX_MS) : undefined;
 }
 
 /** An interrupt during the wait resolves "cancelled" at once, so no relaunch outlives the user's stop. */

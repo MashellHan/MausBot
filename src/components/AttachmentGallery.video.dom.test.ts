@@ -115,7 +115,7 @@ describe("a chat video the player cannot decode", () => {
       }
       mediaAttempts += 1;
       if (mediaAttempts === 1) {
-        return new Response("gateway error", { status: 502, headers: { "content-type": "text/plain" } });
+        return new Response("not found", { status: 404, headers: { "content-type": "text/plain" } });
       }
       return new Response(new Blob(["mp3"], { type: "audio/mpeg" }), {
         status: 200,
@@ -138,5 +138,72 @@ describe("a chat video the player cannot decode", () => {
     expect(audio).not.toBeNull();
     expect(audio.getAttribute("src")).toBe("blob:https://mausbot.mxhan.com/audio-1");
     expect(host.querySelector("[role=alert]")).toBeNull();
+  });
+
+  it("renews expired remote PWA video media links automatically and offers a Retry button on failure", async () => {
+    setActivePwaAuth({
+      ownerKey: "owner-video-renew",
+      relayUrl: "https://relay.mxhan.com",
+      token: "tok-video-renew",
+      deviceId: "dev-1",
+      environmentId: "env-1",
+      sessionId: "sess-1",
+      serverName: "Mac",
+      scopes: ["client"],
+      pairedAt: 1,
+    });
+    const url1 = `/api/threads/thread-one/messages/message-two/file?media=${"c".repeat(43)}`;
+    const url2 = `/api/threads/thread-one/messages/message-two/file?media=${"d".repeat(43)}`;
+    const url3 = `/api/threads/thread-one/messages/message-two/file?media=${"e".repeat(43)}`;
+    let blobSeq = 0;
+    vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:https://mausbot.mxhan.com/vid-${++blobSeq}`);
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+
+    let linkIssued = 0;
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL) => {
+      const target = String(input);
+      if (target.endsWith("/file")) {
+        linkIssued += 1;
+        const issued = linkIssued === 1 ? url1 : linkIssued === 2 ? url2 : url3;
+        return new Response(JSON.stringify({ url: issued, mime: "video/mp4", bytes: 4096 }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      if (target.includes("c".repeat(43))) {
+        return new Response(JSON.stringify({ error: "that video link has expired", code: "media_link_expired" }), {
+          status: 404,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      if (target.includes("d".repeat(43))) {
+        return new Response("forbidden", { status: 403, headers: { "content-type": "text/plain" } });
+      }
+      return new Response(new Blob(["mp4"], { type: "video/mp4" }), {
+        status: 200,
+        headers: { "content-type": "video/mp4" },
+      });
+    }));
+
+    await act(async () => root.render(createElement(AttachmentGallery, { files: [file], message })));
+    await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Preview trip.mov"]')!.click());
+    await act(async () => {});
+    await act(async () => {});
+    await act(async () => {});
+
+    // First link expired -> auto-renewed to url2 (which returned 403), showing alert + Retry button.
+    expect(linkIssued).toBe(2);
+    expect(host.querySelector("[role=alert]")?.textContent).toContain("cannot be played");
+    const retryBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Retry loading trip.mov"]')!;
+    expect(retryBtn).not.toBeNull();
+
+    // Clicking Retry requests a fresh link (url3) and plays cleanly.
+    await act(async () => retryBtn.click());
+    await act(async () => {});
+    await act(async () => {});
+    const video = host.querySelector("video")!;
+    expect(video).not.toBeNull();
+    expect(video.getAttribute("src")).toBe("blob:https://mausbot.mxhan.com/vid-1");
+    expect(linkIssued).toBe(3);
   });
 });

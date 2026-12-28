@@ -406,7 +406,7 @@ describe("the chat header's pill", () => {
       expect(button.getAttribute("aria-expanded")).toBe("false");
       expect(button.hasAttribute("aria-controls")).toBe(false);
       expect(header.querySelector("[data-chathead-chevron]")).not.toBeNull();
-      expect(header.querySelector("[data-chathead-elsewhere]")!.getAttribute("aria-label")).toBe("Other activity (1)");
+      expect(header.querySelector("[data-chathead-elsewhere]")!.getAttribute("aria-label")).toBe("Other activity (1) · Older notes");
       click(button);
       expect(onToggle).toHaveBeenCalledOnce();
     } finally {

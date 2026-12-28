@@ -1,5 +1,6 @@
 // The usage caps as the owner sets them: GET /api/usage/caps answers with the saved caps, what the environment sets
 // and each cap's use now; PUT replaces the saved caps. Admin scope only: on a self-hosted server that is its owner.
+import { isDeepStrictEqual } from "node:util";
 import { CAP_FIELDS, usageCapsSchema, type CapLimits, type UsageCapsConfig } from "../usage-caps.ts";
 import type { UsageCapView } from "../host/usage-cap-gate.ts";
 import { schemaIssue } from "../schema.ts";
@@ -31,8 +32,13 @@ export function createUsageCapRoutes(deps: UsageCapRouteDeps): RouteHandler {
     if (method === "GET") return void json(res, 200, deps.view());
     const parsed = usageCapsSchema.safeParse(await readBody(req, 65_536).catch(() => null));
     if (!parsed.success) return void json(res, 400, { error: schemaIssue(parsed.error, "Send stops (unattended or everything), server and bots, each cap a number of dollars or tokens.") });
-    const unknown = Object.keys(parsed.data.bots ?? {}).find((botId) => !deps.botExists(botId));
-    if (unknown) return void json(res, 404, { error: `No such bot: ${unknown}` });
+    let savedBots: UsageCapView["bots"] | undefined;
+    for (const [botId, limits] of Object.entries(parsed.data.bots ?? {})) {
+      if (deps.botExists(botId)) continue;
+      savedBots ??= deps.view().bots;
+      if (Object.hasOwn(savedBots, botId) && isDeepStrictEqual(savedBots[botId], limits)) continue;
+      return void json(res, 404, { error: `No such bot: ${botId}` });
+    }
     const bots = Object.fromEntries(Object.entries(parsed.data.bots ?? {}).map(([botId, limits]) => [botId, setLimits(limits)] as const).filter(([, limits]) => Object.keys(limits).length));
     deps.save({ stops: parsed.data.stops ?? "unattended", server: setLimits(parsed.data.server), bots });
     json(res, 200, deps.view());

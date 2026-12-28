@@ -12,9 +12,10 @@ const RAIL = "http://127.0.0.1:8799/rail";
 
 /** The app's window: its page (what it is told, and the rail's state once it asked) and the views laid over it. */
 function appWindow() {
-  const page = Object.assign(new EventEmitter(), { mainFrame: { id: "page-frame" }, told: [], states: [], css: [], destroyed: false,
+  const page = Object.assign(new EventEmitter(), { mainFrame: { id: "page-frame" }, told: [], states: [], acts: [], css: [], focused: 0, destroyed: false,
     insertCSS(css) { this.css.push(css); return Promise.resolve("key"); },
-    send(channel, value) { if (channel === "rail:beside") this.told.push(value); if (channel === "rail:state") this.states.push(value); }, isDestroyed() { return this.destroyed; } });
+    send(channel, value) { if (channel === "rail:beside") this.told.push(value); if (channel === "rail:state") this.states.push(value); if (channel === "rail:act") this.acts.push(value); },
+    focus() { this.focused++; }, isDestroyed() { return this.destroyed; } });
   const children = [];
   const win = Object.assign(new EventEmitter(), { webContents: page, size: [1440, 900], destroyed: false, lights: [],
     getContentSize() { return this.size; }, isDestroyed() { return this.destroyed; }, setWindowButtonPosition(point) { this.lights.push(point); },
@@ -166,6 +167,38 @@ test("only the page beside the rail, in its main frame, offers the button: never
     assert.throws(() => w.handlers.get("rail:hide")(event, true), /only available to the page beside the window's rail/);
   }
   assert.deepEqual([w.state.hidden, w.rail.shown()], [false, true], "nothing hidden, nothing kept");
+});
+
+test("the rail's foot: only the rail's own page asks the page beside to open one of a fixed few things; only that page sets the news dot", () => {
+  const w = world();
+  w.attach();
+  const [view] = w.made, other = appWindow().page;
+  const fromRail = (channel, ...values) => w.handlers.get(channel)({ sender: view.webContents, senderFrame: view.webContents.mainFrame }, ...values);
+  for (const event of [{ sender: w.page, senderFrame: w.page.mainFrame }, { sender: view.webContents, senderFrame: { id: "an-iframe" } }, { sender: other, senderFrame: other.mainFrame }, {}]) {
+    assert.throws(() => w.handlers.get("rail:act")(event, "plan"), /only available to the window's rail/);
+  }
+  assert.throws(() => fromRail("rail:act", "javascript:alert(1)"), /opens only team-map, plan, announcements, shortcuts, about, usage/);
+  fromRail("rail:act", "plan");
+  fromRail("rail:act", "announcements");
+  fromRail("rail:act", "usage");
+  assert.throws(() => fromRail("rail:act", "storage"));
+  assert.deepEqual(w.page.acts, ["plan", "announcements", "usage"]);
+  assert.equal(w.page.focused, w.page.acts.length, "the keyboard goes to the page that opened it");
+  for (const event of [{ sender: view.webContents, senderFrame: view.webContents.mainFrame }, { sender: w.page, senderFrame: { id: "an-iframe" } }, { sender: other, senderFrame: other.mainFrame }]) {
+    assert.throws(() => w.handlers.get("rail:unread")(event, true), /only available to the page beside the window's rail/);
+  }
+  const said = () => view.webContents.sent.filter(([channel]) => channel === "rail:unread").map(([, value]) => value);
+  view.webContents.emit("did-finish-load");
+  assert.deepEqual(said(), [null], "before the page beside says anything, the rail's page hears it can't open the foot's buttons");
+  w.ask("rail:unread", "yes");
+  w.ask("rail:unread", true);
+  assert.deepEqual(said(), [null, false, true], "the page beside answers (it can open them); only a real true lights the dot");
+  view.webContents.emit("did-finish-load");
+  assert.deepEqual(said().at(-1), true, "a rail's page that loads again hears it too");
+  w.page.emit("did-navigate");
+  assert.deepEqual(said().at(-1), null, "the next document has to say again: an older Cloud's page never does");
+  w.page.emit("did-navigate");
+  assert.equal(said().length, 5, "said once, not again for each document that stays quiet");
 });
 
 test("Switch to This computer: only the page beside the rail may ask, and main gets a settings page's plain name or nothing", () => {
@@ -359,7 +392,7 @@ test("main's own wiring: the choice is this desktop's, and the pages hear the ra
 });
 
 /** The app's preload in a page of the window, with what the room needs of the page: its document, size and zoom. */
-function pageWithPreload(origin = "https://bots.example.test", pathname = "/", answer = () => undefined) {
+function pageWithPreload(origin = "https://bots.example.test", pathname = "/", answer = () => undefined, globals = {}) {
   const listeners = new Map(), handlers = new Map(), invoked = [];
   const head = { children: [], append(node) { this.children.push(node); node.isConnected = true; } };
   const document = { documentElement: { style: { zoom: "" } }, head, addEventListener: () => {}, createElement: () => ({ textContent: "", isConnected: false, remove() { head.children.splice(head.children.indexOf(this), 1); this.isConnected = false; } }) };
@@ -367,11 +400,11 @@ function pageWithPreload(origin = "https://bots.example.test", pathname = "/", a
   let bridge = null;
   vm.runInNewContext(readFileSync(new URL("./preload.cjs", import.meta.url), "utf8"), {
     process: { platform: "darwin", argv: ["--omb-local-origin=http://127.0.0.1:8799", "--omb-company-desktop=1"] },
-    location: { origin, pathname }, navigator, TextEncoder, localStorage: { getItem: () => null }, queueMicrotask, document,
+    location: { origin, pathname }, navigator, TextEncoder, localStorage: { getItem: () => null }, queueMicrotask, document, ...globals,
     window: { addEventListener: (type, listener) => listeners.set(type, listener) },
     require: () => ({ webUtils: {}, webFrame: { getZoomFactor: () => frame.zoom }, contextBridge: { exposeInMainWorld: (_name, value) => { bridge = value; } },
       ipcRenderer: { on: (channel, handler) => handlers.set(channel, new Set([...(handlers.get(channel) ?? []), handler])), removeListener: (channel, handler) => handlers.get(channel)?.delete(handler),
-        send() {}, sendSync: () => null, invoke: (channel, ...values) => { invoked.push([channel, ...values]); return Promise.resolve(answer(channel, ...values)); } } }),
+        send: (...args) => invoked.push(args), sendSync: () => null, invoke: (channel, ...values) => { invoked.push([channel, ...values]); return Promise.resolve(answer(channel, ...values)); } } }),
   });
   // Every listener on the channel hears it, as with Electron's.
   const hear = (channel, ...values) => { for (const handler of handlers.get(channel) ?? []) handler({}, ...values); };
@@ -416,7 +449,7 @@ test("the rail's own page keeps its size at any zoom of this app's page (Chromiu
 
 test("every page beside the rail, from any server, gets the button's bridge, learns only whether there is a rail to hide, and says when it draws the frame; the rail's own channels stay this app's", async () => {
   const remote = pageWithPreload("https://bots.example.test", "/", (channel) => (channel === "rail:offer" ? { available: "yes", hidden: 1, places: [{ id: "home" }] } : { available: true, hidden: true }));
-  assert.deepEqual(Object.keys(remote.bridge.rail), ["state", "drawsFrame", "tabs", "setHidden", "onState", "openComputer", "showLook"]);
+  assert.deepEqual(Object.keys(remote.bridge.rail), ["state", "drawsFrame", "tabs", "setHidden", "onState", "openComputer", "onAct", "setUnread", "showLook"]);
   /** A value made in the page's own context, as this one sees it. */
   const plain = (value) => JSON.parse(JSON.stringify(value));
   assert.deepEqual(plain(await remote.bridge.rail.state()), { available: false, hidden: false }, "two plain answers, nothing else main might send");
@@ -437,7 +470,7 @@ test("every page beside the rail, from any server, gets the button's bridge, lea
   remote.hear("rail:state", { available: true, hidden: true });
   assert.deepEqual(plain(heard), [{ available: true, hidden: false }]);
   const local = pageWithPreload("http://127.0.0.1:8799", "/");
-  assert.deepEqual(Object.keys(local.bridge.rail), ["state", "drawsFrame", "tabs", "setHidden", "onState", "openComputer", "showLook", "expand", "onTabs", "onLook", "onSkin", "onFramed"]);
+  assert.deepEqual(Object.keys(local.bridge.rail), ["state", "drawsFrame", "tabs", "setHidden", "onState", "openComputer", "onAct", "setUnread", "showLook", "act", "onUnread", "expand", "onTabs", "onLook", "onSkin", "onFramed"]);
   const framed = [];
   const unheard = local.bridge.rail.onFramed((value) => framed.push(value));
   local.hear("rail:framed", false);
@@ -731,4 +764,88 @@ test("the page beside says its top bar's height and its tabs' room in plain numb
   stop();
   rail.hear("rail:tabs", { x: 1, width: 2, height: 3 });
   assert.deepEqual(JSON.parse(JSON.stringify(heard)), [{ x: 100, width: 500, height: 50 }, null]);
+});
+
+test("a switch waits for the current document's own frame, including after a redirect", async () => {
+  const w = world();
+  w.attach();
+  const checks = [];
+  w.page.send = (channel, ticket) => { if (channel === "rail:check-paint") checks.push(ticket); };
+  let loading = true, done = false;
+  w.page.isLoadingMainFrame = () => loading;
+  const wait = w.rail.pageSettled().then(() => { done = true; });
+  assert.deepEqual(checks, []);
+  loading = false;
+  w.page.emit("did-stop-loading");
+  assert.equal(checks.length, 1);
+  w.page.emit("did-navigate");
+  assert.equal(checks.length, 2);
+  w.say("rail:painted", checks[0]);
+  w.say("rail:painted", checks[1], { sender: w.page, senderFrame: {} });
+  await w.settle();
+  assert.equal(done, false);
+  w.say("rail:painted", checks[1]);
+  await wait;
+  assert.equal(w.page.listenerCount("destroyed"), 0);
+  assert.equal(w.page.listenerCount("did-stop-loading"), 0);
+  w.win.emit("closed");
+});
+
+test("a missing paint reply cannot strand a subsequent switch, a failed load or a closed window", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const w = world();
+  w.attach();
+  const first = w.rail.pageSettled();
+  const next = w.rail.pageSettled();
+  await first;
+  assert.equal(w.page.listenerCount("destroyed"), 1);
+  w.page.emit("did-fail-load", {}, -105, "", "", true);
+  await next;
+  const stuck = w.rail.pageSettled();
+  t.mock.timers.tick(30_000);
+  await stuck;
+  assert.equal(w.page.listenerCount("destroyed"), 0);
+  const closing = w.rail.pageSettled();
+  w.win.emit("closed");
+  await closing;
+  assert.equal(w.page.listenerCount("destroyed"), 0);
+});
+
+test("preload waits for content and a paint opportunity, dropping superseded checks", () => {
+  const root = { firstElementChild: null }, frames = new Map();
+  let notify, next = 0;
+  const page = pageWithPreload(undefined, undefined, undefined, {
+    setTimeout, clearTimeout, document: { addEventListener() {}, getElementById: () => root },
+    MutationObserver: class {
+      constructor(callback) { notify = callback; }
+      observe(target) { assert.equal(target, root); }
+      disconnect() { notify = null; }
+    },
+    requestAnimationFrame(callback) { frames.set(++next, callback); return next; },
+    cancelAnimationFrame(id) { frames.delete(id); },
+  });
+  const frame = () => { const callbacks = [...frames.values()]; frames.clear(); for (const run of callbacks) run(); };
+  const replies = () => page.invoked.filter(([channel]) => channel === "rail:painted");
+  page.hear("rail:check-paint", 1);
+  assert.equal(frames.size, 0);
+  root.firstElementChild = {};
+  notify();
+  assert.equal(notify, null);
+  frame();
+  page.hear("rail:check-paint", 2);
+  frame();
+  assert.deepEqual(replies(), []);
+  frame();
+  assert.deepEqual(replies(), [["rail:painted", 2]]);
+  assert.equal(frames.size, 0);
+});
+
+test("the window discards its recent snapshots when closed, even if a new window opens the same origin", () => {
+  const w = world();
+  w.attach();
+  w.page.mainFrame.url = "https://team.example/";
+  w.ask("workspaces:warm", "save", "a".repeat(64), "text");
+  assert.equal(w.rail.recent("https://team.example"), true);
+  w.win.emit("closed");
+  assert.equal(w.rail.recent("https://team.example"), false);
 });

@@ -27,6 +27,7 @@ import { stripLeakedSystemHarnessMessages } from "../../shared/system-message-gu
 import { stripThoughtTags } from "../../shared/thought-tags.ts";
 import { AttachedFilesCard, AttachmentGallery, collectMessageFiles, replyAttachmentGroup, splitMessageAttachments, useUserMessageAttachments } from "./AttachmentGallery"; import { pickPictures } from "./browser/annotation-target";
 import { BubbleEditor } from "./BubbleEditor";
+import { SteerNote } from "./SteerNote";
 import {
   joinedCorners,
   shouldCollapseUserMessage,
@@ -112,11 +113,11 @@ export const Bubble = memo(function Bubble({
   onRegenerate,
   replyTarget,
   onReply,
-  forked = false, earlierRound, fixListOpen, fileGroup, replyFiles,
+  forked = false, earlierRound, fixListOpen, fileGroup, replyFiles, steerContinued = false,
 }: {
   message: Message;
   /** A conversation was forked from this message. */
-  forked?: boolean; /** Check before done sent this answer back for fixing in this round: it shows as one line until opened. */ earlierRound?: number; /** Set on a line of that fix, whose list of changes is hidden: whether an earlier line left the list open. */ fixListOpen?: boolean; /** The files-only lines this one draws as one card, itself first. */ fileGroup?: readonly Message[]; /** Same-turn files-only messages merged inside this text reply bubble. */ replyFiles?: readonly Message[];
+  forked?: boolean; /** Check before done sent this answer back for fixing in this round: it shows as one line until opened. */ earlierRound?: number; /** Set on a line of that fix, whose list of changes is hidden: whether an earlier line left the list open. */ fixListOpen?: boolean; /** The files-only lines this one draws as one card, itself first. */ fileGroup?: readonly Message[]; /** Same-turn files-only messages merged inside this text reply bubble. */ replyFiles?: readonly Message[]; steerContinued?: boolean;
   emerging?: boolean;
   eagerAttachments?: boolean;
   /** Simple mode: this bubble meets the one above (or below) in its sender's group. */
@@ -330,7 +331,7 @@ export const Bubble = memo(function Bubble({
                   return highlightCitationSource(citation);
                 }}
               />}
-              {message.steerUnconfirmed ? (<div className="mt-1 text-[11px] text-ink-tertiary">{t("chat.notice.steerUnconfirmed")}</div>) : !message.intake && message.steered && (<div className="mt-1 text-[11px] text-ink-tertiary">{t("chat.sentMidTurn")}</div>)}
+              {(message.steerUnconfirmed || (!message.intake && message.steered)) && <SteerNote message={message} continued={steerContinued} />}
               {message.quickModel && <QuickModelNote model={message.quickModel} />}
               <UserLineNote message={message} />
               {collapsible && (
