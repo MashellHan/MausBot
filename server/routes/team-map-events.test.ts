@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { describe, expect, it, vi } from "vitest";
 
+import type { BotFrameForm } from "../host/bot-frames.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { EventWriter } from "./event-feed.ts";
 import { PASS } from "./pass.ts";
@@ -11,7 +12,7 @@ const LOOPBACK_AUTH: RequestAuth = { kind: "loopback", scopes: ["admin", "client
 interface FakeClient extends EventFeedClient {
   sessionId?: string;
   screens: boolean;
-  threadFrames: boolean;
+  frames: BotFrameForm;
   compact: boolean;
   appWindow: boolean;
 }
@@ -68,12 +69,12 @@ function makeDeps(overrides: Partial<Parameters<typeof createTeamMapEventsRoutes
       subscribeFn = subscribe;
       onCloseFn = onClose;
     },
-    buildClient: ({ writer, focusKey, sessionId, screens, threadFrames, compact, appWindow }) => ({
+    buildClient: ({ writer, focusKey, sessionId, screens, frames, compact, appWindow }) => ({
       ...writer,
       focusKey,
       sessionId,
       screens,
-      threadFrames,
+      frames,
       compact,
       appWindow,
     }),
@@ -178,7 +179,7 @@ describe("createTeamMapEventsRoutes", () => {
     expect(sseClients.size).toBe(1);
     const [client] = [...sseClients];
     expect(client.screens).toBe(false);
-    expect(client.threadFrames).toBe(true);
+    expect(client.frames).toBe("thread");
     expect(client.compact).toBe(true);
     expect(client.appWindow).toBe(true);
 
@@ -221,7 +222,7 @@ describe("createTeamMapEventsRoutes", () => {
       close: () => {},
       focusKey: "focus-1",
       screens: true,
-      threadFrames: false,
+      frames: "whole",
       compact: false,
       appWindow: false,
     });

@@ -80,6 +80,7 @@ function fixture(options: FixtureOptions = {}) {
   const store = new Store(() => sonnet);
   const bot = store.createBot({ name: "Scout", title: "Researcher", description: "Finds answers" });
   const broadcasts: Array<Record<string, unknown>> = [];
+  const botChanges: Array<{ bot: BotRecord; threadIds: readonly string[] }> = [];
   const addedRules: Array<{ botId: string; candidate: unknown }> = [];
   const removedRules: Array<{ botId: string; ruleId: string }> = [];
   const directTurnBots = new Map<string, BotRecord>();
@@ -109,6 +110,7 @@ function fixture(options: FixtureOptions = {}) {
     supportsApprovalMode: vi.fn(() => true) as unknown as BotSettingsRouteDeps["supportsApprovalMode"],
     directTurnBots,
     broadcast: (payload) => broadcasts.push(payload),
+    botChanged: (changedBot, threadIds) => botChanges.push({ bot: changedBot, threadIds }),
     notificationListed: vi.fn(() => () => true),
     wireBot: (record: BotRecord) => record as unknown as WireBot,
     cloudOwnerSession: vi.fn(() => true),
@@ -164,7 +166,7 @@ function fixture(options: FixtureOptions = {}) {
     return { out, sent, response: sent[0] };
   };
 
-  return { store, bot, deps, broadcasts, addedRules, removedRules, directTurnBots, resetTask, call };
+  return { store, bot, deps, broadcasts, botChanges, addedRules, removedRules, directTurnBots, resetTask, call };
 }
 
 describe("createBotSettingsRoutes", () => {
@@ -186,8 +188,8 @@ describe("createBotSettingsRoutes", () => {
       expect(generateAvatarMock).not.toHaveBeenCalled();
     });
 
-    it("generates and saves an avatar, defaults mascot crop to circle, and broadcasts", async () => {
-      const { store, bot, broadcasts, call } = fixture();
+    it("generates and saves an avatar, defaults mascot crop to circle, and announces the bot change", async () => {
+      const { store, bot, botChanges, call } = fixture();
       store.patchBot(bot.id, { avatarCrop: "mascot" });
 
       const res = await call("POST", `/api/bots/${bot.id}/avatar/generate`, { body: { prompt: "  wise owl  " } });
@@ -196,8 +198,7 @@ describe("createBotSettingsRoutes", () => {
       expect(store.bot(bot.id)?.avatarUrl).toBe("/api/attachments/avatar-1.png");
       expect(store.bot(bot.id)?.avatarCrop).toBe("circle");
       expect(generateAvatarMock).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ id: bot.id }), "wise owl");
-      expect(broadcasts).toHaveLength(1);
-      expect(broadcasts[0]?.kind).toBe("bot");
+      expect(botChanges).toEqual([{ bot: store.bot(bot.id), threadIds: [] }]);
     });
 
     it("preserves non-mascot crop and returns 409 if avatar changed during async generation", async () => {
@@ -272,8 +273,8 @@ describe("createBotSettingsRoutes", () => {
       expect(store.bot(bot.id)?.avatarCrop).toBe("rounded");
     });
 
-    it("allows Team Cloud editor role to update protected fields, records revision, and broadcasts", async () => {
-      const { store, bot, broadcasts, call } = fixture({
+    it("allows Team Cloud editor role to update protected fields, records revision, and announces the bot change", async () => {
+      const { store, bot, broadcasts, botChanges, call } = fixture({
         deps: {
           cloudHome: true,
           cloudOwnerSession: vi.fn(() => false),
@@ -288,8 +289,8 @@ describe("createBotSettingsRoutes", () => {
       expect(res.response?.status).toBe(200);
       expect(store.bot(bot.id)?.name).toBe("Scout Pro");
       expect(recordProfileChangeMock).toHaveBeenCalledTimes(1);
-      expect(broadcasts).toHaveLength(1);
-      expect(broadcasts[0]?.kind).toBe("bot");
+      expect(botChanges).toEqual([{ bot: store.bot(bot.id), threadIds: [] }]);
+      expect(broadcasts).toHaveLength(0);
     });
   });
 
@@ -448,7 +449,7 @@ describe("createBotSettingsRoutes", () => {
   describe("POST /api/bots/:id/always-allow", () => {
     it("validates allowKey, requires matching pending card, respects cardAnswerRefusal, and enforces capacity", async () => {
       const cardAnswerRefusal = vi.fn<BotSettingsRouteDeps["cardAnswerRefusal"]>(() => null);
-      const { store, bot, directTurnBots, broadcasts, call } = fixture({ deps: { cardAnswerRefusal } });
+      const { store, bot, directTurnBots, botChanges, call } = fixture({ deps: { cardAnswerRefusal } });
 
       const missingKey = await call("POST", `/api/bots/${bot.id}/always-allow`, { body: {} });
       expect(missingKey.response).toEqual({ status: 400, body: { error: "allowKey required" } });
@@ -482,7 +483,7 @@ describe("createBotSettingsRoutes", () => {
       expect(store.bot(bot.id)?.alwaysAllow).toContain("tool:read");
       expect(store.taskByThread(bot.id, bot.threadId)?.alwaysAllow).toContain("tool:read");
       expect(liveBot.alwaysAllow).toContain("tool:read");
-      expect(broadcasts).toHaveLength(1);
+      expect(botChanges).toEqual([{ bot: store.bot(bot.id), threadIds: [bot.threadId] }]);
 
       // Full allowlist rejects adding a new key with 400.
       const fullKeys = Array.from({ length: MAX_ALWAYS_ALLOW }, (_, i) => `tool:k${i}`);
@@ -507,7 +508,7 @@ describe("createBotSettingsRoutes", () => {
       const allowKey = "app-tool:GOOGLEDRIVE_DOWNLOAD_FILE";
       const patchTask = vi.fn(() => ({}));
       const cardAnswerRefusal = vi.fn(() => null);
-      const pending = new Set<string>();
+      const pending = new Set<string>(), botChanged = vi.fn();
       const handler = createBotSettingsRoutes({
         store: {
           bot: () => target,
@@ -520,6 +521,7 @@ describe("createBotSettingsRoutes", () => {
         canManageCommandAllowlist: () => true,
         cardAnswerRefusal,
         broadcast: vi.fn(),
+        botChanged,
         wireBot: () => target,
       } as unknown as BotSettingsRouteDeps);
       const save = () => handler({
@@ -537,6 +539,7 @@ describe("createBotSettingsRoutes", () => {
       expect(await save()).toBe(200);
       expect(cardAnswerRefusal).toHaveBeenCalledWith(expect.anything(), "t", "live", "allow");
       expect(patchTask).toHaveBeenCalledWith("b", "t", { alwaysAllow: [allowKey] }, { botAlwaysAllow: [allowKey] });
+      expect(botChanged.mock.calls).toEqual([[target, ["t"]]]);
     });
 
     it("commits an app permission to the bot and thread together, or neither when saving fails", async () => {
@@ -569,6 +572,7 @@ describe("createBotSettingsRoutes", () => {
         canManageCommandAllowlist: () => true,
         cardAnswerRefusal: () => null,
         broadcast: vi.fn(),
+        botChanged: vi.fn(),
         wireBot: () => bot,
       } as unknown as BotSettingsRouteDeps);
       const save = () => handler({
