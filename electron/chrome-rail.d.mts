@@ -50,6 +50,9 @@ export interface ChromeRailBridge {
   onFramed?(callback: (framed: boolean) => void): () => void;
 }
 export interface ChromeRail {
+  recent(origin: string): boolean;
+  accountChanged(id: string | null): void;
+  pageSettled(): Promise<void> | undefined;
   attach(window: unknown): void;
   refresh(): void;
   holdOpen(on: boolean): void;

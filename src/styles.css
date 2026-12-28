@@ -2556,6 +2556,18 @@ body {
   scrollbar-width: none;
 }
 
+@keyframes place-opening-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes place-opening-progress {
+  from { transform: translateX(0); }
+  to { transform: translateX(200%); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduced-motion="true"]) .place-opening { animation: place-opening-in 140ms ease-out; }
+  :root:not([data-reduced-motion="true"]) .place-opening-progress { animation: place-opening-progress 950ms ease-in-out infinite alternate; }
+}
 @keyframes panel-in {
   from { transform: translateX(28px); opacity: 0; }
   to { transform: translateX(0); opacity: 1; }

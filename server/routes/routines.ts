@@ -37,6 +37,8 @@ export interface RoutineRouteDeps {
   phoneRoutineAuthors: Pick<RoutineAuthors, "record" | "authored" | "remove"> | null;
   phoneRoutineEdited(auth: RequestAuth, routine: Routine, ownersAgain: boolean): void;
   moveFrozen(): boolean;
+  /** Bots of this place are at work now (server/bots-working.ts). */
+  botsWorking(): boolean;
   ownerStartedRoutineRuns: Set<string>;
 }
 
@@ -81,7 +83,7 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
     }
 
     if (path === "/api/routines/wake" && method === "GET") {
-      return json(res, 200, deps.moveFrozen() ? { hold: false } : routines.wakeHold());
+      return json(res, 200, deps.moveFrozen() ? { hold: false } : deps.botsWorking() ? { hold: true, reason: "running" } : routines.wakeHold());
     }
     const routineById = (id: string) => routines.listRoutines().find((candidate) => candidate.id === id);
     const readOnly = (routine: Routine | undefined) => routine && hasHiddenRoutineBots(routine, visible);
