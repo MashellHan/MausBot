@@ -174,7 +174,7 @@ export function redactPwaLogText(raw: string, maxLen: number): string {
   out = stripUrlQueryAndHash(out);
   out = redactSecretsInText(out);
   for (const pattern of EXTRA_TOKEN_PATTERNS) {
-    out = out.replace(pattern, (match, lead?: string) => (lead ? `${lead}[REDACTED]` : "[REDACTED]"));
+    out = out.replace(pattern, (_match, lead?: string) => (lead ? `${lead}[REDACTED]` : "[REDACTED]"));
   }
   if (out.length > maxLen) out = `${out.slice(0, Math.max(0, maxLen - 1))}…`;
   return out;
