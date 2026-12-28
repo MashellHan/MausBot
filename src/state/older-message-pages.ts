@@ -1,3 +1,4 @@
+import { olderPageSize } from "./message-history";
 import type { Action, AppState, Message } from "./store";
 
 type OlderPage = { messages: Message[]; hasMore?: boolean };
@@ -6,7 +7,7 @@ export function createOlderMessagesLoader(
   state: () => AppState,
   dispatch: (action: Action) => void,
   selectionRevision: () => number,
-  loadPage: (threadId: string, before: string) => Promise<OlderPage>,
+  loadPage: (threadId: string, before: string, limit: number) => Promise<OlderPage>,
   showError: (error: unknown) => void,
 ) {
   const inFlight = new Map<string, object>();
@@ -16,15 +17,16 @@ export function createOlderMessagesLoader(
     const request = {};
     inFlight.set(threadId, request);
     const current = state();
-    const before = [...current.bots, ...current.groups].find((owner) => owner.threadId === threadId)?.messages[0]?.id;
+    const owner = [...current.bots, ...current.groups].find((candidate) => candidate.threadId === threadId);
+    const before = owner?.messages[0]?.id;
     const generation = current.transcriptGeneration[threadId] ?? 0;
     const selection = selectionRevision();
-    if (!before) {
+    if (!owner || !before) {
       inFlight.delete(threadId);
       dispatch({ type: "olderMessages", threadId, generation, messages: [], hasMore: false });
       return;
     }
-    void loadPage(threadId, before)
+    void loadPage(threadId, before, olderPageSize(owner))
       .then((page) => dispatch({ type: "olderMessages", threadId, generation, before,
         messages: page.messages ?? [], hasMore: Boolean(page.hasMore) }))
       .catch((error) => {

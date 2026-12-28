@@ -2014,8 +2014,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const showError = (e: unknown) => { if (isBotLimitRefusal(e)) return; if (isNoAiRefusal(e)) wrapped({ type: "notice", notice: { kind: "note", botName: null, text: e.message } }); else rawDispatch({ type: "error", message: e instanceof Error ? e.message : String(e) }); };
     const loadOlderMessages = createOlderMessagesLoader(
       () => stateRef.current, rawDispatch, () => selectionRevision.current,
-      (threadId, before) => api<{ messages: Message[]; hasMore?: boolean }>(
-        `/api/threads/${threadId}/messages?limit=${MESSAGE_PAGE_SIZE}&before=${encodeURIComponent(before)}`),
+      (threadId, before, limit) => api<{ messages: Message[]; hasMore?: boolean }>(
+        `/api/threads/${threadId}/messages?limit=${limit}&before=${encodeURIComponent(before)}`),
       showError,
     );
     const showSavedState = (owner: SavedOwner) => (error: unknown) => {
