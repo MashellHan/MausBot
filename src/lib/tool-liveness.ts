@@ -6,8 +6,8 @@ export interface ToolRunMessage {
 
 const EMPTY_LIVE_TOOLS: ReadonlySet<string> = new Set();
 
-export function liveToolIds(messages: readonly ToolRunMessage[], run?: LiveToolRun): ReadonlySet<string> {
-  if (!run?.busy || !Number.isFinite(run.turnStartedAt) || run.turnStartedAt == null) return EMPTY_LIVE_TOOLS;
+export function liveToolIds(messages: readonly ToolRunMessage[] | null | undefined, run?: LiveToolRun): ReadonlySet<string> {
+  if (!messages?.length || !run?.busy || !Number.isFinite(run.turnStartedAt) || run.turnStartedAt == null) return EMPTY_LIVE_TOOLS;
   const completedTurns = new Set(messages.filter((message) => message.turnId && (message.turnTerminal || message.turnCompletedAt != null)).map((message) => message.turnId));
   const ids = new Set<string>();
   for (const message of messages) {
