@@ -45,7 +45,11 @@ function rowState(bot) {
   const waiting = bot.activity === "waiting-on-you" || tasks.some((task) => task.activity === "waiting-on-you");
   const working = !waiting && (Boolean(bot.busy) || tasks.some((task) => task.busy || task.activity === "working"));
   const unread = tasks.length ? tasks.some((task) => task.unread === true) : bot.unread === true;
-  return { ...(waiting ? { waiting: true } : {}), ...(working ? { working: true } : {}), ...(unread ? { unread: true } : {}) };
+  // When its conversations last moved (each thread's own server-derived time, never a word of them): what Unread lists
+  // the row by, newest first, beside this place's own rows.
+  const times = tasks.map((task) => task.updatedAt).filter((at) => Number.isFinite(at) && at > 0);
+  const lastAt = times.length ? Math.max(...times) : null;
+  return { ...(waiting ? { waiting: true } : {}), ...(working ? { working: true } : {}), ...(unread ? { unread: true } : {}), ...(lastAt !== null ? { lastAt } : {}) };
 }
 
 /** One bot of the other place as its row: who it is, how it looks and how it is doing. A bot that is archived, hidden
