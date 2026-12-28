@@ -7465,5 +7465,10 @@
   "skillsFinder.collision.keepBoth": "Giữ cả hai (-2)",
   "native.update.restartDeferred": "Đã hoãn khởi động lại. Hãy đợi các cuộc trò chuyện kết thúc rồi khởi động lại ứng dụng để thử lại.",
   "chat.notice.acpQuietConnectionOpen": "{name} đã im lặng {quiet} (vẫn đang kết nối).",
-  "chat.notice.acpQuietConnectionOpenStop": "{name} đã im lặng {quiet} (vẫn đang kết nối; có thể dừng sau {stop})."
+  "chat.notice.acpQuietConnectionOpenStop": "{name} đã im lặng {quiet} (vẫn đang kết nối; có thể dừng sau {stop}).",
+  "page.broken.logUploading": "Đang gửi nhật ký chẩn đoán…",
+  "page.broken.logUploaded": "Đã tự động gửi nhật ký chẩn đoán.",
+  "page.broken.logUploadFailed": "Không thể gửi nhật ký chẩn đoán.",
+  "page.broken.logUploadRetry": "Thử gửi lại nhật ký",
+  "page.broken.clearCacheRecover": "Xóa bộ nhớ đệm cục bộ & khôi phục (giữ nguyên ghép nối)"
 }

@@ -31,6 +31,13 @@ import { HomeScreen, SignedOutAtHome } from "./components/HomeScreen";
 import { PageBoundary } from "./components/PageBoundary";
 import { PageFrame } from "./components/PageFrameBar";
 import { clearPwaSnapshotCachePreservingAuth, preloadPwaBootCache, type PwaBootCache } from "./lib/pwa-cache";
+import {
+  flushPwaCrashLogQueue,
+  initPwaCrashSentinel,
+  installPwaGlobalCrashHandlers,
+  markPwaBootSentinelPhase,
+  recordPwaCrashBreadcrumb,
+} from "./lib/pwa-crash-log";
 import { beginPwaBootSentinel, markPwaBootHealthy } from "./lib/pwa-reload-guard";
 import { bootstrapPwaPerf, pwaPerf } from "./lib/pwa-perf";
 import { registerPwaServiceWorker } from "./lib/pwa-sw";
@@ -43,6 +50,8 @@ import "./styles.css";
 
 bootstrapPwaPerf();
 const pwaBootSentinel = beginPwaBootSentinel();
+initPwaCrashSentinel({ bootStart: pwaBootSentinel });
+installPwaGlobalCrashHandlers();
 
 // Before first paint; settleInterfaceMode must run before applySkin writes omb-skin.
 installStaleModuleRecovery();
@@ -71,6 +80,7 @@ function disarmBootRecovery(): void {
   win.__ombBootMounted = true;
   try { win.__ombDisarmBootRecovery?.(); } catch {}
   markPwaBootHealthy();
+  markPwaBootSentinelPhase("root_render_called", "mounted");
 }
 
 function StorageAutoHealPending() {
@@ -119,6 +129,10 @@ async function chooseRoot(
   }
   const pwaBoot = await pwaBootPromise;
   pwaPerf.mark("pwa_config_ready", pwaBoot.status);
+  recordPwaCrashBreadcrumb({ type: "boot_milestone", code: `pwa_config_${pwaBoot.status}` });
+  if (pwaBoot.status === "existing" || pwaBoot.status === "paired") {
+    void flushPwaCrashLogQueue();
+  }
   if (pwaBoot.status === "storage-error") {
     if (attemptPwaStorageBootAutoHeal()) {
       return <StorageAutoHealPending />;

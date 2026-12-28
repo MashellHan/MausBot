@@ -12886,5 +12886,10 @@
   "pwa.tablet.diffPane": "變更對照",
   "pwa.tablet.hideSidebar": "收合清單",
   "pwa.tablet.previewPane": "檔案預覽",
-  "pwa.tablet.showSidebar": "展開清單"
+  "pwa.tablet.showSidebar": "展開清單",
+  "page.broken.logUploading": "正在自動回傳診斷日誌…",
+  "page.broken.logUploaded": "已自動回傳診斷日誌。",
+  "page.broken.logUploadFailed": "診斷日誌回傳失敗。",
+  "page.broken.logUploadRetry": "重試回傳日誌",
+  "page.broken.clearCacheRecover": "清除本機快取並恢復（保留配對）"
 }

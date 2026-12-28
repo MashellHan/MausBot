@@ -160,6 +160,7 @@ vi.mock("./lib/pwa-reload-guard", async (importOriginal) => {
 
 vi.mock("./lib/pwa-perf", () => ({
   bootstrapPwaPerf: mocks.bootstrapPwaPerf,
+  readPwaBootBreadcrumbs: () => [],
   pwaPerf: {
     mark: mocks.pwaPerfMark,
     setBootPath: mocks.pwaPerfSetBootPath,

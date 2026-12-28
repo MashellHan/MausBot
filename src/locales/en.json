@@ -13839,5 +13839,10 @@
   "pwa.tablet.diffPane": "Changes",
   "pwa.tablet.hideSidebar": "Hide bot list",
   "pwa.tablet.previewPane": "Preview",
-  "pwa.tablet.showSidebar": "Show bot list"
+  "pwa.tablet.showSidebar": "Show bot list",
+  "page.broken.logUploading": "Sending diagnostic log…",
+  "page.broken.logUploaded": "Diagnostic log sent automatically.",
+  "page.broken.logUploadFailed": "Could not send diagnostic log.",
+  "page.broken.logUploadRetry": "Retry sending log",
+  "page.broken.clearCacheRecover": "Clear local cache & recover (keeps pairing)"
 }
