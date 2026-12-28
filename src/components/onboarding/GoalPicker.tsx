@@ -46,7 +46,7 @@ export function GoalPicker({ instance, onStarted, onSkip }: {
             onClick={() => void start(goal)}
             className="group flex min-w-0 flex-col rounded-2xl border border-hairline bg-menu p-5 text-start transition-colors enabled:hover:border-ink/30 enabled:hover:bg-ink/[0.03] enabled:active:bg-ink/[0.08] focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none">
             <span className="mb-3 flex w-full items-center gap-1" aria-hidden="true">
-              {goalTeam(goal).map(({ name, color, body }) => <MausAvatar key={name} color={color} bodyId={body} material="matte" size={36} label="" />)}
+              {goalTeam(goal).map(({ name, color, body }) => <MausAvatar key={name} color={color} bodyId={body} size={36} label="" />)}
               {choice === goal && !failure
                 ? <LoaderCircle size={16} className="ms-auto animate-spin motion-reduce:animate-none" />
                 : <ArrowUpRight size={16} className="ms-auto text-ink-tertiary group-hover:text-ink" />}
