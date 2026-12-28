@@ -152,12 +152,18 @@ export function ConnectAi({ hosted = false, tested, onChoose }: { hosted?: boole
               onConnected={() => void refresh()}
             />
           )}
-          {showModelgo && <ModelgoOption open={open === "modelgo"} onToggle={() => setOpen(open === "modelgo" ? null : "modelgo")}>
+          {showModelgo && <ModelgoOption open={open === "modelgo"} onToggle={() => {
+            if (open !== "modelgo" && modelgo) onChoose?.(modelgo.instanceId);
+            setOpen(open === "modelgo" ? null : "modelgo");
+          }}>
             {modelgo && <EngineSetup instance={modelgo} {...setupFor(modelgo)} className="mx-4 mb-3.5 border-0 bg-inset" />}
           </ModelgoOption>}
           {otherRows.map((instance) => (
             <OtherWay key={instance.instanceId} instance={instance} open={open === instance.instanceId}
-              onToggle={() => setOpen(open === instance.instanceId ? null : instance.instanceId)} />
+              onToggle={() => {
+                if (open !== instance.instanceId) onChoose?.(instance.instanceId);
+                setOpen(open === instance.instanceId ? null : instance.instanceId);
+              }} />
           ))}
           <button
             type="button"

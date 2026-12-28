@@ -43,6 +43,7 @@ import {
   LazyForkPanel,
   LazyNewLocalFromMenu,
   LazyPlacesRail,
+  LazyRailFootRelay,
   LazyTeamWelcome,
   LazyWebPanelPage,
   LazyWelcomeKeeper,
@@ -687,6 +688,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         />
       )}
       {shouldMountPlacesRail({ remotePwa, remoteClient, calendarFocus, interfaceMode }) && <LazyPlacesRail />}
+      {desktopCloudChrome && <LazyRailFootRelay />}
       {desktopCloudChrome && <LazyNewLocalFromMenu />}
       {/* A framed window shows the app, its sidebar and the chat or page, in a rounded card under the top bar and beside
           the window's rail: its top corners and its bottom-left corner are round, and it runs to the window's right and
