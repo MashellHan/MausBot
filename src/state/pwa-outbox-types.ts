@@ -76,6 +76,7 @@ export interface OutboxSummary {
   failedCount: number;
   queuedCount: number;
   sendingCount: number;
+  resendingCount: number;
   rejectedCount: number;
   priorSessionCount: number;
 }

@@ -9,6 +9,7 @@ import {
 import {
   OUTBOX_ATTACHMENT_UPLOAD_CONCURRENCY,
   OUTBOX_ATTACHMENT_UPLOAD_TIMEOUT_MS,
+  StaleOutboxLeaseError,
   type OutboxImageAttachment,
   type OutboxRecord,
 } from "./pwa-outbox-types";
@@ -158,7 +159,7 @@ export async function uploadPendingOutboxAttachments(params: {
           }
           await enqueuePersist(nextIdx, saved.path, att);
         } catch (error) {
-          if (!hasError) {
+          if (!hasError || (error instanceof StaleOutboxLeaseError && !(firstError instanceof StaleOutboxLeaseError))) {
             hasError = true;
             firstError = error;
           }

@@ -73,7 +73,10 @@ export function LiveConnectionStrip({ connected, hydrated, cachedHydrated = fals
         : !connected && cachedHydrated && cachedSlow
           ? "connecting"
           : null;
-  const showRetryingPill = outboxRetrying && outbox.failedCount === 0 && (outbox.sendingCount > 0 || outbox.queuedCount > 0);
+  const showRetryingPill =
+    outbox.failedCount === 0 &&
+    (outbox.resendingCount > 0 || (outboxRetrying && (outbox.sendingCount > 0 || outbox.queuedCount > 0)));
+  const retryingCount = outbox.resendingCount > 0 ? outbox.resendingCount : outbox.sendingCount + outbox.queuedCount;
   const hasOutboxActions = outbox.failedCount > 0 || outbox.priorSessionCount > 0 || showRetryingPill;
   if (!notice && !hasOutboxActions) return null;
   const messageKey =
@@ -122,7 +125,7 @@ export function LiveConnectionStrip({ connected, hydrated, cachedHydrated = fals
         {showRetryingPill && (
           <span data-outbox-retrying-all className="inline-flex min-h-8 touch:min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-hairline bg-card px-3 text-[12px] font-medium text-ink-secondary">
             <Loader2 size={12} className="shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-            <span>{t("liveConnection.retryingAll", { count: outbox.sendingCount + outbox.queuedCount })}</span>
+            <span>{t("liveConnection.retryingAll", { count: retryingCount })}</span>
           </span>
         )}
         {outbox.priorSessionCount > 0 && (

@@ -151,6 +151,36 @@ describe("Outbox bubble status and LiveConnectionStrip outbox controls", () => {
     expect(container.querySelector("[data-live-connection-overlay]")).toBeNull();
   });
 
+  it("keeps LiveConnectionStrip mounted without flicker across automatic or single-bubble failed -> resending -> failed cycles", () => {
+    defaultOutboxManager.setBootRecords(ownerKey, [
+      makeOutboxRecord({ sendId: "s-auto-1", status: "failed" }),
+    ]);
+    flushSync(() =>
+      root.render(createElement(LiveConnectionStrip, { connected: true, hydrated: true })),
+    );
+    const initialOverlay = container.querySelector("[data-live-connection-overlay]");
+    expect(initialOverlay).not.toBeNull();
+    expect(container.querySelector("[data-outbox-retry-all]")).not.toBeNull();
+
+    // Auto-retry or single-bubble retry moves failed -> resending without clicking Retry all.
+    flushSync(() => {
+      defaultOutboxManager.setBootRecords(ownerKey, [
+        makeOutboxRecord({ sendId: "s-auto-1", status: "resending" }),
+      ]);
+    });
+    expect(container.querySelector("[data-live-connection-overlay]")).toBe(initialOverlay);
+    expect(container.querySelector("[data-outbox-retrying-all]")?.textContent).toContain("1");
+
+    // If that retry fails again, overlay remains the same mounted node with Retry all restored.
+    flushSync(() => {
+      defaultOutboxManager.setBootRecords(ownerKey, [
+        makeOutboxRecord({ sendId: "s-auto-1", status: "failed" }),
+      ]);
+    });
+    expect(container.querySelector("[data-live-connection-overlay]")).toBe(initialOverlay);
+    expect(container.querySelector("[data-outbox-retry-all]")?.textContent).toContain("1");
+  });
+
   it("renders stable single-row height and attachment upload progress (3/10) in OutboxStatusNote", () => {
     const attachments = Array.from({ length: 10 }, (_, idx) => ({
       uploadId: `u-${idx + 1}`,
