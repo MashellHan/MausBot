@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, InstanceInfo } from "@/state/store";
 import { RawPresentation } from "@/lib/raw-presentation";
 import { contrastRatio } from "@/lib/color-contrast";
+import { noteTurnEvent, resetTurnLive } from "@/state/turn-status";
 
 const fixture = vi.hoisted(() => ({ colorMine: false }));
 
@@ -38,7 +39,7 @@ const bot: Bot = {
   tasks: [{ threadId: "selected", title: "Selected", createdAt: 1, busy: false, activity: "idle", modelSelection: { instanceId: "test", model: "thread-model" }, approvalMode: "ask" }],
 };
 
-afterEach(() => { fixture.colorMine = false; vi.unstubAllGlobals(); });
+afterEach(() => { fixture.colorMine = false; resetTurnLive(); vi.unstubAllGlobals(); });
 
 beforeEach(() => {
   vi.stubGlobal("window", {});
@@ -180,6 +181,23 @@ describe("progressive intake labels on user messages", () => {
     expect(supersededHtml).toContain('data-intake-state="superseded"');
     expect(supersededHtml).toContain(">Replaced by newer message</span>");
   });
+});
+
+it("says a steered line is waiting on the current step while that step is still running", () => {
+  noteTurnEvent({
+    type: "turn.progress", eventId: "e1", provider: "codex", threadId: "selected",
+    createdAt: "2026-10-04T00:00:00.000Z", activity: "command", target: "sleep 30",
+  });
+  const steered: Bot = {
+    ...bot,
+    busy: true,
+    tasks: [{ ...bot.tasks![0]!, busy: true, activity: "working" }],
+    messages: [{ ...bot.messages[0]!, steered: true }],
+  };
+  const html = renderToStaticMarkup(createElement(ChatView, { bot: steered }));
+  expect(html).toContain("Waiting for Running sleep 30 to finish");
+  expect(html).not.toContain(">sent mid-turn</div>");
+  expect(html).not.toContain("It saw this");
 });
 
 it("shows an unconfirmed follow-up on its own line without claiming success or failure", () => {

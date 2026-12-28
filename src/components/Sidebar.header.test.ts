@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { initialDesktopCapabilities } from "@/lib/desktop";
 import { setLocale } from "@/lib/i18n";
+import { DEFAULT_SIDEBAR_VIEW, setSidebarView } from "@/lib/sidebar-view";
 import type { SidebarDensity } from "@/lib/sidebar-preferences";
 import { StoreProvider } from "@/state/store";
 import { RawPresentation } from "@/lib/raw-presentation";
@@ -28,6 +29,10 @@ vi.mock("@/lib/sidebar-preferences", async (importOriginal) => ({
 vi.mock("@/lib/use-media-query", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/use-media-query")>();
   return { ...original, useMediaQuery: (query: string, fallback = false) => query === original.PHONE_LAYOUT ? fixture.phone : fallback };
+});
+vi.mock("@/lib/sidebar-view", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/lib/sidebar-view")>();
+  return { ...original, useSidebarView: original.readSidebarView };
 });
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced, setAdvancedMode: () => {} }));
 vi.mock("@/lib/chrome-rail", () => ({ useChromeRail: () => fixture.rail, setChromeRailHidden: () => {}, railTabsSupported: () => false }));
@@ -138,7 +143,8 @@ describe("sidebar top row", () => {
     expect(spacer).toBeGreaterThan(slot);
     expect(switcher).toBeGreaterThan(spacer);
     expect(buttons).toBeGreaterThan(switcher);
-    expect(row.slice(buttons).match(/<button/g)).toHaveLength(1);
+    expect(row.slice(buttons).match(/<button/g), "Sidebar view, then +").toHaveLength(2);
+    expect(row.slice(buttons)).toContain('aria-label="Sidebar view"');
     const rowClasses = classesOf(row, "data-sidebar-top-row");
     expect(rowClasses).toEqual(expect.arrayContaining(["relative", "pl-4", "pr-2"]));
     expect(rowClasses).not.toContain("px-4");
@@ -169,7 +175,8 @@ describe("sidebar top row", () => {
     expect(lights).toBe(-1);
     expect(buttons).toBeGreaterThan(slot);
     expect(classesOf(row, "data-sidebar-top-buttons")).toEqual(expect.arrayContaining(["shrink-0", "pointer-events-auto", "gap-1"]));
-    expect(row.slice(buttons).match(/<button/g)).toHaveLength(3);
+    expect(row.slice(buttons).match(/<button/g)).toHaveLength(4);
+    expect(row.slice(buttons)).toContain('aria-label="Sidebar view"');
     expect(row.slice(buttons).indexOf("data-sidebar-inbox"), "Inbox first").toBeLessThan(row.slice(buttons).indexOf("data-sidebar-search-toggle"));
     expect(row).toMatch(/data-sidebar-inbox="0" aria-label="Inbox" title="Inbox" aria-pressed="false" class="[^"]*\bsize-8\b[^"]*\brounded-lg\b[^"]*\btext-ink-secondary\b/);
     expect(html.match(/data-sidebar-inbox=/g), "no Inbox row under the corner").toHaveLength(1);
@@ -224,10 +231,12 @@ describe("sidebar top row", () => {
     fixture.rail = { available: true, hidden: false };
     fixture.advanced = false;
     desktop();
-    const row = topRow(render());
+    const html = render();
+    const row = topRow(html);
     expect(row).toContain("data-view-history");
     expect(row).toContain("data-view-back");
     expect(row).toContain("data-view-forward");
+    expect(html).toContain('aria-label="Sidebar view"');
   });
   it("with the frame turned off on Windows, its own title bar is back: nothing makes room and nothing drags", () => {
     fixture.windowChrome = "native";
@@ -563,6 +572,17 @@ describe("phone sidebar header, mobile cards, and drawer compositor props", () =
     expect(groupHtml).toContain("max-md:text-[16px]");
     expect(groupHtml).toContain("max-md:active:scale-[0.985]");
   });
+});
 
+describe("sidebar view choices", () => {
+  afterEach(() => setSidebarView(DEFAULT_SIDEBAR_VIEW));
 
+  it("narrows a hidden sidebar to the button that brings it back, keeping the same root", () => {
+    expect(render()).not.toContain("data-sidebar-hidden");
+    setSidebarView({ hidden: true });
+    const html = render();
+    expect(html).toMatch(/^<aside [^>]*class="[^"]*md:w-11!/);
+    expect(html).toContain('aria-label="Show sidebar"');
+    expect(html).toContain('aria-label="Sidebar view"');
+  });
 });

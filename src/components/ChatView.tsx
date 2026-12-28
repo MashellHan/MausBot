@@ -61,6 +61,7 @@ import { useRunAgain, type RedoStep } from "@/lib/run-again";
 import { regenerateTarget, showWorkingDots } from "@/lib/turn-tail";
 import { lastNonReceipt } from "@/lib/receipts";
 import { useTurnLive } from "@/state/turn-status"; import { isLiveReply, StreamingReplyContext, useHasLiveReply, useLiveTranscriptLayout } from "@/state/live-reply"; import { useTurnNow } from "./NowCard"; import { useThreadRoutineRun } from "@/state/older-routine-runs";
+import { laterBotText } from "@/lib/steer-caption";
 import { LiveToolsContext, useLiveToolIds } from "@/hooks/use-live-tool-ids";
 import { ThreadChip } from "./ThreadChip"; import { CheckBackLine } from "./CheckBackLine";
 import { HandoffChip } from "./HandoffReply"; import { TeammateChip } from "./TeammateChip"; import { useTeammates } from "@/state/team-people";
@@ -488,6 +489,7 @@ const MessagesList = memo(function MessagesList({
                   onRegenerate={m.id === lastBotTextId && !m.automation && canRetryLast ? onRegenerate : undefined}
                   replyTarget={lookups.replyTarget(m)}
                   onReply={onReply} forked={forked.has(m.id)} earlierRound={earlier.get(m.id)} fixListOpen={fixes.get(m.id)} fileGroup={item.kind === "files" ? item.messages : undefined} replyFiles={item.kind === "bundle" ? item.fileMessages : undefined}
+                  steerContinued={m.steered ? laterBotText(transcript, m.id) : false}
                 />
               ));
             }

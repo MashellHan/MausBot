@@ -269,6 +269,7 @@ describe("RoomTextMessage", () => {
       phone: false,
       locale: "en",
       localVoice: false,
+      timestampBelow: false,
       ...overrides,
     };
   }

@@ -356,6 +356,23 @@ describe("calling a bot off the Mac", () => {
     expect(callButton()?.getAttribute("aria-label")).toBe("Call Ada");
   });
 
+  it("starts a self-hosted room meeting from a secure browser with a transcription key", async () => {
+    vi.stubGlobal("isSecureContext", true);
+    vi.stubGlobal("AudioContext", class {});
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } });
+    roomHeader(SERVER);
+    expect(callButton()).toBeNull();
+    flushSync(() => root.render(null));
+    const config = { ...SERVER, savedKeys: { fishAudioKey: { configured: true } } } as AppState["config"];
+    roomHeader(config);
+    expect(callButton()?.getAttribute("aria-label")).toBe("Call Standup");
+    expect(getUserMedia).not.toHaveBeenCalled();
+    press(callButton());
+    await vi.waitFor(() => expect(currentCall()).toBe("room"));
+    expect(pageState.error).toBeNull();
+    endCall();
+  });
+
   it("shows a room's call button only on this computer's own page, and asks for a transcription key off the Mac", () => {
     roomHeader(CLOUD);
     expect(callButton()).toBeNull();

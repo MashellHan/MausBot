@@ -1,7 +1,9 @@
+import { speechCapabilities } from "@/lib/speech";
 import { groupDisplayName } from "@/lib/group-name";
 import { useOnCall } from "@/lib/call";
 import { track } from "@/lib/analytics";
 import type { Bot, Group } from "@/state/store";
+import { useStoreSelector } from "@/state/store-select";
 import { CallTargetButton, type CallButtonPlacement } from "./CallView";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
@@ -11,8 +13,9 @@ import { GroupCall } from "./lazy-views";
 /** `fill` (Simple composer): a round button in that colour, with its glyph in `ink`. */
 export function GroupCallButton({ group, members, placement, fill, ink }: { group: Group; members: Bot[]; placement?: CallButtonPlacement; fill?: string; ink?: string }) {
   const { capabilities, ready } = useDesktopCapabilities();
-  if (group.dm) return null;
-  if (ready && !capabilities.dictation.available) return null;
+  const config = useStoreSelector((state) => state.config);
+  if (group.dm || config?.team || config?.hostedWorkspace) return null;
+  if (ready && !speechCapabilities(capabilities, config).dictation.available) return null;
   return (
     <CallTargetButton
       placement={placement}
