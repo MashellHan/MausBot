@@ -50,7 +50,14 @@ it("moves the Sent-to row through claimed, working, waiting on a teammate and do
     writeFileSync(writerGate, "go");
     await expect.poll(async () => (await sentRow()).state, { timeout: 30_000, interval: 100 }).toBe("done");
     const { row } = await sentRow();
-    expect(row.handoff).toEqual({ id: expect.any(String), state: "done", at: expect.any(Number) });
+    expect(row.handoff).toEqual({
+      id: expect.any(String),
+      state: "done",
+      at: expect.any(Number),
+      startedAt: expect.any(Number),
+      endedAt: expect.any(Number),
+    });
+    expect(row.handoff.endedAt).toBeGreaterThanOrEqual(row.handoff.startedAt);
     expect(row.handoff.forPerson).toBeUndefined();
     const states = seen.filter((state) => state !== "claimed");
     expect(states.slice(0, 2)).toEqual(["working", "waiting:Writer"]);
