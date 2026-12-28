@@ -226,6 +226,8 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
   };
   const filterPage = (v: Partial<VisibleSet>, page: MessagePage): MessagePage =>
     isNarrowed(v) || typeof v.bot === "function" ? { ...page, messages: page.messages.filter((msg) => msgVisible(v, msg)) } : page;
+  const snapshotPage = (threadId: string, limit: number | undefined, tail: number | undefined, cursor: string | undefined) =>
+    tail !== undefined && limit !== undefined && tail < limit ? heldTail((size) => messagePage(threadId, size), tail, limit, cursor) : messagePage(threadId, limit);
   // tasks stays explicit: clients expect [] where wireBot() would omit the key.
   const shownBot = (bot: BotRecord, visible: VisibleSet, limit: number | undefined, tail?: number) => {
     const wired = wireBot(bot);
@@ -234,7 +236,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
     const threadId = shown.threadId;
     if (typeof threadId !== "string") return { ...shown, messages: [], hasMore: false, activeLeafId: null };
     const cursor = shown.tasks?.find((task) => task.threadId === threadId)?.lastReadMessageId;
-    return { ...shown, ...(tail !== undefined && limit !== undefined && tail < limit ? heldTail((size) => messagePage(threadId, size), tail, limit, cursor) : messagePage(threadId, limit)) };
+    return { ...shown, ...snapshotPage(threadId, limit, tail, cursor) };
   };
   const jobs = createJobRoutes({ store, coordinator: deps.coordinator, groupThreadIsWorking: deps.groupThreadIsWorking, viewerFor, visibleTo, sessions, ...(deps.stopRefusal ? { stopRefusal: deps.stopRefusal } : {}) });
   const handle = async ({ req, res, url, path, method, auth, json, readBody }: RouteContext): Promise<unknown> => {
@@ -255,6 +257,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       if (tail === null) return json(res, 400, { error: "tail must be a non-negative whole number" });
       const open = new Set(url.searchParams.get("open")?.split(",") ?? []);
       const compact = url.searchParams.get("compact") === "1";
+      const roomTail = url.searchParams.get("rooms") === "tail" ? tail : undefined;
       const shownBots = (deps.botOrderFor?.(auth, store.bots) ?? store.bots).filter((bot) => visible.bot(bot.id));
       const queued = publicBotQueuedMessages();
       const cursor = deps.streamCursor?.();
@@ -289,7 +292,8 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
         departmentMeta: visible.everything || !visible.member ? readDepartmentMeta() : readDepartmentMeta(visible.sections(store.sections)),
         groups: store.groups.filter((g) => visible.group(g.id)).map((g) => {
           const group = publicGroupState(g);
-          const room = { ...(deps.groupFor?.(auth, group) ?? group), ...filterPage(visible, messagePage(g.threadId, limit)) };
+          const shown = deps.groupFor?.(auth, group) ?? group;
+          const room = { ...shown, ...filterPage(visible, snapshotPage(g.threadId, limit, open.has(g.id) ? undefined : roomTail, shown.lastReadMessageId)) };
           return visible.everything ? room : memberGroup(room, visible);
         }),
         computerControl: Object.fromEntries(
@@ -469,7 +473,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
         const senderId = directBot?.id ?? message.from?.botId;
         const ownedTaskWorkspaceRoots = senderId
           ? (store.tasks(senderId) ?? [])
-            .filter((task) => !hidesThread(visible, task.threadId))
+            .filter((task) => !task.routineRunId && !hidesThread(visible, task.threadId))
             .flatMap((task) => {
               const ownFolder = /^[A-Za-z0-9_-]{1,128}$/.test(senderId) && /^[A-Za-z0-9_-]{1,128}$/.test(task.threadId)
                 ? join(TASK_WORKSPACES_DIR, senderId, task.threadId)
@@ -492,11 +496,11 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
         }
         const runThread = message.automation?.executionThreadId;
         const fromRun = runThread && store.botByThread(runThread)?.id === senderId ? messageFileRootsForThread(senderId, runThread) : [];
-        // Allow read-only preview of files created in the same bot's own task-workspace threads
-        // (e.g. a child thread's report linked in the parent thread), while keeping other bots and
-        // sensitive DATA_DIR files strictly outside the roots.
+        // Allow read-only preview of files created in the same bot's own non-routine task-workspace threads
+        // (e.g. a child thread's report linked in the parent thread). Routine execution threads remain isolated
+        // to their automation report messages (`fromRun`), and other bots / sensitive DATA_DIR files stay outside.
         const ownedTaskWorkspaceRoots = (store.tasks(senderId) ?? [])
-          .filter((task) => !hidesThread(visible, task.threadId))
+          .filter((task) => !task.routineRunId && !hidesThread(visible, task.threadId))
           .flatMap((task) => {
             const ownFolder = /^[A-Za-z0-9_-]{1,128}$/.test(senderId) && /^[A-Za-z0-9_-]{1,128}$/.test(task.threadId)
               ? join(TASK_WORKSPACES_DIR, senderId, task.threadId)

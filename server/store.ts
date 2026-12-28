@@ -41,7 +41,7 @@ import { parseConnectorTools } from "./connector-tools.ts"; import { recoverThre
 import { sameModelSelection } from "../shared/thread-model.ts";
 import { initialGreetingMessage } from "./initial-greeting.ts"; import { createDefaultBot, defaultBotRefusal, type DefaultBotIntro } from "./default-bot.ts";
 import { appsFromCreator } from "./inherited-apps.ts"; import { newBotOwner, sharedAsMaker, sharedUnlessRestricted, type NewBotSharingRule } from "./new-bot-sharing.ts";
-import { isLinearPath, ThreadCache, type ThreadState } from "./thread-cache.ts";
+import { isLinearPath, ThreadCache, type ThreadState } from "./thread-cache.ts"; import { openCardPath, type JudgedRow } from "./open-card-path.ts";
 import { lastMessageId, messagesBefore, newestMessageId } from "./thread-history.ts";
 import { titleFromMessage, UNTITLED_TASK } from "./thread-title.ts";
 import { buildTask, newTaskIdentity, reopenForAsk, taskCountsAsBotUnread, threadTitleFrom, UNTITLED_THREAD, type NewThreadLevel } from "./task-record.ts";
@@ -1000,6 +1000,7 @@ export class Store {
   }
 
   messagesFor(threadId: string): Message[] { return this.thread(threadId).messages; }
+  message(threadId: string, messageId: string): Message | undefined { const loaded = this.threads.get(threadId); return loaded ? loaded.messages.find((m) => m.id === messageId) : mdb.readMessage(threadId, messageId) ?? undefined; }
   newestMessageId(threadId: string): string | undefined { return newestMessageId(threadId, this.threads.get(threadId)); }
 
   /** Legacy rows without a parentId chain only on a full load, so a bounded page missing that context falls back to one. */
@@ -1031,15 +1032,14 @@ export class Store {
     if (Number.isFinite(newest)) this.noteThreadActivity(threadId, newest, Number.isFinite(newestOrder), newestOrder);
   }
 
-  activeLeaf(threadId: string): string | null {
-    return this.thread(threadId).activeLeafId;
-  }
-
+  activeLeaf(threadId: string): string | null { return this.thread(threadId).activeLeafId; }
   activePath(threadId: string, branchLeafId?: string): Message[] {
-    const t = this.thread(threadId);
-    const leaf = branchLeafId ?? t.activeLeafId;
+    const t = this.thread(threadId), leaf = branchLeafId ?? t.activeLeafId;
     return isLinearPath(t, leaf) ? t.messages.slice() : branchPath(t.messages, leaf);
   }
+
+  /** The newest rows of activePath, back at least to each of `messageIds` that is on it. */
+  activePathBackTo(threadId: string, messageIds: readonly string[]): readonly JudgedRow[] { return openCardPath(this.threads, threadId, messageIds) ?? this.activePath(threadId); }
 
   markTerminalAssistantMessage(threadId: string, turnId: string): Message | null {
     const t = this.thread(threadId);

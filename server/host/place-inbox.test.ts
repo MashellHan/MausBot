@@ -56,7 +56,8 @@ function setup(over: Partial<PlaceInboxDeps> = {}, dataDir = mkdtempSync(join(tm
     markGroupThreadUnread: (id: string, threadId: string) => { markedRooms.push(`${id}:${threadId}`); return null; },
     messagesFor: (threadId: string) => said.get(threadId) ?? [],
     newestMessageId: (threadId: string) => said.get(threadId)?.at(-1)?.id,
-    activePath: (threadId: string) => said.get(threadId) ?? [],
+    activePathBackTo: (threadId: string) => said.get(threadId) ?? [],
+    message: (threadId: string, id: string) => said.get(threadId)?.find((one) => one.id === id),
     onChange: (listener: (change: { type: string; threadId: string }) => void) => { listeners.push(listener); return () => undefined; },
   };
   const inbox = createPlaceInbox({
