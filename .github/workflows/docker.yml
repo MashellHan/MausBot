@@ -14,6 +14,7 @@ on:
       - server/**
       - src/**
       - enterprise/**
+      - scripts/bundle-ascii.mjs
       - scripts/bundle-server.mjs
       - package.json
       - pnpm-lock.yaml

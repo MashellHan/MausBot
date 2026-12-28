@@ -64,7 +64,8 @@ import { cloudPlanLabel } from "@/lib/cloud-plan";
 import { shortcutLabel } from "./ShortcutHint";
 import { useAnnouncements } from "./announcements/use-announcements";
 import { useOtherServerName } from "@/lib/other-server";
-import { isOwnerOrAdmin, profileForSession, readSessionState, type SessionState } from "@/lib/session";
+import { isOwnerOrAdmin, profileForSession, type SessionState } from "@/lib/session";
+import { readSharedSessionState } from "@/lib/shared-session";
 import { clearPwaAuth, isRemoteClientSession, isRemotePwaMode } from "@/lib/pwa-config";
 import {
   phonePairingSettingsAction,
@@ -560,7 +561,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
 
   useEffect(() => {
     let active = true;
-    void readSessionState().then((state) => {
+    void readSharedSessionState().then((state) => {
       if (active) setSession(state);
     });
     return () => { active = false; };
