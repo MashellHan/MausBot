@@ -450,7 +450,7 @@ export class PhonePush {
       token: device.token,
       ...(device.pairing ? { pairing: device.pairing } : {}),
       ...(job.collapseId ? { collapseId: job.collapseId } : {}),
-      ...(device.botChannels?.includes(job.push.botId) && this.viaInstallation() ? { botChannel: true } : {}),
+      ...(device.botChannels?.includes(job.push.botId) ? { botChannel: true } : {}),
       notification: job.push,
     };
     const preview = device.platform === "apns" && device.pairing ? job.preview : undefined;

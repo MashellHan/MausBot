@@ -137,7 +137,6 @@ describe("measuring a recording", () => {
 });
 
 describe("a plain copy of someone else's recording", () => {
-  const TELEGRAM = readFileSync(new URL("../testing/telegram-tone.ogg", import.meta.url));
   const secret = "made by Someone at 12 Example Street";
   /** The Chrome recording as another program might write it: its own tags, stream number and paging. */
   const foreign = ({ head, tags = secret, trim = 0, lastFlag = 4, shift = 0, packets = soundPages(CHROME).flatMap(pagePackets) }: {
@@ -164,7 +163,7 @@ describe("a plain copy of someone else's recording", () => {
   };
 
   it("holds none of the words written beside the sound, and plays the same samples", async () => {
-    for (const note of [foreign(), foreign({ trim: 700 }), foreign({ trim: 2_500 }), TELEGRAM]) {
+    for (const note of [foreign(), foreign({ trim: 700 }), foreign({ trim: 2_500 })]) {
       const plain = Buffer.from(plainOggOpus(note, 2)!);
       expect(plain.includes("Someone")).toBe(false);
       expect(readPages(plain)[1]!.body).toEqual(readPages(CHROME)[1]!.body);

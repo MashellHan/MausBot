@@ -459,3 +459,21 @@ describe("speaking a reply through a one-clip-at-a-time local server", () => {
   }
   });
 });
+
+function wav(seconds: number, rate = 16_000, bits = 16): Buffer {
+  const data = Math.round(seconds * rate) * (bits / 8);
+  const out = Buffer.alloc(44 + data);
+  out.write("RIFF", 0);
+  out.writeUInt32LE(36 + data, 4);
+  out.write("WAVEfmt ", 8);
+  out.writeUInt32LE(16, 16);
+  out.writeUInt16LE(1, 20);
+  out.writeUInt16LE(1, 22);
+  out.writeUInt32LE(rate, 24);
+  out.writeUInt32LE(rate * (bits / 8), 28);
+  out.writeUInt16LE(bits / 8, 32);
+  out.writeUInt16LE(bits, 34);
+  out.write("data", 36);
+  out.writeUInt32LE(data, 40);
+  return out;
+}
