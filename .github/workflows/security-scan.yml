@@ -1,0 +1,151 @@
+name: Security Scan
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # Daily 07:30 CST (23:30 UTC).
+    - cron: "30 23 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-scan-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  g1-secrets:
+    name: G1 Secrets (gitleaks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Install pinned gitleaks (SHA-256 verified)
+        env:
+          GITLEAKS_VERSION: "8.30.1"
+          GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          url="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL --retry 3 -o "$tmp/gitleaks.tar.gz" "$url"
+          echo "${GITLEAKS_SHA256}  $tmp/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$tmp/gitleaks.tar.gz" -C "$tmp" gitleaks
+          install -m 0755 "$tmp/gitleaks" "$RUNNER_TEMP/gitleaks"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Scan repository for secrets
+        run: |
+          set -euo pipefail
+          gitleaks version
+          gitleaks dir . --no-banner --redact --config=.gitleaks.toml
+
+  g2-dependencies:
+    name: G2 Dependencies (osv-scanner)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Install pinned osv-scanner (SHA-256 verified)
+        env:
+          OSV_VERSION: "2.8.1"
+          OSV_SHA256: "57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f"
+        run: |
+          set -euo pipefail
+          url="https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/osv-scanner" "$url"
+          echo "${OSV_SHA256}  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
+          chmod 0755 "$RUNNER_TEMP/osv-scanner"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Scan lockfiles with policy baseline
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/osv-reports"
+          osv-scanner --version
+          set +e
+          osv-scanner scan \
+            --config=osv-scanner.toml \
+            --format=json \
+            --output="$RUNNER_TEMP/osv-reports/osv-report.json" \
+            -L pnpm-lock.yaml \
+            -L infra/pwa-relay/pnpm-lock.yaml \
+            -L infra/relay/pnpm-lock.yaml \
+            -L infra/relay/rust/Cargo.lock
+          scan_rc=$?
+          set -e
+          osv-scanner scan \
+            --config=osv-scanner.toml \
+            --format=table \
+            -L pnpm-lock.yaml \
+            -L infra/pwa-relay/pnpm-lock.yaml \
+            -L infra/relay/pnpm-lock.yaml \
+            -L infra/relay/rust/Cargo.lock || true
+          exit "$scan_rc"
+
+      - name: Upload OSV scan report
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: osv-scanner-report-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/osv-reports/osv-report.json
+          retention-days: 14
+          if-no-files-found: warn
+
+  s3-workflow-security:
+    name: S3 Workflow Security (SHA pin, checkout, actionlint)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+
+      - name: Install pinned actionlint (SHA-256 verified)
+        env:
+          ACTIONLINT_VERSION: "1.7.12"
+          ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          url="https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL --retry 3 -o "$tmp/actionlint.tar.gz" "$url"
+          echo "${ACTIONLINT_SHA256}  $tmp/actionlint.tar.gz" | sha256sum -c -
+          tar -xzf "$tmp/actionlint.tar.gz" -C "$tmp" actionlint
+          install -m 0755 "$tmp/actionlint" "$RUNNER_TEMP/actionlint"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Run actionlint on all workflows
+        run: |
+          set -euo pipefail
+          actionlint -version
+          actionlint
+
+      - name: Enforce 40-hex Full-SHA pinning and checkout persist-credentials
+        run: |
+          set -euo pipefail
+          node --experimental-strip-types scripts/testing/workflow-security-guard.ts
