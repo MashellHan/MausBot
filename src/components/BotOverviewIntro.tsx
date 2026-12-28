@@ -290,7 +290,7 @@ export function BotOverviewIntro({ bot, routines, runs, defaultRunOn, onOpenApps
                     className="flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-start transition-colors hover:bg-inset focus-visible:outline-2 focus-visible:outline-accent"
                   >
                     <StatusIcon size={13} aria-hidden="true" className={cn("shrink-0 text-ink-secondary", status.colorClass)} />
-                    <span dir="auto" className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-ink" title={title}>{title}</span>
+                    <span dir="auto" className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink" title={title}>{title}</span>
                     <span className="shrink-0 text-[11px] text-ink-secondary">{status.label}</span>
                     <ChevronRight size={13} aria-hidden="true" className="shrink-0 text-ink-tertiary rtl:-scale-x-100" />
                   </button>
