@@ -3865,6 +3865,7 @@
   "computer.agentTeam.config.teamRules": "团队总规则",
   "computer.agentTeam.config.teamSource": "已核验的 Herdr 团队 playbook.md",
   "computer.agentTeam.config.title": "配置",
+  "computer.agentTeam.config.tooLarge": "引用的文件过大，无法显示。",
   "computer.agentTeam.config.unavailable": "此配置暂不可用。",
   "computer.agentTeam.config.unverified": "无法核验此来源。",
   "computer.agentTeam.context": "上下文",
