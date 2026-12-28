@@ -2,7 +2,7 @@
 // authorization.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fromMarkdown } from "mdast-util-from-markdown";
-import { ChevronDown, ChevronUp, Download, Film, LoaderCircle, Music, Play, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Download, Film, LoaderCircle, Music, Play, RotateCcw, X } from "lucide-react";
 import { attachmentBasename, PREVIEW_MAX_BYTES, splitTranscriptAttachments, type TranscriptAttachments, type TranscriptFileAttachment, type TranscriptImageAttachment } from "@/lib/composer-attachments";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -277,28 +277,36 @@ export function previewTooLarge(bytes: number): Error {
 
 export function VideoAttachment({ file, message }: { file: GalleryFile; message: MessageAttachmentContext }) {
   const [preview, setPreview] = useState<string | null>(null);
-  const resolvedPreview = useRemoteMediaUrl(preview);
+  const [attempt, setAttempt] = useState(0);
+  const resolvedPreview = useRemoteMediaUrl(preview, attempt, { kind: "video", priority: "high", autoRecover: false });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [tooLarge, setTooLarge] = useState(false);
   const request = useRef<AbortController | null>(null);
+  const renewedExpired = useRef(false);
   const playButton = useRef<HTMLButtonElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
-    if (resolvedPreview.url) videoRef.current?.focus();
+    if (resolvedPreview.url) {
+      renewedExpired.current = false;
+      videoRef.current?.focus();
+    }
   }, [resolvedPreview.url]);
   useEffect(() => () => {
     if (preview?.startsWith("blob:")) URL.revokeObjectURL(preview);
   }, [preview]);
 
-  const load = async () => {
+  const load = async (opts?: { isExpiredRenewal?: boolean }) => {
     if (request.current) return;
+    if (!opts?.isExpiredRenewal) renewedExpired.current = false;
     const controller = new AbortController();
     request.current = controller;
     setLoading(true);
     setError("");
     setPreview(null);
+    setTooLarge(false);
+    setAttempt((value) => value + 1);
     try {
       const source = await loadMessageVideo(file, message, controller.signal);
       if (!controller.signal.aborted) setPreview(typeof source === "string" ? source : URL.createObjectURL(source));
@@ -312,9 +320,19 @@ export function VideoAttachment({ file, message }: { file: GalleryFile; message:
       if (request.current === controller) request.current = null;
     }
   };
+
+  useEffect(() => {
+    if (!preview || !resolvedPreview.failed) return;
+    if (resolvedPreview.errorCode === "media_link_expired" && !renewedExpired.current) {
+      renewedExpired.current = true;
+      void load({ isExpiredRenewal: true });
+    }
+  }, [preview, resolvedPreview.failed, resolvedPreview.errorCode]);
+
   const close = () => {
     request.current?.abort();
     request.current = null;
+    renewedExpired.current = false;
     setLoading(false);
     setPreview(null);
     setError("");
@@ -329,16 +347,28 @@ export function VideoAttachment({ file, message }: { file: GalleryFile; message:
           <div className="flex size-full flex-col items-center justify-center gap-2 p-3 text-center">
             <Film size={24} className="text-ink-tertiary" aria-hidden="true" />
             <p role="alert" className="text-[12px] text-ink-secondary">{error || t("attach.videoUnavailable")}</p>
-            <a href={preview} download={file.name} aria-label={t("attach.downloadAria", { name: file.name })}
-              onClick={(event) => {
-                if (isRemotePwaMode() && isRelayMediaPath(preview)) {
-                  event.preventDefault();
-                  void downloadRemoteUrl(preview, file.name).catch(() => undefined);
-                }
-              }}
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] text-accent-text hover:bg-ink/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
-              <Download size={14} aria-hidden="true" />{t("attach.download")}
-            </a>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {!tooLarge && (
+                <button
+                  type="button"
+                  onClick={() => void load()}
+                  aria-label={t("attach.retryAria", { name: file.name })}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-hairline/50 bg-panel px-2.5 py-1.5 text-[12px] text-ink hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                >
+                  <RotateCcw size={13} aria-hidden="true" />{t("chat.retry")}
+                </button>
+              )}
+              <a href={preview} download={file.name} aria-label={t("attach.downloadAria", { name: file.name })}
+                onClick={(event) => {
+                  if (isRemotePwaMode() && isRelayMediaPath(preview)) {
+                    event.preventDefault();
+                    void downloadRemoteUrl(preview, file.name).catch(() => undefined);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] text-accent-text hover:bg-ink/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+                <Download size={14} aria-hidden="true" />{t("attach.download")}
+              </a>
+            </div>
           </div>
         ) : resolvedPreview.url ? (
           <video
@@ -350,7 +380,10 @@ export function VideoAttachment({ file, message }: { file: GalleryFile; message:
             preload="metadata"
             aria-label={t("attach.previewVideo", { name: file.name })}
             className="max-h-full max-w-full"
-            onError={() => setError(t("attach.videoUnavailable"))}
+            onError={() => {
+              if (resolvedPreview.url?.startsWith("blob:") && resolvedPreview.recoverBrokenBlob()) return;
+              setError(t("attach.videoUnavailable"));
+            }}
           />
         ) : (
           <button

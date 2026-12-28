@@ -56,38 +56,52 @@ export function RoomRichRow({ message, from, threadId, groupId }: { message: Mes
 function OutboxStatusNote({ sendId }: { sendId: string | undefined }) {
   const record = useOutboxRecord(sendId);
   if (!record) return null;
+  const baseRowClass = "mt-1 flex min-h-5 max-w-full items-center gap-2 text-[11px] leading-5 tabular-nums";
+  const totalAttachments = record.attachments?.length ?? 0;
+  const uploadedAttachments = totalAttachments > 0
+    ? record.attachments!.reduce((count, att) => count + (att.uploadedPath ? 1 : 0), 0)
+    : 0;
+  const showUploadProgress = totalAttachments > 1 && uploadedAttachments < totalAttachments;
+
   if (record.status === "queued") {
     return (
-      <span data-outbox-status="queued" className="mt-1 inline-flex items-center gap-1 text-[11px] text-ink-tertiary">
-        {t("chat.outbox.queued")}
+      <span data-outbox-status="queued" className={`${baseRowClass} text-ink-tertiary`}>
+        <span className="truncate">{t("chat.outbox.queued")}</span>
       </span>
     );
   }
   if (record.status === "sending" || record.status === "resending") {
+    const label = showUploadProgress
+      ? t("chat.outbox.uploadingProgress", { uploaded: uploadedAttachments, total: totalAttachments })
+      : t(record.status === "sending" ? "chat.outbox.sending" : "chat.outbox.resending");
     return (
-      <span data-outbox-status={record.status} className="mt-1 inline-flex items-center gap-1 text-[11px] text-ink-tertiary">
-        <Loader2 aria-hidden="true" size={10} className="animate-spin" />
-        <span>{t(record.status === "sending" ? "chat.outbox.sending" : "chat.outbox.resending")}</span>
+      <span
+        data-outbox-status={record.status}
+        data-outbox-upload-progress={showUploadProgress ? `${uploadedAttachments}/${totalAttachments}` : undefined}
+        className={`${baseRowClass} text-ink-tertiary`}
+      >
+        <Loader2 aria-hidden="true" size={10} className="shrink-0 animate-spin" />
+        <span className="truncate">{label}</span>
       </span>
     );
   }
   if (record.status === "failed") {
     return (
-      <span data-outbox-status="failed" className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-danger" title={record.lastError}>
+      <span data-outbox-status="failed" className={`${baseRowClass} text-danger`} title={record.lastError}>
         <button
           type="button"
           data-outbox-retry={record.sendId}
           onClick={() => void retryOutboxSend(record.sendId)}
-          className="inline-flex items-center gap-1 underline underline-offset-2 hover:opacity-80"
+          className="inline-flex min-w-0 shrink items-center gap-1 underline underline-offset-2 hover:opacity-80"
         >
-          <RotateCw aria-hidden="true" size={10} />
-          <span>{t("chat.outbox.failedRetry")}</span>
+          <RotateCw aria-hidden="true" size={10} className="shrink-0" />
+          <span className="truncate">{t("chat.outbox.failedRetry")}</span>
         </button>
         <button
           type="button"
           data-outbox-discard={record.sendId}
           onClick={() => void discardOutboxSend(record.sendId)}
-          className="text-ink-tertiary underline underline-offset-2 hover:text-ink"
+          className="shrink-0 text-ink-tertiary underline underline-offset-2 hover:text-ink"
         >
           {t("chat.outbox.discard")}
         </button>
@@ -95,13 +109,13 @@ function OutboxStatusNote({ sendId }: { sendId: string | undefined }) {
     );
   }
   return (
-    <span data-outbox-status="rejected" className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-danger">
-      <span>{record.lastError ? t("chat.outbox.rejectedWithError", { error: record.lastError }) : t("chat.outbox.rejected")}</span>
+    <span data-outbox-status="rejected" className={`${baseRowClass} text-danger`} title={record.lastError}>
+      <span className="min-w-0 truncate">{record.lastError ? t("chat.outbox.rejectedWithError", { error: record.lastError }) : t("chat.outbox.rejected")}</span>
       <button
         type="button"
         data-outbox-discard={record.sendId}
         onClick={() => void discardOutboxSend(record.sendId)}
-        className="text-ink-tertiary underline underline-offset-2 hover:text-ink"
+        className="shrink-0 text-ink-tertiary underline underline-offset-2 hover:text-ink"
       >
         {t("chat.outbox.discard")}
       </button>

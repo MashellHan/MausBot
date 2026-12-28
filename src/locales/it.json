@@ -12829,5 +12829,10 @@
   "skillsFinder.collision.keepBoth": "Mantieni entrambe (-2)",
   "native.update.restartDeferred": "Riavvio in pausa. Attendi che le chat finiscano prima di riavviare l’app per riprovare.",
   "chat.notice.acpQuietConnectionOpen": "{name} è silenzioso da {quiet} (ancora connesso).",
-  "chat.notice.acpQuietConnectionOpenStop": "{name} è silenzioso da {quiet} (ancora connesso; potrebbe fermarsi dopo {stop})."
+  "chat.notice.acpQuietConnectionOpenStop": "{name} è silenzioso da {quiet} (ancora connesso; potrebbe fermarsi dopo {stop}).",
+  "page.broken.logUploading": "Invio del log di diagnostica…",
+  "page.broken.logUploaded": "Log di diagnostica inviato automaticamente.",
+  "page.broken.logUploadFailed": "Impossibile inviare il log di diagnostica.",
+  "page.broken.logUploadRetry": "Riprova a inviare il log",
+  "page.broken.clearCacheRecover": "Svuota cache locale e ripristina (mantiene l’abbinamento)"
 }

@@ -30,7 +30,15 @@ import { TEAM_LEFT_REFUSAL } from "../shared/cloud-hints";
 import { HomeScreen, SignedOutAtHome } from "./components/HomeScreen";
 import { PageBoundary } from "./components/PageBoundary";
 import { PageFrame } from "./components/PageFrameBar";
-import { preloadPwaBootCache, type PwaBootCache } from "./lib/pwa-cache";
+import { clearPwaSnapshotCachePreservingAuth, preloadPwaBootCache, type PwaBootCache } from "./lib/pwa-cache";
+import {
+  flushPwaCrashLogQueue,
+  initPwaCrashSentinel,
+  installPwaGlobalCrashHandlers,
+  markPwaBootSentinelPhase,
+  recordPwaCrashBreadcrumb,
+} from "./lib/pwa-crash-log";
+import { beginPwaBootSentinel, markPwaBootHealthy } from "./lib/pwa-reload-guard";
 import { bootstrapPwaPerf, pwaPerf } from "./lib/pwa-perf";
 import { registerPwaServiceWorker } from "./lib/pwa-sw";
 import { installStaleModuleRecovery } from "./lib/stale-module-recovery";
@@ -41,6 +49,9 @@ import { startStaleChunkGuard } from "./lib/stale-chunk";
 import "./styles.css";
 
 bootstrapPwaPerf();
+const pwaBootSentinel = beginPwaBootSentinel();
+initPwaCrashSentinel({ bootStart: pwaBootSentinel });
+installPwaGlobalCrashHandlers();
 
 // Before first paint; settleInterfaceMode must run before applySkin writes omb-skin.
 installStaleModuleRecovery();
@@ -68,6 +79,8 @@ function disarmBootRecovery(): void {
   const win = window as unknown as { __ombBootMounted?: boolean; __ombDisarmBootRecovery?: () => void };
   win.__ombBootMounted = true;
   try { win.__ombDisarmBootRecovery?.(); } catch {}
+  markPwaBootHealthy();
+  markPwaBootSentinelPhase("root_render_called", "mounted");
 }
 
 function StorageAutoHealPending() {
@@ -116,6 +129,10 @@ async function chooseRoot(
   }
   const pwaBoot = await pwaBootPromise;
   pwaPerf.mark("pwa_config_ready", pwaBoot.status);
+  recordPwaCrashBreadcrumb({ type: "boot_milestone", code: `pwa_config_${pwaBoot.status}` });
+  if (pwaBoot.status === "existing" || pwaBoot.status === "paired") {
+    void flushPwaCrashLogQueue();
+  }
   if (pwaBoot.status === "storage-error") {
     if (attemptPwaStorageBootAutoHeal()) {
       return <StorageAutoHealPending />;
@@ -221,14 +238,22 @@ const pwaBoot = window.ogb?.home && location.pathname === "/home"
     status: "failed",
     error: error instanceof Error ? error.message : String(error),
   }));
-const pwaCache = pwaBoot.then((result) =>
-  (result.status === "existing" || result.status === "paired") &&
-  location.pathname !== "/pair" &&
-  location.pathname !== "/desktop-viewer" &&
-  !(window.ogb?.home && location.pathname === "/home")
-    ? preloadPwaBootCache(result.auth).catch(() => null)
-    : null,
-);
+const pwaCache = pwaBoot.then((result) => {
+  if (
+    (result.status === "existing" || result.status === "paired") &&
+    location.pathname !== "/pair" &&
+    location.pathname !== "/desktop-viewer" &&
+    !(window.ogb?.home && location.pathname === "/home")
+  ) {
+    if (pwaBootSentinel.safeMode) {
+      // Bypass potentially poisoned IDB snapshot/lastPlace while preserving omb-pwa-auth-v1 pairing credentials.
+      void clearPwaSnapshotCachePreservingAuth(result.auth.ownerKey).catch(() => {});
+      return null;
+    }
+    return preloadPwaBootCache(result.auth).catch(() => null);
+  }
+  return null;
+});
 const brandBoot = pwaBoot.then(async (result) => {
   if (result.status === "storage-error" || result.status === "dpop-key-missing" || result.status === "confirm" || result.status === "failed") {
     return;

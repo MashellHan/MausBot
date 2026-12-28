@@ -161,3 +161,73 @@ it("resolves ClipPlayer videos and image downloads through authenticated remote 
   expect(requests.slice(beforeCount).some((r) => r.url === `https://relay.mxhan.com${downloadHref}` && r.auth === "Bearer tok-card-1")).toBe(true);
   expect(clickSpy).toHaveBeenCalled();
 });
+
+it("auto-renews an expired ClipPlayer remote media link and offers Retry after a fatal error", async () => {
+  const auth: PwaAuthRecord = {
+    ownerKey: "owner-clip-renew",
+    relayUrl: "https://relay.mxhan.com",
+    token: "tok-clip-2",
+    deviceId: "dev-1",
+    environmentId: "env-1",
+    sessionId: "sess-1",
+    serverName: "Mac",
+    scopes: ["client"],
+    pairedAt: 1,
+  };
+  setActivePwaAuth(auth);
+  let seq = 0;
+  vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:https://mausbot.mxhan.com/clip-${++seq}`);
+  vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+
+  const link1 = `/api/threads/thread/messages/clip-renew/file?media=${"x".repeat(43)}`;
+  const link2 = `/api/threads/thread/messages/clip-renew/file?media=${"y".repeat(43)}`;
+  const link3 = `/api/threads/thread/messages/clip-renew/file?media=${"z".repeat(43)}`;
+  let issued = 0;
+  vi.stubGlobal("fetch", vi.fn(async (input: string | URL) => {
+    const target = String(input);
+    if (target.endsWith("/file")) {
+      issued += 1;
+      const url = issued === 1 ? link1 : issued === 2 ? link2 : link3;
+      return new Response(JSON.stringify({ url, mime: "video/mp4", bytes: 4096 }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    if (target.includes("x".repeat(43))) {
+      return new Response(JSON.stringify({ error: "expired", code: "media_link_expired" }), {
+        status: 404,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    if (target.includes("y".repeat(43))) {
+      return new Response("forbidden", { status: 403 });
+    }
+    return new Response(new Blob(["mp4"], { type: "video/mp4" }), {
+      status: 200,
+      headers: { "content-type": "video/mp4" },
+    });
+  }));
+
+  const clipCard: Card = { tool: "generate_video", prompt: "Wave", aspect: "16:9", seconds: 4, status: "done", model: "veo-3", width: 1280, height: 720 };
+  const clipFile = { kind: "file" as const, path: "/store/wave.mp4", mime: "video/mp4", name: "wave.mp4" };
+  const host = await draw([
+    { id: "clip-renew", kind: "text", at: 0, media: clipCard, attachments: [clipFile] as unknown as Array<ReturnType<typeof picture>> },
+  ], false);
+  await act(async () => {});
+  await act(async () => {});
+  await act(async () => {});
+
+  expect(issued).toBe(2);
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("cannot be played");
+  const retryBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Retry loading wave.mp4"]')!;
+  expect(retryBtn).not.toBeNull();
+
+  await act(async () => { retryBtn.click(); });
+  await act(async () => {});
+  await act(async () => {});
+
+  const video = host.querySelector("video")!;
+  expect(video).not.toBeNull();
+  expect(video.getAttribute("src")).toBe("blob:https://mausbot.mxhan.com/clip-1#t=0.1");
+  expect(issued).toBe(3);
+});

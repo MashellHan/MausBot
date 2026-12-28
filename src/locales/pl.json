@@ -8503,5 +8503,10 @@
   "skillsFinder.collision.keepBoth": "Zachowaj obie (-2)",
   "native.update.restartDeferred": "Wstrzymano ponowne uruchomienie. Poczekaj na zakończenie czatów, a potem uruchom aplikację ponownie i spróbuj jeszcze raz.",
   "chat.notice.acpQuietConnectionOpen": "{name} milczy od {quiet} (nadal połączony).",
-  "chat.notice.acpQuietConnectionOpenStop": "{name} milczy od {quiet} (nadal połączony; może zatrzymać się po {stop})."
+  "chat.notice.acpQuietConnectionOpenStop": "{name} milczy od {quiet} (nadal połączony; może zatrzymać się po {stop}).",
+  "page.broken.logUploading": "Wysyłanie dziennika diagnostycznego…",
+  "page.broken.logUploaded": "Dziennik diagnostyczny został wysłany automatycznie.",
+  "page.broken.logUploadFailed": "Nie udało się wysłać dziennika diagnostycznego.",
+  "page.broken.logUploadRetry": "Ponów wysyłanie dziennika",
+  "page.broken.clearCacheRecover": "Wyczyść pamięć podręczną i odzyskaj (zachowuje parowanie)"
 }

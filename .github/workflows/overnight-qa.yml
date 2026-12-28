@@ -43,11 +43,11 @@ jobs:
           QA_ISSUE_TOKEN: ${{ secrets.QA_ISSUE_PAT }}
           PUBLISH_ISSUES: ${{ github.event_name == 'schedule' || inputs.publish_issues }}
         run: |
-          ARGS="--out .omb-scratch/overnight-qa/ci-run"
+          ARGS=(--out .omb-scratch/overnight-qa/ci-run)
           if [ "$PUBLISH_ISSUES" = "true" ]; then
-            ARGS="$ARGS --publish-issues"
+            ARGS+=(--publish-issues)
           fi
-          node scripts/qa/overnight-qa.mjs $ARGS
+          node scripts/qa/overnight-qa.mjs "${ARGS[@]}"
       - name: Upload overnight QA report and screenshots
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()

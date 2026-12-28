@@ -4,7 +4,21 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { resetPwaCrashLogStateForTests } from "@/lib/pwa-crash-log";
+import { setActivePwaAuth, type PwaAuthRecord } from "@/lib/pwa-transport";
 import { PageBoundary } from "./PageBoundary";
+
+const REMOTE_AUTH: PwaAuthRecord = {
+  ownerKey: "https://relay.mxhan.com|env-1|sess-1",
+  relayUrl: "https://relay.mxhan.com",
+  token: "omb_sess_boundarytest12345",
+  deviceId: "dev-1",
+  environmentId: "env-1",
+  sessionId: "sess-1",
+  serverName: "My Mac",
+  scopes: ["client"],
+  pairedAt: 1_735_300_000_000,
+};
 
 function Broken() {
   useEffect(() => {
@@ -14,7 +28,15 @@ function Broken() {
 }
 
 describe("PageBoundary", () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    setActivePwaAuth(null);
+    resetPwaCrashLogStateForTests();
+    try {
+      globalThis.localStorage?.clear?.();
+    } catch {}
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
 
   it("keeps the page up, with the error and a reload, when a part of it throws in an effect", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -30,6 +52,48 @@ describe("PageBoundary", () => {
     expect(where).toMatch(/^Where: \S+ · Broken$/);
     expect(where).not.toMatch(/[/\\:]\S/);
     expect(host.querySelector("button")?.textContent).toBe("Reload");
+    root.unmount();
+    host.remove();
+  });
+
+  it("auto-uploads redacted crash logs in Remote PWA mode, offers one-click retry on failure, and shows pairing-preserving cache recovery button", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    setActivePwaAuth(REMOTE_AUTH);
+
+    let attempt = 0;
+    const bodies: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        attempt += 1;
+        bodies.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
+        if (attempt === 1) {
+          return new Response(JSON.stringify({ error: "offline" }), { status: 503, headers: { "content-type": "application/json" } });
+        }
+        return new Response(JSON.stringify({ ok: true }), { status: 202, headers: { "content-type": "application/json" } });
+      }),
+    );
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    flushSync(() => root.render(createElement(PageBoundary, null, createElement(Broken))));
+    await new Promise((resolve) => setTimeout(resolve, 25));
+
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]!.kind).toBe("react_error_boundary");
+    expect(bodies[0]!.crashComponent).toBe("Broken");
+    expect(host.querySelector("[data-crash-upload-status='failed']")).not.toBeNull();
+    expect(host.querySelector("[data-crash-clear-cache]")).not.toBeNull();
+
+    const retryBtn = host.querySelector<HTMLButtonElement>("[data-crash-upload-retry]")!;
+    expect(retryBtn).not.toBeNull();
+    retryBtn.click();
+    await new Promise((resolve) => setTimeout(resolve, 25));
+
+    expect(bodies.length).toBeGreaterThanOrEqual(2);
+    expect(host.querySelector("[data-crash-upload-status='sent']")).not.toBeNull();
+
     root.unmount();
     host.remove();
   });

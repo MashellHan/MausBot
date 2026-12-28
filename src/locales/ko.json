@@ -9033,5 +9033,10 @@
   "skillsFinder.collision.keepBoth": "둘 다 유지 (-2)",
   "native.update.restartDeferred": "다시 시작을 보류했습니다. 채팅이 끝난 뒤 앱을 다시 시작하고 다시 시도하세요.",
   "chat.notice.acpQuietConnectionOpen": "{name}이(가) {quiet} 동안 조용합니다(연결 유지 중).",
-  "chat.notice.acpQuietConnectionOpenStop": "{name}이(가) {quiet} 동안 조용합니다(연결 유지 중, {stop} 후 중지될 수 있음)."
+  "chat.notice.acpQuietConnectionOpenStop": "{name}이(가) {quiet} 동안 조용합니다(연결 유지 중, {stop} 후 중지될 수 있음).",
+  "page.broken.logUploading": "진단 로그를 전송하는 중…",
+  "page.broken.logUploaded": "진단 로그가 자동으로 전송되었습니다.",
+  "page.broken.logUploadFailed": "진단 로그를 전송하지 못했습니다.",
+  "page.broken.logUploadRetry": "로그 전송 다시 시도",
+  "page.broken.clearCacheRecover": "로컬 캐시 지우고 복구 (페어링 유지)"
 }

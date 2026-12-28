@@ -1,0 +1,35 @@
+title = "MausBot gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Locale English source SHA-256 hash table (generated deterministic digests, not secrets)"
+paths = [
+  '''^src/locales/source-hashes\.json$''',
+]
+
+[[allowlists]]
+description = "Cryptographic protocol test vectors (RFC/protocol fixtures)"
+paths = [
+  '''^companion/src/e2e/vectors/v1\.json$''',
+  '''^infra/relay/test/vectors/e2e-v1\.json$''',
+  '''^shared/publish-scrub\.vectors\.json$''',
+]
+
+[[allowlists]]
+description = "Synthetic credentials and redaction fixtures inside automated test files"
+paths = [
+  '''^(.*/)?[^/]+\.(?:test|e2e\.test|dom\.test|node-test|shapes\.test|wire\.test)\.(?:ts|tsx|js|mjs|cjs)$''',
+]
+
+[[allowlists]]
+description = "Non-secret code literals and public identifiers verified in source"
+regexTarget = "line"
+regexes = [
+  '''KEY_B64U="11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"''',
+  '''aria-keyshortcuts="Shift\+Escape"''',
+  '''const TOKEN = "phc_m2hP39w8y2gLPvHgDvSXAu6xcZ3agjf4ruL56rGcMZEe";''',
+  '''\*\*Groq\*\* key: `whisper-large-v3-turbo`;''',
+  '''/\^-----BEGIN PRIVATE KEY-----\\n\[\\s\\S\]\+\\n-----END PRIVATE KEY-----\$/''',
+]
