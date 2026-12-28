@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
+import type { BotFrameForm } from "../host/bot-frames.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { EventWriter } from "./event-feed.ts";
 import { PASS, type RouteHandler } from "./pass.ts";
@@ -76,7 +77,7 @@ export interface TeamMapEventsRouteDeps<
     focusKey: string | undefined;
     sessionId: string | undefined;
     screens: boolean;
-    threadFrames: boolean;
+    frames: BotFrameForm;
     appWindow: boolean;
   }): TClient;
   streamId: string;
@@ -88,6 +89,7 @@ export interface TeamMapEventsRouteDeps<
     [Symbol.iterator](): Iterator<TBuffered>;
   };
   botFramesResumable(since: number, client: TClient): boolean;
+  botFramesClosed?(client: TClient): void;
   streamJson(client: TClient, buffered: TBuffered): string | null;
   sseClients: Set<TClient>;
   clearFocusedThread(focusKey: string): void;
@@ -155,7 +157,7 @@ export function createTeamMapEventsRoutes<
             focusKey: focusKey ?? undefined,
             sessionId: auth.kind === "session" ? auth.session.id : undefined,
             screens: url.searchParams.get("screens") !== "off",
-            threadFrames: url.searchParams.get("frames") === "thread",
+            frames: url.searchParams.get("frames") !== "thread" ? "whole" : url.searchParams.get("changes") === "any" ? "any" : "thread",
             appWindow: url.searchParams.get("window") === "1",
           });
           active = client;
@@ -194,8 +196,8 @@ export function createTeamMapEventsRoutes<
           deps.sseClients.add(client);
         },
         () => {
-          if (active) {
-            deps.sseClients.delete(active);
+          if (active && deps.sseClients.delete(active)) {
+            deps.botFramesClosed?.(active);
             if (active.focusKey && ![...deps.sseClients].some((other) => other.focusKey === active!.focusKey)) {
               deps.clearFocusedThread(active.focusKey);
             }
