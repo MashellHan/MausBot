@@ -53,7 +53,7 @@ import { updaterMessage, useUpdaterState, type UpdaterState } from "@/lib/update
 import { productName } from "../lib/brand";
 import { cloudColor } from "@/lib/cloud-look";
 import { cn } from "@/lib/cn";
-import { meterPercent, resetLine } from "@/lib/usage-meter";
+import { includedUsePercent, meterPercent, resetLine } from "@/lib/usage-meter";
 import type { CloudPlanSnapshot } from "../../electron/cloud-account.mjs";
 import { activeLocale, t } from "@/lib/i18n";
 import { profileInitials, profileLabel } from "@/lib/profile-name";
@@ -64,6 +64,7 @@ import { cloudPlanLabel } from "@/lib/cloud-plan";
 import { shortcutLabel } from "./ShortcutHint";
 import { useAnnouncements } from "./announcements/use-announcements";
 import { useOtherServerName } from "@/lib/other-server";
+import { readSharedSessionState } from "@/lib/shared-session";
 import { isOwnerOrAdmin, profileForSession, readSessionState, type SessionState } from "@/lib/session";
 import { clearPwaAuth, isRemoteClientSession, isRemotePwaMode } from "@/lib/pwa-config";
 import {
@@ -421,6 +422,26 @@ export interface AccountHeader {
   onOpen: () => void;
 }
 
+export interface HelpActions {
+  onShortcuts: () => void;
+  onAbout: () => void;
+  onHelp: () => void;
+  onFeedback: () => void;
+  onWhatsNew?: () => void;
+}
+
+/** Help's rows, in the account menu's Help submenu on a phone and behind the sidebar's Help button elsewhere. */
+export function helpMenuItems({ update, onShortcuts, onAbout, onHelp, onFeedback, onWhatsNew }: HelpActions & { update: SidebarMenuItem | null }): SidebarMenuItem[] {
+  return [
+    { key: "help", label: t("sidebar.menu.help"), icon: <HelpCircle size={16} />, onSelect: onHelp },
+    ...(onWhatsNew ? [{ key: "whats-new", label: t("sidebar.menu.whatsNew"), icon: <Sparkles size={16} />, onSelect: onWhatsNew }] : []),
+    { key: "shortcuts", label: t("sidebar.menu.shortcuts"), icon: <Keyboard size={16} />, trailing: keyHint(shortcutLabel("shortcuts-cheat-sheet")), onSelect: onShortcuts },
+    { key: "feedback", label: t("sidebar.menu.feedback"), icon: <MessageSquare size={16} />, onSelect: onFeedback },
+    ...(update ? [{ ...update, separatorBefore: true }] : []),
+    { key: "about", label: t("sidebar.menu.aboutApp", { app: productName() }), icon: <Info size={16} />, separatorBefore: !update, onSelect: onAbout },
+  ];
+}
+
 /** One menu for Simple, Advanced and phone width: your account, Phone & devices and Settings, Simple's own places to go,
  * then Plan & billing and Help, with any other accounts and Sign out last. A ready update is raised to the top. */
 export function profileMenuItems({
@@ -520,6 +541,59 @@ export interface SimpleAccount {
 
 export function useSimpleAccount(place: WorkspacePlace, owner: string | null, archived?: ArchivedBots): SimpleAccount {
   return { place, owner, automationsNeedYou: useAutomationsNeedYou(), archived };
+}
+
+export function useSessionState(): SessionState | null {
+  const [session, setSession] = useState<SessionState | null>(null);
+  useEffect(() => {
+    let active = true;
+    void readSharedSessionState().then((state) => {
+      if (active) setSession(state);
+    });
+    return () => { active = false; };
+  }, []);
+  return session;
+}
+
+/** The update row: this app's updater, else (a Cloud's page in the desktop window, which can't update the app) where that
+ * happens, else the server's own check. */
+export function useUpdateEntry(cloudHome: boolean): UpdateEntry | null {
+  const desktopUpdate = useUpdateItem();
+  const serverUpdate = useServerUpdateItem(!window.ogb?.updater);
+  const openComputer = window.ogb?.rail?.openComputer;
+  const elsewhere = !desktopUpdate && !pageIsThisComputer() && Boolean(window.ogb) && cloudHome && openComputer;
+  if (desktopUpdate) return desktopUpdate;
+  if (elsewhere) {
+    const label = t("settings.updates.checkFrom", { place: t("rail.thisComputer") });
+    return { phase: "idle", pending: false, label,
+      item: { key: "update", label, wrap: true, icon: <RefreshCw size={16} />, trailing: <ArrowUpRight size={12} aria-hidden="true" className="text-ink-tertiary" />, onSelect: () => void openComputer("app").catch(() => {}) } };
+  }
+  return serverUpdate;
+}
+
+export interface PlanEntry {
+  /** "Pro · 8% used this week", "Free · Add a Cloud" or the plan's name; none in a browser */
+  line?: string;
+  /** the paid Cloud plan's tightest meter, for the sidebar button's dial */
+  percent: number | null;
+  open: () => void;
+}
+
+/** Plan & billing, where this window can show it: the desktop app with a Cloud account or plan, or a Cloud's owner in a browser. */
+export function usePlanEntry(session: SessionState | null): PlanEntry | null {
+  const { cloudHome, hasTeam } = useStoreSelector((state) => ({ cloudHome: state.config?.cloudHome === true, hasTeam: Boolean(state.config?.team) }), sameFields);
+  const dispatch = useStoreDispatch();
+  const remote = window.ogb?.remoteClient?.active === true;
+  const desktop = Boolean(window.ogb);
+  const snapshot = useCloudPlanSnapshot(usageBridge(cloudHome) ?? (remote ? undefined : window.ogb?.cloudPlan));
+  const summary = useAccountSummary();
+  const here = !remote && (desktop ? Boolean(window.ogb?.cloudAccount || (window.ogb?.cloudPlan && cloudHome))
+    : cloudHome && !hasTeam && isOwnerOrAdmin(session));
+  if (!here) return null;
+  const percent = snapshot?.status === "paid" && snapshot.usage?.meters.length ? includedUsePercent(snapshot.usage) : null;
+  const line = !desktop ? undefined : percent !== null ? t("sidebar.menu.plan.used", { plan: summary.plan ?? cloudPlanLabel(snapshot?.tier), percent })
+    : summary.signedIn === false || summary.plan === t("settings.account.free") ? t("sidebar.menu.plan.free") : summary.plan ?? undefined;
+  return { ...(line ? { line } : {}), percent, open: () => dispatch({ type: "toggleAppSettings", open: true, section: "plan" }) };
 }
 
 /** Switch place stays in the account menu while the places are tabs in the top bar, so there is a second way to switch;

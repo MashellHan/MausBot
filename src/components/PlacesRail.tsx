@@ -29,6 +29,7 @@ import { MENU_ROW, MENU_SHEET } from "./menu-recipe";
 import { PlaceAddSheet } from "./PlaceAddSheet";
 import { PlaceMark, TILE, tileRadius } from "./PlaceMark";
 import { PLACE_TAB_BUTTON, PlaceTabs } from "./PlaceTabs";
+import { RailFoot } from "./rail-foot-lazy";
 import { SwatchRadios } from "./SwatchRadios";
 
 /** Tiles before ⋯ opens the searchable list of every place. */
@@ -393,6 +394,7 @@ export function PlacesRail({ chrome = false }: { chrome?: boolean }) {
   const [adding, setAdding] = useState(false);
   const [connecting, setConnecting] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ place: RailPlace; top: number; left?: number } | null>(null);
+  const [footMenu, setFootMenu] = useState(false);
   const railTabs = useRailTabs(), strip = chrome ? railTabs : null;
   // While a sheet is open the view covers the window: the tabs stay where they were, from the moment main widened it.
   const [viewHeight, setViewHeight] = useState(viewPoints);
@@ -425,7 +427,7 @@ export function PlacesRail({ chrome = false }: { chrome?: boolean }) {
   // The place being opened: by this rail's own click while one is under way (none when it went back to the place on
   // screen), else by a switch main started elsewhere (the menu bar's Server list).
   const openingId = clicked ? going?.id ?? null : state.switching?.id ?? null;
-  const covering = more || adding || connecting !== null || menu !== null || homeAsk !== null || accounts !== null || veil !== null;
+  const covering = more || adding || connecting !== null || menu !== null || homeAsk !== null || accounts !== null || veil !== null || (!strip && footMenu);
   useEffect(() => { if (chrome) void window.ogb?.rail?.expand?.(covering)?.catch(() => {}); }, [chrome, covering]);
   if (!state.places.length) return null;
   const bridge = window.ogb?.workspaces;
@@ -530,6 +532,9 @@ export function PlacesRail({ chrome = false }: { chrome?: boolean }) {
         <Plus size={13} aria-hidden="true" />
       </button>}
     </div>
+    {chrome && <div data-rail-foot className="mt-auto flex flex-col items-center pb-3 pt-2" style={noDrag}>
+      <RailFoot onMenu={setFootMenu} thisComputer={!openingId && state.places.some((place) => place.active && place.kind === "computer")} />
+    </div>}
     {sheets}
     {veil && <div role="status" data-rail-veil style={drag} className="absolute inset-y-0 left-full z-40 flex w-[calc(100vw-2.25rem)] flex-col items-center justify-center gap-3 bg-panel text-[13px] text-ink-secondary">
       <PlaceMark place={veil} size={40} />
