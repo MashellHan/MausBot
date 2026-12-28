@@ -7,6 +7,7 @@ import { MAX_CONTEXT_WINDOW_TOKENS, MIN_CONTEXT_WINDOW_TOKENS } from "../../../s
 import type { ModelCatalog, ModelVariantOption } from "../../contracts.ts";
 import { configuredProviderRoute, loopbackOriginTag } from "../../model-provider-routes.ts";
 import { labelForModel } from "./opencode-probe.ts";
+import { parseVersionTriple, versionAtLeast } from "./version-probe.ts";
 
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
@@ -281,6 +282,17 @@ export function applyOpenCodeContextWindow(
     providers: mergeBucket(config.providers),
     provider: mergeBucket(config.provider),
   });
+}
+
+export function isOpenCodeV2OrNewer(version: string | null | undefined): boolean {
+  const parsed = version ? parseVersionTriple(version) : null;
+  return parsed !== null && parsed[0] >= 2;
+}
+
+/** From 2.3.0 OpenCode's own subagents always run in the background; before it, their result comes back in the turn. */
+export function openCodeSubagentsRunInBackground(version: string | null | undefined): boolean {
+  const parsed = version ? parseVersionTriple(version) : null;
+  return parsed !== null && versionAtLeast(parsed, [2, 3, 0]);
 }
 
 export function parseOpenCodeConfigContent(raw: string | undefined): Record<string, unknown> | null {

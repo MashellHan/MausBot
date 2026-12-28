@@ -14,12 +14,13 @@ import { decodeInjectId, hostApiKey, localHost, mergeLocalInject } from "../loca
 import { applyStandaloneSpawnEnv } from "../../engine-install.ts";
 import { OPENCODE_STANDALONE } from "./opencode-release.ts";
 import { openCodeBackgroundWork } from "./opencode-background.ts";
-import { applyOpenCodeContextWindow, disableOpenCodeAutomations, disableOpenCodeSubagents, enrichOpenCodeCatalog, opencodeConfigDir, parseJsonc } from "./opencode-config.ts";
+import { applyOpenCodeContextWindow, disableOpenCodeAutomations, disableOpenCodeSubagents, enrichOpenCodeCatalog, isOpenCodeV2OrNewer, opencodeConfigDir, openCodeSubagentsRunInBackground, parseJsonc } from "./opencode-config.ts";
 import { createAcpDriver, type AccountErrorCode, type AcpConfig, type AcpSupport } from "./core.ts";
 import { offeredModels } from "./config-options.ts";
 import { SESSION_STEERING, type AcpRequestSteer } from "./steer.ts";
 import { declareTypedOpenCodeModel } from "./opencode-typed-model.ts";
-import { parseVersionTriple, versionAtLeast, versionFromProbe } from "./version-probe.ts";
+import { versionFromProbe } from "./version-probe.ts";
+export { isOpenCodeV2OrNewer, openCodeSubagentsRunInBackground } from "./opencode-config.ts";
 import { OPENCODE_GO_MODEL_PREFIX, typedOpenCodeModel } from "../../../shared/opencode-model-id.ts";
 import {
   declareLiveOpenCodeModels,
@@ -78,17 +79,6 @@ interface DiscoveryCache {
 
 const discoveryContexts = new Map<string, DiscoveryContext>();
 const preparedContexts = new WeakMap<OpenCodeEnv, { context: DiscoveryContext; cache: DiscoveryCache; config?: string; allowEnv: readonly string[] }>();
-
-export function isOpenCodeV2OrNewer(version: string | null | undefined): boolean {
-  const parsed = version ? parseVersionTriple(version) : null;
-  return parsed !== null && parsed[0] >= 2;
-}
-
-/** From 2.3.0 OpenCode's own subagents always run in the background; before it, their result comes back in the turn. */
-export function openCodeSubagentsRunInBackground(version: string | null | undefined): boolean {
-  const parsed = version ? parseVersionTriple(version) : null;
-  return parsed !== null && versionAtLeast(parsed, [2, 3, 0]);
-}
 
 const VERSION_PROBE_TIMEOUT_MS = 15_000;
 const FALLBACK_VERSION_TTL_MS = 5 * 60_000;
