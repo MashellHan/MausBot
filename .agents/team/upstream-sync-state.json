@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "501d5efc6c0c2dc338f7a1b63698a71f97975f86",
-  "lastSyncedUpstreamTag": "v0.1.216-87-g501d5efc6c",
-  "lastSyncedAt": "2026-12-25",
+  "lastSyncedUpstreamSha": "1aa6f5fc2855e8fad4aafe66b96208a261b2a83d",
+  "lastSyncedUpstreamTag": "v0.1.223-39-g1aa6f5fc28",
+  "lastSyncedAt": "2026-12-28",
   "lastSyncPrs": [
     "#2073",
     "#2074",
@@ -407,7 +407,25 @@
     "#3143",
     "#3144",
     "#3145",
-    "#3155"
+    "#3155",
+    "#3194",
+    "#3196",
+    "#3197",
+    "#3198",
+    "#3199",
+    "#3200",
+    "#3206",
+    "#3208",
+    "#3209",
+    "#3213",
+    "#3216",
+    "#3217",
+    "#3218",
+    "#3220",
+    "#3222",
+    "#3228",
+    "#3233",
+    "#3243"
   ],
   "explicitDispositions": [
     {
@@ -10998,6 +11016,989 @@
         "#3127"
       ],
       "reason": "Batch 26 (P01): adapted in #3127 (hostTimeout for slow Windows runner in cloud-lending.e2e.test.ts; absent server/routine-script.test.ts omitted)."
+    },
+    {
+      "upstreamPrs": [
+        "#10586"
+      ],
+      "upstreamSha": "c989850f9d",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3197"
+      ],
+      "reason": "Batch 27 (P01): tolerate write race against closing Codex stand-in process in #3197."
+    },
+    {
+      "upstreamPrs": [
+        "#10577"
+      ],
+      "upstreamSha": "7dcb7f2f70",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 27 (Q33): Platform SDK / tenant backend failure code formally skipped by user decision."
+    },
+    {
+      "upstreamPrs": [
+        "#10585"
+      ],
+      "upstreamSha": "2041223932",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 27: pure upstream version bump to 0.1.217."
+    },
+    {
+      "upstreamPrs": [
+        "#10566"
+      ],
+      "upstreamSha": "c11c295a7c",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 27 (Q33): commercial SDK buyer setup guide formally skipped by user decision."
+    },
+    {
+      "upstreamPrs": [
+        "#10630"
+      ],
+      "upstreamSha": "2381391b2c",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 27: upstream cloudflare/ control-plane subsystem is absent on origin/main."
+    },
+    {
+      "upstreamPrs": [
+        "#10633"
+      ],
+      "upstreamSha": "acf6b78c64",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 27: upstream cloudflare/ control-plane subsystem is absent on origin/main."
+    },
+    {
+      "upstreamPrs": [
+        "#10599"
+      ],
+      "upstreamSha": "88662ff01c",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3222"
+      ],
+      "reason": "Batch 27 (P08): steer messages beside queued commands, read picture replies, and name stopped step in #3222."
+    },
+    {
+      "upstreamPrs": [
+        "#10640"
+      ],
+      "upstreamSha": "66e82d8191",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 27: upstream server/lan-share.ts and server/share-computer.test.ts are absent on origin/main."
+    },
+    {
+      "upstreamPrs": [
+        "#10623"
+      ],
+      "upstreamSha": "fc463e4b4a",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3198"
+      ],
+      "reason": "Batch 27 (P11): list bot skills with one manifest read in #3198."
+    },
+    {
+      "upstreamPrs": [
+        "#10573"
+      ],
+      "upstreamSha": "86d5e56399",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3196"
+      ],
+      "reason": "Batch 27 (P07): terminate interrupted Windows Codex worker even when PowerShell starts slowly in #3196."
+    },
+    {
+      "upstreamPrs": [
+        "#10631"
+      ],
+      "upstreamSha": "96a558d611",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 27: upstream cloudflare/composio-broker/ subsystem is absent on origin/main."
+    },
+    {
+      "upstreamPrs": [
+        "#10653"
+      ],
+      "upstreamSha": "a2922c0f3b",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 27 (Q62): upstream Next.js documentation site rewrite formally skipped by user decision."
+    },
+    {
+      "upstreamPrs": [
+        "#10628"
+      ],
+      "upstreamSha": "1e4d84fb9e",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3209"
+      ],
+      "reason": "Batch 27 (P04): batch file state recording in one commit in #3209."
+    },
+    {
+      "upstreamPrs": [
+        "#10660"
+      ],
+      "upstreamSha": "6931848d23",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3194"
+      ],
+      "reason": "Batch 27 (P03): match approvals to tool runs by thread and tool in #3194."
+    },
+    {
+      "upstreamPrs": [
+        "#10634"
+      ],
+      "upstreamSha": "f3b7117424",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3199"
+      ],
+      "reason": "Batch 27 (P02): ASCII-only 1-byte-per-char server bundle guard in #3199."
+    },
+    {
+      "upstreamPrs": [
+        "#10636"
+      ],
+      "upstreamSha": "1bb8fc61ec",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 27: upstream cloudflare/composio-broker/ subsystem is absent on origin/main."
+    },
+    {
+      "upstreamPrs": [
+        "#10666"
+      ],
+      "upstreamSha": "23305dca72",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3194"
+      ],
+      "reason": "Batch 27 (P03): join activity log tail once instead of after every chunk in #3194."
+    },
+    {
+      "upstreamPrs": [
+        "#10624"
+      ],
+      "upstreamSha": "c0deeed78b",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3194"
+      ],
+      "reason": "Batch 27 (P03): send only the read thread frame instead of the whole bot in #3194."
+    },
+    {
+      "upstreamPrs": [
+        "#10687"
+      ],
+      "upstreamSha": "974330e9a6",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3198"
+      ],
+      "reason": "Batch 27 (P11): 12 KB PNG tab icon rendered from fork MausBot SVG in #3198."
+    },
+    {
+      "upstreamPrs": [
+        "#10688"
+      ],
+      "upstreamSha": "7423e8e37a",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3218"
+      ],
+      "reason": "Batch 27 (P09): doctor --wait detects a server starting while waiting in #3218."
+    },
+    {
+      "upstreamPrs": [
+        "#10670"
+      ],
+      "upstreamSha": "2caffa10f7",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 27 (Q33): commercial SDK docs and demo formally skipped by user decision."
+    },
+    {
+      "upstreamPrs": [
+        "#10655"
+      ],
+      "upstreamSha": "c5eba5e1a3",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3194"
+      ],
+      "reason": "Batch 27 (P03): scope recall reads to bot's own matches in #3194."
+    },
+    {
+      "upstreamPrs": [
+        "#10689"
+      ],
+      "upstreamSha": "28bd4c87a2",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 27 (Q33): commercial SDK licence card and renewal UI formally skipped by user decision."
+    },
+    {
+      "upstreamPrs": [
+        "#10635"
+      ],
+      "upstreamSha": "0182978bcf",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3209"
+      ],
+      "reason": "Batch 27 (P04): lookup synced folder without scanning every conversation in #3209."
+    },
+    {
+      "upstreamPrs": [
+        "#10686"
+      ],
+      "upstreamSha": "9f2a146285",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3194"
+      ],
+      "reason": "Batch 27 (P03): scope runtime engine event reads to own conversation's open work in #3194."
+    },
+    {
+      "upstreamPrs": [
+        "#10642"
+      ],
+      "upstreamSha": "7d2515dcd3",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 27: upstream src/lib/use-header-fade.ts and ChatView.history.dom.test.ts are absent on origin/main."
+    },
+    {
+      "upstreamPrs": [
+        "#10664"
+      ],
+      "upstreamSha": "beb8335c50",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3199"
+      ],
+      "reason": "Batch 27 (P02): keep long tool commands and replies from freezing server in #3199."
+    },
+    {
+      "upstreamPrs": [
+        "#10698"
+      ],
+      "upstreamSha": "6891a37bc3",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3222"
+      ],
+      "reason": "Batch 27 (P08): keep live socket whose hello waits behind a busy page in #3222."
+    },
+    {
+      "upstreamPrs": [
+        "#10638"
+      ],
+      "upstreamSha": "2dc86f28d3",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 27: upstream cloudflare/composio-broker/ subsystem is absent on origin/main."
+    },
+    {
+      "upstreamPrs": [
+        "#10683"
+      ],
+      "upstreamSha": "e6bc2715a1",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3198"
+      ],
+      "reason": "Batch 27 (P11): parse only messages holding a Markdown image for preview in #3198."
+    },
+    {
+      "upstreamPrs": [
+        "#10682"
+      ],
+      "upstreamSha": "8a8483d617",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 27 (Q33): commercial SDK error messages and setup docs formally skipped by user decision."
+    },
+    {
+      "upstreamPrs": [
+        "#10695"
+      ],
+      "upstreamSha": "9a0032e260",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 27: upstream src/components/room-feed/* subsystem is absent on origin/main."
+    },
+    {
+      "upstreamPrs": [
+        "#10661"
+      ],
+      "upstreamSha": "3d58e408fb",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3209"
+      ],
+      "reason": "Batch 27 (P04): ignore .git and node_modules writes when rescanning shared folders in #3209."
+    },
+    {
+      "upstreamPrs": [
+        "#10632"
+      ],
+      "upstreamSha": "0be1f8a8c2",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 27: upstream server/host/event-stream-cursor.ts and server/places/place-proxy.ts are absent on origin/main."
+    },
+    {
+      "upstreamPrs": [
+        "#10704"
+      ],
+      "upstreamSha": "58e19180a0",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3206"
+      ],
+      "reason": "Batch 27 (P06): copy app access across multiple bots on Team server in #3206."
+    },
+    {
+      "upstreamPrs": [
+        "#10665"
+      ],
+      "upstreamSha": "82cff1cb70",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3194"
+      ],
+      "reason": "Batch 27 (P03): send short tail of offscreen rooms in first snapshot in #3194."
+    },
+    {
+      "upstreamPrs": [
+        "#10681"
+      ],
+      "upstreamSha": "ecdd72acec",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 27 (Q33): platform-bot commercial CLI setup checks formally skipped by user decision."
+    },
+    {
+      "upstreamPrs": [
+        "#10697"
+      ],
+      "upstreamSha": "2fed986ea6",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3216",
+        "#3243"
+      ],
+      "reason": "Batch 27 (P12 + P14): keep computer awake while bots work in #3216; 16-locale i18n synced in #3243."
+    },
+    {
+      "upstreamPrs": [
+        "#10700"
+      ],
+      "upstreamSha": "f22e465ab1",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3196",
+        "#3243"
+      ],
+      "reason": "Batch 27 (P07 + P14): retired OpenAI model notice and working default in #3196 (preserving fork claude-sonnet-5 default); 16-locale i18n synced in #3243."
+    },
+    {
+      "upstreamPrs": [
+        "#10671"
+      ],
+      "upstreamSha": "49e8c66bab",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 27 (Q61): stacks directly on absent c04eaa96bc (#10436), 0b187f4150 (#10437), and Q55 speech foundation; scheduled as a dedicated follow-up batch."
+    },
+    {
+      "upstreamPrs": [
+        "#10675"
+      ],
+      "upstreamSha": "2f541a397a",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 27 (P01): retired package-linux smoke workflow is absent on fork."
+    },
+    {
+      "upstreamPrs": [
+        "#10669"
+      ],
+      "upstreamSha": "1c545a01a8",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 27: upstream Boat Linux VM CI scripts are absent on origin/main (fork preserves #3042 macOS concurrency)."
+    },
+    {
+      "upstreamPrs": [
+        "#10648"
+      ],
+      "upstreamSha": "92ff3f6649",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3197"
+      ],
+      "reason": "Batch 27 (P01): skip image and installer workflows for test-only changes in #3197."
+    },
+    {
+      "upstreamPrs": [
+        "#10650"
+      ],
+      "upstreamSha": "161901a47c",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3196"
+      ],
+      "reason": "Batch 27 (P07): mark repeat Grok link checks as background requests in #3196."
+    },
+    {
+      "upstreamPrs": [
+        "#10643"
+      ],
+      "upstreamSha": "4f399b7acb",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3197"
+      ],
+      "reason": "Batch 27 (P01): incremental server typecheck cache in #3197 (absent tsconfig.companion.build.json skipped)."
+    },
+    {
+      "upstreamPrs": [
+        "#10649"
+      ],
+      "upstreamSha": "4f41a34ae5",
+      "decision": "ALREADY_IN_FORK",
+      "forkPrs": [],
+      "reason": "Batch 27 (P01): import-graph memoization is already present in fork scripts/ci-scope.test.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#10644"
+      ],
+      "upstreamSha": "0d5445f9c0",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3197"
+      ],
+      "reason": "Batch 27 (P01): stop test servers once parent test or launcher exits in #3197."
+    },
+    {
+      "upstreamPrs": [
+        "#10637"
+      ],
+      "upstreamSha": "6fb93b51b8",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3199"
+      ],
+      "reason": "Batch 27 (P02): gzip static text files for remote browsers in #3199."
+    },
+    {
+      "upstreamPrs": [
+        "#10694"
+      ],
+      "upstreamSha": "9d4067746c",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3194"
+      ],
+      "reason": "Batch 27 (P03): read chat back only to open cards in #3194."
+    },
+    {
+      "upstreamPrs": [
+        "#10614"
+      ],
+      "upstreamSha": "f5682a05d9",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3218"
+      ],
+      "reason": "Batch 27 (P09): restart companion sidecar with backoff after unexpected exit in #3218."
+    },
+    {
+      "upstreamPrs": [
+        "#10717"
+      ],
+      "upstreamSha": "2648a551db",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3222"
+      ],
+      "reason": "Batch 27 (P08): deleting a chat on one device no longer locks it on another in #3222."
+    },
+    {
+      "upstreamPrs": [
+        "#10714"
+      ],
+      "upstreamSha": "fd72dcc7dc",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3209"
+      ],
+      "reason": "Batch 27 (P04): batch small files sent to My Cloud together in #3209."
+    },
+    {
+      "upstreamPrs": [
+        "#10744"
+      ],
+      "upstreamSha": "c5b1644c89",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3199"
+      ],
+      "reason": "Batch 27 (P02): fix non-ASCII stream drain hang in #3199 (absent server/places/place-proxy.* omitted)."
+    },
+    {
+      "upstreamPrs": [
+        "#10743"
+      ],
+      "upstreamSha": "d2e7ece633",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3209"
+      ],
+      "reason": "Batch 27 (P04): skip forcing trial restore copy to disk on confirm in #3209."
+    },
+    {
+      "upstreamPrs": [
+        "#10691"
+      ],
+      "upstreamSha": "460542492e",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3199"
+      ],
+      "reason": "Batch 27 (P02): read session once per write instead of around every write in #3199."
+    },
+    {
+      "upstreamPrs": [
+        "#10818"
+      ],
+      "upstreamSha": "c0484d04be",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 27 (Q60): conflict assessment found 747 files (+40,890/-2,567) stacking on 36 absent server/board and room-feed Simple-UI commits; irreconcilable direct port without breaking fork Agent Team invariants; reported to user for selective extraction / RFC."
+    },
+    {
+      "upstreamPrs": [
+        "#10820"
+      ],
+      "upstreamSha": "0a10b91493",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 27 (P01): depends on absent server/routine-postponed.ts waitsForResume from deferred Q60 #10818."
+    },
+    {
+      "upstreamPrs": [
+        "#10773"
+      ],
+      "upstreamSha": "47c2094c32",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 27 (Q65): 0.1.218 release-train merge commit formally skipped by user decision."
+    },
+    {
+      "upstreamPrs": [
+        "#10809"
+      ],
+      "upstreamSha": "af69f0ef14",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 27 (Q33): commercial SDK guide for 0.1.218 formally skipped by user decision."
+    },
+    {
+      "upstreamPrs": [
+        "#10825"
+      ],
+      "upstreamSha": "091145dc48",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 27: upstream 0.1.218 Homebrew cask bump and announcements release list."
+    },
+    {
+      "upstreamPrs": [
+        "#10839"
+      ],
+      "upstreamSha": "0016b379b1",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 27 (Q65): 0.1.219 release-train merge commit formally skipped by user decision."
+    },
+    {
+      "upstreamPrs": [
+        "#10848"
+      ],
+      "upstreamSha": "f85029a0e2",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 27: upstream 0.1.219 Homebrew cask bump and announcements release list."
+    },
+    {
+      "upstreamPrs": [
+        "#10867"
+      ],
+      "upstreamSha": "50c4437155",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 27 (Q65): 0.1.220 release-train merge commit formally skipped by user decision."
+    },
+    {
+      "upstreamPrs": [
+        "#10868"
+      ],
+      "upstreamSha": "dddeb4fe38",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 27: upstream 0.1.220 Homebrew cask bump and announcements release list."
+    },
+    {
+      "upstreamPrs": [
+        "#10707"
+      ],
+      "upstreamSha": "604bb046df",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 27 (Q66): upstream test-suite purge formally skipped by user decision."
+    },
+    {
+      "upstreamPrs": [
+        "#10869"
+      ],
+      "upstreamSha": "324e03a227",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 27 (Q33): commercial server plan billing docs formally skipped by user decision."
+    },
+    {
+      "upstreamPrs": [
+        "#10860"
+      ],
+      "upstreamSha": "3d400f1131",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3222"
+      ],
+      "reason": "Batch 27 (P08): targeted bot stream reloads on sharing change in #3222."
+    },
+    {
+      "upstreamPrs": [
+        "#10872"
+      ],
+      "upstreamSha": "378145a493",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 27: upstream server/cloud-sync-stop-sharing.test.ts is absent on origin/main."
+    },
+    {
+      "upstreamPrs": [
+        "#10873"
+      ],
+      "upstreamSha": "0dba7ae70e",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3197"
+      ],
+      "reason": "Batch 27 (P01): Windows shared-computer folder takeover test fix in #3197."
+    },
+    {
+      "upstreamPrs": [
+        "#10874"
+      ],
+      "upstreamSha": "afa85dd7f0",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3196"
+      ],
+      "reason": "Batch 27 (P07): OpenCode 2.3+ background subagent denial and Places/Job IME guard in #3196."
+    },
+    {
+      "upstreamPrs": [
+        "#10902"
+      ],
+      "upstreamSha": "9b25d4e095",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 27 (Q65): 0.1.221 release-train merge commit formally skipped by user decision."
+    },
+    {
+      "upstreamPrs": [
+        "#10903"
+      ],
+      "upstreamSha": "2675e0924c",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 27: upstream 0.1.221 Homebrew cask bump and announcements release list."
+    },
+    {
+      "upstreamPrs": [
+        "#10842"
+      ],
+      "upstreamSha": "fcd78fb994",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3213"
+      ],
+      "reason": "Batch 27 (P10): encode and decode voice recordings as Ogg Opus in #3213 (absent Telegram/hearing files omitted)."
+    },
+    {
+      "upstreamPrs": [
+        "#10875"
+      ],
+      "upstreamSha": "24be87374c",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 27: upstream cloudflare/composio-broker/ subsystem is absent on origin/main."
+    },
+    {
+      "upstreamPrs": [
+        "#10924"
+      ],
+      "upstreamSha": "ff4759afdd",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3220"
+      ],
+      "reason": "Batch 27 (P13): ported server/phone-relay.test.ts in #3220 (absent server/cloud-team-asking-rights.e2e.test.ts omitted)."
+    },
+    {
+      "upstreamPrs": [
+        "#10925"
+      ],
+      "upstreamSha": "e8ccdbe1b0",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3220",
+        "#3243"
+      ],
+      "reason": "Batch 27 (P13 + P14): ported present runtime, privacy, data/SQL/Vega-Lite, Retry-After, single-owner service-trust pictures, usage-caps, webhook framing, ogb- sandbox filter, browser call/dictation, steer-caption, send-receipt, and sidebar view menu fixes in #3220 (10 absent upstream paths omitted); 16-locale i18n synced in #3243."
+    },
+    {
+      "upstreamPrs": [
+        "#10879"
+      ],
+      "upstreamSha": "4cec5c88d0",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3218"
+      ],
+      "reason": "Batch 27 (P09): Windows browser daemon engine 0.45.0-omb.1 and browser-lost-call in #3218 (preserving fork #3161/#3163/#3165 Chrome CDP tabs and routing)."
+    },
+    {
+      "upstreamPrs": [
+        "#10927"
+      ],
+      "upstreamSha": "3132cb7241",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 27 (Q63): mixed batch/approved-dec27 bundle formally skipped by user decision."
+    },
+    {
+      "upstreamPrs": [
+        "#10930"
+      ],
+      "upstreamSha": "05b1943637",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 27: upstream server/telegram-*.ts subsystem is absent on origin/main."
+    },
+    {
+      "upstreamPrs": [
+        "#10934"
+      ],
+      "upstreamSha": "b6aa5da4f7",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3197"
+      ],
+      "reason": "Batch 27 (P01): deterministic clock fix in working-time test in #3197."
+    },
+    {
+      "upstreamPrs": [
+        "#10931"
+      ],
+      "upstreamSha": "c65bcbf1cb",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3200"
+      ],
+      "reason": "Batch 27 (P05): restore exact file bytes and attributes in checkpoints in #3200."
+    },
+    {
+      "upstreamPrs": [
+        "#10932"
+      ],
+      "upstreamSha": "7a79a1ea96",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3206"
+      ],
+      "reason": "Batch 27 (P06): cap hung stdio MCP tool-server stop penalty in #3206."
+    },
+    {
+      "upstreamPrs": [
+        "#10933"
+      ],
+      "upstreamSha": "aab799b4f7",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3206"
+      ],
+      "reason": "Batch 27 (P06): backoff unreachable MCP OAuth sign-in checks in #3206 (absent higgsfield-mcp/oauth-form omitted)."
+    },
+    {
+      "upstreamPrs": [
+        "#10944"
+      ],
+      "upstreamSha": "b37327fe69",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3216",
+        "#3243"
+      ],
+      "reason": "Batch 27 (P12 + P14): smooth desktop workspace switches and warm snapshot reuse within 3 MiB in #3216; 16-locale i18n synced in #3243."
+    },
+    {
+      "upstreamPrs": [
+        "#10943"
+      ],
+      "upstreamSha": "0da5cf9a56",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 27: upstream 0.1.222 release bump, Homebrew cask, and release list merge."
+    },
+    {
+      "upstreamPrs": [
+        "#10581"
+      ],
+      "upstreamSha": "35118857eb",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3208"
+      ],
+      "reason": "Batch 27 (Q59 / Q-A): ported transparent bot picture without backing plate in #3208 (approved by user; absent DESIGN.md omitted)."
+    },
+    {
+      "upstreamPrs": [
+        "#10939"
+      ],
+      "upstreamSha": "f800dcea01",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3198"
+      ],
+      "reason": "Batch 27 (P11): escape carriage returns in SKILL.md YAML frontmatter in #3198."
+    },
+    {
+      "upstreamPrs": [
+        "#10926"
+      ],
+      "upstreamSha": "337ab3fdc7",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 27: upstream team direct-messages subsystem (server/routes/direct-messages.ts, DirectMessages.tsx, etc.) is absent on origin/main."
+    },
+    {
+      "upstreamPrs": [
+        "#10799"
+      ],
+      "upstreamSha": "e2c4677ff0",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 27: upstream paired-Mac speech enrollment/approval files are absent on origin/main (depends on Q55 #10347 prerequisite chain)."
+    },
+    {
+      "upstreamPrs": [
+        "#10662"
+      ],
+      "upstreamSha": "f861614ce1",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3213"
+      ],
+      "reason": "Batch 27 (P10): paired iPhone secure reply previews in #3213 (absent cloudflare/control-plane omitted)."
+    },
+    {
+      "upstreamPrs": [
+        "#10936"
+      ],
+      "upstreamSha": "52d608961c",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 27: upstream src/components/file-viewers/PdfViewer.tsx is absent on origin/main."
+    },
+    {
+      "upstreamPrs": [
+        "#10938"
+      ],
+      "upstreamSha": "a78a13f8a8",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3200"
+      ],
+      "reason": "Batch 27 (P05): keep-before-cleanup in large checkpoint folders in #3200."
+    },
+    {
+      "upstreamPrs": [
+        "#10651"
+      ],
+      "upstreamSha": "9d1e0055bf",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3208"
+      ],
+      "reason": "Batch 27 (Q58 / Q-A): ported host file edit and search tools in #3208 (approved by user)."
+    },
+    {
+      "upstreamPrs": [
+        "#10952"
+      ],
+      "upstreamSha": "90f1070878",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3233",
+        "#3228",
+        "#3243"
+      ],
+      "reason": "Batch 27 (Q64 / Q-C1 + Q-C2 + P14): ported diagnostics/system, hardening, stream frames, and CI speedup in #3233; RailUsage/RailFoot rings and self-hosted welcome in #3228; 16-locale i18n synced in #3243."
+    },
+    {
+      "upstreamPrs": [
+        "#10945"
+      ],
+      "upstreamSha": "efd8a78e63",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 27: empty merge commit (0 files changed; all changes already on first-parent history)."
+    },
+    {
+      "upstreamPrs": [
+        "#10817"
+      ],
+      "upstreamSha": "c8b698bbcf",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 27 (Q57): Copilot SDK integration formally skipped by user decision."
+    },
+    {
+      "upstreamPrs": [
+        "#10963"
+      ],
+      "upstreamSha": "1aa6f5fc28",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 27: upstream 0.1.223 release bump, Homebrew cask, and release list merge."
     }
   ],
   "historicalGapBackfill": {
