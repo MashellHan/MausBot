@@ -11,6 +11,8 @@ import {
   filterVisibleQueuedMessages,
   queuedImageNeedsStop,
   roomSteersQueued,
+  steerableQueued,
+  STOP_AFTER_STEER_MS,
 } from "./ComposerQueuedMessages";
 
 export type ComposerQueuedItem = AppState["pendingQueued"][string][number];
@@ -29,6 +31,7 @@ export function useComposerQueuedMessages({
   blocking,
   canSteer,
   steerImages,
+  agentsMcp,
   groupBusyBotId,
   dispatch,
 }: {
@@ -45,6 +48,7 @@ export function useComposerQueuedMessages({
   blocking: boolean;
   canSteer: boolean;
   steerImages?: boolean;
+  agentsMcp?: boolean;
   groupBusyBotId: string | null | undefined;
   dispatch: (action: Action) => void;
 }) {
@@ -53,7 +57,9 @@ export function useComposerQueuedMessages({
     [sharedChat, queued, group?.messages, bot?.messages],
   );
   const pendingCount = queuedMessages.length;
-  const queuedImagesNeedStop = queuedImageNeedsStop(queuedMessages[0]?.text, steerImages, Boolean(group));
+  const steerable = steerableQueued(queuedMessages, !group && agentsMcp === true);
+  const commandQueued = steerable.length < pendingCount;
+  const queuedNeedStop = (commandQueued && steerable.length === 0) || queuedImageNeedsStop(steerable[0]?.text, steerImages, Boolean(group));
   const canSteerQueued = composerCanSteerQueuedMessages(
     busy,
     locked,
@@ -68,18 +74,22 @@ export function useComposerQueuedMessages({
     else if (bot) dispatch({ type: "interrupt", botId: bot.id, threadId });
   };
 
-  const queueHeadId = queuedMessages[0]?.queueId;
+  const sendStops = !group && (!canSteer || queuedNeedStop), offered = canSteerQueued ? (sendStops ? "stop" : "steer") : null;
+  // Steer turns into "Stop and send" under the pointer once the messages it took are gone: the second click of a double click stops nothing.
+  const offer = useRef({ kind: offered, stopSince: 0 });
+  useEffect(() => { offer.current = { kind: offered, stopSince: offered === "stop" && offer.current.kind === "steer" ? Date.now() : 0 }; }, [offered]);
+  const queueHeadId = (steerable[0] ?? queuedMessages[0])?.queueId;
   const steerQueued = () => {
-    if (!queueHeadId) return;
+    if (!queueHeadId || (sendStops && Date.now() - offer.current.stopSince < STOP_AFTER_STEER_MS)) return;
     setSteering(true);
     const settle = () => setSteering(false);
     if (group) {
       if (roomSteers) dispatch({ type: "steerGroupQueued", groupId: group.id, threadId, queueId: queueHeadId, force: true, onError: settle, onSettled: settle });
       else settle();
-    } else if (bot && canSteer && !queuedImagesNeedStop) {
+    } else if (bot && canSteer && !queuedNeedStop) {
       dispatch({ type: "steerQueued", botId: bot.id, threadId, queueId: queueHeadId, onError: settle, onSettled: settle });
     } else if (bot) {
-      dispatch({ type: "interrupt", botId: bot.id, threadId, onError: settle });
+      dispatch({ type: "interrupt", botId: bot.id, threadId, sendQueued: true, onError: settle });
     } else {
       settle();
     }
@@ -152,7 +162,11 @@ export function useComposerQueuedMessages({
   return {
     queuedMessages,
     pendingCount,
-    queuedImagesNeedStop,
+    steerable,
+    commandQueued,
+    queuedNeedStop,
+    queuedImagesNeedStop: queuedNeedStop,
+    sendStops,
     canSteerQueued,
     roomSteers,
     steering,
