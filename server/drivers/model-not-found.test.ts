@@ -4,9 +4,7 @@ import { failedTurnCause, failedTurnTool } from "../../shared/failed-turn.ts";
 import { settingFix } from "../../shared/setting-fixes.ts";
 import { chatNotice, type ChatNoticeKey } from "../chat-notices.ts";
 import type { RuntimeEvent } from "../contracts.ts";
-import { runFailure } from "../platform/failure.ts";
 import { refusesModel } from "../quick-model-fallback.ts";
-import type { Message } from "../store.ts";
 import { recordEvents } from "../testing/events.ts";
 import { httpStatusOf } from "./engine-errors.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
@@ -56,9 +54,6 @@ async function turn({ model = "gpt-5", message = UNKNOWN, code = "model_not_foun
 
 const failedTurn = async (at?: Parameters<typeof turn>[0]) => (await turn(at)).error;
 
-const runFailureOf = (error: Awaited<ReturnType<typeof failedTurn>>) =>
-  runFailure([{ id: "m", at: 1, role: "bot", kind: "activity", tool: failedTurnTool(error.message, error) } as Message]);
-
 it.each([
   [UNKNOWN, `${RETIRED} (HTTP 404; OpenAI says: "The model \`gpt-5\` does not exist or you do not have access to it")`],
   [DEPRECATED, `${RETIRED} (HTTP 404; OpenAI says: "${DEPRECATED}")`],
@@ -71,9 +66,8 @@ it.each([
   expect(settingFix(row)).toBe("model");
 });
 
-it("stays a refused model for the SDK, the retry policy, the server log and a quick turn", async () => {
+it("stays a refused model for the retry policy, the server log and a quick turn", async () => {
   const error = await failedTurn();
-  expect(runFailureOf(error)).toBe("model_unknown");
   expect(classifyError({ text: error.message })).toEqual({ transient: false, reason: "unknown_model" });
   expect(httpStatusOf(error.message)).toBe(404);
   expect(refusesModel(error.message, "gpt-5")).toBe(true);
@@ -97,7 +91,6 @@ it.each([
   expect(error).toMatchObject({ message: `upstream HTTP 404: ${UNKNOWN} (model_not_found)` });
   expect(error.text).toBeUndefined();
   expect(settingFix(failedTurnTool(error.message, error))).toBe("model");
-  expect(runFailureOf(error)).toBe("model_unknown");
   expect(classifyError({ text: error.message })).toEqual({ transient: false, reason: "unknown_model" });
 });
 

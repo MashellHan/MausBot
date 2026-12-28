@@ -23,7 +23,7 @@ vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.admi
 vi.mock("@/lib/interface-mode", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/interface-mode")>(), useAdvancedMode: () => true }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
-const { FailedTurnRow } = await import("./FailedTurnRow");
+const { FailedTurnRow } = await import("./ChatView");
 
 const RETIRED = failedTurnTool("OpenAI has shut down the model gpt-5, so this bot can't answer with it.",
   { text: { key: "chat.notice.modelRetired", params: { provider: "OpenAI", model: "gpt-5", replacement: "gpt-6.2-sol", detail: "" } } });
