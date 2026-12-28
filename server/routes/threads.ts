@@ -1,3 +1,5 @@
+import { offerWarmSnapshot } from "../harness/warm-snapshot.ts";
+import { WARM_HEADER } from "../../shared/warm-snapshot.ts";
 import { userError } from "../user-errors.ts";
 import { basename, join } from "node:path";
 import { pipeline } from "node:stream/promises";
@@ -261,6 +263,9 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       const shownBots = (deps.botOrderFor?.(auth, store.bots) ?? store.bots).filter((bot) => visible.bot(bot.id));
       const queued = publicBotQueuedMessages();
       const cursor = deps.streamCursor?.();
+      if (cursor && (auth.kind === "session" || auth.desktopViewer)) {
+        offerWarmSnapshot(res, req.headers[WARM_HEADER], auth.kind === "session" ? "session:" + auth.session.id : "desktop");
+      }
       return json(res, 200, {
         ...(cursor === undefined ? {} : { cursor }),
         bots: shownBots.map((bot) => {

@@ -1,5 +1,6 @@
 import { readLastConversation } from "../lib/last-conversation";
-import { remoteFetch } from "../lib/pwa-transport";
+import { WARM_CURSOR, WARM_DIGEST, WARM_HEADER, WARM_ID, WARM_MAX_BYTES, WARM_PREFIX } from "../../shared/warm-snapshot";
+import { isRemotePwaMode, remoteFetch } from "../lib/pwa-transport";
 
 export const MESSAGE_PAGE_SIZE = 200;
 
@@ -17,8 +18,25 @@ export function chatSnapshotPath(open: ReadonlyArray<string | null | undefined>)
 export const firstChatSnapshotPath = () => chatSnapshotPath([readLastConversation()]);
 
 type Body = Record<string, unknown>;
-let started: { path: string; body: Promise<Body | null> } | null = null;
-const FIRST_SNAPSHOT_TIMEOUT_MS = 5_000;
+type Started = { path: string; cursor: Promise<string | null>; body: Promise<Body | null> };
+let started: Started | null = null;
+const SILENCE_TIMEOUT_MS = 5_000;
+export const FIRST_SNAPSHOT_MAX_MS = 180_000;
+const LEADING_CURSOR = /^\{"cursor":"([^"\\]+)"/;
+const LEADING_CURSOR_MAX_CHARS = 200;
+
+async function readJson(body: ReadableStream<Uint8Array>, onPart: (part: string) => void): Promise<string> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    const part = decoder.decode(value, { stream: true });
+    onPart(part);
+    text += part;
+  }
+}
 
 /** Asks for the first snapshot while the app's scripts are still loading. An answer that isn't a 200 with a JSON object
  * is dropped, and the store reads the snapshot again itself. */
@@ -27,25 +45,67 @@ export function startFirstSnapshot(): void {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>((resolve) => {
-    timer = setTimeout(() => {
-      controller.abort();
-      resolve(null);
-    }, FIRST_SNAPSHOT_TIMEOUT_MS);
+    controller.signal.addEventListener("abort", () => resolve(null), { once: true });
   });
-  const response = remoteFetch(path, { headers: { "content-type": "application/json" }, signal: controller.signal })
-    .then(async (res) => {
-      if (!res.ok) return null;
-      const parsed: unknown = await res.json();
-      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Body : null;
-    })
-    .catch(() => null);
-  started = { path, body: Promise.race([response, timeout]).finally(() => clearTimeout(timer)) };
+  const restartTimer = () => {
+    clearTimeout(timer);
+    if (!controller.signal.aborted) timer = setTimeout(() => controller.abort(), SILENCE_TIMEOUT_MS);
+  };
+  restartTimer();
+  const limit = setTimeout(() => controller.abort(), FIRST_SNAPSHOT_MAX_MS);
+  let foundCursor!: (cursor: string | null) => void;
+  const cursor = new Promise<string | null>((resolve) => { foundCursor = resolve; });
+  const warm = typeof window !== "undefined" && !isRemotePwaMode() ? window.ogb?.workspaces?.warm : undefined;
+  const get = (validator?: string) => remoteFetch(path, {
+    headers: { "content-type": "application/json", ...(validator ? { [WARM_HEADER]: validator } : {}) },
+    signal: controller.signal,
+  });
+  async function fetchSnapshot() {
+    const validator = warm && await warm("validator").catch(() => null);
+    if (controller.signal.aborted) return null;
+    let res = await get(warm ? validator || "v1" : undefined);
+    if (res.status === 204 && warm) {
+      const key = res.headers.get(WARM_HEADER), digest = res.headers.get(WARM_DIGEST), warmCursor = res.headers.get(WARM_CURSOR);
+      if (validator && key && digest && warmCursor && WARM_ID.test(key) && WARM_ID.test(digest)) {
+        const tail = await warm("read", key, digest).catch(() => null);
+        if (tail && !controller.signal.aborted) return JSON.parse('{"cursor":' + JSON.stringify(warmCursor) + ',' + tail) as Body;
+      }
+      if (controller.signal.aborted) return null;
+      res = await get();
+    }
+    if (res.status === 401 || res.status === 403) void warm?.("drop").catch(() => {});
+    if (!res.ok || !res.body || controller.signal.aborted) return null;
+    restartTimer();
+    let head = "";
+    const text = await readJson(res.body, (part) => {
+      restartTimer();
+      if (head.length >= LEADING_CURSOR_MAX_CHARS) return;
+      head += part;
+      const leading = LEADING_CURSOR.exec(head)?.[1];
+      if (leading) foundCursor(leading);
+    });
+    const parsed: unknown = JSON.parse(text);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    const key = res.headers.get(WARM_HEADER);
+    if (warm && key && WARM_ID.test(key) && !controller.signal.aborted && text.length <= WARM_MAX_BYTES) {
+      const prefix = WARM_PREFIX.exec(text);
+      if (prefix) void warm("save", key, text.slice(prefix[0].length)).catch(() => {});
+    }
+    return parsed as Body;
+  }
+  const response = fetchSnapshot().catch(() => null);
+  const body = Promise.race([response, timeout]).finally(() => {
+    clearTimeout(timer);
+    clearTimeout(limit);
+  });
+  void body.then((landed) => foundCursor(typeof landed?.cursor === "string" ? landed.cursor : null));
+  started = { path, cursor, body };
 }
 
 /** The live events cursor of the started snapshot, once it lands: null when none was started, it failed, or the server
  * sent none. */
 export function firstSnapshotCursor(): Promise<string | null> | null {
-  return started ? started.body.then((body) => typeof body?.cursor === "string" ? body.cursor : null) : null;
+  return started ? started.cursor : null;
 }
 
 /** The started snapshot's answer when it was asked for `path`. The first call ends it either way. */
