@@ -74,7 +74,7 @@ async function createFixture(initialBot: BotRecord | null, overrides: {
   const routes = [createBotProfileRoutes({
     store,
     wireBot: (record) => ({ id: record.id, soul: record.soul, soulDrift: record.soulDrift }),
-    broadcastBot: (wired) => broadcasts.push(wired),
+    botChanged: (record) => broadcasts.push({ id: record.id, soul: record.soul, soulDrift: record.soulDrift }),
     previewSystemPrompt: overrides.previewSystemPrompt ?? ((record) => ({ prompt: `prompt:${record.id}`, bytes: 12 })),
     botOverview: overrides.botOverview ?? (async (record) => ({
       botId: record.id,

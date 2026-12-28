@@ -13,7 +13,8 @@ import { PASS, type RouteHandler } from "./table.ts";
 export interface BotProfileRouteDeps {
   store: Pick<Store, "bot" | "setSoul" | "patchBot">;
   wireBot(bot: BotRecord): unknown;
-  broadcastBot(bot: unknown): void;
+  /** Only the bot's own fields changed. */
+  botChanged(bot: BotRecord): void;
   previewSystemPrompt(bot: BotRecord): unknown;
   botOverview(
     bot: BotRecord,
@@ -62,7 +63,7 @@ export function createBotProfileRoutes(deps: BotProfileRouteDeps): RouteHandler 
       if (!updated) return json(res, 404, { error: "no such bot" });
       recordProfileChange(bot.id, "file", "ui", beforeProfile, profileSnapshot(updated));
       const visible = deps.wireBot(updated);
-      deps.broadcastBot(visible);
+      deps.botChanged(updated);
       return json(res, 200, { bot: visible });
     }
 
@@ -81,7 +82,7 @@ export function createBotProfileRoutes(deps: BotProfileRouteDeps): RouteHandler 
       writeSoulMirror(bot.id, bot.soul ?? "");
       const updated = deps.store.patchBot(bot.id, { soulDrift: false }) ?? bot;
       const visible = deps.wireBot(updated);
-      deps.broadcastBot(visible);
+      deps.botChanged(updated);
       return json(res, 200, { bot: visible });
     }
 
@@ -155,7 +156,7 @@ export function createBotProfileRoutes(deps: BotProfileRouteDeps): RouteHandler 
       if (!updated) return json(res, 404, { error: "no such bot" });
       recordProfileChange(bot.id, "user", "rollback", before, profileSnapshot(updated));
       const visible = deps.wireBot(updated);
-      deps.broadcastBot(visible);
+      deps.botChanged(updated);
       return json(res, 200, { bot: visible });
     }
 
