@@ -32,6 +32,16 @@ const CACHED: ModelCatalog = {
   default: "cached-model",
   options: [{ id: "cached-model", label: "Cached" }],
 };
+function writeOpenCodeStartupCache(
+  instanceId: string,
+  catalog: ModelCatalog,
+  read: { checkedAt?: number; build?: string; observedAt?: number } = {},
+  cli = "opencode",
+): void {
+  const stamped: ModelCatalog = { ...catalog, options: [...catalog.options] };
+  setStartupModelCacheSource(stamped, acpModelCatalogSource("opencodeGo", cli));
+  writeStartupModelCache(instanceId, stamped, read);
+}
 /** Saved by a run long enough ago that a later start reads the list again. */
 const STALE = { checkedAt: Date.now() - STARTUP_MODEL_CACHE_FRESH_MS };
 const FRESH: ModelCatalog = {
@@ -473,7 +483,7 @@ describe("startup model catalogs", () => {
     seedBots();
     const instanceId = "opencode-live-config";
     const checkedAt = Math.floor(Date.now() / 1000) * 1000 - 60_000;
-    writeStartupModelCache(instanceId, CACHED, { checkedAt });
+    writeOpenCodeStartupCache(instanceId, CACHED, { checkedAt });
     const modelId = "bailian/qwen4-max";
     let offered = CACHED;
     const loadCatalog = vi.fn(async () => offered);
@@ -520,7 +530,7 @@ describe("startup model catalogs", () => {
     seedBots();
     const instanceId = "opencode-live-overlap";
     const checkedAt = Math.floor(Date.now() / 1000) * 1000 - 60_000;
-    writeStartupModelCache(instanceId, CACHED, { checkedAt });
+    writeOpenCodeStartupCache(instanceId, CACHED, { checkedAt });
     const modelId = "bailian/qwen4-max";
     const withNew = { default: CACHED.default, options: [...CACHED.options, { id: modelId, label: "Qwen4 Max" }] };
     const gate = deferredCatalog();
@@ -564,7 +574,7 @@ describe("startup model catalogs", () => {
     seedBots();
     const instanceId = "opencode-live-during-read";
     const checkedAt = Math.floor(Date.now() / 1000) * 1000 - 60_000;
-    writeStartupModelCache(instanceId, CACHED, { checkedAt });
+    writeOpenCodeStartupCache(instanceId, CACHED, { checkedAt });
     const modelId = "bailian/qwen4-max";
     const withNew = { default: CACHED.default, options: [...CACHED.options, { id: modelId, label: "Qwen4 Max" }] };
     const gate = deferredCatalog();
@@ -612,7 +622,7 @@ describe("startup model catalogs", () => {
     seedBots();
     const instanceId = "opencode-live-during-startup";
     const checkedAt = Math.floor(Date.now() / 1000) * 1000 - 60_000;
-    writeStartupModelCache(instanceId, CACHED, { checkedAt });
+    writeOpenCodeStartupCache(instanceId, CACHED, { checkedAt });
     const modelId = "bailian/qwen4-max";
     const withNew = { default: CACHED.default, options: [...CACHED.options, { id: modelId, label: "Qwen4 Max" }] };
     const startupGate = deferredCatalog();
@@ -668,7 +678,7 @@ describe("startup model catalogs", () => {
     const now = vi.spyOn(Date, "now").mockReturnValue(stamp);
     const instanceId = "opencode-live-startup-stamp";
     const checkedAt = stamp - 60_000;
-    writeStartupModelCache(instanceId, CACHED, { checkedAt });
+    writeOpenCodeStartupCache(instanceId, CACHED, { checkedAt });
     const modelId = "bailian/qwen4-max";
     const withNew = { default: CACHED.default, options: [...CACHED.options, { id: modelId, label: "Qwen4 Max" }] };
     const gate = deferredCatalog();
@@ -722,7 +732,7 @@ describe("startup model catalogs", () => {
     seedBots();
     const instanceId = "opencode-live-covered-mtime";
     const checkedAt = Math.floor(Date.now() / 1000) * 1000 - 60_000;
-    writeStartupModelCache(instanceId, CACHED, { checkedAt });
+    writeOpenCodeStartupCache(instanceId, CACHED, { checkedAt });
     const modelId = "bailian/qwen4-max";
     const withNew = { default: CACHED.default, options: [...CACHED.options, { id: modelId, label: "Qwen4 Max" }] };
     const gate = deferredCatalog();
@@ -822,7 +832,7 @@ describe("startup model catalogs", () => {
     seedBots();
     const instanceId = "opencode-live-retry";
     const checkedAt = Math.floor(Date.now() / 1000) * 1000 - 60_000;
-    writeStartupModelCache(instanceId, CACHED, { checkedAt });
+    writeOpenCodeStartupCache(instanceId, CACHED, { checkedAt });
     const modelId = "bailian/qwen4-max";
     const withNew = { default: CACHED.default, options: [...CACHED.options, { id: modelId, label: "Qwen4 Max" }] };
     let failing = true;
@@ -867,7 +877,7 @@ describe("startup model catalogs", () => {
     vi.spyOn(procs, "execCli").mockImplementation((_cli, _args, _options, callback) => callback(null, "2.3.1"));
     const instanceId = read === "start-up read" ? "opencode-startup-go-login" : "opencode-live-go-login";
     const checkedAt = Math.floor(Date.now() / 1000) * 1000 - 60_000;
-    writeStartupModelCache(instanceId, CACHED, { checkedAt });
+    writeOpenCodeStartupCache(instanceId, CACHED, { checkedAt });
     const heldRead = deferredCatalog();
     const loadCatalog = vi.fn(async () => FRESH).mockImplementationOnce(() => heldRead.promise);
     let clock = Date.now();
@@ -993,7 +1003,7 @@ describe("startup model catalogs", () => {
     seedBots();
     const instanceId = "opencode-live-future";
     const checkedAt = Math.floor(Date.now() / 1000) * 1000 - 60_000;
-    writeStartupModelCache(instanceId, CACHED, { checkedAt });
+    writeOpenCodeStartupCache(instanceId, CACHED, { checkedAt });
     const loadCatalog = vi.fn(async () => CACHED);
     const driver = createOpenCodeDriver(loadCatalog, { everyMs: Infinity, liveLists: [] });
     const configHome = mkdtempSync(join(tmpdir(), "omb-opencode-future-"));
@@ -1025,7 +1035,7 @@ describe("startup model catalogs", () => {
     seedBots();
     const instanceId = "opencode-live-future-then-saved";
     const checkedAt = Math.floor(Date.now() / 1000) * 1000 - 60_000;
-    writeStartupModelCache(instanceId, CACHED, { checkedAt });
+    writeOpenCodeStartupCache(instanceId, CACHED, { checkedAt });
     const modelId = "bailian/qwen4-max";
     const withNew = { default: CACHED.default, options: [...CACHED.options, { id: modelId, label: "Qwen4 Max" }] };
     let offered = CACHED;
@@ -1066,7 +1076,7 @@ describe("startup model catalogs", () => {
     seedBots();
     const instanceId = "opencode-live-unconfirmed";
     const checkedAt = Math.floor(Date.now() / 1000) * 1000 - 60_000;
-    writeStartupModelCache(instanceId, CACHED, { checkedAt });
+    writeOpenCodeStartupCache(instanceId, CACHED, { checkedAt });
     const modelId = "bailian/qwen4-max";
     const withNew = { default: CACHED.default, options: [...CACHED.options, { id: modelId, label: "Qwen4 Max" }] };
     let unconfirmed = true;
@@ -1110,7 +1120,7 @@ describe("startup model catalogs", () => {
     seedBots();
     const instanceId = "opencode-live-startup-unconfirmed";
     const checkedAt = Math.floor(Date.now() / 1000) * 1000 - 60_000;
-    writeStartupModelCache(instanceId, CACHED, { checkedAt });
+    writeOpenCodeStartupCache(instanceId, CACHED, { checkedAt });
     const modelId = "bailian/qwen4-max";
     const withNew = { default: CACHED.default, options: [...CACHED.options, { id: modelId, label: "Qwen4 Max" }] };
     let unconfirmed = true;
@@ -1163,7 +1173,7 @@ describe("startup model catalogs", () => {
     seedBots();
     const instanceId = "opencode-live-no-parse";
     const checkedAt = Math.floor(Date.now() / 1000) * 1000 - 60_000;
-    writeStartupModelCache(instanceId, CACHED, { checkedAt });
+    writeOpenCodeStartupCache(instanceId, CACHED, { checkedAt });
     const loadCatalog = vi.fn(async () => CACHED);
     const driver = createOpenCodeDriver(loadCatalog, { everyMs: Infinity, liveLists: [] });
     const configHome = mkdtempSync(join(tmpdir(), "omb-opencode-no-parse-"));

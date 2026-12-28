@@ -10,11 +10,14 @@ import {
 } from "./pwa-config";
 import {
   clearAllPwaLastPlacesSync,
+  clearPwaSnapshotCachePreservingAuth,
   deletePwaOwnerCache,
   forgetDeletedPwaBot,
   patchPwaPrefs,
   preloadPwaBootCache,
   PWA_SNAPSHOT_MESSAGE_LIMIT,
+  PWA_SNAPSHOT_MESSAGE_TEXT_LIMIT,
+  PWA_SNAPSHOT_TASK_LIMIT,
   readPwaLastPlaceSync,
   readPwaPrefs,
   readPwaSnapshot,
@@ -922,5 +925,36 @@ describe("pwa-cache", () => {
     expect(stored?.pinnedBotId).toBeUndefined();
     expect(stored?.lastBotId).toBeUndefined();
     expect(stored?.lastPlace).toEqual({ kind: "home" });
+  });
+
+  it("caps group tasks, strips inline png and oversized message text in snapshots, and clears snapshot cache without touching auth", async () => {
+    const idb = createFakeIdbFactory();
+    const ownerKey = makePwaOwnerKey("https://relay.mxhan.com", "env-cap", "ses-cap");
+    const bigGroup: Group = {
+      ...makeGroup("room-big", 2),
+      messages: [
+        { ...makeMessage(1), text: "x".repeat(PWA_SNAPSHOT_MESSAGE_TEXT_LIMIT + 500), png: "base64-big-image" } as unknown as Group["messages"][number],
+      ],
+      tasks: Array.from({ length: 60 }, (_, idx) => ({
+        threadId: idx === 0 ? "group-thread-room-big" : `gt-${idx}`,
+        title: `Room task ${idx}`,
+        createdAt: idx,
+        updatedAt: idx,
+        ...(idx === 5 ? { pinned: true } : {}),
+      })),
+    };
+    const trimmedGroup = trimGroupForSnapshot(bigGroup);
+    expect(trimmedGroup.tasks).toHaveLength(PWA_SNAPSHOT_TASK_LIMIT);
+    expect(trimmedGroup.tasks?.some((t) => t.threadId === "group-thread-room-big")).toBe(true);
+    expect(trimmedGroup.tasks?.some((t) => t.threadId === "gt-5")).toBe(true);
+    expect(trimmedGroup.messages[0]!.text!.length).toBe(PWA_SNAPSHOT_MESSAGE_TEXT_LIMIT);
+    expect((trimmedGroup.messages[0] as { png?: string }).png).toBeUndefined();
+
+    // Persist snapshot + prefs and verify clearPwaSnapshotCachePreservingAuth wipes only snapshot/prefs.
+    await writePwaSnapshot({ ownerKey, savedAt: 100, bots: [makeBot("b1", 2)], groups: [bigGroup], sections: [], config: null }, idb);
+    await writePwaPrefs({ ownerKey, openPinnedOnLaunch: false, lastBotId: "b1", updatedAt: 100 }, idb);
+    await clearPwaSnapshotCachePreservingAuth(ownerKey, idb);
+    expect(await readPwaSnapshot(ownerKey, idb)).toBeNull();
+    expect(await readPwaPrefs(ownerKey, idb)).toBeNull();
   });
 });

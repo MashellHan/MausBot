@@ -657,8 +657,8 @@
   "automations.title": "자동화",
   "automations.toggle": "“{name}” 켜기/끄기",
   "automations.view": "보기 방식",
-  "automations.wake": "예약된 자동화를 위해 이 컴퓨터 깨어 있게 하기",
-  "automations.wakeBattery": "깨어 있게 하려면 전원을 연결하세요.",
+  "automations.wake": "봇이 일하는 동안과 예약된 자동화를 위해 이 컴퓨터 깨어 있게 하기",
+  "automations.wakeBattery": "(배터리 사용 중에는 봇이 일하는 동안만)",
   "automations.when.between": "{when}, {start}–{end}",
   "automations.when.custom": "사용자 지정 일정",
   "automations.when.everyDay": "매일 {time}에",
@@ -6515,7 +6515,7 @@
   "settings.search.showHelper": "사이드바에 도우미 표시",
   "settings.search.talk": "말하기 단축키",
   "settings.search.turnOnAdvanced": "고급 모드 켜기",
-  "settings.search.wakeAutomations": "예약된 자동화를 위해 이 컴퓨터를 깨어 있게 하기",
+  "settings.search.wakeAutomations": "봇이 일하는 동안과 예약된 자동화를 위해 이 컴퓨터 깨어 있게 하기",
   "settings.searchAria": "설정 검색",
   "settings.section.activity": "활동",
   "settings.section.appearance": "화면",
@@ -9033,5 +9033,10 @@
   "skillsFinder.collision.keepBoth": "둘 다 유지 (-2)",
   "native.update.restartDeferred": "다시 시작을 보류했습니다. 채팅이 끝난 뒤 앱을 다시 시작하고 다시 시도하세요.",
   "chat.notice.acpQuietConnectionOpen": "{name}이(가) {quiet} 동안 조용합니다(연결 유지 중).",
-  "chat.notice.acpQuietConnectionOpenStop": "{name}이(가) {quiet} 동안 조용합니다(연결 유지 중, {stop} 후 중지될 수 있음)."
+  "chat.notice.acpQuietConnectionOpenStop": "{name}이(가) {quiet} 동안 조용합니다(연결 유지 중, {stop} 후 중지될 수 있음).",
+  "page.broken.logUploading": "진단 로그를 전송하는 중…",
+  "page.broken.logUploaded": "진단 로그가 자동으로 전송되었습니다.",
+  "page.broken.logUploadFailed": "진단 로그를 전송하지 못했습니다.",
+  "page.broken.logUploadRetry": "로그 전송 다시 시도",
+  "page.broken.clearCacheRecover": "로컬 캐시 지우고 복구 (페어링 유지)"
 }

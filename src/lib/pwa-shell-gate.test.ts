@@ -2,15 +2,34 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  isPwaTabletSplit,
+  resolvePwaSplitMode,
   shouldMountAppPreviewPanel,
   shouldMountDesktopCloudChrome,
   shouldMountDesktopRecoveryWrapper,
   shouldMountPlacesRail,
+  shouldMountPwaSplitPreview,
 } from "./pwa-shell-gate";
 
 const ROOT = resolve(__dirname, "../..");
 
 describe("pwa-shell-gate and App.tsx static dependency split", () => {
+  it("resolves responsive Remote PWA split modes across phone, tablet, wide tablet, and desktop", () => {
+    expect(resolvePwaSplitMode({ remotePwa: false, sidebarInline: true, wideTablet: true })).toBe("desktop");
+    expect(resolvePwaSplitMode({ remotePwa: true, sidebarInline: false, wideTablet: false })).toBe("phone");
+    expect(resolvePwaSplitMode({ remotePwa: true, sidebarInline: true, wideTablet: false })).toBe("tablet-two-pane");
+    expect(resolvePwaSplitMode({ remotePwa: true, sidebarInline: true, wideTablet: true })).toBe("tablet-three-pane");
+
+    expect(isPwaTabletSplit({ remotePwa: false, sidebarInline: true })).toBe(false);
+    expect(isPwaTabletSplit({ remotePwa: true, sidebarInline: false })).toBe(false);
+    expect(isPwaTabletSplit({ remotePwa: true, sidebarInline: true })).toBe(true);
+
+    expect(shouldMountPwaSplitPreview({ remotePwa: false, sidebarInline: true, wideTablet: true })).toBe(false);
+    expect(shouldMountPwaSplitPreview({ remotePwa: true, sidebarInline: true, wideTablet: false })).toBe(false);
+    expect(shouldMountPwaSplitPreview({ remotePwa: true, sidebarInline: true, wideTablet: true, activeView: "files" })).toBe(false);
+    expect(shouldMountPwaSplitPreview({ remotePwa: true, sidebarInline: true, wideTablet: true, activeView: "chat" })).toBe(true);
+  });
+
   it("gates desktop/cloud chrome off on Remote PWA and keeps it on for desktop/local/cloud web", () => {
     expect(shouldMountDesktopCloudChrome({ remotePwa: true })).toBe(false);
     expect(shouldMountDesktopCloudChrome({ remotePwa: false })).toBe(true);

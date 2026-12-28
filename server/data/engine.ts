@@ -18,7 +18,7 @@ import { DataCursorCodec } from "./cursor.ts";
 import { instanceSlots, InstanceBudget, type BudgetHolder } from "./instance-budget.ts";
 import { closeKnownDatabases, copyDataSnapshots, listExistingBotSources, listOwnerDatasets, promoteDataStore, recoverPromotions } from "./managed-stores.ts";
 import { validateDataBindings } from "./named-query.ts";
-import { executeNamedRead, listSourceTables, readNamedPage, verifyBaseTable, type NamedConnection } from "./named-reader.ts";
+import { executeNamedRead, listSourceTables, readNamedPage, readSourceTable, verifyBaseTable, type NamedConnection } from "./named-reader.ts";
 import { executeBoundTableMutation, type BoundTableMutation } from "./bound-writes.ts";
 import { commitBusinessCreate, ensureRevision, readRevision } from "./revision.ts";
 import { quoteIdentifier } from "./sql-identifiers.ts";
@@ -308,6 +308,11 @@ class BotDb implements BotDatabase, BudgetHolder {
   listSourceTables(): Promise<MiniAppSourceTable[]> {
     return this.statement("panel", "List Data source tables", { readOnly: true }, async (open, conn) =>
       listSourceTables(this.namedConnection(open, conn)));
+  }
+
+  readSourceTable(schema: string, table: string): Promise<MiniAppSourceTable | null> {
+    return this.statement("panel", "Read Data source table", { readOnly: true }, async (open, conn) =>
+      readSourceTable(this.namedConnection(open, conn), schema, table));
   }
 
   async mutateBoundRows(mutation: BoundTableMutation): Promise<{ affectedRows: number; revision: number }> {

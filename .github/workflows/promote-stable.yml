@@ -50,6 +50,7 @@ jobs:
       URGENT: ${{ inputs.urgent }}
       ALLOW_OLDER: ${{ inputs.allow_older }}
     steps:
+      # Credentials remain persisted so the "Publish the record on the channels branch" step can push refs/heads/channels to origin.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
@@ -67,7 +68,9 @@ jobs:
             echo "::error::v$version is not a release of $GITHUB_REPOSITORY. Stable only takes a version that was released."
             exit 1
           fi
-          node scripts/stable-channel.mjs check-release --version "$version" --release "$RUNNER_TEMP/release.json" $([ "$URGENT" = "true" ] && echo --urgent)
+          urgent_args=()
+          if [ "$URGENT" = "true" ]; then urgent_args=(--urgent); fi
+          node scripts/stable-channel.mjs check-release --version "$version" --release "$RUNNER_TEMP/release.json" "${urgent_args[@]}"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           # Image references must be lowercase; the repository name is not.
           echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
@@ -121,8 +124,10 @@ jobs:
             echo "There is no channels branch yet: this is the first promotion."
           fi
           echo "first=$([ ${#current[@]} = 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          older_args=()
+          if [ "$ALLOW_OLDER" = "true" ]; then older_args=(--allow-older); fi
           node scripts/stable-channel.mjs record --version "$VERSION" --image "$SERVER" --cloud-home "$HOME_IMAGE" \
-            --release "$RUNNER_TEMP/release.json" "${current[@]}" $([ "$ALLOW_OLDER" = "true" ] && echo --allow-older) > "$RUNNER_TEMP/stable.json"
+            --release "$RUNNER_TEMP/release.json" "${current[@]}" "${older_args[@]}" > "$RUNNER_TEMP/stable.json"
           cat "$RUNNER_TEMP/stable.json"
 
       # The tags move before the record does: a server follows the record, and the record never names a digest the

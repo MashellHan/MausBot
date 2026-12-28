@@ -7,7 +7,10 @@ import {
   makePwaOwnerKey,
 } from "@/lib/pwa-config";
 import {
+  OUTBOX_ATTACHMENT_UPLOAD_CONCURRENCY,
   OUTBOX_AUTO_RETRY_DELAYS_MS,
+  OUTBOX_LEASE_RENEW_INTERVAL_MS,
+  OUTBOX_LEASE_TTL_MS,
   StaleOutboxLeaseError,
   classifyOutboxError,
   createOutboxManager,
@@ -461,7 +464,7 @@ describe("pwa-outbox", () => {
     expect(tabA.getSummary().sendingCount).toBe(1);
 
     // Tab A's lease expires while suspended; Tab B takes over, delivers, and deletes the IDB row.
-    clock += 20_000;
+    clock += OUTBOX_LEASE_TTL_MS + 5_000;
     await tabB.drainThread(ownerKey, "t1");
     expect(idb.readRawStore(OMB_PWA_OUTBOX_STORE).size).toBe(0);
 
@@ -580,10 +583,10 @@ describe("pwa-outbox", () => {
     const idb = createFakeIdb();
     const ownerKey = makePwaOwnerKey("https://relay.mxhan.com", "env-1", "ses-1");
     const uploadPaths: string[] = [];
-    let releaseFirstUpload!: () => void;
-    let enteredFirstUpload!: () => void;
-    const firstUploadStarted = new Promise<void>((resolve) => {
-      enteredFirstUpload = resolve;
+    const releases: Array<() => void> = [];
+    let enteredInFlight!: () => void;
+    const inFlightStarted = new Promise<void>((resolve) => {
+      enteredInFlight = resolve;
     });
 
     const mgr = createOutboxManager({
@@ -594,14 +597,14 @@ describe("pwa-outbox", () => {
       isOnline: () => true,
       apiRequest: (async (path: string) => {
         uploadPaths.push(path);
-        if (uploadPaths.length === 1) {
-          enteredFirstUpload();
+        if (uploadPaths.length <= OUTBOX_ATTACHMENT_UPLOAD_CONCURRENCY) {
+          if (uploadPaths.length === OUTBOX_ATTACHMENT_UPLOAD_CONCURRENCY) enteredInFlight();
           await new Promise<void>((resolve) => {
-            releaseFirstUpload = resolve;
+            releases.push(resolve);
           });
-          return { path: "/data/attachments/att-1.webp" };
+          return { path: `/data/attachments/att-${uploadPaths.length}.webp` };
         }
-        return { path: "/data/attachments/att-2.webp" };
+        return { path: "/data/attachments/att-extra.webp" };
       }) as NonNullable<Parameters<typeof createOutboxManager>[0]>["apiRequest"],
     });
 
@@ -611,20 +614,22 @@ describe("pwa-outbox", () => {
       threadId: "t1",
       targetKind: "bot",
       targetId: "b1",
-      text: "two images",
+      text: "three images",
       attachments: [
         { uploadId: "u-1", name: "a.webp", mime: "image/webp", compressedBlob: new Blob([new Uint8Array([1])]) },
         { uploadId: "u-2", name: "b.webp", mime: "image/webp", compressedBlob: new Blob([new Uint8Array([2])]) },
+        { uploadId: "u-3", name: "c.webp", mime: "image/webp", compressedBlob: new Blob([new Uint8Array([3])]) },
       ],
     });
 
     const drainAtt = mgr.drainThread(ownerKey, "t1");
-    await firstUploadStarted;
+    await inFlightStarted;
     await mgr.discardSend("s-att-discard");
-    releaseFirstUpload();
+    for (const release of releases) release();
     await drainAtt;
 
-    expect(uploadPaths).toEqual(["/api/attachments?uploadId=u-1"]);
+    expect(uploadPaths).toEqual(["/api/attachments?uploadId=u-1", "/api/attachments?uploadId=u-2"]);
+    expect(uploadPaths).not.toContain("/api/attachments?uploadId=u-3");
     expect(mgr.getRecord("s-att-discard")).toBeUndefined();
     expect(idb.readRawStore(OMB_PWA_OUTBOX_STORE).has("s-att-discard")).toBe(false);
     expect(mgr.getDiscardedCountForTests()).toBe(0);
@@ -743,6 +748,138 @@ describe("pwa-outbox", () => {
       expect(fetchMock).toHaveBeenCalledWith("/api/attachments/in-flight-2.webp", { method: "DELETE" });
     } finally {
       vi.unstubAllGlobals();
+    }
+  });
+
+  it("renews the thread lease via heartbeat during long multi-photo uploads so a 45s upload never hits StaleOutboxLeaseError", async () => {
+    vi.useFakeTimers();
+    const idb = createFakeIdb();
+    const ownerKey = makePwaOwnerKey("https://relay.mxhan.com", "env-1", "ses-1");
+    let clock = 10_000;
+    const delivered: string[] = [];
+
+    const mgr = createOutboxManager({
+      idbFactory: idb.factory,
+      now: () => clock,
+      leaseOwner: "tab-long",
+      locks: null,
+      createBroadcastChannel: () => null,
+      getOwnerKey: () => ownerKey,
+      isOnline: () => true,
+      apiRequest: (async (path: string, init?: RequestInit) => {
+        if (path.startsWith("/api/attachments")) {
+          // Simulate a single upload taking longer than OUTBOX_LEASE_TTL_MS while heartbeat ticks run.
+          await new Promise<void>((resolve) => {
+            setTimeout(resolve, OUTBOX_LEASE_TTL_MS + 15_000);
+          });
+          const uploadId = new URL(path, "http://local.invalid").searchParams.get("uploadId");
+          return { path: `/data/attachments/${uploadId}.webp` };
+        }
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        delivered.push(body.sendId);
+        return {
+          threadId: body.threadId,
+          message: { id: `srv-${body.sendId}`, sendId: body.sendId, role: "user", kind: "text", text: body.text, at: clock },
+        };
+      }) as NonNullable<Parameters<typeof createOutboxManager>[0]>["apiRequest"],
+    });
+
+    await mgr.enqueue({
+      ownerKey,
+      sendId: "s-long-upload",
+      threadId: "t1",
+      targetKind: "bot",
+      targetId: "b1",
+      text: "slow batch",
+      attachments: [
+        { uploadId: "u-slow-1", name: "1.webp", mime: "image/webp", compressedBlob: new Blob([new Uint8Array([1])]) },
+      ],
+    });
+
+    const drainPromise = mgr.drainThread(ownerKey, "t1");
+    for (let elapsed = 0; elapsed < OUTBOX_LEASE_TTL_MS + 20_000; elapsed += OUTBOX_LEASE_RENEW_INTERVAL_MS) {
+      clock += OUTBOX_LEASE_RENEW_INTERVAL_MS;
+      await vi.advanceTimersByTimeAsync(OUTBOX_LEASE_RENEW_INTERVAL_MS);
+    }
+    await drainPromise;
+
+    expect(delivered).toEqual(["s-long-upload"]);
+    expect(mgr.getRecord("s-long-upload")).toBeUndefined();
+    expect(idb.readRawStore(OMB_PWA_OUTBOX_STORE).size).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("bounds 10-photo outbox uploads to concurrency 2 and resumes from persisted uploadedPath without re-uploading 1..5", async () => {
+    const idb = createFakeIdb();
+    const ownerKey = makePwaOwnerKey("https://relay.mxhan.com", "env-1", "ses-1");
+    let activeUploads = 0;
+    let peakUploads = 0;
+    let failSixthOnce = true;
+    const uploadCounts = new Map<string, number>();
+    let deliveredText = "";
+
+    const mgr = createOutboxManager({
+      idbFactory: idb.factory,
+      locks: null,
+      createBroadcastChannel: () => null,
+      getOwnerKey: () => ownerKey,
+      isOnline: () => true,
+      apiRequest: (async (path: string, init?: RequestInit) => {
+        if (path.startsWith("/api/attachments")) {
+          const uploadId = new URL(path, "http://local.invalid").searchParams.get("uploadId") ?? "";
+          activeUploads += 1;
+          peakUploads = Math.max(peakUploads, activeUploads);
+          uploadCounts.set(uploadId, (uploadCounts.get(uploadId) ?? 0) + 1);
+          await new Promise<void>((resolve) => setTimeout(resolve, 10));
+          activeUploads -= 1;
+          if (uploadId === "u-6" && failSixthOnce) {
+            failSixthOnce = false;
+            throw new ApiError("Gateway timeout", 504);
+          }
+          return { path: `/data/attachments/${uploadId}.webp` };
+        }
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        deliveredText = String(body.text ?? "");
+        return {
+          threadId: body.threadId,
+          message: { id: `srv-${body.sendId}`, sendId: body.sendId, role: "user", kind: "text", text: body.text, at: 1 },
+        };
+      }) as NonNullable<Parameters<typeof createOutboxManager>[0]>["apiRequest"],
+    });
+
+    const attachments = Array.from({ length: 10 }, (_, idx) => ({
+      uploadId: `u-${idx + 1}`,
+      name: `photo-${idx + 1}.webp`,
+      mime: "image/webp",
+      compressedBlob: new Blob([new Uint8Array([idx + 1])]),
+    }));
+
+    await mgr.enqueue({
+      ownerKey,
+      sendId: "s-ten-photos",
+      threadId: "t1",
+      targetKind: "bot",
+      targetId: "b1",
+      text: "10 photos",
+      attachments,
+    });
+
+    await mgr.drainThread(ownerKey, "t1");
+    expect(peakUploads).toBeLessThanOrEqual(OUTBOX_ATTACHMENT_UPLOAD_CONCURRENCY);
+    const failed = mgr.getRecord("s-ten-photos");
+    expect(failed?.status).toBe("failed");
+    const persistedBeforeRetry = (failed?.attachments ?? []).filter((att) => Boolean(att.uploadedPath)).map((att) => att.uploadId);
+    expect(persistedBeforeRetry).toEqual(expect.arrayContaining(["u-1", "u-2", "u-3", "u-4", "u-5"]));
+
+    await mgr.retrySend("s-ten-photos");
+    expect(mgr.getRecord("s-ten-photos")).toBeUndefined();
+    expect(peakUploads).toBeLessThanOrEqual(OUTBOX_ATTACHMENT_UPLOAD_CONCURRENCY);
+    for (const id of persistedBeforeRetry) {
+      expect(uploadCounts.get(id)).toBe(1);
+    }
+    expect(uploadCounts.get("u-6")).toBe(2);
+    for (let i = 1; i <= 10; i += 1) {
+      expect(deliveredText).toContain(`/data/attachments/u-${i}.webp`);
     }
   });
 });

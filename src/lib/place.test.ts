@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { effectivePlace, isComputerPlace, PLACES, placeLabelKey, placeOffered, liveScreenPlace, toolPlace } from "./place";
+import { effectivePlace, isComputerPlace, PLACES, placeLabelKey, placeOffered, liveScreenPlace, liveScreenTool, toolPlace } from "./place";
 import { toolSurfaceKind } from "../../shared/tool-surface";
 
 describe("where a conversation works", () => {
@@ -57,6 +57,8 @@ describe("where a conversation works", () => {
     expect(liveScreenPlace(messages, new Set(["shot"]), "auto")).toBeNull();
     expect(liveScreenPlace(messages, new Set(["text"]), "cloud")).toBeNull();
     expect(liveScreenPlace(messages, new Set(["done", "bash"]), "cloud")).toBeNull();
+    expect(liveScreenTool(undefined, new Set(["snap"]), "cloud")).toBeNull();
+    expect(liveScreenPlace(undefined, new Set(["snap"]), "cloud")).toBeNull();
   });
 
   it("classifies tool names without guessing computer for unrelated tools", () => {

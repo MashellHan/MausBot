@@ -3,7 +3,13 @@ import { discardUnsentUpload, releaseAttachmentImagePreview } from "./composer-a
 import { getDraftAttachments, setDraftAttachments } from "./drafts";
 import { makePwaOwnerKey } from "./pwa-config";
 import { setActivePwaAuth } from "./pwa-transport";
-import { cancelDraftImageUpload, uploadDraftImage } from "./composer-uploads";
+import {
+  PWA_IMAGE_COMPRESS_CONCURRENCY,
+  PWA_ONLINE_COMPRESS_THRESHOLD_BYTES,
+  PWA_REMOTE_IMAGE_UPLOAD_CONCURRENCY,
+  cancelDraftImageUpload,
+  uploadDraftImage,
+} from "./composer-uploads";
 
 function memoryStorage() {
   const values = new Map<string, string>();
@@ -298,5 +304,66 @@ describe("draft image uploads", () => {
     expect(getDraftAttachments(store, draftId)).toMatchObject([
       { kind: "image", path: "", name: "timeout.png", compressedBlob: expect.any(Blob) },
     ]);
+  });
+
+  it("caps concurrent compression and remote PWA uploads at 2 across a 10-photo burst and compresses >800 KiB images online", async () => {
+    setActivePwaAuth({
+      relayUrl: "https://relay.mxhan.com",
+      sessionId: "ses-burst",
+      deviceId: "dev-burst",
+      token: "tok-burst",
+      environmentId: "env-burst",
+      ownerKey: makePwaOwnerKey("https://relay.mxhan.com", "env-burst", "ses-burst"),
+      serverName: "Mac mini",
+      scopes: ["admin"],
+      pairedAt: 100,
+    });
+    expect(PWA_ONLINE_COMPRESS_THRESHOLD_BYTES).toBe(800 * 1024);
+
+    let activeCompress = 0;
+    let peakCompress = 0;
+    vi.stubGlobal("createImageBitmap", vi.fn(async () => {
+      activeCompress += 1;
+      peakCompress = Math.max(peakCompress, activeCompress);
+      await new Promise<void>((resolve) => setTimeout(resolve, 10));
+      activeCompress -= 1;
+      return { width: 2000, height: 1500, close: vi.fn() };
+    }));
+    vi.stubGlobal("OffscreenCanvas", class {
+      constructor(public width: number, public height: number) {}
+      getContext() { return { drawImage: vi.fn() }; }
+      async convertToBlob(opts?: { type?: string }) {
+        return new Blob([new Uint8Array(512)], { type: opts?.type || "image/webp" });
+      }
+    });
+
+    let activeUploads = 0;
+    let peakUploads = 0;
+    let seq = 0;
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      activeUploads += 1;
+      peakUploads = Math.max(peakUploads, activeUploads);
+      const id = ++seq;
+      await new Promise<void>((resolve) => setTimeout(resolve, 15));
+      activeUploads -= 1;
+      return Response.json({
+        path: `/private/attachments/11111111-1111-4111-8111-${String(id).padStart(12, "0")}.webp`,
+        mime: "image/webp",
+        bytes: 512,
+      });
+    }));
+
+    const files = Array.from({ length: 10 }, (_, idx) =>
+      new File([new Uint8Array(900 * 1024)], `batch-${idx + 1}.jpg`, { type: "image/jpeg" }),
+    );
+    await Promise.all(files.map((file) => uploadDraftImage(draftId, file)));
+
+    expect(peakCompress).toBeGreaterThanOrEqual(1);
+    expect(peakCompress).toBeLessThanOrEqual(PWA_IMAGE_COMPRESS_CONCURRENCY);
+    expect(peakUploads).toBeGreaterThanOrEqual(1);
+    expect(peakUploads).toBeLessThanOrEqual(PWA_REMOTE_IMAGE_UPLOAD_CONCURRENCY);
+    const saved = getDraftAttachments(store, draftId);
+    expect(saved).toHaveLength(10);
+    expect(saved.every((att) => att.kind === "image" && att.path.endsWith(".webp") && !att.uploading)).toBe(true);
   });
 });

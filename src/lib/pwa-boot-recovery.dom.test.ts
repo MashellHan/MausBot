@@ -111,7 +111,7 @@ describe("PWA pre-React boot recovery and slow-network boot timeouts", () => {
     expect(ctx2.reload).toHaveBeenCalledTimes(1);
   });
 
-  it("enforces 60s cooldown across boot-theme.js and stale-module-recovery, deduplicates recovery UI, handles caches failure, and falls back to sessionStorage/#root", async () => {
+  it("enforces 90s cooldown across boot-theme.js and stale-module-recovery, deduplicates recovery UI, handles caches failure, and falls back to sessionStorage/#root", async () => {
     let nowMs = 300_000;
     vi.spyOn(Date, "now").mockImplementation(() => nowMs);
     const local = makeMemoryStorage();
@@ -129,13 +129,15 @@ describe("PWA pre-React boot recovery and slow-network boot timeouts", () => {
     attachAssetTarget("link", "href", "/assets/chunk-old.js", "modulepreload").dispatchEvent(new Event("error", { bubbles: false }));
     expect(document.querySelector("[data-boot-shell]")?.hasAttribute("aria-hidden")).toBe(false);
     expect(document.querySelectorAll("[data-boot-recovery][role='alert']")).toHaveLength(1);
+    expect(document.querySelector("[data-boot-clear-cache]")).not.toBeNull();
     const btn = document.querySelector<HTMLButtonElement>("[data-boot-reload]")!;
     btn.click();
     expect(btn.disabled).toBe(true);
     await ctx2.flushMicrotasks();
     expect(ctx2.reload).toHaveBeenCalledTimes(1);
 
-    nowMs += 60_001;
+    // Past 90s cooldown and past 120s dirty-boot window, auto-reload is allowed again.
+    nowMs += 125_000;
     const ctx3 = setupBootDom({ local, session });
     ctx3.dispatchSwReload();
     await ctx3.flushMicrotasks();
@@ -152,6 +154,31 @@ describe("PWA pre-React boot recovery and slow-network boot timeouts", () => {
     ctx5.dispatchSwReload();
     expect(ctx5.reload).not.toHaveBeenCalled();
     expect(document.querySelector("#root > [data-boot-recovery][role='alert']")).not.toBeNull();
+  });
+
+  it("suppresses boot-theme.js auto-reload and enters safe mode after 2 consecutive dirty boots within 2 minutes", async () => {
+    let nowMs = 600_000;
+    vi.spyOn(Date, "now").mockImplementation(() => nowMs);
+    const local = makeMemoryStorage();
+
+    // Boot 1 starts and never mounts.
+    setupBootDom({ local });
+    // Boot 2 starts 10s later (1 dirty boot) -> blocks auto-reload and shows recovery UI on asset error.
+    nowMs += 10_000;
+    const ctx2 = setupBootDom({ local });
+    ctx2.dispatchSwReload();
+    await ctx2.flushMicrotasks();
+    expect(ctx2.reload).not.toHaveBeenCalled();
+    expect(document.querySelector("[data-boot-recovery][role='alert']")).not.toBeNull();
+
+    // Boot 3 starts 10s later (2 consecutive dirty boots) -> enters Safe Mode.
+    nowMs += 10_000;
+    const ctx3 = setupBootDom({ local });
+    expect((window as unknown as { __ombBootSafeMode?: boolean }).__ombBootSafeMode).toBe(true);
+    expect(local.getItem("omb.pwa.boot.sentinel.v1")).toContain("safe_mode_entered");
+    ctx3.dispatchSwReload();
+    await ctx3.flushMicrotasks();
+    expect(ctx3.reload).not.toHaveBeenCalled();
   });
 
   it("triggers pre-React watchdog at exactly 12,000ms only when boot-shell exists and disarms cleanly on mount", () => {

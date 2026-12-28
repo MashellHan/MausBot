@@ -399,6 +399,8 @@ export const CLIENT_ALLOW: ReadonlyArray<{
   { methods: ["GET"], path: /^\/api\/push\/web\/vapid-key$/ },
   { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/push\/web\/subscription$/ },
   { methods: ["POST"], path: /^\/api\/push\/web\/test$/ },
+  // Authenticated PWA client crash & pre-crash log ingestion (routes/pwa-client-log.ts); GET stays loopback admin-only.
+  { methods: ["POST"], path: /^\/api\/diagnostics\/pwa-client-log$/ },
   { methods: ["GET"], path: /^\/api\/health$/ },
   { methods: ["GET"], path: /^\/api\/edition$/ },
   { methods: ["GET"], path: /^\/api\/brand$/ },

@@ -1,5 +1,5 @@
-import { Clapperboard, Download, Image as ImageIcon, ImageOff, Pencil, VideoOff } from "lucide-react";
-import { use, useContext, useEffect, useMemo, useState } from "react";
+import { Clapperboard, Download, Image as ImageIcon, ImageOff, LoaderCircle, Pencil, RotateCcw, VideoOff } from "lucide-react";
+import { use, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { messageVideoLink, VideoAttachment } from "@/components/AttachmentGallery";
 import {
@@ -80,21 +80,81 @@ function ClipPlayer({ clip, message }: { clip: MediaCardFile; message: MessageAt
   const file = useMemo(() => ({ path: clip.path, name: clip.name ?? "clip", private: true }), [clip]);
   // undefined: asking for a link that plays without downloading the clip; null: this server has none, so the person starts the download.
   const [link, setLink] = useState<string | null | undefined>(undefined);
-  const resolvedLink = useRemoteMediaUrl(link);
+  const [linkEpoch, setLinkEpoch] = useState(0);
+  const [playbackError, setPlaybackError] = useState(false);
+  const expiredRenewals = useRef(0);
+  const resolvedLink = useRemoteMediaUrl(link, linkEpoch, { kind: "video", priority: "high", autoRecover: false });
+
   useEffect(() => {
     const request = new AbortController();
+    setPlaybackError(false);
     messageVideoLink(file, message, request.signal).then(
       (source) => { if (!request.signal.aborted) setLink(source); },
       () => { if (!request.signal.aborted) setLink(null); },
     );
     return () => request.abort();
-  }, [file, message.threadId, message.messageId]);
-  if (link === null || resolvedLink.failed) return <div className="absolute inset-0 overflow-auto"><VideoAttachment file={file} message={message} /></div>;
+  }, [file, message.threadId, message.messageId, linkEpoch]);
+
+  useEffect(() => {
+    if (resolvedLink.url) {
+      expiredRenewals.current = 0;
+    }
+  }, [resolvedLink.url]);
+
+  useEffect(() => {
+    if (!link || !resolvedLink.failed) return;
+    if (resolvedLink.errorCode === "media_link_expired" && expiredRenewals.current < 1) {
+      expiredRenewals.current += 1;
+      setLink(undefined);
+      setLinkEpoch((value) => value + 1);
+    }
+  }, [link, resolvedLink.failed, resolvedLink.errorCode]);
+
+  const retryClip = () => {
+    expiredRenewals.current = 0;
+    setPlaybackError(false);
+    setLink(undefined);
+    setLinkEpoch((value) => value + 1);
+  };
+
+  if (link === null) return <div className="absolute inset-0 overflow-auto"><VideoAttachment file={file} message={message} /></div>;
+  if (resolvedLink.failed || playbackError) {
+    return (
+      <div className="flex size-full flex-col items-center justify-center gap-2 p-3 text-center text-ink-secondary">
+        <VideoOff size={20} className="text-ink-tertiary" aria-hidden="true" />
+        <p role="alert" className="text-[12px]">{t("attach.videoUnavailable")}</p>
+        <button
+          type="button"
+          onClick={retryClip}
+          aria-label={t("attach.retryAria", { name: file.name })}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-hairline/50 bg-panel px-2.5 py-1 text-[12px] text-ink hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        >
+          <RotateCcw size={12} aria-hidden="true" />{t("chat.retry")}
+        </button>
+      </div>
+    );
+  }
   return resolvedLink.url ? (
     // #t asks Chromium and WebKit for the frame at that time once the metadata is in, which serves as the poster.
-    <video src={`${resolvedLink.url}#t=0.1`} controls playsInline preload="metadata" aria-label={t("attach.previewVideo", { name: file.name })} className="absolute inset-0 size-full bg-transparent object-contain" />
+    <video
+      src={`${resolvedLink.url}#t=0.1`}
+      controls
+      playsInline
+      preload="metadata"
+      aria-label={t("attach.previewVideo", { name: file.name })}
+      onError={() => {
+        if (resolvedLink.url?.startsWith("blob:") && resolvedLink.recoverBrokenBlob()) return;
+        setPlaybackError(true);
+      }}
+      className="absolute inset-0 size-full bg-transparent object-contain"
+    />
   ) : (
-    <Clapperboard size={20} className="text-ink-tertiary" aria-hidden="true" />
+    <span role="status" className="flex items-center gap-1.5 text-[12px] text-ink-secondary">
+      {resolvedLink.loading || link === undefined
+        ? <LoaderCircle size={18} className="animate-spin text-ink-tertiary" aria-hidden="true" />
+        : <Clapperboard size={20} className="text-ink-tertiary" aria-hidden="true" />}
+      <span className="sr-only">{t("attach.videoLoading")}</span>
+    </span>
   );
 }
 
