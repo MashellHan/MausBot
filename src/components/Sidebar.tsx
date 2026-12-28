@@ -84,6 +84,7 @@ export { TeamMenuItems };
 import { SidebarResizeHandle, useSidebarWidth } from "./SidebarResizeHandle";
 import { SidebarPinnedArea } from "./SidebarPinnedArea";
 import { PHONE_TOP_BUTTON, SIMPLE_CORNER_BUTTON, SIMPLE_ROW_FOCUS, SIMPLE_TOP_BUTTON, SidebarIconsSearch, SidebarSearchPill, SidebarSearchToggle, sidebarCorner } from "./SidebarSimpleTop"; import { MobilePwaNotificationBell } from "./NotificationsPanel";
+import { PwaQuickFilterBar, PwaQuickFilterList, filterBotsByQuickFilter, summarizeQuickFilter, usePwaQuickFilter } from "./PwaQuickFilterBar";
 import { isRemotePwaMode } from "@/lib/pwa-transport";
 import { isSidebarToggle } from "@/lib/keyboard-shortcuts";
 import { SidebarRailSeparator, SimpleRailFooter } from "./SidebarSimpleRail";
@@ -631,7 +632,8 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const remoteClient = window.ogb?.remoteClient?.active === true;
   const { capabilities } = useDesktopCapabilities();
   const phone = useMediaQuery(PHONE_LAYOUT, false), homeLayout = usePhoneHomeLayout();
-  const remotePwaPhone = phone && isRemotePwaMode();
+  const remotePwa = isRemotePwaMode();
+  const remotePwaPhone = phone && remotePwa;
   const importReturnRef = useRef<HTMLButtonElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
   const [confirm, setConfirm] = useState<{ kind: BotConfirmKind; bot: Bot } | null>(null);
@@ -684,6 +686,8 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const [query, setQuery] = useState("");
   const storedDensity = useSidebarDensity();
   const density = collapseToIcons ? "icons" : raw ? "comfortable" : storedDensity;
+  const showQuickFilter = (remotePwa || phone) && density !== "icons";
+  const [quickFilter, setQuickFilter] = usePwaQuickFilter(showQuickFilter);
   const simple = !advanced && density !== "icons";
   const simpleDesk = simple && !phone;
   const rail = !advanced && density === "icons";
@@ -799,6 +803,14 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const parts = partitionSidebarBots(botDrag.preview(matchingBots), { universalPins, viewerEmail, welcoming, searching: Boolean(q) });
   const saved = simpleDesk ? withPrimaryTile(parts, myDefaultBot(state.bots, viewerEmail)?.id) : { ...parts, primary: null };
   // Shown order only: drag and Alt+Up/Down keep working on the saved order, so a reorder never stores this one.
+  const quickFilterSummary = useMemo(
+    () => (showQuickFilter ? summarizeQuickFilter(sideLists.bots, state.pendingQueued) : null),
+    [showQuickFilter, sideLists.bots, state.pendingQueued],
+  );
+  const quickFilteredEntries = useMemo(
+    () => (showQuickFilter && quickFilter !== "all" ? filterBotsByQuickFilter(matchingBots, state.pendingQueued, quickFilter) : null),
+    [showQuickFilter, quickFilter, matchingBots, state.pendingQueued],
+  );
   const { primary, unsectionedChief, pinnedBots, sectionChiefs, sectionedBots, unsectionedBots } = { ...saved, ...activeBotsFirst(saved, (bot) => {
     const { waiting, working, teammateWait } = sidebarBotStatus(bot, state.pendingQueued);
     return waiting || working || teammateWait;
@@ -1031,6 +1043,14 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
           />
         </div>
       </div>}
+      {!q && showQuickFilter && quickFilterSummary && (
+        <PwaQuickFilterBar
+          filter={quickFilter}
+          needsYouCount={quickFilterSummary.needsYouCount}
+          runningCount={quickFilterSummary.runningCount}
+          onChange={setQuickFilter}
+        />
+      )}
       {!q && <TeamSideSwitch compact={density === "icons"} listOnly={phone} />}
       {!q && !raw && !corner && (!phone || rail) && <SidebarInboxRow icons={density === "icons"} large={!advanced} running={inboxRunning} onOpened={phone ? onClose : undefined} />}
       {universalPins && pinnedBots.length > 0 && (!simpleDesk || raw) && (
@@ -1085,6 +1105,26 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
           {matchingBots.length === 0 && visibleGroups.length === 0 && q && q.length < MIN_QUERY && (
             <div className="px-3 py-6 text-center text-[13px] text-ink-secondary">{t("sidebar.noMatch", { query })}</div>
           )}
+          {!q && quickFilteredEntries !== null && quickFilter !== "all" ? (
+            <PwaQuickFilterList
+              filter={quickFilter}
+              entries={quickFilteredEntries}
+              onSelect={(entry) => {
+                if (entry.focusWait || entry.targetThreadId !== entry.bot.threadId) {
+                  dispatch({
+                    type: "switchTask",
+                    botId: entry.bot.id,
+                    threadId: entry.targetThreadId,
+                    ...(entry.focusWait ? { focusWait: true as const } : {}),
+                  });
+                } else {
+                  openBot(dispatch, entry.bot, showThreads);
+                }
+                if (phone) onClose();
+              }}
+              onReset={() => setQuickFilter("all")}
+            />
+          ) : (<>
           {!q && <NeedsYouButton compact={rail} />}{!q && onTeamSide && <SidebarPeople compact={rail} onOpened={phone ? onClose : undefined} />}{!phoneTopEveryone && (everyoneGroup ? groupRow(everyoneGroup) : everyoneStandIn && <TeamHubDefaultRow bots={state.bots} sections={state.sections} draw={groupRow} onOpened={phone ? onClose : undefined} />)}
           {unsectionedChief && (phone ? (
             <PhoneHero bot={unsectionedChief} selected={botRow(unsectionedChief).selected} deleting={Boolean(state.deletingBots[unsectionedChief.id])} onOpen={() => openBotRow(dispatch, unsectionedChief, showThreads, botRow(unsectionedChief).selected)} onMenu={setMenu} />
@@ -1188,6 +1228,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
               row={botRow}
             />
           )}
+          </>)}
         </div>
       </GlassScroller>
       <p className="sr-only" aria-live="polite" aria-atomic="true">

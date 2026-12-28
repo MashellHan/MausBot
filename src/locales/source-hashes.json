@@ -127477,7 +127477,22 @@
       "pwa.tablet.diffPane": "bbd4b6a86bc65b6ac8e79e97afc61499158edb40f7bb404c70637b46d80a7ad2",
       "pwa.tablet.hideSidebar": "fced20c333d45cc1b913feb788e16a8e8b97ee6e49831bd728ded2e9d31a8515",
       "pwa.tablet.previewPane": "324b134f57c70c729ae3dc4d298bb451656717d70523e942c1ce667b8024ea07",
-      "pwa.tablet.showSidebar": "b22bd94883d2071607d70a859eb14f752620390e14c728a252e4f30f42961539"
+      "pwa.tablet.showSidebar": "b22bd94883d2071607d70a859eb14f752620390e14c728a252e4f30f42961539",
+      "pwa.approval.viewCard": "9131f60503f8e8f7483becbfeb47ccbb84d102f5ea9e506a4e1c109e1336a9aa",
+      "pwa.filter.all": "a52ace420f2175d08b1577a1bea5445e36801229c074ef9ed6c55a73401fd9c2",
+      "pwa.filter.aria": "68019b0bb00c0216b64eb0c523799e9f8de1ecd6fb8ea79d3f8240fcdef6d5f7",
+      "pwa.filter.emptyNeedsYou": "cfc9474736ace8cae578a6b813dc121f2443c64f13a22baf73bd8839c9ec0c35",
+      "pwa.filter.emptyRunning": "973dfe65046efc0b7f3bdcac22c294d2fda08900704f8938f9faaab84d72a3c3",
+      "pwa.filter.needsYou": "74b6abdf59690fdffec2059089487cd63658249da5301cbf065e9977518fbd8f",
+      "pwa.filter.reasonApproval": "9928dd82f38fb09386ed14b4251ee6ee10e4d7c45a366d3a98ef2a34fc6453a2",
+      "pwa.filter.reasonCredential": "187ba228378701b8a74d3a0ed68409f35e59980ca41a907bd9120f7bce2cf520",
+      "pwa.filter.reasonFailed": "031a8f0f659df890dfd53c92e45295b0f14c997185bae46e168831e403b273f7",
+      "pwa.filter.reasonQuestion": "7df8bac7e15368cb5a06faab2ff20679964a89fab2102671870597210f05ef1e",
+      "pwa.filter.reasonSignIn": "31e23ff08451a6c99a1666a6092a911f163cc8f7dcf780df3df5b8c07640aa6c",
+      "pwa.filter.reasonUnread": "1b9f384c1436f607447ff66db22dcfe569141506b7499589a9b4857580075b26",
+      "pwa.filter.reasonWaiting": "57dccc5db9b096172f80ed94d7ba1886dbd8ad7c582831c78f0a3e4ab095ceec",
+      "pwa.filter.running": "f4ccae29e1bb0c20a124570a1b43f4347ea94bba9f84ffdfddd9c7445b126128",
+      "pwa.filter.showAll": "2150d8df37e489573fb8f0f19ef89d2eda2ba4b49b3beb36333e5096a99a6dc0"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -140352,7 +140367,22 @@
       "pwa.tablet.diffPane": "bbd4b6a86bc65b6ac8e79e97afc61499158edb40f7bb404c70637b46d80a7ad2",
       "pwa.tablet.hideSidebar": "fced20c333d45cc1b913feb788e16a8e8b97ee6e49831bd728ded2e9d31a8515",
       "pwa.tablet.previewPane": "324b134f57c70c729ae3dc4d298bb451656717d70523e942c1ce667b8024ea07",
-      "pwa.tablet.showSidebar": "b22bd94883d2071607d70a859eb14f752620390e14c728a252e4f30f42961539"
+      "pwa.tablet.showSidebar": "b22bd94883d2071607d70a859eb14f752620390e14c728a252e4f30f42961539",
+      "pwa.approval.viewCard": "9131f60503f8e8f7483becbfeb47ccbb84d102f5ea9e506a4e1c109e1336a9aa",
+      "pwa.filter.all": "a52ace420f2175d08b1577a1bea5445e36801229c074ef9ed6c55a73401fd9c2",
+      "pwa.filter.aria": "68019b0bb00c0216b64eb0c523799e9f8de1ecd6fb8ea79d3f8240fcdef6d5f7",
+      "pwa.filter.emptyNeedsYou": "cfc9474736ace8cae578a6b813dc121f2443c64f13a22baf73bd8839c9ec0c35",
+      "pwa.filter.emptyRunning": "973dfe65046efc0b7f3bdcac22c294d2fda08900704f8938f9faaab84d72a3c3",
+      "pwa.filter.needsYou": "74b6abdf59690fdffec2059089487cd63658249da5301cbf065e9977518fbd8f",
+      "pwa.filter.reasonApproval": "9928dd82f38fb09386ed14b4251ee6ee10e4d7c45a366d3a98ef2a34fc6453a2",
+      "pwa.filter.reasonCredential": "187ba228378701b8a74d3a0ed68409f35e59980ca41a907bd9120f7bce2cf520",
+      "pwa.filter.reasonFailed": "031a8f0f659df890dfd53c92e45295b0f14c997185bae46e168831e403b273f7",
+      "pwa.filter.reasonQuestion": "7df8bac7e15368cb5a06faab2ff20679964a89fab2102671870597210f05ef1e",
+      "pwa.filter.reasonSignIn": "31e23ff08451a6c99a1666a6092a911f163cc8f7dcf780df3df5b8c07640aa6c",
+      "pwa.filter.reasonUnread": "1b9f384c1436f607447ff66db22dcfe569141506b7499589a9b4857580075b26",
+      "pwa.filter.reasonWaiting": "57dccc5db9b096172f80ed94d7ba1886dbd8ad7c582831c78f0a3e4ab095ceec",
+      "pwa.filter.running": "f4ccae29e1bb0c20a124570a1b43f4347ea94bba9f84ffdfddd9c7445b126128",
+      "pwa.filter.showAll": "2150d8df37e489573fb8f0f19ef89d2eda2ba4b49b3beb36333e5096a99a6dc0"
     }
   }
 }
