@@ -279,7 +279,7 @@ jobs:
           # The server's own self-check, a few seconds after start: it passes here (a check that only warns never refuses
           # bots), so a required box keeps taking bots' commands.
           selfcheck() { # container: waits for the server's own self-check line
-            for i in $(seq 1 60); do
+            for _ in $(seq 1 60); do
               if docker logs "$1" 2>&1 | grep -E "bot box: (self-check [0-9]+/[0-9]+|self-check could not run|self-check failed to run)"; then return 0; fi
               sleep 2
             done
