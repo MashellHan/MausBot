@@ -146,7 +146,7 @@
     "lucide-react": "^0.539.0",
     "mailparser": "3.14.1",
     "mdast-util-from-markdown": "^2.0.3",
-    "mermaid": "^12.1.0",
+    "mermaid": "^13.0.0",
     "nodemailer": "10.3.1",
     "ogg-opus-decoder": "1.7.5",
     "openhongguo": "0.3.0",
