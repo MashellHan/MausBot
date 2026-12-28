@@ -3,6 +3,7 @@ import { createElement, type Dispatch } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { setActivePwaAuth } from "@/lib/pwa-transport";
 import { initialState, StoreProvider, useStore, type Action, type AppState, type Bot, type Message } from "./store";
 import { openBotRow } from "./thread-navigation";
 
@@ -40,6 +41,7 @@ beforeEach(() => {
   flushSync(() => root.render(createElement(StoreProvider, null, createElement(Probe))));
 });
 afterEach(() => {
+  setActivePwaAuth(null);
   flushSync(() => root.unmount());
   host.remove();
   Object.assign(initialState, original);
@@ -49,6 +51,38 @@ afterEach(() => {
 it("asks for the newest 80 messages when switching to a bot's chat", async () => {
   flushSync(() => dispatch({ type: "switchTask", botId: "B", threadId: "B-other" }));
   await vi.waitFor(() => expect(requests).toHaveBeenCalledWith("/api/bots/B/tasks/B-other?messages=80", expect.objectContaining({ method: "POST" })));
+});
+
+it("appends compact=1 when switching threads and during error-recovery fallback in remote PWA mode", async () => {
+  setActivePwaAuth({
+    relayUrl: "https://relay.mxhan.com",
+    environmentId: "env-1",
+    sessionId: "ses-1",
+    token: "tok",
+    ownerKey: "https://relay.mxhan.com::env-1::ses-1",
+    pairedAt: 1,
+  });
+  requests.mockImplementation((path) => {
+    if (String(path).endsWith("/api/bots/B/tasks/B-other")) {
+      return Promise.resolve(new Response(JSON.stringify({ error: "Save failed" }), { status: 500, headers: { "content-type": "application/json" } }));
+    }
+    if (String(path).includes("/api/bots?messages=0&compact=1")) {
+      return Promise.resolve(Response.json({ bots: [profile] }));
+    }
+    return new Promise(() => {});
+  });
+  flushSync(() => dispatch({ type: "switchTask", botId: "B", threadId: "B-other" }));
+  await vi.waitFor(() => expect(requests).toHaveBeenCalledWith(
+    "https://relay.mxhan.com/api/bots/B/tasks/B-other?messages=80&compact=1",
+    expect.objectContaining({ method: "POST" }),
+  ));
+  flushSync(() => dispatch({ type: "renameTask", botId: "B", threadId: "B-other", title: "Renamed" }));
+  await vi.waitFor(() => expect(requests).toHaveBeenCalledWith(
+    "https://relay.mxhan.com/api/bots?messages=0&compact=1",
+    expect.anything(),
+  ));
+  // Reset remote PWA auth before unmount so StoreProvider cleanup doesn't schedule IDB writes.
+  setActivePwaAuth(null);
 });
 
 it("still asks for the whole chat when a jump needs it", async () => {

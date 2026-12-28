@@ -17,6 +17,9 @@ const mocks = vi.hoisted(() => ({
     json: async () => ({ capabilities: { cloudTeam: true }, label: "Acme Team" }),
   })),
   preloadPwaBootCache: vi.fn(async () => null as unknown),
+  clearPwaSnapshotCachePreservingAuth: vi.fn(async () => {}),
+  beginPwaBootSentinel: vi.fn(() => ({ bootId: "b-test", previousDirty: false, dirtyCount: 0, safeMode: false })),
+  markPwaBootHealthy: vi.fn(),
   bootstrapBrand: vi.fn(async () => {}),
   productName: vi.fn(() => "MausBot"),
   loadPageLanguage: vi.fn(async () => "en"),
@@ -143,7 +146,17 @@ vi.mock("./lib/new-look", () => ({
 
 vi.mock("./lib/pwa-cache", () => ({
   preloadPwaBootCache: mocks.preloadPwaBootCache,
+  clearPwaSnapshotCachePreservingAuth: mocks.clearPwaSnapshotCachePreservingAuth,
 }));
+
+vi.mock("./lib/pwa-reload-guard", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./lib/pwa-reload-guard")>();
+  return {
+    ...actual,
+    beginPwaBootSentinel: mocks.beginPwaBootSentinel,
+    markPwaBootHealthy: mocks.markPwaBootHealthy,
+  };
+});
 
 vi.mock("./lib/pwa-perf", () => ({
   bootstrapPwaPerf: mocks.bootstrapPwaPerf,
@@ -247,6 +260,9 @@ beforeEach(() => {
     json: async () => ({ capabilities: { cloudTeam: true }, label: "Acme Team" }),
   });
   mocks.preloadPwaBootCache.mockReset().mockResolvedValue(null);
+  mocks.clearPwaSnapshotCachePreservingAuth.mockReset().mockResolvedValue(undefined);
+  mocks.beginPwaBootSentinel.mockReset().mockReturnValue({ bootId: "b-test", previousDirty: false, dirtyCount: 0, safeMode: false });
+  mocks.markPwaBootHealthy.mockReset();
   mocks.bootstrapBrand.mockReset().mockResolvedValue(undefined);
   mocks.productName.mockReset().mockReturnValue("MausBot");
   mocks.loadPageLanguage.mockReset().mockResolvedValue("en");
@@ -541,5 +557,33 @@ describe("src/main.tsx bootstrap and routing", () => {
     expect(alert?.textContent).toContain("Fatal boot crash");
     expect(alert?.querySelector("button")?.textContent).toBe("Reload");
     expect(mocks.registerPwaServiceWorker).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips preloadPwaBootCache and clears only snapshot cache (preserving auth) when Crash-Loop Safe Mode is active", async () => {
+    mocks.beginPwaBootSentinel.mockReturnValueOnce({
+      bootId: "b-safe",
+      previousDirty: true,
+      dirtyCount: 2,
+      safeMode: true,
+    });
+    mocks.bootstrapPwaConfig.mockResolvedValue({
+      status: "existing",
+      auth: {
+        relayUrl: "https://relay.mxhan.com",
+        environmentId: "env-1",
+        sessionId: "ses-1",
+        token: "tok",
+        ownerKey: "https://relay.mxhan.com::env-1::ses-1",
+        pairedAt: 1,
+      },
+    });
+    mocks.readSessionState.mockResolvedValue({ kind: "loopback" });
+
+    await bootMain();
+
+    expect(mocks.preloadPwaBootCache).not.toHaveBeenCalled();
+    expect(mocks.clearPwaSnapshotCachePreservingAuth).toHaveBeenCalledWith("https://relay.mxhan.com::env-1::ses-1");
+    expect(mocks.markPwaBootHealthy).toHaveBeenCalledTimes(1);
+    expect(unwrapRenderedChild(mocks.renderCalls[0]!.node).type).toBe(AppStub);
   });
 });

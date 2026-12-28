@@ -37,9 +37,9 @@ describe("stale-module-recovery", () => {
     })).toBe(false);
     expect(reload).toHaveBeenCalledTimes(1);
 
-    // After cooldown expires: allow recovery again
+    // After 90s cooldown expires: allow recovery again
     expect(attemptStaleModuleAutoReload(new TypeError("Importing a module script failed."), {
-      now: 165_000,
+      now: 195_000,
       storage,
       reload,
       clearCaches,

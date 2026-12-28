@@ -62,9 +62,11 @@
   if (meta) meta.setAttribute("content", bg);
 
   // Pre-React recovery guard: heals stale cached HTML -> 404 /assets/* deadlocks before main.tsx runs.
-  var RELOAD_KEY = "omb-stale-module-reload-at", COOLDOWN_MS = 60000, WATCHDOG_MS = 12000;
+  var RELOAD_KEY = "omb-stale-module-reload-at", RELOAD_GUARD_KEY = "omb.pwa.reload.guard.v1", BOOT_SENTINEL_KEY = "omb.pwa.boot.sentinel.v1";
+  var COOLDOWN_MS = 90000, CRASH_LOOP_WINDOW_MS = 120000, CRASH_LOOP_THRESHOLD = 2, WATCHDOG_MS = 12000;
   var reloadScheduled = false, disarmed = false, watchdogTimer = null;
   var pendingRecoveryMessage = null, domReadyBound = false;
+  var bootPreviousDirty = false, bootSafeMode = false;
   var isMounted = function () { try { return Boolean(window.__ombBootMounted); } catch { return false; } };
 
   function clearShellCaches() {
@@ -78,6 +80,50 @@
     } catch { return Promise.resolve(); }
   }
 
+  function clearLocalPwaCachePreservingAuth() {
+    try {
+      var ls = window.localStorage;
+      if (ls && typeof ls.length === "number" && typeof ls.key === "function" && typeof ls.removeItem === "function") {
+        var toRemove = [];
+        for (var k = 0; k < ls.length; k += 1) {
+          var name = ls.key(k);
+          if (typeof name === "string" && name.indexOf("omb.pwa.lastPlace.v1:") === 0) toRemove.push(name);
+        }
+        for (var r = 0; r < toRemove.length; r += 1) ls.removeItem(toRemove[r]);
+      }
+    } catch {}
+    var idbPromise = Promise.resolve();
+    try {
+      var factory = typeof indexedDB !== "undefined" ? indexedDB : window.indexedDB;
+      if (factory && typeof factory.open === "function") {
+        idbPromise = new Promise(function (resolve) {
+          try {
+            var req = factory.open("omb-pwa-v1");
+            req.onerror = function () { resolve(); };
+            req.onblocked = function () { resolve(); };
+            req.onsuccess = function () {
+              var db = req.result;
+              try {
+                var names = [];
+                if (db.objectStoreNames && typeof db.objectStoreNames.contains === "function") {
+                  if (db.objectStoreNames.contains("snapshot")) names.push("snapshot");
+                  if (db.objectStoreNames.contains("prefs")) names.push("prefs");
+                }
+                if (!names.length) { db.close(); resolve(); return; }
+                var tx = db.transaction(names, "readwrite");
+                for (var idx = 0; idx < names.length; idx += 1) tx.objectStore(names[idx]).clear();
+                tx.oncomplete = function () { db.close(); resolve(); };
+                tx.onerror = function () { db.close(); resolve(); };
+                tx.onabort = function () { db.close(); resolve(); };
+              } catch { try { db.close(); } catch {} resolve(); }
+            };
+          } catch { resolve(); }
+        });
+      }
+    } catch {}
+    return Promise.all([clearShellCaches(), idbPromise]).then(function () {}, function () {});
+  }
+
   function listStorages() {
     var list = [];
     try { if (window.localStorage) list.push(window.localStorage); } catch {}
@@ -85,19 +131,84 @@
     return list;
   }
 
+  function recordBootSentinel() {
+    var now = Date.now();
+    var storages = listStorages();
+    var primary = storages.length > 0 ? storages[0] : null;
+    var prev = null;
+    if (primary && typeof primary.getItem === "function") {
+      try {
+        var raw = primary.getItem(BOOT_SENTINEL_KEY);
+        if (raw) prev = JSON.parse(raw);
+      } catch {}
+    }
+    var prevStartedAt = prev && typeof prev.startedAt === "number" ? prev.startedAt : 0;
+    var prevDirty = Boolean(
+      prev &&
+      prevStartedAt > 0 &&
+      now >= prevStartedAt &&
+      now - prevStartedAt <= CRASH_LOOP_WINDOW_MS &&
+      typeof prev.mountedAt !== "number" &&
+      typeof prev.cleanExitAt !== "number"
+    );
+    var prevDirtyCount = prev && typeof prev.dirtyCount === "number" && prev.dirtyCount >= 0 ? Math.floor(prev.dirtyCount) : 0;
+    var prevDirtySince = prev && typeof prev.dirtySince === "number" ? prev.dirtySince : 0;
+    var withinWindow = prevDirtySince > 0 && now >= prevDirtySince && now - prevDirtySince <= CRASH_LOOP_WINDOW_MS;
+    var dirtyCount = prevDirty ? (withinWindow ? prevDirtyCount : 0) + 1 : (withinWindow ? prevDirtyCount : 0);
+    var dirtySince = dirtyCount > 0 ? (withinWindow ? prevDirtySince : (prevStartedAt || now)) : undefined;
+    bootSafeMode = dirtyCount >= CRASH_LOOP_THRESHOLD;
+    bootPreviousDirty = prevDirty || dirtyCount >= 1;
+    var bootId = "b_" + now + "_" + Math.random().toString(36).slice(2, 8);
+    var next = { bootId: bootId, startedAt: now, dirtyCount: dirtyCount };
+    if (dirtySince !== undefined) next.dirtySince = dirtySince;
+    if (bootSafeMode) {
+      next.safeMode = true;
+      next.safeModeEnteredAt = now;
+      next.reason = "safe_mode_entered";
+    }
+    if (primary && typeof primary.setItem === "function") {
+      try { primary.setItem(BOOT_SENTINEL_KEY, JSON.stringify(next)); } catch {}
+    }
+    try {
+      window.__ombBootId = bootId;
+      window.__ombBootSafeMode = bootSafeMode;
+      window.__ombBootPreviousDirty = bootPreviousDirty;
+      window.__ombBootDirtyCount = dirtyCount;
+    } catch {}
+  }
+
+  recordBootSentinel();
+
+  function readGuardTs(raw) {
+    if (!raw) return 0;
+    if (raw.charAt(0) === "{") {
+      try {
+        var parsed = JSON.parse(raw);
+        return parsed && typeof parsed.lastReloadAt === "number" ? parsed.lastReloadAt : 0;
+      } catch { return 0; }
+    }
+    var n = Number(raw);
+    return isFinite(n) ? n : 0;
+  }
+
   function claimReloadCooldown(now) {
+    if (bootSafeMode || bootPreviousDirty) return false;
     var storages = listStorages();
     for (var i = 0; i < storages.length; i += 1) {
       try {
         if (typeof storages[i].getItem === "function") {
-          var last = Number(storages[i].getItem(RELOAD_KEY) || 0);
-          if (last > 0 && last < Infinity && now - last < COOLDOWN_MS) return false;
+          var lastLegacy = Number(storages[i].getItem(RELOAD_KEY) || 0);
+          if (lastLegacy > 0 && lastLegacy < Infinity && now - lastLegacy >= 0 && now - lastLegacy < COOLDOWN_MS) return false;
+          var lastGuard = readGuardTs(storages[i].getItem(RELOAD_GUARD_KEY));
+          if (lastGuard > 0 && lastGuard < Infinity && now - lastGuard >= 0 && now - lastGuard < COOLDOWN_MS) return false;
         }
       } catch {}
     }
+    var encoded = JSON.stringify({ lastReloadAt: now, source: "boot-theme" });
     for (var j = 0; j < storages.length; j += 1) {
       try {
         if (typeof storages[j].getItem === "function" && typeof storages[j].setItem === "function") {
+          storages[j].setItem(RELOAD_GUARD_KEY, encoded);
           storages[j].setItem(RELOAD_KEY, String(now));
           return true;
         }
@@ -109,6 +220,11 @@
   function clearAndReload() {
     var go = function () { try { if (window.location && typeof window.location.reload === "function") window.location.reload(); } catch {} };
     clearShellCaches().then(go, go);
+  }
+
+  function clearCacheAndReload() {
+    var go = function () { try { if (window.location && typeof window.location.reload === "function") window.location.reload(); } catch {} };
+    clearLocalPwaCachePreservingAuth().then(go, go);
   }
 
   function unbindDomReady() {
@@ -149,14 +265,24 @@
       var text = document.createElement("p");
       text.style.cssText = "margin:0 0 12px;";
       text.textContent = message;
+      var actions = document.createElement("div");
+      actions.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;justify-content:center;";
       var btn = document.createElement("button");
       btn.type = "button";
       btn.setAttribute("data-boot-reload", "");
       btn.textContent = "Reload";
       btn.style.cssText = "padding:8px 16px;border-radius:9999px;font-size:13px;font-weight:500;cursor:pointer;color:inherit;background:transparent;border:1px solid currentColor;";
       btn.onclick = function () { btn.disabled = true; clearAndReload(); };
+      var clearBtn = document.createElement("button");
+      clearBtn.type = "button";
+      clearBtn.setAttribute("data-boot-clear-cache", "");
+      clearBtn.textContent = "Clear cache";
+      clearBtn.style.cssText = "padding:8px 16px;border-radius:9999px;font-size:13px;font-weight:500;cursor:pointer;color:inherit;background:transparent;border:1px solid currentColor;opacity:0.85;";
+      clearBtn.onclick = function () { clearBtn.disabled = true; btn.disabled = true; clearCacheAndReload(); };
+      actions.appendChild(btn);
+      actions.appendChild(clearBtn);
       box.appendChild(text);
-      box.appendChild(btn);
+      box.appendChild(actions);
       if (typeof shell.appendChild === "function") shell.appendChild(box);
     } catch {}
   }

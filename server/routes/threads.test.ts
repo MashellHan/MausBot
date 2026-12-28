@@ -58,6 +58,7 @@ interface ServeOptions {
   attachmentInUse?: (name: string) => boolean;
   keptAttachments?: ThreadRouteDeps["keptAttachments"];
   botComputerControlSnapshot?: ThreadRouteDeps["botComputerControlSnapshot"];
+  wireBot?: ThreadRouteDeps["wireBot"];
   auth?: RequestAuth;
 }
 
@@ -103,7 +104,7 @@ async function serve(options: ServeOptions) {
       working: false,
       tasks: group.tasks ?? [],
     } as WireGroup),
-    wireBot: (bot: BotRecord) => ({
+    wireBot: options.wireBot ?? ((bot: BotRecord) => ({
       ...bot,
       tasks: store.tasks(bot.id).map((task) => ({
         threadId: task.threadId,
@@ -118,7 +119,7 @@ async function serve(options: ServeOptions) {
         modelSelection: task.modelSelection ?? bot.modelSelection,
         followsBotModel: task.modelSelection === undefined,
       })),
-    } as unknown as WireBot),
+    } as unknown as WireBot)),
     botComputerControlSnapshot: options.botComputerControlSnapshot ?? (() => ({ held: false, helpReason: null, heldSinceMs: null })),
     messageFileRootsForThread: () => [],
     viewerFor: () => SEES_EVERYTHING,
@@ -220,6 +221,72 @@ describe("createThreadRoutes", () => {
     expect(listed.tasks.some((task) => task.threadId === routine.threadId)).toBe(false);
     // Help details from a hidden thread are stripped while held remains visible.
     expect(body.computerControl[bot.id]).toEqual({ held: true, helpReason: null });
+  });
+
+  it("compacts GET /api/bots/:id?compact=1 with 1,500+ historical routine tasks while keeping active, unread, pinned, current, and main tasks", async () => {
+    const store = new Store(() => sonnet);
+    const bot = store.createBot({ name: "Secretary" }, { seedMessages: false });
+    const mainThreadId = bot.threadId;
+    const pinned = store.createTask(bot.id, "Pinned thread", false)!;
+    store.patchTask(bot.id, pinned.threadId, { pinned: true });
+    const unread = store.createTask(bot.id, "Unread thread", false)!;
+    store.patchTask(bot.id, unread.threadId, { unread: true });
+    const active = store.createTask(bot.id, "Active routine", false)!;
+    store.patchTask(bot.id, active.threadId, { routineRunId: "run-active" });
+    store.setTaskActivity(bot.id, active.threadId, "working");
+    const extraRoutines = Array.from({ length: 1_520 }, (_, i) => ({
+      threadId: `routine-bulk-${i}`,
+      title: `Routine ${i}`,
+      createdAt: 1_000 + i,
+      updatedAt: 1_000 + i,
+      routineRunId: `run-${i}`,
+      modelSelection: bot.modelSelection,
+      followsBotModel: true,
+    }));
+
+    const baseServe = await serve({
+      store,
+      wireBot: (record: BotRecord) => ({
+        ...record,
+        tasks: [
+          ...store.tasks(record.id).map((task) => ({
+            threadId: task.threadId,
+            title: task.title,
+            createdAt: task.createdAt,
+            updatedAt: task.updatedAt,
+            pinned: task.pinned,
+            unread: task.unread,
+            busy: task.busy,
+            activity: task.activity,
+            routineRunId: task.routineRunId,
+            modelSelection: task.modelSelection ?? record.modelSelection,
+            followsBotModel: task.modelSelection === undefined,
+          })),
+          ...extraRoutines,
+        ],
+      } as unknown as WireBot),
+    });
+    const { base } = baseServe;
+    const fullRes = await fetch(`${base}/api/bots/${bot.id}?messages=0`);
+    expect(fullRes.status).toBe(200);
+    const fullBody = await fullRes.json() as { bot: { tasks: Array<{ threadId: string }> } };
+    expect(fullBody.bot.tasks.length).toBeGreaterThan(1_500);
+
+    const compactRes = await fetch(`${base}/api/bots/${bot.id}?messages=0&compact=1`);
+    expect(compactRes.status).toBe(200);
+    const compactBody = await compactRes.json() as { bot: { tasks: Array<{ threadId: string }> } };
+    expect(compactBody.bot.tasks.length).toBeLessThanOrEqual(24);
+    const kept = new Set(compactBody.bot.tasks.map((task) => task.threadId));
+    expect(kept.has(mainThreadId)).toBe(true);
+    expect(kept.has(pinned.threadId)).toBe(true);
+    expect(kept.has(unread.threadId)).toBe(true);
+    expect(kept.has(active.threadId)).toBe(true);
+
+    const compactListRes = await fetch(`${base}/api/bots?messages=0&compact=1`);
+    expect(compactListRes.status).toBe(200);
+    const compactList = await compactListRes.json() as { bots: Array<{ id: string; tasks: Array<{ threadId: string }> }> };
+    const listed = compactList.bots.find((candidate) => candidate.id === bot.id)!;
+    expect(listed.tasks.length).toBeLessThanOrEqual(24);
   });
 
   it("paginates goal runs via GET /api/threads/:threadId/goals and validates limit/before/visibility", async () => {

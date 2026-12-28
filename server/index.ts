@@ -623,6 +623,7 @@ import { createDesktopControlTestingRoutes } from "./routes/desktop-control-test
 import { createCalendarCallRoutes } from "./routes/calendar-calls.ts";
 import { createRoutineRoutes } from "./routes/routines.ts";
 import { createTeamMapEventsRoutes } from "./routes/team-map-events.ts";
+import { compactBotStreamPayload } from "./routes/compact-bot-tasks.ts";
 import { createBotCreateRoutes } from "./routes/bots-create.ts"; import { privateUntilShared } from "./new-bot-sharing.ts"; import { createShareNotice } from "./host/share-notice.ts"; import { memberDeleteRefusal } from "./host/member-bots.ts";
 import { createTeamOwnerRoutes } from "./routes/team-owners.ts";
 import { createBotSettingsRoutes } from "./routes/bot-settings.ts";
@@ -4614,7 +4615,7 @@ interface SseClient extends EventWriter {
   pwa: boolean;
   /** On a Team Cloud, who the stream is for: its config frames carry that person's own profile. */
   person?: SessionRecord;
-  screens: boolean; /** Takes bot frames that carry only the changed thread (`?frames=thread`). */ threadFrames: boolean;
+  screens: boolean; /** Takes bot frames that carry only the changed thread (`?frames=thread`). */ threadFrames: boolean; /** Trims whole-bot SSE frames' inactive historical tasks (`?compact=1`). */ compact?: boolean;
   appWindow: boolean; /** The phone behind this stream, as routes/phones.ts keys it: while it is open and not `away`, that phone gets no push. */ pushKey?: string; /** Its phone said it is off screen, not reading this stream. */ away: boolean; /** Focus tracking key for active-thread push suppression (paired phone/PWA, desktop loopback, or signed-in browser session). */ focusKey?: string;
   /** Revoking or expiring this session must end the stream, not just future requests. */
   sessionId?: string;
@@ -4739,11 +4740,12 @@ function streamJson(client: SseClient, event: ReplayFrame, ownGroups?: OwnGroupF
     ? configForAccess(payload as ReturnType<typeof configStatus>, client.admin, client.person)
     : memberPayload(client, payload, ownGroups);
   if (!selected) return null;
-  if (selected === payload) return base;
-  const cached = projected?.get(selected);
+  const shaped = client.compact ? compactBotStreamPayload(selected) : selected;
+  if (shaped === payload) return base;
+  const cached = projected?.get(shaped);
   if (cached !== undefined) return cached;
-  const json = numberedJson(selected, seq);
-  projected?.set(selected, json);
+  const json = numberedJson(shaped, seq);
+  projected?.set(shaped, json);
   return json;
 }
 
@@ -12195,9 +12197,9 @@ ROUTES.push(createTeamMapEventsRoutes({
   store, viewerFor, visibleTo, lastRowAt,
   liveEdges: () => coordinator.liveEdges(),
   phoneKey, focusKeyForAuth, openEventFeed,
-  buildClient: ({ writer, auth, viewer, pushKey, focusKey, sessionId, screens, threadFrames, appWindow }) => ({
+  buildClient: ({ writer, auth, viewer, pushKey, focusKey, sessionId, screens, threadFrames, compact, appWindow }) => ({
     ...writer, ...streamView(auth, viewer), ...(pushKey ? { pushKey } : {}), ...(focusKey ? { focusKey } : {}), away: false,
-    sessionId, screens, threadFrames, appWindow,
+    sessionId, screens, threadFrames, compact, appWindow,
   }),
   streamId: STREAM_ID,
   lastSeq: () => lastSeq,
