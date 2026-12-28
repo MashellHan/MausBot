@@ -150,6 +150,7 @@ export function createOutboxManager(initialDeps: OutboxRuntimeDeps = {}) {
   const openDb = () => openPwaDb(deps.idbFactory);
   const {
     claimIdbLease,
+    renewIdbLease,
     releaseIdbLease,
     withThreadLease,
     mutateWithFencedLease,
@@ -904,6 +905,7 @@ export function createOutboxManager(initialDeps: OutboxRuntimeDeps = {}) {
     overlayOnState,
     mutateWithFencedLease,
     claimIdbLease,
+    renewIdbLease,
     releaseIdbLease,
     resetForTests,
   };
