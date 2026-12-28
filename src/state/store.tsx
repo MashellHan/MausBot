@@ -2020,7 +2020,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     );
     const showSavedState = (owner: SavedOwner) => (error: unknown) => {
       showError(error);
-      void api<SavedSnapshot>("/api/bots?messages=0").then((snapshot) => {
+      void api<SavedSnapshot>(isRemotePwaMode() ? "/api/bots?messages=0&compact=1" : "/api/bots?messages=0").then((snapshot) => {
         const saved = savedStateAction(owner, snapshot);
         if (saved?.type === "botPatched") rawDispatch({ ...saved, bot: withTaskWrites({ ...saved.bot, ...botPatchQueue.overlayFor(saved.bot.id) }) });
         else if (saved) rawDispatch(saved);
@@ -2696,7 +2696,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             : Promise.resolve();
           void ready.then(() => api<{ bot: Bot }>(action.type === "newTask"
             ? `/api/bots/${action.botId}/tasks`
-            : `/api/bots/${action.botId}/tasks/${action.threadId}${action.whole ? "" : `?messages=${SWITCH_MESSAGE_COUNT}`}`, { method: "POST", body: JSON.stringify(action.type === "newTask" ? { projectId: action.projectId, cwd: action.cwd } : {}) }))
+            : `/api/bots/${action.botId}/tasks/${action.threadId}${action.whole ? (isRemotePwaMode() ? "?compact=1" : "") : `?messages=${SWITCH_MESSAGE_COUNT}${isRemotePwaMode() ? "&compact=1" : ""}`}`, { method: "POST", body: JSON.stringify(action.type === "newTask" ? { projectId: action.projectId, cwd: action.cwd } : {}) }))
             .then((r) => {
               if (action.type === "newTask") { settle(null); action.onCreated?.(); }
               if (navigation.get(action.botId) !== revision) return;

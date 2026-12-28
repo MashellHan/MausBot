@@ -6,9 +6,11 @@ import {
   jitteredAutoRetryDelayMs,
   makeOutboxLeaseKey,
   makeOutboxLockName,
+  OUTBOX_ATTACHMENT_UPLOAD_CONCURRENCY,
   OUTBOX_ATTACHMENT_UPLOAD_TIMEOUT_MS,
   OUTBOX_AUTO_RETRY_DELAYS_MS,
   OUTBOX_LEASE_CHANNEL,
+  OUTBOX_LEASE_RENEW_INTERVAL_MS,
   OUTBOX_LEASE_TTL_MS,
   OUTBOX_MAX_AUTO_ATTEMPTS,
   OUTBOX_TEXT_POST_TIMEOUT_MS,
@@ -56,9 +58,11 @@ describe("pwa-outbox-types", () => {
 
   describe("constants, keys, and StaleOutboxLeaseError", () => {
     it("exports coherent timeout, retry, lease, and key helpers", () => {
-      expect(OUTBOX_TEXT_POST_TIMEOUT_MS).toBe(5_000);
-      expect(OUTBOX_ATTACHMENT_UPLOAD_TIMEOUT_MS).toBe(30_000);
-      expect(OUTBOX_LEASE_TTL_MS).toBe(15_000);
+      expect(OUTBOX_TEXT_POST_TIMEOUT_MS).toBe(20_000);
+      expect(OUTBOX_ATTACHMENT_UPLOAD_TIMEOUT_MS).toBe(60_000);
+      expect(OUTBOX_LEASE_TTL_MS).toBe(30_000);
+      expect(OUTBOX_LEASE_RENEW_INTERVAL_MS).toBe(10_000);
+      expect(OUTBOX_ATTACHMENT_UPLOAD_CONCURRENCY).toBe(2);
       expect(OUTBOX_AUTO_RETRY_DELAYS_MS).toEqual([1_000, 3_000, 8_000]);
       expect(OUTBOX_MAX_AUTO_ATTEMPTS).toBe(3);
       expect(OUTBOX_LEASE_CHANNEL).toBe("omb-outbox-lease");
@@ -89,8 +93,8 @@ describe("pwa-outbox-types", () => {
       });
     });
 
-    it("classifies 429 and 5xx ApiError as retryable with retryAfterMs", () => {
-      for (const status of [429, 500, 502, 503, 504]) {
+    it("classifies 408, 425, 429, and 5xx ApiError as retryable with retryAfterMs", () => {
+      for (const status of [408, 425, 429, 500, 502, 503, 504]) {
         const err = new ApiError("Busy", status, { code: "overloaded" }, 2_500);
         expect(classifyOutboxError(err)).toEqual({
           kind: "retryable",

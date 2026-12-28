@@ -96,7 +96,7 @@ export const VITEST_SUBSETS = {
       "server/cloud-send-routine-merge.e2e.test.ts",
       "server/cloud-send-store.e2e.test.ts",
       "server/cloud-send.e2e.test.ts",
-      "server/cloud-sync.e2e.test.ts",
+      "server/cloud-sync",
       "server/cloud-team-asker-owns.e2e.test.ts",
       "server/cloud-team-away.e2e.test.ts",
       "server/cloud-team-bitwarden.e2e.test.ts",
@@ -237,6 +237,7 @@ export const SRC_OUTSIDE_RENDERER = [
   "src/lib/peer-message.ts",
   "src/lib/random-uuid.ts",
   "src/lib/receipts.ts",
+  "src/lib/upload-retry.ts",
 ];
 
 export const DOCS = /^(?:[^/]+\.md|docs\/(?!announcements\/|examples\/).+\.md|\.agents\/team\/(?:playbook|roles\/[^/]+)\.md|\.github\/(?:FUNDING\.yml|(?:CODE_OF_CONDUCT|CONTRIBUTING|SECURITY)\.md))$/;

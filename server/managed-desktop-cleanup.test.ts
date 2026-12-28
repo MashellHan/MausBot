@@ -50,7 +50,7 @@ function fixture(kind: "direct" | "group", threadIds = ["first"]) {
   // An open "may I use your computer?" question, by thread, for the generation that asked it.
   const yourComputerAsks = new Map<string, string>();
   const started = new Map<string, ReturnType<typeof deferred>>(), interrupted = new Map<string, ReturnType<typeof deferred>>();
-  const interruptCalls: string[] = [], cancelled: string[] = [], revoked: string[] = [], messages: string[] = [], settled: string[] = [], detached: string[] = [];
+  const interruptCalls: string[] = [], cancelled: string[] = [], revoked: string[] = [], messages: string[] = [], settled: string[] = [], detached: string[] = [], releasedBrowsers: string[] = [];
   const roomStops: Array<{ threadId: string; status: string; detail: string; byHarness?: boolean }> = [];
   const causes: Array<{ threadId: string; cause: string; interrupted: boolean }> = [];
   // What Stop does and a computer-wait park must not: stop the request, its teammates, the person's message.
@@ -106,7 +106,7 @@ function fixture(kind: "direct" | "group", threadIds = ["first"]) {
     cancelYourComputerAsks: (threadId: string, generation?: string) => {
       if (generation === undefined || yourComputerAsks.get(threadId) === generation) yourComputerAsks.delete(threadId);
     },
-    turnResources: { release() {} }, cloudComputerPower: { released() {} }, settlingResourceOwners: new Map(), turnComputerResources: new Map(), teamComputerTurns: new Map(),
+    turnResources: { release() {} }, browserRuntime: { releaseThread: (threadId: string) => releasedBrowsers.push(threadId) }, cloudComputerPower: { released() {} }, settlingResourceOwners: new Map(), turnComputerResources: new Map(), teamComputerTurns: new Map(),
     coordinator: { stopAwaitingDirect: (threadId: string) => { stopAwaiting.push(threadId); } },
     stopParkedCards: (threadId: string) => stoppedCards.push(threadId),
     cancelDirectTurnDispatch: (_botId: string, threadId: string) => cancelled.push(threadId),
@@ -127,7 +127,7 @@ function fixture(kind: "direct" | "group", threadIds = ["first"]) {
   return {
     bots, tasks, groups, owners, directBots, speakers, vmLeases, approvals, screens, watched,
     autoVmClaims, yourComputerAsks,
-    interruptCalls, cancelled, revoked, messages, settled, detached, roomStops, causes,
+    interruptCalls, cancelled, revoked, messages, settled, detached, releasedBrowsers, roomStops, causes,
     directRequestOwners, stopAwaiting, patched, toolTurnMessages, turnAllows, liveTurnByThread,
     context,
     stop: () => context.stopCompanyInstances(["company"]) as Promise<void>,
@@ -175,6 +175,7 @@ it("preserves a personal direct turn started while a slower Company sibling is s
   expect(f.tasks.get("first")?.busy).toBe(true);
   expect(f.tasks.get("slow")?.busy).toBe(false);
   expect(f.owners.has("slow")).toBe(false);
+  expect(f.releasedBrowsers).toContain("slow");
   expect(f.settled).toContain("company-first");
   expect(f.detached).toEqual(["company"]);
 });
@@ -183,6 +184,7 @@ it("interruptDirectThread cannot close a replacement generation's approval after
   const f = fixture("direct"), interrupted = f.interrupt("first");
   await f.started("first"); f.replace("first"); f.finish("first"); await interrupted;
   expect(f.turnAllows.allows("first", "company-first", "tool:company:read")).toBe(false);
+  expect(f.releasedBrowsers).toEqual([]);
   expectPersonalResources(f, "first");
 });
 

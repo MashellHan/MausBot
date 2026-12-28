@@ -3297,7 +3297,7 @@
   "settings.search.showHelper": "साइडबार में सहायक दिखाएँ",
   "settings.search.talk": "बोलने का शॉर्टकट",
   "settings.search.turnOnAdvanced": "एडवांस्ड मोड चालू करें",
-  "settings.search.wakeAutomations": "तय ऑटोमेशन के लिए इस कंप्यूटर को जगाए रखें",
+  "settings.search.wakeAutomations": "जब बॉट काम कर रहे हों और तय ऑटोमेशन के लिए इस कंप्यूटर को जगाए रखें",
   "settings.searchAria": "सेटिंग्स में खोजें",
   "settings.section.activity": "गतिविधि",
   "settings.section.appearance": "रूप-रंग",
@@ -5072,5 +5072,10 @@
   "native.update.restartDeferred": "रीस्टार्ट रोक दिया गया है। दोबारा कोशिश करने के लिए ऐप रीस्टार्ट करने से पहले चैट पूरी होने दें।",
   "settings.recovery.help": "यदि कोई प्रदाता शुरू होने से पहले विफल हो जाता है, उपयोग सीमा तक पहुँच जाता है या उसका क्रेडिट समाप्त हो जाता है, तो बॉट बैकअप पर स्विच कर सकता है। अपनी स्वयं की बैकअप सूची वाले बॉट इस डिफ़ॉल्ट के बजाय उसका उपयोग करते हैं। जो कार्य पहले ही चल चुका हो सकता है उसे दोहराया नहीं जाता है।",
   "chat.notice.acpQuietConnectionOpen": "{name} {quiet} से शांत है (अभी भी कनेक्टेड)।",
-  "chat.notice.acpQuietConnectionOpenStop": "{name} {quiet} से शांत है (अभी भी कनेक्टेड; {stop} के बाद रुक सकता है)।"
+  "chat.notice.acpQuietConnectionOpenStop": "{name} {quiet} से शांत है (अभी भी कनेक्टेड; {stop} के बाद रुक सकता है)।",
+  "page.broken.logUploading": "डायग्नोस्टिक लॉग भेजा जा रहा है…",
+  "page.broken.logUploaded": "डायग्नोस्टिक लॉग अपने आप भेज दिया गया।",
+  "page.broken.logUploadFailed": "डायग्नोस्टिक लॉग भेजा नहीं जा सका।",
+  "page.broken.logUploadRetry": "लॉग फिर से भेजें",
+  "page.broken.clearCacheRecover": "लोकल कैश साफ़ करें और रिकवर करें (पेयरिंग बनी रहेगी)"
 }

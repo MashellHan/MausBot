@@ -17,10 +17,11 @@ const failure = (error: unknown) => empty(error instanceof ApiError && (error.st
 const read = <T,>(path: string, signal: AbortSignal, timeoutMs = 10_000) => api<T>(path, { background: true, signal, timeoutMs });
 const statusKey = {
   missing: "computer.agentTeam.config.missing",
+  too_large: "computer.agentTeam.config.tooLarge",
   error: "computer.agentTeam.config.error",
   unverified: "computer.agentTeam.config.unverified",
   unavailable: "computer.agentTeam.config.unavailable",
-} as const;
+} as const satisfies Record<Exclude<LocalAgentConfigurationDocument["status"], "ready">, string>;
 
 function DocumentView({ document, onRetry, member = false }: { document: LocalAgentConfigurationDocument | null; onRetry?: () => void; member?: boolean }) {
   if (!document) return <p role="status" className="text-[13px] text-ink-secondary">{t("computer.agentTeam.config.loading")}</p>;

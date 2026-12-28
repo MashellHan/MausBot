@@ -52,6 +52,7 @@ describe("isBridgeRouteAllowed", () => {
     expect(isBridgeRouteAllowed("GET", "/api/events")).toBe(true);
     expect(isBridgeRouteAllowed("PUT", "/api/push/web/subscription")).toBe(true);
     expect(isBridgeRouteAllowed("DELETE", "/api/push/web/subscription")).toBe(true);
+    expect(isBridgeRouteAllowed("POST", "/api/diagnostics/pwa-client-log")).toBe(true);
     expect(isBridgeRouteAllowed("DELETE", "/api/bots/bot-1")).toBe(true);
     expect(isBridgeRouteAllowed("PATCH", "/api/bots/bot-1/profile")).toBe(true);
     expect(isBridgeRouteAllowed("POST", "/api/bots/bot-1/secret-cards/card-9/resume")).toBe(true);
@@ -73,6 +74,7 @@ describe("isBridgeRouteAllowed", () => {
     expect(isBridgeRouteAllowed("POST", "/api/internal/anything")).toBe(false);
     expect(isBridgeRouteAllowed("POST", "/api/testing/internal-capability")).toBe(false);
     expect(isBridgeRouteAllowed("GET", "/api/health/engines")).toBe(false);
+    expect(isBridgeRouteAllowed("GET", "/api/diagnostics/pwa-client-log")).toBe(false);
     expect(isBridgeRouteAllowed("GET", "/api/bots/bot-1/data/cards/not_numeric/image")).toBe(false);
     expect(isBridgeRouteAllowed("GET", "/api/mini-apps/not-a-uuid/state")).toBe(false);
     expect(isBridgeRouteAllowed("GET", `/api/mini-apps/${miniAppId}/hongguo/media/${"a".repeat(257)}`)).toBe(false);

@@ -14,6 +14,7 @@ on:
       - server/**
       - src/**
       - enterprise/**
+      - scripts/bundle-ascii.mjs
       - scripts/bundle-server.mjs
       - package.json
       - pnpm-lock.yaml
@@ -56,6 +57,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Build image
         run: docker build -t openmausbot:ci .
       - name: Boot the container and prove the server + UI answer
@@ -220,7 +223,7 @@ jobs:
           # As a stock Ubuntu 24.04 server has it; a CI runner may relax it.
           if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1; fi
           healthy() { # container
-            for i in $(seq 1 40); do
+            for _ in $(seq 1 40); do
               if docker exec "$1" curl -sf http://127.0.0.1:8799/api/health | grep -q openmausbot; then return 0; fi
               sleep 2
             done
@@ -276,7 +279,7 @@ jobs:
           # The server's own self-check, a few seconds after start: it passes here (a check that only warns never refuses
           # bots), so a required box keeps taking bots' commands.
           selfcheck() { # container: waits for the server's own self-check line
-            for i in $(seq 1 60); do
+            for _ in $(seq 1 60); do
               if docker logs "$1" 2>&1 | grep -E "bot box: (self-check [0-9]+/[0-9]+|self-check could not run|self-check failed to run)"; then return 0; fi
               sleep 2
             done
@@ -305,7 +308,7 @@ jobs:
           docker run -d --init --shm-size=512m --name omb-checkfail "${box[@]}" -e OMB_BOT_BOX=required -e OMB_BOX_SELF_CHECK_MUTATE=bind-data openmausbot:ci >/dev/null
           healthy omb-checkfail
           selfcheck omb-checkfail
-          for i in $(seq 1 15); do docker logs omb-checkfail 2>&1 | grep -q "bot box: REQUIRED and its self-check failed (" && break; sleep 2; done
+          for _ in $(seq 1 15); do docker logs omb-checkfail 2>&1 | grep -q "bot box: REQUIRED and its self-check failed (" && break; sleep 2; done
           docker logs omb-checkfail 2>&1 | grep -F "bot box: REQUIRED and its self-check failed (" | grep -F "config-hidden"
           jq -e '.engines == 0 and .sandbox == "refusing"' <<<"$(engines omb-checkfail)"
           docker stop -t 30 omb-checkfail >/dev/null && docker rm omb-checkfail >/dev/null
@@ -343,7 +346,7 @@ jobs:
           docker run -d --name home --cap-add SYS_RESOURCE -p 127.0.0.1:18080:8080 -v omb-home-ci:/data "${contract[@]}" omb-cloud-home:ci
           E=http://127.0.0.1:18080
           healthy() {
-            for i in $(seq 1 45); do
+            for _ in $(seq 1 45); do
               curl -sf --max-time 2 "$E/api/health" | grep -q openmausbot && return 0
               sleep 2
             done
@@ -635,6 +638,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Build image
         run: docker build -t openmausbot:arm64 .
       - name: Boot the container; prove the server, UI, DuckDB and browser work on arm64
@@ -666,6 +671,8 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # The server image is published for linux/amd64 and linux/arm64.
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4.3.0

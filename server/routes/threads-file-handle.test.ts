@@ -332,5 +332,19 @@ describe("POST /api/threads/:threadId/messages/:messageId/file", () => {
     // Another bot's task workspace and app-data files remain strictly refused.
     expect((await callFile(linkedMsg.id, otherSecret)).statusCode).toBe(403);
     expect((await callFile(linkedMsg.id, appSecret)).statusCode).toBe(403);
+
+    // Same-bot routine execution workspaces remain isolated from ordinary chat messages (only automation reports carry executionThreadId).
+    const routineTask = store.createTask(scout.id, "Weekly routine run")!;
+    store.patchTask(scout.id, routineTask.threadId, { routineRunId: "run-weekly-1" });
+    const routineRoot = join(DATA_DIR, "task-workspaces", scout.id, routineTask.threadId);
+    mkdirSync(routineRoot, { recursive: true });
+    const routineSummary = join(routineRoot, "summary.md");
+    writeFileSync(routineSummary, "# Routine Summary\n");
+    const ordinaryRoutineLink = store.appendMessage(scout.threadId, {
+      role: "bot",
+      kind: "text",
+      text: `[summary](<${pathToFileURL(routineSummary).href}>)`,
+    });
+    expect((await callFile(ordinaryRoutineLink.id, routineSummary)).statusCode).toBe(403);
   });
 });

@@ -1,5 +1,7 @@
+import { claimPwaAutoReloadBudget, PWA_RELOAD_BUDGET_MS } from "./pwa-reload-guard";
+
 export const STALE_CHUNK_KEY = "omb.stale-chunk-reload";
-export const STALE_CHUNK_WINDOW_MS = 60_000;
+export const STALE_CHUNK_WINDOW_MS = PWA_RELOAD_BUDGET_MS;
 
 export type StaleChunkDeps = {
   now: () => number;
@@ -21,17 +23,22 @@ function sessionDeps(): StaleChunkDeps {
 
 /**
  * A failed dynamic import, from a chunk the server no longer serves: asks the event's handler to reload once.
- * Returns false when this tab already reloaded within the window, so the browser keeps showing the error page
- * instead of reloading forever against a chunk that is really gone.
+ * Returns false when this tab already reloaded within the window or a recent dirty boot blocks auto-reload,
+ * so the browser keeps showing the error page instead of triggering Safari's repeated-crash screen.
  */
-export function guardStaleChunk(event: Event, deps: StaleChunkDeps = sessionDeps()): boolean {
+export function guardStaleChunk(event: Event, deps?: StaleChunkDeps): boolean {
+  const effective = deps ?? sessionDeps();
+  const now = effective.now();
   let last = Number.NaN;
-  try { last = Number(deps.read()); } catch { }
-  const age = deps.now() - last;
+  try { last = Number(effective.read()); } catch { }
+  const age = now - last;
   if (Number.isFinite(last) && last > 0 && age >= 0 && age < STALE_CHUNK_WINDOW_MS) return false;
-  try { deps.write(String(deps.now())); } catch { }
+  if (!claimPwaAutoReloadBudget({ source: "stale-chunk", now, allowUnwritableStorage: true })) {
+    return false;
+  }
+  try { effective.write(String(now)); } catch { }
   event.preventDefault();
-  deps.reload();
+  effective.reload();
   return true;
 }
 

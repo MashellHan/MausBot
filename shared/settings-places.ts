@@ -37,7 +37,7 @@ export const SETTINGS_PLACES = [
   {"id":"wifi","path":"Settings → Phone & devices → How your phone reaches this computer → Same Wi-Fi","words":["wifi","wi-fi","lan","local network"],"only":"the desktop app, on this computer's own page"},
   {"id":"relay","path":"Settings → Phone & devices → How your phone reaches this computer → Anywhere, through MausBot","words":["anywhere","relay","away"],"only":"the desktop app, on this computer's own page"},
   {"id":"keep-awake","path":"Settings → Phone & devices → How your phone reaches this computer → Keep this computer awake","words":["sleep","awake","overnight","scheduled"],"only":"the desktop app, on this computer's own page"},
-  {"id":"wake-automations","path":"Automations, in the sidebar","words":["keep this computer awake for scheduled automations","awake"]},
+  {"id":"wake-automations","path":"Automations, in the sidebar","words":["keep this computer awake while bots work and for scheduled automations","awake"]},
   {"id":"other-computers","path":"Settings → Phone & devices → Your other computers","words":["tailscale","other computers","another computer","other computer","my other computer","computer","computers","laptop","desktop","mac","pc","share","tailnet","connect to a server"],"only":"the desktop app, on this computer's own page"},
   {"id":"tailscale","path":"Settings → Phone & devices → How your phone reaches this computer → More ways in","words":["tailscale","https","tailnet"],"advanced":true,"only":"the desktop app, on this computer's own page"},
   {"id":"domain","path":"Settings → (the place's own name, at the top) → Address","words":["domain","dns","https","custom domain"],"advanced":true,"only":"a Cloud's or server's own page"},

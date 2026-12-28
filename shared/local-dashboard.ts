@@ -100,7 +100,7 @@ export interface LocalAgentActivityResponse {
   history?: { version: 1; streamId: string | null; nextBefore: string | null };
 }
 
-export type LocalAgentConfigurationDocumentStatus = "ready" | "missing" | "error" | "unverified" | "unavailable";
+export type LocalAgentConfigurationDocumentStatus = "ready" | "missing" | "too_large" | "error" | "unverified" | "unavailable";
 
 /** Content comes only from a server-verified Herdr member or team association. */
 export interface LocalAgentConfigurationDocument {
@@ -109,6 +109,7 @@ export interface LocalAgentConfigurationDocument {
 }
 
 export const LOCAL_AGENT_ROLE_DOCUMENT_MAX_BYTES = 128 * 1024;
+export const LOCAL_AGENT_PLAYBOOK_DOCUMENT_MAX_BYTES = 512 * 1024;
 
 export interface LocalAgentRoleDocumentTarget {
   agentId: string;

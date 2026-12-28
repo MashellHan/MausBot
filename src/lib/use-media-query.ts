@@ -17,6 +17,9 @@ export const TWO_SIDE_PANELS_FIT = "(min-width: 1536px)";
 
 export const SIDEBAR_AND_PANEL_FIT = "(min-width: 1280px)";
 
+/** Wide tablet / landscape split-view: room for side-by-side chat and preview/diff pane. */
+export const WIDE_TABLET_SPLIT = "(min-width: 1024px)";
+
 /** Tailwind's md breakpoint. */
 export const SIDEBAR_INLINE = "(min-width: 768px)";
 

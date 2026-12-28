@@ -23,6 +23,7 @@ const recordSchema = z.object({
   redirectUri: z.string().optional(),
   tokenEndpoint: z.string().optional(),
   revocationEndpoint: z.string().optional(),
+  signedInAt: z.number().optional(),
   tokens: tokensSchema.optional(),
 });
 

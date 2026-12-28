@@ -155,6 +155,7 @@ it("rechecks the exact playbook on open and hides its entry if the file disappea
 
 it.each([
   ["missing", "The referenced file is missing.", false],
+  ["too_large", "The referenced file is too large to display.", false],
   ["unverified", "No team role file could be verified for this live member.", false],
   ["error", "The referenced file could not be read.", true],
 ] as const)("shows an Agent document %s without inventing content", async (status, message, retryable) => {

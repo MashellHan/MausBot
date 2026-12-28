@@ -12,6 +12,7 @@ interface FakeClient extends EventFeedClient {
   sessionId?: string;
   screens: boolean;
   threadFrames: boolean;
+  compact: boolean;
   appWindow: boolean;
 }
 
@@ -67,12 +68,13 @@ function makeDeps(overrides: Partial<Parameters<typeof createTeamMapEventsRoutes
       subscribeFn = subscribe;
       onCloseFn = onClose;
     },
-    buildClient: ({ writer, focusKey, sessionId, screens, threadFrames, appWindow }) => ({
+    buildClient: ({ writer, focusKey, sessionId, screens, threadFrames, compact, appWindow }) => ({
       ...writer,
       focusKey,
       sessionId,
       screens,
       threadFrames,
+      compact,
       appWindow,
     }),
     streamId: "abc12345",
@@ -157,7 +159,7 @@ describe("createTeamMapEventsRoutes", () => {
     await handler({
       req: makeReq({ "last-event-id": "abc12345:2" }),
       res: {} as ServerResponse,
-      url: new URL("http://localhost/api/events?screens=off&frames=thread&window=1"),
+      url: new URL("http://localhost/api/events?screens=off&frames=thread&window=1&compact=1"),
       path: "/api/events",
       method: "GET",
       auth: LOOPBACK_AUTH,
@@ -177,6 +179,7 @@ describe("createTeamMapEventsRoutes", () => {
     const [client] = [...sseClients];
     expect(client.screens).toBe(false);
     expect(client.threadFrames).toBe(true);
+    expect(client.compact).toBe(true);
     expect(client.appWindow).toBe(true);
 
     triggerClose();
@@ -219,6 +222,7 @@ describe("createTeamMapEventsRoutes", () => {
       focusKey: "focus-1",
       screens: true,
       threadFrames: false,
+      compact: false,
       appWindow: false,
     });
     const handler = createTeamMapEventsRoutes(deps);

@@ -315,4 +315,32 @@ describe("promoted Mini App Data", () => {
     const retained = await engine.forDataset(dataset.datasetId, "owner");
     expect((await retained.run("SELECT count(*) FROM synthetic_ledger", { connection: "panel" })).rows).toEqual([["6"]]);
   });
+
+  it("reads a single base table even past the global 100-table listing limit while rejecting views and internal schemas", async () => {
+    const { engine } = fixture();
+    const writer = await engine.forBot("writer");
+    await writer.run(firstRows, { connection: "bot", businessMutation: true });
+    await writer.run("CREATE VIEW synthetic_view AS SELECT * FROM synthetic_ledger", { connection: "bot", businessMutation: true });
+    await writer.materialise("SELECT * FROM synthetic_ledger", "q_1", { connection: "bot" });
+    for (let i = 0; i < 105; i++) {
+      await writer.run(`CREATE TABLE main.tmp_${i} (id INTEGER)`, { connection: "bot" });
+    }
+    await expect(writer.listSourceTables()).rejects.toMatchObject({
+      error: { code: "output_too_large", message: "Too many Data source tables." },
+    });
+    expect(await writer.readSourceTable("main", "synthetic_ledger")).toEqual({
+      schema: "main",
+      name: "synthetic_ledger",
+      rowCount: 6,
+      columns: [
+        { name: "day_text", type: "VARCHAR" },
+        { name: "amount_text", type: "VARCHAR" },
+        { name: "category_text", type: "VARCHAR" },
+      ],
+    });
+    expect(await writer.readSourceTable("main", "synthetic_view")).toBeNull();
+    expect(await writer.readSourceTable("main", "missing_table")).toBeNull();
+    expect(await writer.readSourceTable("omb_results", "q_1")).toBeNull();
+    expect(await writer.readSourceTable("omb_data_internal", "revision")).toBeNull();
+  });
 });
