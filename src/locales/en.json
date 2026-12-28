@@ -2742,6 +2742,7 @@
   "chat.notice.memoryReclaimedTask": "Ran out of room, so I stopped this task to keep everything else running.",
   "chat.notice.memoryReclaimedTaskDetail": "Ran out of room, so I stopped this task to keep everything else running. ({detail})",
   "chat.notice.modelNoRoute": "{provider} can't use the model {model} here, so choose another model for this bot.",
+  "chat.notice.modelRetired": "{provider} has shut down the model {model}, so this bot can't answer with it. {provider} names {replacement} as its replacement. Choose that or another model for this bot.{detail}",
   "chat.notice.modelNoRouteUnnamed": "{provider} can't use this bot's model here, so choose another model for this bot.",
   "chat.notice.modelServerStoppedAnswering": "The model server at {host} stopped answering, so the reply was stopped.",
   "chat.notice.outOfProcesses": "There is no room to start another program ({code}), so this task could not run. Nothing was sent to the AI. It starts again by itself when there is room.",
