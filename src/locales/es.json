@@ -604,8 +604,8 @@
   "automations.title": "Automatizaciones",
   "automations.toggle": "Activar o desactivar «{name}»",
   "automations.view": "Mostrar como",
-  "automations.wake": "Mantener este equipo despierto para las automatizaciones programadas",
-  "automations.wakeBattery": "Conéctalo para mantenerlo despierto.",
+  "automations.wake": "Mantener este equipo despierto mientras trabajan los bots y para las automatizaciones programadas",
+  "automations.wakeBattery": "(con batería, solo mientras trabajan los bots)",
   "automations.when.between": "{when}, {start}–{end}",
   "automations.when.custom": "Con un horario personalizado",
   "automations.when.everyDay": "Todos los días a las {time}",
@@ -5581,7 +5581,7 @@
   "settings.search.showHelper": "Mostrar el ayudante en la barra lateral",
   "settings.search.talk": "Atajo para hablar",
   "settings.search.turnOnAdvanced": "Activar el modo avanzado",
-  "settings.search.wakeAutomations": "Mantener este ordenador despierto para las automatizaciones programadas",
+  "settings.search.wakeAutomations": "Mantener este equipo despierto mientras trabajan los bots y para las automatizaciones programadas",
   "settings.searchAria": "Buscar en los ajustes",
   "settings.section.activity": "Actividad",
   "settings.section.appearance": "Apariencia",
@@ -7810,5 +7810,10 @@
   "skillsFinder.collision.keepBoth": "Conservar ambas (-2)",
   "native.update.restartDeferred": "Reinicio en pausa. Espera a que terminen los chats antes de reiniciar la aplicación para volver a intentarlo.",
   "chat.notice.acpQuietConnectionOpen": "{name} ha estado en silencio durante {quiet} (sigue conectado).",
-  "chat.notice.acpQuietConnectionOpenStop": "{name} ha estado en silencio durante {quiet} (sigue conectado; puede detenerse tras {stop})."
+  "chat.notice.acpQuietConnectionOpenStop": "{name} ha estado en silencio durante {quiet} (sigue conectado; puede detenerse tras {stop}).",
+  "page.broken.logUploading": "Enviando registro de diagnóstico…",
+  "page.broken.logUploaded": "Registro de diagnóstico enviado automáticamente.",
+  "page.broken.logUploadFailed": "No se pudo enviar el registro de diagnóstico.",
+  "page.broken.logUploadRetry": "Reintentar envío",
+  "page.broken.clearCacheRecover": "Borrar caché local y recuperar (conserva el emparejamiento)"
 }

@@ -1,6 +1,7 @@
 // Remote PWA pairing, IndexedDB (`omb-pwa-v1`) auth store, authenticated fetch wrappers, and blob media cache.
 import type { PwaPairingPayload } from "../../shared/pwa-bridge.ts";
 import { clearAllPwaLastPlacesSync, clearPwaMemoryCaches, deletePwaOwnerCache } from "./pwa-cache.ts";
+import { claimPwaAutoReloadBudget, clearPwaReloadGuard } from "./pwa-reload-guard.ts";
 import {
   OMB_PWA_AUTH_ACTIVE_KEY,
   OMB_PWA_AUTH_DB_NAME,
@@ -49,8 +50,14 @@ import { randomUuid } from "./random-uuid.ts";
 import {
   clearCachedMediaBlob,
   downloadRemoteUrl,
+  notifyPwaMediaReconnect,
   resolveRemoteMediaUrl,
+  retainMediaBlobUrl,
   revokeMediaBlobCache,
+  subscribePwaMediaReconnect,
+  RemoteMediaError,
+  type MediaPoolKind,
+  type ResolveRemoteMediaOptions,
 } from "./pwa-media.ts";
 import {
   fetchWithDpopClockRetry,
@@ -96,20 +103,26 @@ export {
   isRelayTarget,
   isRemoteClientSession,
   isRemotePwaMode,
+  notifyPwaMediaReconnect,
   openPwaAuthDb,
   openPwaDb,
   readDpopKey,
   remoteFetch,
   remoteFetchInit,
   remoteUrl,
+  RemoteMediaError,
   resolveRemoteMediaUrl,
+  retainMediaBlobUrl,
   revokeMediaBlobCache,
   setActiveDpopKey,
+  subscribePwaMediaReconnect,
   whenPwaStorageIdle,
   writeDpopKey,
+  type MediaPoolKind,
   type PwaAuthRecord,
   type PwaAuthResetCode,
   type PwaAuthResetNotice,
+  type ResolveRemoteMediaOptions,
 };
 
 export function defaultDeviceLabel(userAgent: string = typeof navigator !== "undefined" ? navigator.userAgent : ""): string {
@@ -137,6 +150,7 @@ export function attemptPwaStorageBootAutoHeal(options: {
   const storage = options.storage === undefined
     ? (typeof sessionStorage !== "undefined" ? sessionStorage : null)
     : options.storage;
+  let nextCount = 1;
   try {
     const raw = storage?.getItem(PWA_STORAGE_AUTO_HEAL_KEY);
     if (raw) {
@@ -146,11 +160,12 @@ export function attemptPwaStorageBootAutoHeal(options: {
       if (at > 0 && now - at >= 0 && now - at < PWA_STORAGE_AUTO_HEAL_COOLDOWN_MS && count >= PWA_STORAGE_AUTO_HEAL_MAX_ATTEMPTS) {
         return false;
       }
-      const nextCount = at > 0 && now - at >= 0 && now - at < PWA_STORAGE_AUTO_HEAL_COOLDOWN_MS ? count + 1 : 1;
-      storage?.setItem(PWA_STORAGE_AUTO_HEAL_KEY, JSON.stringify({ at: now, count: nextCount }));
-    } else {
-      storage?.setItem(PWA_STORAGE_AUTO_HEAL_KEY, JSON.stringify({ at: now, count: 1 }));
+      nextCount = at > 0 && now - at >= 0 && now - at < PWA_STORAGE_AUTO_HEAL_COOLDOWN_MS ? count + 1 : 1;
     }
+    if (!claimPwaAutoReloadBudget({ source: "storage-auto-heal", now, storage: options.storage })) {
+      return false;
+    }
+    storage?.setItem(PWA_STORAGE_AUTO_HEAL_KEY, JSON.stringify({ at: now, count: nextCount }));
   } catch {
     // Restricted storage cannot guard against reload loops; refuse automatic reload rather than risk WebKit's reload trap.
     return false;
@@ -172,6 +187,7 @@ export function clearPwaStorageBootAutoHeal(
   } catch (err) {
     ignoreWebStorageError("clear storage auto heal", err);
   }
+  clearPwaReloadGuard(storage as Pick<Storage, "getItem" | "setItem" | "removeItem"> | null | undefined);
 }
 
 export type PwaPairingBootResult =

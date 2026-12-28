@@ -961,15 +961,21 @@ describe("private image intake", () => {
     }
   });
 
-  it("bounds repeated network failures to one recovery attempt", async () => {
+  it("bounds repeated network failures to two jittered backoff recovery attempts with one upload id", async () => {
+    vi.useFakeTimers();
     const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("offline"));
     try {
       const file = new File([new Uint8Array([1])], "photo.png", { type: "image/png" });
-      await expect(imageAttachmentFromFile(file)).rejects.toThrow("offline");
-      expect(fetch).toHaveBeenCalledTimes(2);
+      const pending = imageAttachmentFromFile(file);
+      const rejection = expect(pending).rejects.toThrow("offline");
+      await vi.advanceTimersByTimeAsync(3_000);
+      await rejection;
+      expect(fetch).toHaveBeenCalledTimes(3);
       expect(fetch.mock.calls[1]?.[0]).toBe(fetch.mock.calls[0]?.[0]);
+      expect(fetch.mock.calls[2]?.[0]).toBe(fetch.mock.calls[0]?.[0]);
     } finally {
       fetch.mockRestore();
+      vi.useRealTimers();
     }
   });
 
@@ -1100,5 +1106,53 @@ describe("composerTakesFocusOnOpen", () => {
   it("leaves an open dialog alone", () => {
     const dialog = node({ tagName: "DIV", role: "dialog", parent: body });
     expect(composerTakesFocusOnOpen(node({ tagName: "BUTTON", parent: dialog }), input)).toBe(false);
+  });
+});
+
+describe("imageAttachmentFromFile retry backoff", () => {
+  it("retries up to 3 attempts with backoff on 408/503 keeping the same uploadId, and stops immediately on AbortSignal", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
+    const urls: string[] = [];
+    let attempt = 0;
+    const fetchMock = vi.fn(async (url: string) => {
+      urls.push(url);
+      attempt += 1;
+      if (attempt === 1) return new Response(JSON.stringify({ error: "timeout" }), { status: 408 });
+      if (attempt === 2) return new Response(JSON.stringify({ error: "busy" }), { status: 503 });
+      return Response.json({
+        path: "/private/attachments/22222222-2222-4222-8222-222222222222.png",
+        mime: "image/png",
+        bytes: 8,
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const file = new File([new Uint8Array(8)], "retry.png", { type: "image/png" });
+      const pending = imageAttachmentFromFile(file);
+      await vi.advanceTimersByTimeAsync(2_000);
+      const saved = await pending;
+      expect(saved?.path).toBe("/private/attachments/22222222-2222-4222-8222-222222222222.png");
+      expect(urls).toHaveLength(3);
+      expect(new Set(urls).size).toBe(1);
+
+      // Abort during retry backoff stops immediately without issuing a second request.
+      const abortCtrl = new AbortController();
+      let abortCalls = 0;
+      vi.stubGlobal("fetch", vi.fn(async () => {
+        abortCalls += 1;
+        return new Response(JSON.stringify({ error: "timeout" }), { status: 408 });
+      }));
+      const abortedPromise = imageAttachmentFromFile(file, undefined, { signal: abortCtrl.signal });
+      const rejection = expect(abortedPromise).rejects.toMatchObject({ name: "AbortError" });
+      await vi.advanceTimersByTimeAsync(50);
+      abortCtrl.abort();
+      await rejection;
+      expect(abortCalls).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
   });
 });

@@ -138,6 +138,7 @@ async function createFixture(options: {
     phoneRoutineAuthors: options.phoneRoutineAuthors ?? null,
     phoneRoutineEdited: options.phoneRoutineEdited ?? vi.fn(),
     moveFrozen: () => options.moveFrozen ?? false,
+    botsWorking: () => false,
     ownerStartedRoutineRuns,
   })];
 

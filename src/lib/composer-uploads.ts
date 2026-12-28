@@ -15,9 +15,54 @@ import { compressImageForOutbox, type CompressedOutboxImage } from "./pwa-image-
 import { isMacOffline, isRemotePwaMode } from "./pwa-transport";
 import { randomUuid } from "./random-uuid";
 
-export const PWA_ONLINE_COMPRESS_THRESHOLD_BYTES = 2 * 1024 * 1024;
+export const PWA_ONLINE_COMPRESS_THRESHOLD_BYTES = 800 * 1024;
+export const PWA_IMAGE_COMPRESS_CONCURRENCY = 2;
+export const PWA_REMOTE_IMAGE_UPLOAD_CONCURRENCY = 2;
 
 const activeImageUploads = new Map<string, AbortController>();
+
+function createConcurrencyLimiter(maxConcurrent: number) {
+  let active = 0;
+  const waiters: Array<() => void> = [];
+  const acquire = async (signal?: AbortSignal): Promise<() => void> => {
+    if (signal?.aborted) throw new DOMException("Upload cancelled", "AbortError");
+    if (active >= maxConcurrent) {
+      await new Promise<void>((resolve, reject) => {
+        const wake = () => {
+          signal?.removeEventListener("abort", onAbort);
+          resolve();
+        };
+        const onAbort = () => {
+          const idx = waiters.indexOf(wake);
+          if (idx >= 0) waiters.splice(idx, 1);
+          reject(new DOMException("Upload cancelled", "AbortError"));
+        };
+        signal?.addEventListener("abort", onAbort, { once: true });
+        waiters.push(wake);
+      });
+    }
+    active += 1;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      active = Math.max(0, active - 1);
+      const next = waiters.shift();
+      if (next) next();
+    };
+  };
+  return async <T>(fn: () => Promise<T>, signal?: AbortSignal): Promise<T> => {
+    const release = await acquire(signal);
+    try {
+      return await fn();
+    } finally {
+      release();
+    }
+  };
+}
+
+const runWithCompressLimit = createConcurrencyLimiter(PWA_IMAGE_COMPRESS_CONCURRENCY);
+const runWithRemoteUploadLimit = createConcurrencyLimiter(PWA_REMOTE_IMAGE_UPLOAD_CONCURRENCY);
 
 export function cancelDraftImageUpload(attachmentId: string): boolean {
   const controller = activeImageUploads.get(attachmentId);
@@ -107,7 +152,7 @@ async function queueCompressedDraftImage(
     releaseAttachmentImagePreview(optimistic);
     return null;
   }
-  const compressed = precompressed ?? (await compressImageForOutbox(file));
+  const compressed = precompressed ?? (await runWithCompressLimit(() => compressImageForOutbox(file), signal));
   if (signal?.aborted || !hasPendingDraftAttachment(draftId, optimistic.id)) {
     releaseAttachmentImagePreview(optimistic);
     return null;
@@ -169,7 +214,7 @@ export async function uploadDraftImage(
       (remotePwa && (file.size > IMAGE_MAX_BYTES || file.size > PWA_ONLINE_COMPRESS_THRESHOLD_BYTES));
     let uploadFile = file;
     if (needsCompress) {
-      compressed = await compressImageForOutbox(file);
+      compressed = await runWithCompressLimit(() => compressImageForOutbox(file), signal);
       if (signal.aborted) {
         releaseAttachmentImagePreview(activeOptimistic);
         return null;
@@ -201,7 +246,9 @@ export async function uploadDraftImage(
       }
     }
     try {
-      const completed = await imageAttachmentFromFile(uploadFile, activeOptimistic, { signal });
+      const completed = remotePwa
+        ? await runWithRemoteUploadLimit(() => imageAttachmentFromFile(uploadFile, activeOptimistic, { signal }), signal)
+        : await imageAttachmentFromFile(uploadFile, activeOptimistic, { signal });
       if (!completed) {
         cancelDraftSendRequest(draftId);
         replaceDraftAttachment(draftId, activeOptimistic.id, null);

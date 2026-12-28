@@ -237,6 +237,7 @@ export const SRC_OUTSIDE_RENDERER = [
   "src/lib/peer-message.ts",
   "src/lib/random-uuid.ts",
   "src/lib/receipts.ts",
+  "src/lib/upload-retry.ts",
 ];
 
 export const DOCS = /^(?:[^/]+\.md|docs\/(?!announcements\/|examples\/).+\.md|\.agents\/team\/(?:playbook|roles\/[^/]+)\.md|\.github\/(?:FUNDING\.yml|(?:CODE_OF_CONDUCT|CONTRIBUTING|SECURITY)\.md))$/;

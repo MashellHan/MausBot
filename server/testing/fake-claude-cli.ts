@@ -112,6 +112,7 @@
 import { splitLaunchNote } from "./launch-note.ts";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { appendFileSync, closeSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { createServer as createAskServer } from "node:net";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { hookMatches, type FakeHookEvent } from "./claude-hook-matcher.ts";
@@ -324,6 +325,35 @@ const argAfter = (flag: string): string | null => {
 
 const answerModel = process.env.FAKE_CLAUDE_ANSWER_MODEL;
 const out = (obj: any) => process.stdout.write(JSON.stringify(answerModel && obj.type === "assistant" && !obj.message?.model ? { ...obj, message: { ...obj.message, model: answerModel } } : obj) + "\n");
+const pendingControl = new Map<string, (answer: any) => void>();
+let controlCount = 0;
+const askSocket: string | null = (() => {
+  if (!process.env.FAKE_CLAUDE_DUMP || argv.includes("--fork-session") || argv.includes("--no-session-persistence")) return null;
+  const path = process.platform === "win32" ? `\\\\.\\pipe\\fake-claude-ask-${process.pid}` : `/tmp/fake-claude-ask-${process.pid}.sock`;
+  try { rmSync(path, { force: true }); } catch {}
+  const server = createAskServer((socket) => {
+    let buffer = "";
+    socket.on("error", () => {});
+    socket.on("data", (chunk) => {
+      buffer += chunk;
+      for (let end = buffer.indexOf("\n"); end >= 0; end = buffer.indexOf("\n")) {
+        const line = buffer.slice(0, end);
+        buffer = buffer.slice(end + 1);
+        let ask: { id?: string; tool?: string; input?: Record<string, unknown> };
+        try { ask = JSON.parse(line); } catch { continue; }
+        const send = (reply: Record<string, unknown>) => { if (!socket.destroyed) socket.write(`${JSON.stringify({ t: "answer", id: ask.id, ...reply })}\n`); };
+        const request_id = ask.id ?? `ctrl_${process.pid}_${++controlCount}`;
+        pendingControl.set(request_id, (answer) => send(answer?.response?.response ?? answer?.response ?? {}));
+        out({ type: "control_request", request_id, request: { subtype: "elicitation", mcp_server_name: "fixture", message: `Allow ${ask.tool ?? "tool"}?`, mode: "form", requested_schema: { type: "object", properties: {} } } });
+      }
+    });
+  });
+  server.on("error", () => {});
+  server.listen(path);
+  server.unref();
+  process.on("exit", () => { try { rmSync(path, { force: true }); } catch {} });
+  return path;
+})();
 
 const extraFrames = (phase: "before" | "after") => {
   const path = process.env.FAKE_CLAUDE_EXTRA_FRAMES;
@@ -938,7 +968,7 @@ const playTurn = (prompt: JsonValue, late = false) => {
     const systemPrompt = volatileNote && typeof launchFiles.systemPrompt === "string" ? `${launchFiles.systemPrompt}\n\n${volatileNote}` : launchFiles.systemPrompt;
     writeDumpAtomic(
       process.env.FAKE_CLAUDE_DUMP,
-      JSON.stringify({ pid: process.pid, argv, env: process.env, cwd: process.cwd(), prompt, ...launchFiles, systemPrompt, systemPromptFile: launchFiles.systemPrompt, ...(homeFiles ? { signedInAs } : {}) }, null, 2),
+      JSON.stringify({ pid: process.pid, argv, env: process.env, cwd: process.cwd(), prompt, ...launchFiles, systemPrompt, systemPromptFile: launchFiles.systemPrompt, askSocket, ...(homeFiles ? { signedInAs } : {}) }, null, 2),
     );
   }
 
@@ -1471,6 +1501,12 @@ process.stdin.on("data", (c) => {
     }
     if ((prompt as { type?: unknown } | null)?.type === "control_response") {
       if (process.env.FAKE_CLAUDE_CONTROL_LOG) appendFileSync(process.env.FAKE_CLAUDE_CONTROL_LOG, `${line}\n`);
+      const resp = (prompt as { response?: { request_id?: string } }).response;
+      const waiter = resp?.request_id ? pendingControl.get(resp.request_id) : undefined;
+      if (waiter && resp?.request_id) {
+        pendingControl.delete(resp.request_id);
+        waiter(prompt);
+      }
       continue;
     }
     const control = prompt as { type?: unknown; request_id?: unknown; request?: { subtype?: unknown } } | null;

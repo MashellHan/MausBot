@@ -956,8 +956,8 @@
   "automations.title": "自動化",
   "automations.toggle": "「{name}」のオン／オフを切り替え",
   "automations.view": "表示形式",
-  "automations.wake": "スケジュールされた自動化のために、このコンピューターをスリープさせない",
-  "automations.wakeBattery": "スリープを防ぐには、電源に接続してください。",
+  "automations.wake": "ボットの作業中と、スケジュールされた自動化のために、このコンピューターをスリープさせない",
+  "automations.wakeBattery": "（バッテリー駆動中は、ボットの作業中のみ）",
   "automations.when.between": "{when}、{start}～{end}",
   "automations.when.custom": "カスタムスケジュール",
   "automations.when.everyDay": "毎日 {time}",
@@ -9718,7 +9718,7 @@
   "settings.search.showHelper": "サイドバーにヘルパーを表示",
   "settings.search.talk": "話すショートカット",
   "settings.search.turnOnAdvanced": "詳細モードをオンにする",
-  "settings.search.wakeAutomations": "予定した自動化のためにこのコンピュータをスリープさせない",
+  "settings.search.wakeAutomations": "ボットの作業中と、スケジュールされた自動化のために、このコンピューターをスリープさせない",
   "settings.searchAria": "設定を検索",
   "settings.section.activity": "アクティビティ",
   "settings.section.appearance": "外観",
@@ -12805,5 +12805,10 @@
   "skillsFinder.collision.keepBoth": "両方残す (-2)",
   "native.update.restartDeferred": "再起動を保留しました。チャットが終わってからアプリを再起動して、もう一度お試しください。",
   "chat.notice.acpQuietConnectionOpen": "{name} は {quiet} 間応答がありません（接続は維持されています）。",
-  "chat.notice.acpQuietConnectionOpenStop": "{name} は {quiet} 間応答がありません（接続は維持されています。{stop} 後に停止する場合があります）。"
+  "chat.notice.acpQuietConnectionOpenStop": "{name} は {quiet} 間応答がありません（接続は維持されています。{stop} 後に停止する場合があります）。",
+  "page.broken.logUploading": "診断ログを送信しています…",
+  "page.broken.logUploaded": "診断ログを自動送信しました。",
+  "page.broken.logUploadFailed": "診断ログを送信できませんでした。",
+  "page.broken.logUploadRetry": "ログ送信を再試行",
+  "page.broken.clearCacheRecover": "ローカルキャッシュを消去して復旧（ペアリング維持）"
 }

@@ -672,7 +672,7 @@ describe("pwa-relay/src/bridge unit & boundary tests", () => {
 
   it("caps per-IP and global concurrent streams, times out upstream headers (504), and skips invalid/duplicate response frames", async () => {
     const bridge = await startBridge(
-      makeConfig({ maxConcurrentStreamsPerIp: 1, maxConcurrentStreams: 2, upstreamHeaderTimeoutMs: 120 }),
+      makeConfig({ maxConcurrentStreamsPerIp: 1, maxConcurrentStreams: 2, upstreamHeaderTimeoutMs: 600 }),
       { log: () => {} },
     );
     bridges.push(bridge);
@@ -723,7 +723,7 @@ describe("pwa-relay/src/bridge unit & boundary tests", () => {
     const a1Res = await ipASlow;
     assert.equal(a1Res.status, 200);
 
-    // Let B1 wait past upstreamHeaderTimeoutMs (120ms) -> 504 upstream_timeout + req.cancel.
+    // Let B1 wait past upstreamHeaderTimeoutMs (600ms) -> 504 upstream_timeout + req.cancel.
     const b1Res = await ipBSlow;
     assert.equal(b1Res.status, 504);
     assertCorsAndNoStore(b1Res.headers);

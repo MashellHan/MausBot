@@ -5080,7 +5080,7 @@
   "settings.search.showHelper": "Yardımcıyı kenar çubuğunda göster",
   "settings.search.talk": "Konuşma kısayolu",
   "settings.search.turnOnAdvanced": "Gelişmiş modu aç",
-  "settings.search.wakeAutomations": "Zamanlanmış otomasyonlar için bu bilgisayarı uyanık tut",
+  "settings.search.wakeAutomations": "Botlar çalışırken ve zamanlanmış otomasyonlar için bu bilgisayarı uyanık tut",
   "settings.searchAria": "Ayarlarda ara",
   "settings.section.activity": "Etkinlik",
   "settings.section.appearance": "Görünüm",
@@ -8564,8 +8564,8 @@
   "automations.view": "Farklı göster",
   "automations.list": "Liste",
   "automations.calendar": "Takvim",
-  "automations.wake": "Zamanlanmış otomasyonlar için bu bilgisayarı uyanık tut",
-  "automations.wakeBattery": "Uyanık tutmak için fişini takın.",
+  "automations.wake": "Botlar çalışırken ve zamanlanmış otomasyonlar için bu bilgisayarı uyanık tut",
+  "automations.wakeBattery": "(pildeyken yalnızca botlar çalışırken)",
   "automations.allBots": "Tüm botlar",
   "automations.allDepartments": "Tüm bölümler",
   "automations.generalDepartment": "Genel",
@@ -12753,5 +12753,10 @@
   "skillsFinder.collision.keepBoth": "İkisini de tut (-2)",
   "native.update.restartDeferred": "Yeniden başlatma ertelendi. Tekrar denemek için uygulamayı yeniden başlatmadan önce sohbetlerin bitmesini bekleyin.",
   "chat.notice.acpQuietConnectionOpen": "{name} {quiet} süredir sessiz (hâlâ bağlı).",
-  "chat.notice.acpQuietConnectionOpenStop": "{name} {quiet} süredir sessiz (hâlâ bağlı; {stop} sonra durabilir)."
+  "chat.notice.acpQuietConnectionOpenStop": "{name} {quiet} süredir sessiz (hâlâ bağlı; {stop} sonra durabilir).",
+  "page.broken.logUploading": "Tanılama günlüğü gönderiliyor…",
+  "page.broken.logUploaded": "Tanılama günlüğü otomatik olarak gönderildi.",
+  "page.broken.logUploadFailed": "Tanılama günlüğü gönderilemedi.",
+  "page.broken.logUploadRetry": "Günlük göndermeyi yeniden dene",
+  "page.broken.clearCacheRecover": "Yerel önbelleği temizle ve kurtar (eşleştirme korunur)"
 }

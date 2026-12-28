@@ -10,6 +10,7 @@ import {
   AttachedFileChips,
   AttachedImageGallery,
   AttachmentPreviewDialog,
+  AttachmentThumbnail,
   MarkdownImagePreview,
   OutsideWorkspaceFile,
   canonicalDownloadFilename,
@@ -27,7 +28,7 @@ import {
   wrappedImageIndex,
 } from "./AttachmentPreview";
 import { messageFileOutsideWorkspace } from "./outside-workspace-probe";
-import { revokeMediaBlobCache } from "@/lib/pwa-config";
+import { notifyPwaMediaReconnect, revokeMediaBlobCache } from "@/lib/pwa-config";
 import { setActivePwaAuth } from "@/lib/pwa-transport";
 
 describe("externalImageHost", () => {
@@ -572,6 +573,148 @@ describe("MarkdownImagePreview remote PWA openUrl interception", () => {
       host.remove();
       setActivePwaAuth(null);
       revokeMediaBlobCache();
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
+  });
+});
+
+describe("AttachmentThumbnail remote PWA robustness", () => {
+  const remoteAuth = {
+    ownerKey: "owner-thumb-robust",
+    relayUrl: "https://relay.mxhan.com",
+    token: "tok-thumb-1",
+    deviceId: "dev-1",
+    environmentId: "env-1",
+    sessionId: "sess-1",
+    serverName: "Mac",
+    scopes: ["client"],
+    pairedAt: 1,
+  };
+
+  it("gates off-screen remote thumbnails via IntersectionObserver and self-heals a broken blob URL once on img error", async () => {
+    setActivePwaAuth(remoteAuth);
+    let observerCb: ((entries: IntersectionObserverEntry[]) => void) | null = null;
+    class FakeIntersectionObserver {
+      constructor(cb: (entries: IntersectionObserverEntry[]) => void) {
+        observerCb = cb;
+      }
+      observe() {}
+      disconnect() {}
+    }
+    vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
+
+    let seq = 0;
+    vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:https://mausbot.mxhan.com/thumb-${++seq}`);
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const fetchMock = vi.fn(async () => new Response(new Blob(["png"], { type: "image/png" }), {
+      status: 200,
+      headers: { "content-type": "image/png" },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => {
+        root.render(createElement(AttachmentThumbnail, {
+          image: { src: "/api/attachments/lazy-heal.png", name: "lazy-heal.png" },
+          onPreview: () => {},
+        }));
+      });
+      await act(async () => {});
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      await act(async () => {
+        observerCb?.([{ isIntersecting: true } as IntersectionObserverEntry]);
+      });
+      await act(async () => {});
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const img1 = host.querySelector("img")!;
+      expect(img1.getAttribute("src")).toBe("blob:https://mausbot.mxhan.com/thumb-1");
+
+      // Simulate Safari reclaiming the active blob: first onError clears cache and re-fetches transparently.
+      await act(async () => { img1.dispatchEvent(new Event("error")); });
+      await act(async () => {});
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      const img2 = host.querySelector("img")!;
+      expect(img2.getAttribute("src")).toBe("blob:https://mausbot.mxhan.com/thumb-2");
+      expect(host.querySelector('[role="alert"]')).toBeNull();
+    } finally {
+      await act(async () => { root.unmount(); });
+      host.remove();
+      setActivePwaAuth(null);
+      revokeMediaBlobCache();
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("auto-recovers failed remote thumbnails on online/reconnect, but never retries outsideWorkspace refusals", async () => {
+    setActivePwaAuth(remoteAuth);
+    vi.stubGlobal("IntersectionObserver", undefined);
+    vi.useFakeTimers();
+    let seq = 0;
+    vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:https://mausbot.mxhan.com/recover-${++seq}`);
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+
+    let failTransient = true;
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const target = String(input);
+      if (target.includes("denied")) {
+        return new Response(JSON.stringify({ code: "outside_workspace" }), {
+          status: 403,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      if (failTransient) {
+        return new Response("down", { status: 503 });
+      }
+      return new Response(new Blob(["ok"], { type: "image/png" }), {
+        status: 200,
+        headers: { "content-type": "image/png" },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => {
+        root.render(createElement("div", null,
+          createElement(AttachmentThumbnail, {
+            image: { src: "/api/attachments/flaky.png", name: "flaky.png" },
+            onPreview: () => {},
+            eager: true,
+          }),
+          createElement(AttachmentThumbnail, {
+            image: { src: "/api/threads/t1/messages/m1/file?image=denied", name: "denied.png" },
+            onPreview: () => {},
+            eager: true,
+            explainRefusal: true,
+          }),
+        ));
+      });
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+      const deniedCallsBefore = fetchMock.mock.calls.filter((c) => String(c[0]).includes("denied")).length;
+      expect(host.querySelectorAll('[role="alert"]').length).toBeGreaterThanOrEqual(2);
+
+      failTransient = false;
+      await act(async () => { notifyPwaMediaReconnect(); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+
+      const recoveredImg = host.querySelector('img[alt="flaky.png"]');
+      expect(recoveredImg?.getAttribute("src")).toBe("blob:https://mausbot.mxhan.com/recover-1");
+      const deniedCallsAfter = fetchMock.mock.calls.filter((c) => String(c[0]).includes("denied")).length;
+      expect(deniedCallsAfter).toBe(deniedCallsBefore);
+    } finally {
+      await act(async () => { root.unmount(); });
+      host.remove();
+      setActivePwaAuth(null);
+      revokeMediaBlobCache();
+      vi.useRealTimers();
       vi.unstubAllGlobals();
       vi.restoreAllMocks();
     }
