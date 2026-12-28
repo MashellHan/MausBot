@@ -673,8 +673,8 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
       setPopping((current) => current === messageId ? null : current);
     }, 520);
   }, [lastMessage?.id, lastMessage?.role, lastMessage?.kind]);
-  const hasActiveWorkers = useStoreSelector((s) => selectActiveWorkers(s.bots, bot.id, bot.threadId).length > 0);
-  const teammatesWorking = !advanced && !bot.busy && Boolean(bot.waitingForTeammates) && !hasActiveWorkers;
+  const hasDirectWorkers = useStoreSelector((s) => selectActiveWorkers(s.bots, bot.id, bot.threadId).some((w) => !w.elsewhere));
+  const teammatesWorking = !advanced && !bot.busy && Boolean(bot.waitingForTeammates) && !hasDirectWorkers;
   const presenceVisible = waiting || popping !== null || teammatesWorking, sharedRun = useSharedRun(bot, advanced, now.pack);
   const lastShownRow = windowedMessages.findLast((message) => !quietRow(message, showToolCalls));
   const presenceUnderBubble = useHasLiveReply(bot.threadId) || Boolean(lastShownRow && isBotTextRow(lastShownRow, bot.id));
