@@ -883,7 +883,7 @@ allow, folders), where it runs, its department, whom it answers to or directs, c
   message another app relays for a person (the guarded route's `onBehalfOf`) needs that person to be able to chat; one
   that names nobody needs everyone to be able to. The live stream sends each person their own `yourAccess` with every
   bot frame, withdraws a bot that stops being shown (`bot.deleted`, and their stream ends to start fresh) and sends one
-  that becomes shown whole.
+  that becomes shown whole. The streams of members a sharing change alters nothing for stay open.
 - **The app.** The bot's Share button (the top right of its chat header, the bot panel in Simple, the settings header
   in Advanced) opens the Share dialog on a team. Left of the header's Share is who the bot is shared with
   (`HeaderShare`): the faces of the people added, a few and then "+N", each saying its person's name; one "Everyone in

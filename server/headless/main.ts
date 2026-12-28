@@ -134,7 +134,10 @@ async function execute(argv: readonly string[], options: HeadlessOptions, io: He
     verb: parsed.verb, flags: parsed.flags, positionals: parsed.positionals, env, io, output,
     client: () => (opening ??= openClient(parsed.flags, { env, ...(options.callTool ? { callTool: options.callTool } : {}),
       ...(options.request ? { request: options.request } : {}), requireExplicitForMutations: options.requireExplicitForMutations === true },
-    MUTATING_VERBS.has(parsed.verb)).then((opened) => (client = opened))),
+    MUTATING_VERBS.has(parsed.verb)).then((opened) => (client = opened), (error) => {
+      opening = undefined;
+      throw error;
+    })),
     signal: options.signal ?? new AbortController().signal,
     defaultWaitMs: options.defaultWaitMs ?? 30 * 60_000,
   };
