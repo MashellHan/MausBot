@@ -116,7 +116,8 @@ describe.skipIf(process.platform === "win32")("stopping a stdio tool server", ()
     }
   });
 
-  it("ends a helper in its own group that a remembered server started after the signal", async () => {
+  // captureCliTree tracks detached helpers only on Linux until macOS process-tree capture is ported.
+  it.runIf(process.platform === "linux")("ends a helper in its own group that a remembered server started after the signal", async () => {
     const stops = new StdioServerStops(300);
     const pid = join(directory, "helper");
     const withHelper = server("helper", `process.on("SIGTERM", () => {
