@@ -623,6 +623,7 @@ import { createDesktopControlTestingRoutes } from "./routes/desktop-control-test
 import { createCalendarCallRoutes } from "./routes/calendar-calls.ts";
 import { createRoutineRoutes } from "./routes/routines.ts";
 import { createTeamMapEventsRoutes } from "./routes/team-map-events.ts";
+import { compactBotStreamPayload } from "./routes/compact-bot-tasks.ts";
 import { createBotCreateRoutes } from "./routes/bots-create.ts"; import { privateUntilShared } from "./new-bot-sharing.ts"; import { createShareNotice } from "./host/share-notice.ts"; import { memberDeleteRefusal } from "./host/member-bots.ts";
 import { createTeamOwnerRoutes } from "./routes/team-owners.ts";
 import { createBotSettingsRoutes } from "./routes/bot-settings.ts";
@@ -690,7 +691,7 @@ import { createPersonReplies } from "./person-replies.ts";
 import { handedOwnServerLender, lendingPerson, lendingPersonKey, OWN_SERVER_LENDER, ownWindowLender, personKey, relayedPersonKey } from "./person-key.ts"; import { ownersLine } from "./own-window-sends.ts"; import { routineLentPersonFrom } from "./routine-lending.ts";
 import { createOutsideLineage, OUTSIDE_STAYS_HERE, routineRunOrigin } from "./host/outside-lineage.ts"; import { OUTSIDE_REFUSAL, outsideRouteRefused } from "./host/outside-fence.ts"; import { createOutsideWrites } from "./host/outside-writes.ts";
 import { teamAiOwner } from "./host/team-ai-owner.ts"; import { createTeamOwners, type AskViewer } from "./host/team-owners.ts"; import { createTeamMessages } from "./host/team-messages.ts"; import { isPeopleOnlyBotMention, isPeopleOnlyGroupSend, resolveTeamThreadOwner } from "./team-mentions.ts"; import { botsElsewhere } from "./host/message-person-bots.ts"; import { createTeamAwayHost } from "./host/team-away-host.ts"; import { createPlaceInbox, guestNameIn, placeInboxViewer } from "./host/place-inbox.ts"; import { relayedTurn } from "./host/relayed-turn.ts"; import { createPersonCalendar } from "./host/person-calendar.ts";
-import { createDevsReports } from "./host/devs-reports.ts"; import { createSettingNudges } from "./host/setting-nudges.ts"; import { createPerfHost } from "./perf/perf-host.ts"; import { afterLaunchSettles, launchListening, launchServerPart } from "./perf/launch-probe.ts"; import { createPerfDiagnosticsRoutes } from "./routes/perf-diagnostics.ts"; import { bugReportEndpoint, devsReportSender, devsStatusAsker } from "./devs-report-send.ts"; import { captureRecentLog } from "./recent-log.ts"; import { createShareAnswer } from "./host/share-answer.ts"; import { createSystemResources } from "./system-resources.ts";
+import { createDevsReports } from "./host/devs-reports.ts"; import { createSettingNudges } from "./host/setting-nudges.ts"; import { createPerfHost } from "./perf/perf-host.ts"; import { afterLaunchSettles, launchListening, launchServerPart } from "./perf/launch-probe.ts"; import { createPerfDiagnosticsRoutes } from "./routes/perf-diagnostics.ts"; import { createPwaClientLogRoutes } from "./routes/pwa-client-log.ts"; import { bugReportEndpoint, devsReportSender, devsStatusAsker } from "./devs-report-send.ts"; import { captureRecentLog } from "./recent-log.ts"; import { createShareAnswer } from "./host/share-answer.ts"; import { createSystemResources } from "./system-resources.ts";
 import { createCardRequester, linePersonKey } from "./host/thread-person.ts"; import { selfThreadRefusal } from "./host/self-threads.ts"; import { lookedAfterBy } from "./host/looked-after.ts"; import { createActingPeople, HANDED_PEOPLE_FILE, HandedPeople, type HandedRun, keptPrivate, privateHandBack, withPerson } from "./host/acting-person.ts"; import { createTurnCallSignals } from "./host/turn-call-signals.ts";
 import { createThreadRoutes } from "./routes/threads.ts";
 import { createWebhookRoutes } from "./routes/webhooks.ts";
@@ -4615,7 +4616,7 @@ interface SseClient extends EventWriter {
   pwa: boolean;
   /** On a Team Cloud, who the stream is for: its config frames carry that person's own profile. */
   person?: SessionRecord;
-  screens: boolean; /** What it asked for: botFrameForm says what it gets. */ frames: BotFrameForm;
+  screens: boolean; /** What it asked for: botFrameForm says what it gets. */ frames: BotFrameForm; /** Trims whole-bot SSE frames' inactive historical tasks (`?compact=1`). */ compact?: boolean;
   appWindow: boolean; /** The phone behind this stream, as routes/phones.ts keys it: while it is open and not `away`, that phone gets no push. */ pushKey?: string; /** Its phone said it is off screen, not reading this stream. */ away: boolean; /** Focus tracking key for active-thread push suppression (paired phone/PWA, desktop loopback, or signed-in browser session). */ focusKey?: string;
   /** Revoking or expiring this session must end the stream, not just future requests. */
   sessionId?: string;
@@ -4741,11 +4742,12 @@ function streamJson(client: SseClient, event: ReplayFrame, ownGroups?: OwnGroupF
     ? configForAccess(payload as ReturnType<typeof configStatus>, client.admin, client.person)
     : memberPayload(client, payload, ownGroups);
   if (!selected) return null;
-  if (selected === payload) return base;
-  const cached = projected?.get(selected);
+  const shaped = client.compact ? compactBotStreamPayload(selected) : selected;
+  if (shaped === payload) return base;
+  const cached = projected?.get(shaped);
   if (cached !== undefined) return cached;
-  const json = numberedJson(selected, seq);
-  projected?.set(selected, json);
+  const json = numberedJson(shaped, seq);
+  projected?.set(shaped, json);
   return json;
 }
 
@@ -5555,7 +5557,7 @@ async function scheduleTurnDigest(input: {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     const capture = async () => {
-      return checkpoints.diffWorkingTree(input.botId, checkpoint.cwd, checkpoint.hash, controller.signal);
+      return checkpoints.diffWorkingTree(input.botId, checkpoint.cwd, checkpoint.hash, controller.signal, { pin: checkpoint.pin });
     };
     let files: Awaited<ReturnType<typeof capture>>;
     try {
@@ -9489,7 +9491,7 @@ const appTriggers = createAppTriggerHost({ store, webhooks, webhookBase: () => w
   audit: (row) => appendDecision(DATA_DIR, { ...row, decision: "auto-approved", source: "routine" }) });
 tieAutomationsToBots(store, { routines: routines!, webhooks, apps: appTriggers.manager, waits: botWaits }); starterRoutineWake = createStarterRoutineWake({ awake: starterAwake, store, held: (botId) => botHolds.held(botId), routines: () => routines!.listRoutines(), triggers: () => [...webhooks.list(), ...appTriggers.manager.list()], busy: workInFlight({ conversations: (botId) => store.tasks(botId).map((task) => task.threadId), turnActive: (botId) => botHasActiveTurn(botId) || routines?.activeBotRunForBot(botId) != null, conversationBusy: (botId, threadId) => threadBusy(botId, threadId) || queuedThreadPosition(botId, threadId) !== null, coordinator, waits: (botId) => botWaits.list(botId).length }) });
 ROUTES.push(appTriggers.routes); ROUTES.unshift(createMoveFreezeRoutes({ freeze: moveFreeze, automationsOff: () => switchAutomationsOff({ routines: () => routines, calls: () => calendarCalls, webhooks: () => webhooks, appEvents: () => appTriggers.manager, waits: () => botWaits }), restart: () => { restartRequested = true; gracefulShutdown(); }, busy: createMoveWaits({ bots: () => store.bots, rooms: () => store.groups, answering: (id) => watchdog.answering(id), turn: botHasActiveTurn, runs: () => routines?.listRuns() ?? [], roomWorking: (id) => { const group = store.group(id); return Boolean(group && groupIsWorking(group)); }, handoffs: () => coordinator.active(), exists: (node) => !(!node.parentId && node.groupId ? roomRootProblem(node) : roomHandoffProblem(node)), signingIn: () => providerAuthSessions.active }) }));
-const systemResources = createSystemResources({ diskPath: DATA_DIR }); ROUTES.push(createPerfDiagnosticsRoutes({ system: systemResources, text: perf.text, launch: perf.noteLaunch, memoryPressure: () => (engineMemory.enabled ? { turns: engineMemory.counts(), pressure: engineMemory.pressureReport() } : null) })); limitResetDeps = { clock: limitClock, routines: routines!, requests: routineRequests, engineName, threadEngine: (botId, threadId) => turnSelection(botId, threadId)?.instanceId,
+const systemResources = createSystemResources({ diskPath: DATA_DIR }); ROUTES.push(createPerfDiagnosticsRoutes({ system: systemResources, text: perf.text, launch: perf.noteLaunch, memoryPressure: () => (engineMemory.enabled ? { turns: engineMemory.counts(), pressure: engineMemory.pressureReport() } : null) }), createPwaClientLogRoutes({ live: (auth) => auth.kind === "loopback" || sessions.isLive(auth.session.id) })); limitResetDeps = { clock: limitClock, routines: routines!, requests: routineRequests, engineName, threadEngine: (botId, threadId) => turnSelection(botId, threadId)?.instanceId,
   threadTitle: (botId, threadId) => store.bot(botId) && !store.bot(botId)!.hidden ? store.taskByThread(botId, threadId)?.title ?? null : null,
   created: (id, auth) => cloudRoutineAuthors?.wrote(id, auth?.kind === "session" ? actorKey(auth) : CLOUD_NOBODY_KEY) }; ROUTES.push(createLimitResetRoutes(limitResetDeps));
 
@@ -12197,9 +12199,9 @@ ROUTES.push(createTeamMapEventsRoutes({
   store, viewerFor, visibleTo, lastRowAt,
   liveEdges: () => coordinator.liveEdges(),
   phoneKey, focusKeyForAuth, openEventFeed,
-  buildClient: ({ writer, auth, viewer, pushKey, focusKey, sessionId, screens, frames, appWindow }) => ({
+  buildClient: ({ writer, auth, viewer, pushKey, focusKey, sessionId, screens, frames, compact, appWindow }) => ({
     ...writer, ...streamView(auth, viewer), ...(pushKey ? { pushKey } : {}), ...(focusKey ? { focusKey } : {}), away: false,
-    sessionId, screens, frames, appWindow,
+    sessionId, screens, frames, compact, appWindow,
   }),
   streamId: STREAM_ID,
   lastSeq: () => lastSeq,
@@ -14675,7 +14677,7 @@ const gracefulShutdown = createGracefulShutdown({
         exitCode ||= 1;
       }
       flushLaterSaves(); closeMessageDb(); automationQueues.close();
-      mcpOAuth.dispose();
+      mcpOAuth.dispose(); teamConnections.people.dispose();
       markEngineRunClean(); releaseDataDirLeaseAtExit(); // before the lease: the next server must not sweep this run
       process.exit(restartRequested && exitCode === 0 ? RESTART_EXIT_CODE : exitCode);
     };

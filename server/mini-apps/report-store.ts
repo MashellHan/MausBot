@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
+import type { MiniAppSourceTable } from "../../shared/mini-app-data.ts";
 import { REPORT_APPS, REPORT_COLUMNS, REPORT_TABLE, reportPublicationDraft, type ReportEditionReceipt,
   type ReportKind, type ReportPrepareResult } from "../../shared/report-mini-app.ts";
-import type { BotDatabase, DataEngine } from "../data/types.ts";
+import { DataFailure, type BotDatabase, type DataEngine } from "../data/types.ts";
 import { quoteLiteral } from "../data/tools.ts";
 import { MINI_APPS_OWNER } from "./registry.ts";
 import { appFailure } from "./validation.ts";
@@ -29,10 +30,24 @@ export class ReportStore {
     this.now = now;
   }
 
-  private async ensureTable(database: BotDatabase): Promise<void> {
-    const table = (await database.listSourceTables()).find((source) => source.schema === "main" && source.name === REPORT_TABLE);
-    if (!table) await database.run(TABLE_DDL, { connection: "bot", businessMutation: true });
-    const created = (await database.listSourceTables()).find((source) => source.schema === "main" && source.name === REPORT_TABLE);
+  private async ensureTable(database: BotDatabase): Promise<MiniAppSourceTable> {
+    const table = await database.readSourceTable("main", REPORT_TABLE);
+    if (!table) {
+      try {
+        await database.run(TABLE_DDL, { connection: "bot", businessMutation: true });
+      } catch (error) {
+        const existing = await database.run(
+          `SELECT table_type FROM information_schema.tables
+            WHERE table_catalog = current_database() AND table_schema = 'main' AND table_name = ${quoteLiteral(REPORT_TABLE)}`,
+          { connection: "panel", maxRows: 1 },
+        ).catch(() => null);
+        if (existing?.rows.length && existing.rows[0]?.[0] !== "BASE TABLE") {
+          throw appFailure(409, "The retained report table has an incompatible schema.");
+        }
+        throw error;
+      }
+    }
+    const created = table ?? await database.readSourceTable("main", REPORT_TABLE);
     if (!created || JSON.stringify(created.columns.map(({ name, type }) => [name, type.toUpperCase()])) !== JSON.stringify(REPORT_COLUMNS)) {
       throw appFailure(409, "The retained report table has an incompatible schema.");
     }
@@ -44,12 +59,13 @@ export class ReportStore {
     if (JSON.stringify(primary) !== JSON.stringify(["report_kind", "edition_key", "item_index"])) {
       throw appFailure(409, "The retained report table has no matching edition key.");
     }
+    return created;
   }
 
-  private async connect(botId: string): Promise<{ database: BotDatabase; datasetId: string; revision: number }> {
-    await this.ensureTable(await this.data.forBot(botId));
+  private async connect(botId: string): Promise<{ database: BotDatabase; datasetId: string; revision: number; reportTable: MiniAppSourceTable }> {
+    const reportTable = await this.ensureTable(await this.data.forBot(botId));
     const promoted = await this.data.promoteForBot(botId, MINI_APPS_OWNER);
-    return { database: await this.data.forBot(botId), datasetId: promoted.datasetId, revision: promoted.revision };
+    return { database: await this.data.forBot(botId), datasetId: promoted.datasetId, revision: promoted.revision, reportTable };
   }
 
   private editionKey(given: string | undefined, nominalAt: number | null): string {
@@ -63,10 +79,20 @@ export class ReportStore {
 
   async prepare(botId: string, kind: ReportKind, nominalAt: number | null = null): Promise<ReportPrepareResult> {
     if (!Object.hasOwn(REPORT_APPS, kind)) throw appFailure(400, "Unsupported report kind.");
-    const { database, datasetId, revision } = await this.connect(botId);
+    const { database, datasetId, revision, reportTable } = await this.connect(botId);
     const html = this.template(kind);
+    let tables: MiniAppSourceTable[];
+    try {
+      tables = await database.listSourceTables();
+    } catch (error) {
+      if (error instanceof DataFailure && error.error.code === "output_too_large") {
+        tables = [reportTable];
+      } else {
+        throw error;
+      }
+    }
     return { kind, slug: REPORT_APPS[kind].slug, nominalEditionKey: nominalAt === null ? null : this.editionKey(undefined, nominalAt),
-      dataset: { datasetId, revision, tables: await database.listSourceTables() },
+      dataset: { datasetId, revision, tables },
       publication: reportPublicationDraft(kind, datasetId, html) };
   }
 

@@ -5,43 +5,69 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import { promisify } from "node:util";
 import { fromMarkdown } from "mdast-util-from-markdown";
 
-import { LOCAL_AGENT_PANE_ID, type LocalAgentConfigurationDocument } from "../shared/local-dashboard.ts";
+import {
+  LOCAL_AGENT_PANE_ID,
+  LOCAL_AGENT_PLAYBOOK_DOCUMENT_MAX_BYTES,
+  LOCAL_AGENT_ROLE_DOCUMENT_MAX_BYTES,
+  type LocalAgentConfigurationDocument,
+} from "../shared/local-dashboard.ts";
 import { augmentedPath, whichWin } from "./env-path.ts";
 import { localAgentOccupantId } from "./local-agent-occupant.ts";
 import { codexSessionId } from "./local-agent-session.ts";
 
 const PANE_ID = LOCAL_AGENT_PANE_ID;
-const MAX_DOCUMENT_BYTES = 128 * 1024;
+export const MAX_DOCUMENT_BYTES = LOCAL_AGENT_ROLE_DOCUMENT_MAX_BYTES;
+export const MAX_PLAYBOOK_DOCUMENT_BYTES = LOCAL_AGENT_PLAYBOOK_DOCUMENT_MAX_BYTES;
+export const MAX_ROSTER_PREFIX_BYTES = 64 * 1024;
 const empty = (status: LocalAgentConfigurationDocument["status"]): LocalAgentConfigurationDocument => ({ status, markdown: null });
 export const inside = (root: string, file: string) => {
   const part = relative(root, file);
   return part === "" || (part !== ".." && !part.startsWith(`..${sep}`) && !isAbsolute(part));
 };
 
-export async function readDocument(root: string, file: string): Promise<LocalAgentConfigurationDocument> {
+export interface ReadDocumentOptions {
+  maxBytes?: number;
+  /** When true, read up to `maxBytes` bytes even if the file is larger instead of failing with `too_large`. */
+  allowPrefix?: boolean;
+}
+
+export async function readDocument(
+  root: string,
+  file: string,
+  options: ReadDocumentOptions = {},
+): Promise<LocalAgentConfigurationDocument> {
+  const maxBytes = options.maxBytes ?? MAX_DOCUMENT_BYTES;
+  const allowPrefix = options.allowPrefix === true;
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) return empty("error");
   if (!isAbsolute(root) || !isAbsolute(file) || !inside(resolve(root), resolve(file))) return empty("error");
   let base: string;
   try { base = await realpath(root); } catch { return empty("error"); }
   let entry;
   try { entry = await lstat(file); }
   catch (error) { return empty((error as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : "error"); }
-  if (entry.isSymbolicLink() || !entry.isFile() || entry.size > MAX_DOCUMENT_BYTES) return empty("error");
+  if (entry.isSymbolicLink() || !entry.isFile()) return empty("error");
   let canonical: string;
   try { canonical = await realpath(file); } catch { return empty("error"); }
   if (!inside(base, canonical)) return empty("error");
+  if (!allowPrefix && entry.size > maxBytes) return empty("too_large");
   let handle;
   try { handle = await open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)); } catch { return empty("error"); }
   try {
     const stat = await handle.stat();
-    if (!stat.isFile() || stat.dev !== entry.dev || stat.ino !== entry.ino || stat.size > MAX_DOCUMENT_BYTES) return empty("error");
-    const bytes = Buffer.alloc(stat.size);
+    if (!stat.isFile() || stat.dev !== entry.dev || stat.ino !== entry.ino) return empty("error");
+    if (!allowPrefix && stat.size > maxBytes) return empty("too_large");
+    const targetBytes = allowPrefix ? Math.min(stat.size, maxBytes) : stat.size;
+    const bytes = Buffer.alloc(targetBytes);
     for (let offset = 0; offset < bytes.length;) {
       const read = await handle.read(bytes, offset, bytes.length - offset, offset);
       if (!read.bytesRead) return empty("error");
       offset += read.bytesRead;
     }
     if (!inside(base, await realpath(file))) return empty("error");
-    return { status: "ready", markdown: bytes.toString("utf8") };
+    const slice = allowPrefix && stat.size > targetBytes
+      ? bytes.subarray(0, bytes.lastIndexOf(0x0a) >= 0 ? bytes.lastIndexOf(0x0a) : bytes.length)
+      : bytes;
+    return { status: "ready", markdown: slice.toString("utf8") };
   } catch { return empty("error"); }
   finally { await handle.close(); }
 }
@@ -184,7 +210,7 @@ export async function teamSource(
   let error = false;
   for (const [root, count] of counts) {
     const guide = await read(root, join(root, "AGENTS.md"));
-    if (guide.status === "error") { error = true; continue; }
+    if (guide.status === "error" || guide.status === "too_large") { error = true; continue; }
     if (guide.status !== "ready") continue;
     const repo = guide.markdown!.includes("`.agents/team/playbook.md`") && guide.markdown!.includes("`.agents/team/roles/`");
     const direct = guide.markdown!.includes("`playbook.md`") && guide.markdown!.includes("`roles/`");
@@ -288,10 +314,10 @@ export function verifiedLocalAgentMembers(agents: Record<string, unknown>[]): Re
 
 export async function localAgentRoles(agents: Record<string, unknown>[], home: string, read: DocumentReader = readDocument): Promise<Map<string, string>> {
   const documents = new Map<string, Promise<LocalAgentConfigurationDocument>>();
-  const cachedRead: DocumentReader = (root, file) => {
-    const key = JSON.stringify([root, file]);
+  const cachedRead: DocumentReader = (root, file, options) => {
+    const key = JSON.stringify([root, file, options?.maxBytes ?? null, options?.allowPrefix === true]);
     let pending = documents.get(key);
-    if (!pending) { pending = read(root, file); documents.set(key, pending); }
+    if (!pending) { pending = options ? read(root, file, options) : read(root, file); documents.set(key, pending); }
     return pending;
   };
   const roles = new Map<string, string>();
@@ -299,9 +325,12 @@ export async function localAgentRoles(agents: Record<string, unknown>[], home: s
   for (const teamId of teams) {
     const { source, error } = await teamSource(agents, teamId, home, cachedRead);
     if (!source || error) continue;
-    const playbook = await cachedRead(source.root, source.playbook);
+    let playbook = await cachedRead(source.root, source.playbook, { maxBytes: MAX_PLAYBOOK_DOCUMENT_BYTES });
+    if (playbook.status === "too_large") {
+      playbook = await cachedRead(source.root, source.playbook, { maxBytes: MAX_ROSTER_PREFIX_BYTES, allowPrefix: true });
+    }
     const readme = dirname(source.playbook) === source.root ? await cachedRead(source.root, join(source.root, "README.md")) : empty("unverified");
-    if (playbook.status === "error" || readme.status === "error") continue;
+    if (playbook.status === "error" || playbook.status === "too_large" || readme.status === "error" || readme.status === "too_large") continue;
     const roster = teamRoleRoster(playbook, readme);
     for (const member of agents.filter((agent) => agent.workspace_id === teamId)) {
       const role = memberRole(source, member, roster);

@@ -78,6 +78,7 @@ export interface TeamMapEventsRouteDeps<
     sessionId: string | undefined;
     screens: boolean;
     frames: BotFrameForm;
+    compact: boolean;
     appWindow: boolean;
   }): TClient;
   streamId: string;
@@ -158,6 +159,7 @@ export function createTeamMapEventsRoutes<
             sessionId: auth.kind === "session" ? auth.session.id : undefined,
             screens: url.searchParams.get("screens") !== "off",
             frames: url.searchParams.get("frames") !== "thread" ? "whole" : url.searchParams.get("changes") === "any" ? "any" : "thread",
+            compact: url.searchParams.get("compact") === "1",
             appWindow: url.searchParams.get("window") === "1",
           });
           active = client;

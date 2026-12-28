@@ -20,7 +20,7 @@ import { Sidebar } from "@/components/Sidebar";
 import { ChatView } from "@/components/ChatView";
 import { HandoffExchangeHost } from "@/components/HandoffExchange";
 import { GroupView, MemberApps, NoEngines } from "@/components/lazy-views";
-import { PHONE_LAYOUT, SIDEBAR_AND_PANEL_FIT, SIDEBAR_INLINE, TWO_SIDE_PANELS_FIT, useMediaQuery } from "@/lib/use-media-query";
+import { PHONE_LAYOUT, SIDEBAR_AND_PANEL_FIT, SIDEBAR_INLINE, TWO_SIDE_PANELS_FIT, WIDE_TABLET_SPLIT, useMediaQuery } from "@/lib/use-media-query";
 import { sidebarCorner } from "@/components/SidebarSimpleTop";
 import { useSidebarDensity } from "@/lib/sidebar-preferences";
 import { preloadConnectedApps } from "@/lib/connected-apps";
@@ -51,11 +51,15 @@ import {
   LazyWorkspaceBackupRecovery,
 } from "@/components/DesktopAndCloudChrome";
 import {
+  isPwaTabletSplit,
+  resolvePwaSplitMode,
   shouldMountAppPreviewPanel,
   shouldMountDesktopCloudChrome,
   shouldMountDesktopRecoveryWrapper,
   shouldMountPlacesRail,
+  shouldMountPwaSplitPreview,
 } from "@/lib/pwa-shell-gate";
+import { PwaSplitPreviewPane, PwaTabletSidebarToggle, usePwaTabletSidebarCollapsed } from "@/components/PwaSplitPreviewPane";
 import { hasPendingWorkspaceRestore } from "@/lib/workspace-backup-client";
 import { useInterfaceMode } from "@/lib/interface-mode";
 import { RawPresentation } from "@/lib/raw-presentation";
@@ -180,7 +184,11 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const notifUnread = notificationUnreadCount ?? unreadNotificationCount(notifications);
   const twoSidePanelsFit = useMediaQuery(TWO_SIDE_PANELS_FIT, true);
   const sidebarAndPanelFit = useMediaQuery(SIDEBAR_AND_PANEL_FIT, true);
+  const wideTabletSplit = useMediaQuery(WIDE_TABLET_SPLIT, false);
   const sidebarInline = useMediaQuery(SIDEBAR_INLINE, false);
+  const pwaSplitMode = resolvePwaSplitMode({ remotePwa, sidebarInline, wideTablet: wideTabletSplit });
+  const pwaTabletSplit = isPwaTabletSplit({ remotePwa, sidebarInline });
+  const [pwaTabletSidebarCollapsed, togglePwaTabletSidebar] = usePwaTabletSidebarCollapsed(pwaTabletSplit);
   useEffect(() => {
     if (!sidebarInline && forkPanel) dispatch({ type: "closeForkPanel" });
   }, [sidebarInline, forkPanel, dispatch]);
@@ -637,7 +645,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const desktopCloudChrome = shouldMountDesktopCloudChrome({ remotePwa });
   const framed = windowFramed(capabilities);
   // The sidebar is on screen, so its update button is too. In Simple that button is the one; the top bar leaves its own out.
-  const sidebarShown = !calendarFocus && (sidebarInline || drawerOpen);
+  const sidebarShown = !calendarFocus && ((sidebarInline && !pwaTabletSidebarCollapsed) || drawerOpen);
   const railInSidebar = sidebarShown && sidebarCorner({ framed, advanced, phone: phoneLayout, icons: collapseSidebar || sidebarDensity === "icons", raw: interfaceMode === "raw" });
   const strips = <>
     <UpdateBanner sidebarIndicator={framed || sidebarShown} />
@@ -649,7 +657,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     <ExtensionLoginCard />
   </>;
   const shellBody = (
-    <div data-look="app" data-interface-mode={interfaceMode} data-raw-mac-frame={interfaceMode === "raw" && framed && capabilities.windowChrome === "mac-inset" ? "" : undefined} className={cn("flex h-full flex-col", framed && "bg-frame")} onClickCapture={drawerOpen ? noteDrawerAction : undefined} onKeyDownCapture={drawerOpen ? noteDrawerAction : undefined}>
+    <div data-look="app" data-interface-mode={interfaceMode} data-pwa-split-mode={remotePwa ? pwaSplitMode : undefined} data-pwa-tablet-split={pwaTabletSplit ? "" : undefined} data-raw-mac-frame={interfaceMode === "raw" && framed && capabilities.windowChrome === "mac-inset" ? "" : undefined} className={cn("flex h-full flex-col", framed && "bg-frame")} onClickCapture={drawerOpen ? noteDrawerAction : undefined} onKeyDownCapture={drawerOpen ? noteDrawerAction : undefined}>
       {desktopCloudChrome && <LazyWindowFrameBar notifications={notificationTray} sidebarUpdate={!advanced && sidebarShown} railInSidebar={railInSidebar} />}
       <BotLimitPopup />
       {desktopCloudChrome && <LazyConversationShareDialogs />}
@@ -687,12 +695,16 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         className={framed ? "relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-t-[12px] rounded-bl-[12px] bg-app" : "contents"}>
       {framed && strips}
       <div className={framed ? "relative flex min-h-0 flex-1 overflow-x-clip" : "contents"}>
-      {!calendarFocus && <Sidebar
+      {!calendarFocus && !pwaTabletSidebarCollapsed && <Sidebar
         collapseToIcons={collapseSidebar}
         open={drawerOpen}
         onClose={closeDrawer}
         dragProgress={drawerSwipe.dragProgress}
+        tabletToggle={pwaTabletSplit ? <PwaTabletSidebarToggle collapsed={false} onToggle={togglePwaTabletSidebar} /> : undefined}
       />}
+      {!calendarFocus && pwaTabletSplit && pwaTabletSidebarCollapsed && (
+        <PwaTabletSidebarToggle collapsed onToggle={togglePwaTabletSidebar} />
+      )}
       <div
         key={pwaProfileActive ? "pwa-profile" : pwaNotificationsPage ? "pwa-notifications" : activeView !== "chat" ? activeView : !remoteClient && localVmWorkspaceBotId ? `vm:${localVmWorkspaceBotId}` : teamWelcomeOn && team ? "team-welcome" : firstRun ? `first-run:${firstRun}` : chiefStep ? "chief-step" : group ? `group:${group.id}` : bot ? "chat" : noEngines ? "no-engines" : "loading"}
         className="flex h-full min-h-0 min-w-0 flex-1 animate-view-enter"
@@ -787,6 +799,13 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         />
       )}
       {shouldMountAppPreviewPanel({ remoteClient, remotePwa }) && <LazyAppPreviewPanel />}
+      {remotePwa && (
+        <PwaSplitPreviewPane
+          enabled={shouldMountPwaSplitPreview({ remotePwa, sidebarInline, wideTablet: wideTabletSplit, activeView }) && Boolean(bot)}
+          botId={bot?.id}
+          threadId={shownChat?.threadId ?? bot?.threadId}
+        />
+      )}
       {desktopCloudChrome && forkPanel && sidebarInline && <LazyForkPanel />}
       {!forkPanel && roomPanelOpen && group && (
         <RoomPanel key={`room:${group.id}`} group={group} overlay={notificationFeed && notificationsOpen && !twoSidePanelsFit} />

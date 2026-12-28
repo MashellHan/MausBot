@@ -8557,5 +8557,10 @@
   "skillsFinder.collision.keepBoth": "Сохранить оба (-2)",
   "native.update.restartDeferred": "Перезапуск отложен. Дождитесь окончания чатов, затем перезапустите приложение и попробуйте снова.",
   "chat.notice.acpQuietConnectionOpen": "{name} молчит уже {quiet} (соединение всё ещё открыто).",
-  "chat.notice.acpQuietConnectionOpenStop": "{name} молчит уже {quiet} (соединение всё ещё открыто; может остановиться через {stop})."
+  "chat.notice.acpQuietConnectionOpenStop": "{name} молчит уже {quiet} (соединение всё ещё открыто; может остановиться через {stop}).",
+  "page.broken.logUploading": "Отправка журнала диагностики…",
+  "page.broken.logUploaded": "Журнал диагностики отправлен автоматически.",
+  "page.broken.logUploadFailed": "Не удалось отправить журнал диагностики.",
+  "page.broken.logUploadRetry": "Повторить отправку",
+  "page.broken.clearCacheRecover": "Очистить локальный кэш и восстановить (сохраняет сопряжение)"
 }

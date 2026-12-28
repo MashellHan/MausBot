@@ -53,6 +53,7 @@ export {
 const DEFAULT_HEARTBEAT_INTERVAL_MS = 15_000;
 const DEFAULT_HEARTBEAT_TIMEOUT_MS = 30_000;
 const DEFAULT_PRE_DISPATCH_TIMEOUT_MS = 35_000;
+const DEFAULT_MAX_BODY_TOTAL_TIMEOUT_MS = 120_000;
 const RECONNECT_BACKOFF_MS = [500, 1_000, 2_000, 5_000] as const;
 
 export interface PwaBridge {
@@ -70,6 +71,7 @@ export interface PwaBridgeOptions {
   heartbeatIntervalMs?: number;
   heartbeatTimeoutMs?: number;
   bodyTimeoutMs?: number;
+  maxBodyTotalTimeoutMs?: number;
   maxPendingBodyBytes?: number;
   maxWsBufferedBytes?: number;
   reconnectDelaysMs?: readonly number[];
@@ -120,6 +122,7 @@ interface ActiveStream {
   responseStarted: boolean;
   finished: boolean;
   bodyTimer: ReturnType<typeof setTimeout> | null;
+  bodyTotalTimer: ReturnType<typeof setTimeout> | null;
   clientReq: ReturnType<typeof httpRequest> | null;
   near: Duplex | null;
   far: Duplex | null;
@@ -136,6 +139,10 @@ export function startPwaBridge(options: PwaBridgeOptions): PwaBridge | null {
   const heartbeatIntervalMs = options.heartbeatIntervalMs ?? DEFAULT_HEARTBEAT_INTERVAL_MS;
   const heartbeatTimeoutMs = options.heartbeatTimeoutMs ?? DEFAULT_HEARTBEAT_TIMEOUT_MS;
   const bodyTimeoutMs = options.bodyTimeoutMs ?? DEFAULT_PRE_DISPATCH_TIMEOUT_MS;
+  const maxBodyTotalTimeoutMs = Math.max(
+    bodyTimeoutMs,
+    options.maxBodyTotalTimeoutMs ?? DEFAULT_MAX_BODY_TOTAL_TIMEOUT_MS,
+  );
   const maxPendingBodyBytes = options.maxPendingBodyBytes ?? PWA_BRIDGE_MAX_PENDING_BODY_BYTES;
   const maxWsBufferedBytes = options.maxWsBufferedBytes ?? PWA_BRIDGE_MAX_WS_BUFFERED_BYTES;
   const reconnectDelays = options.reconnectDelaysMs ?? RECONNECT_BACKOFF_MS;
@@ -229,14 +236,22 @@ export function startPwaBridge(options: PwaBridgeOptions): PwaBridge | null {
     }
   };
 
-  const cleanupStream = (streamId: string, destroy = true) => {
-    const stream = streams.get(streamId);
-    if (!stream) return;
-    stream.finished = true;
+  const clearBodyTimers = (stream: ActiveStream) => {
     if (stream.bodyTimer) {
       clearTimeout(stream.bodyTimer);
       stream.bodyTimer = null;
     }
+    if (stream.bodyTotalTimer) {
+      clearTimeout(stream.bodyTotalTimer);
+      stream.bodyTotalTimer = null;
+    }
+  };
+
+  const cleanupStream = (streamId: string, destroy = true) => {
+    const stream = streams.get(streamId);
+    if (!stream) return;
+    stream.finished = true;
+    clearBodyTimers(stream);
     stream.pendingChunks.length = 0;
     releasePendingBytes(stream);
     pausedStreams.delete(streamId);
@@ -319,11 +334,31 @@ export function startPwaBridge(options: PwaBridgeOptions): PwaBridge | null {
     });
   };
 
-  const dispatchStream = (socket: WebSocket, stream: ActiveStream) => {
+  const failStreamBodyTimeout = (socket: WebSocket, stream: ActiveStream) => {
+    if (stream.finished || stream.dispatched) return;
+    if (ws === socket && socket.readyState === WebSocket.OPEN && !stream.responseStarted) {
+      sendImmediateJson(socket, stream.streamId, 408, { error: "Request body timed out", code: "request_timeout" });
+    }
+    cleanupStream(stream.streamId, true);
+  };
+
+  const armBodyIdleTimer = (socket: WebSocket, stream: ActiveStream) => {
     if (stream.bodyTimer) {
       clearTimeout(stream.bodyTimer);
       stream.bodyTimer = null;
     }
+    stream.bodyTimer = setTimeout(() => failStreamBodyTimeout(socket, stream), bodyTimeoutMs);
+    stream.bodyTimer.unref?.();
+  };
+
+  const armBodyTimers = (socket: WebSocket, stream: ActiveStream) => {
+    armBodyIdleTimer(socket, stream);
+    stream.bodyTotalTimer = setTimeout(() => failStreamBodyTimeout(socket, stream), maxBodyTotalTimeoutMs);
+    stream.bodyTotalTimer.unref?.();
+  };
+
+  const dispatchStream = (socket: WebSocket, stream: ActiveStream) => {
+    clearBodyTimers(stream);
     if (stream.finished || stream.dispatched || ws !== socket || socket.readyState !== WebSocket.OPEN) {
       cleanupStream(stream.streamId, true);
       return;
@@ -537,18 +572,12 @@ export function startPwaBridge(options: PwaBridgeOptions): PwaBridge | null {
       responseStarted: false,
       finished: false,
       bodyTimer: null,
+      bodyTotalTimer: null,
       clientReq: null,
       near: null,
       far: null,
     };
-    stream.bodyTimer = setTimeout(() => {
-      if (stream.finished || stream.dispatched) return;
-      if (ws === socket && socket.readyState === WebSocket.OPEN && !stream.responseStarted) {
-        sendImmediateJson(socket, stream.streamId, 408, { error: "Request body timed out", code: "request_timeout" });
-      }
-      cleanupStream(stream.streamId, true);
-    }, bodyTimeoutMs);
-    stream.bodyTimer.unref?.();
+    armBodyTimers(socket, stream);
     streams.set(frame.streamId, stream);
   };
 
@@ -617,6 +646,9 @@ export function startPwaBridge(options: PwaBridgeOptions): PwaBridge | null {
       pendingBodyBytes += chunk.length;
       stream.bufferedBytes += chunk.length;
       stream.pendingChunks.push(chunk);
+      if (!frame.eof) {
+        armBodyIdleTimer(socket, stream);
+      }
     }
     if (frame.eof) {
       stream.requestEnded = true;

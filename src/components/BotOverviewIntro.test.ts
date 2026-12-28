@@ -587,4 +587,47 @@ describe("Bot overview thread origin and model ownership", () => {
     expect(host.querySelector("[data-overview-thread-origin]")).toBeNull();
     expect(host.querySelector("[data-overview-model-ownership]")).toBeNull();
   });
+
+  it("places the activity pill and view-threads pill beside the bot heading inside the left title group", async () => {
+    const withUnread: Bot = {
+      ...bot("mausbot"),
+      name: "MausBot",
+      threadId: "main",
+      tasks: [
+        { threadId: "main", title: "Main", createdAt: 1, unread: false },
+        { threadId: "bg-1", title: "Unread task", createdAt: 2, unread: true },
+      ],
+    };
+    fixture.api.mockResolvedValue(response(withUnread));
+    await render(withUnread, true);
+
+    const heading = host.querySelector<HTMLHeadingElement>("header h1")!;
+    const trigger = host.querySelector<HTMLButtonElement>("[data-overview-activity-trigger]")!;
+    expect(heading).not.toBeNull();
+    expect(trigger).not.toBeNull();
+    expect(trigger.parentElement).toBe(heading.parentElement);
+    expect(heading.className.split(/\s+/)).toEqual(expect.arrayContaining(["min-w-0", "truncate"]));
+    expect(heading.className.split(/\s+/)).not.toContain("flex-1");
+    expect(trigger.className.split(/\s+/)).toEqual(expect.arrayContaining(["shrink-0", "max-w-[55%]"]));
+    expect(trigger.className).not.toMatch(/\b(?:ml-auto|ms-auto)\b/);
+    expect(heading.nextElementSibling).toBe(trigger);
+
+    const idleMultiThread: Bot = {
+      ...withUnread,
+      tasks: [
+        { threadId: "main", title: "Main", createdAt: 1, unread: false },
+        { threadId: "idle-2", title: "Earlier chat", createdAt: 2, unread: false },
+      ],
+    };
+    fixture.api.mockResolvedValue(response(idleMultiThread));
+    await render(idleMultiThread, true);
+
+    const idleHeading = host.querySelector<HTMLHeadingElement>("header h1")!;
+    const viewThreads = host.querySelector<HTMLButtonElement>("[data-overview-view-threads]")!;
+    expect(viewThreads).not.toBeNull();
+    expect(viewThreads.parentElement).toBe(idleHeading.parentElement);
+    expect(viewThreads.className.split(/\s+/)).toContain("shrink-0");
+    expect(viewThreads.className).not.toMatch(/\b(?:ml-auto|ms-auto)\b/);
+    expect(idleHeading.nextElementSibling).toBe(viewThreads);
+  });
 });

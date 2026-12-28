@@ -1,6 +1,7 @@
 import { isCitationAttachment, serializeCitation, type CitationAttachment } from "./citations.ts";
 import { isElectronDesktop, isRemotePwaMode, remoteFetch } from "./pwa-transport.ts";
 import { randomUuid } from "./random-uuid.ts";
+import { uploadWithRetry } from "./upload-retry.ts";
 import { FILE_MAX_BYTES } from "../../shared/upload-limits.ts";
 export { dataContextFor, type DataContext, type DataViewContext } from "../../shared/data-context.ts";
 
@@ -366,42 +367,6 @@ const IMAGE_EXTENSION_BY_MIME: Readonly<Record<string, string>> = {
   "image/gif": ".gif",
   "image/webp": ".webp",
 };
-
-const UPLOAD_ATTEMPTS = 2;
-
-function retryableUploadStatus(status: number): boolean {
-  return status === 408 || status === 425 || status === 429 || status >= 500;
-}
-
-async function uploadWithRetry<T>(url: string, init: RequestInit): Promise<T> {
-  for (let attempt = 0; attempt < UPLOAD_ATTEMPTS; attempt += 1) {
-    if (init.signal?.aborted) throw new DOMException("Upload cancelled", "AbortError");
-    let response: Response;
-    try {
-      response = await remoteFetch(url, init);
-    } catch (error) {
-      const aborted = typeof error === "object" && error !== null && "name" in error && error.name === "AbortError";
-      if (aborted || attempt === UPLOAD_ATTEMPTS - 1) throw error;
-      continue;
-    }
-    if (!response.ok) {
-      if (retryableUploadStatus(response.status) && attempt < UPLOAD_ATTEMPTS - 1) {
-        await response.body?.cancel().catch(() => undefined);
-        continue;
-      }
-      const detail = (await response.json().catch(() => ({ error: response.statusText }))) as { error?: string; errorKey?: unknown; errorParams?: unknown };
-      throw Object.assign(new Error(detail.error ?? "upload failed"), { status: response.status, errorKey: detail.errorKey, errorParams: detail.errorParams });
-    }
-    try {
-      return await response.json() as T;
-    } catch (error) {
-      if (attempt === UPLOAD_ATTEMPTS - 1) {
-        throw new Error("upload returned an invalid response", { cause: error });
-      }
-    }
-  }
-  throw new Error("upload failed");
-}
 
 export function canonicalImageNameForMime(originalName: string, mime: string): string {
   const normalizedMime = mime.split(";", 1)[0]!.trim().toLowerCase();
