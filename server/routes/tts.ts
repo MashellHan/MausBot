@@ -1,7 +1,10 @@
 // The voice routes: whether a voice is ready, the provider's voices (searched, or one pasted by ID or link), adding an
 // ElevenLabs Voice Library voice to My Voices, speaking a line, and hearing speech. Scopes are keyed by path in server/request-auth.ts.
+import { RECORDING_MAX_MS } from "../../shared/ogg-opus.ts";
 import type { AppConfig } from "../config.ts";
 import { voiceCredential } from "../included-services.ts";
+import { AudioRefused, TRANSCRIBE_TIMEOUT_MS, type RecordingMime } from "../tts/audio-refused.ts";
+import { oggOpusFits, oggOpusWav, UnreadableRecording } from "../tts/ogg-opus.ts";
 import { redactSecretsInText } from "../redact.ts";
 import * as elevenlabs from "../tts/elevenlabs.ts";
 import * as deepseek from "../tts/deepseek.ts";
@@ -14,6 +17,9 @@ import { PASS, type RouteHandler } from "./table.ts";
 
 /** About six minutes of 16 kHz mono 16-bit PCM. */
 export const TRANSCRIBE_MAX_BYTES = 12 * 1024 * 1024;
+
+const RECORDER_LAST_FRAME_SECONDS = 1;
+const COMPRESSED_MAX_SECONDS = RECORDING_MAX_MS / 1000 + RECORDER_LAST_FRAME_SECONDS;
 
 export interface TtsRouteDeps {
   config(): AppConfig;
@@ -88,7 +94,8 @@ export function createTtsRoutes(deps: TtsRouteDeps): RouteHandler {
     if (method === "POST" && path === "/api/tts/transcribe") {
       const rawType = req.headers["content-type"];
       const mime = (Array.isArray(rawType) ? rawType[0] : rawType)?.split(";")[0]?.trim().toLowerCase();
-      if (mime !== "audio/wav") {
+      const compressed = mime === "audio/ogg";
+      if (mime !== "audio/wav" && !compressed) {
         req.resume();
         return json(res, 400, { error: "content-type must be audio/wav" });
       }
@@ -124,17 +131,42 @@ export function createTtsRoutes(deps: TtsRouteDeps): RouteHandler {
         req.on("error", reject);
       });
       if (!audio) return json(res, 413, { error: `audio exceeds ${maxBytes} bytes` });
+      if (compressed) {
+        const fits = oggOpusFits(audio, COMPRESSED_MAX_SECONDS);
+        if (fits === undefined) return json(res, 400, { error: "invalid_ogg_opus" });
+        if (!fits) return json(res, 413, { error: `audio exceeds ${COMPRESSED_MAX_SECONDS} seconds` });
+      }
       const controller = new AbortController();
       const cancel = () => { if (!res.writableEnded) controller.abort(); };
       res.on("close", cancel);
       try {
-        const text = deepseekKey
-          ? await deepseek.transcribe(audio, deepseekKey, controller.signal)
-          : key ? await fish.transcribe(audio, mime, key) : await elevenlabs.transcribe(audio, mime, eleven!.token, eleven!.api);
+        const send = (bytes: Uint8Array, recordingMime: RecordingMime, within: AbortSignal) => key
+          ? fish.transcribe(bytes, recordingMime, key, within)
+          : elevenlabs.transcribe(bytes, recordingMime, eleven!.token, eleven!.api, within);
+        const within = AbortSignal.any([controller.signal, AbortSignal.timeout(TRANSCRIBE_TIMEOUT_MS)]);
+        if (compressed && deepseekKey && oggOpusFits(audio, deepseek.ASR_MAX_SECONDS) === false) {
+          throw deepseek.tooLong();
+        }
+        let text: string | undefined;
+        if (compressed && !deepseekKey) {
+          try {
+            const heard = await send(audio, "audio/ogg", within);
+            if (heard) text = heard;
+          } catch (error) {
+            if (!(error instanceof AudioRefused)) throw error;
+          }
+          controller.signal.throwIfAborted();
+        }
+        if (text === undefined) {
+          const wav = compressed ? await oggOpusWav(audio, COMPRESSED_MAX_SECONDS, controller.signal) : audio;
+          controller.signal.throwIfAborted();
+          text = deepseekKey ? await deepseek.transcribe(wav, deepseekKey, controller.signal) : await send(wav, "audio/wav", within);
+        }
         if (controller.signal.aborted) return;
         return json(res, 200, { text });
       } catch (e) {
         if (controller.signal.aborted) return;
+        if (e instanceof UnreadableRecording) return json(res, 400, { error: "invalid_ogg_opus" });
         const failure = voiceFailure(e);
         if (failure) return json(res, failure.status, failure.body);
         return json(res, 502, { error: e instanceof Error ? e.message : String(e), ...userErrorFields(e) });

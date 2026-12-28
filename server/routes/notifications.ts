@@ -61,6 +61,17 @@ export function createNotificationRoutes(deps: {
   return async ({ res, url, path, method, auth, json }) => {
     if (method === "GET" && path === "/api/notifications") {
       const entries = visible(listed(auth));
+      const id = url.searchParams.get("preview");
+      if (id !== null) {
+        res.setHeader("cache-control", "private, no-store");
+        const entry = entries.find((item) => item.id === id);
+        const now = Date.now();
+        if (!entry || entry.kind !== "done" || entry.read || !entry.body.trim() || entry.at > now || now - entry.at > 5 * 60_000) {
+          return json(res, 404, userError("serverError.notification.missing"));
+        }
+        const { threadId, botId } = entry;
+        return json(res, 200, { id, threadId, botId, preview: [...entry.body.trim()].slice(0, 180).join("") });
+      }
       const unreadCount = entries.filter((entry) => !entry.read).length;
       const rawLimit = url.searchParams.get("limit");
       if (rawLimit !== null) {
