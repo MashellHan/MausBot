@@ -28,12 +28,14 @@ import { RoomMark, StackedMauses } from "./StackedMauses";
 export const GroupListItem = memo(function GroupListItem({
   group,
   density,
+  compact: oneLine,
   query = "",
   onMenu,
   onOpen,
 }: {
   group: Group;
   density: SidebarDensity;
+  compact?: boolean;
   query?: string;
   onMenu: (menu: { groupId: string; x: number; y: number }) => void; /** A default group nobody opened yet (DefaultGroupRow): what a click or New thread does. */ onOpen?: (newThread: boolean) => void;
 }) {
@@ -48,7 +50,7 @@ export const GroupListItem = memo(function GroupListItem({
   }, [selected]);
   const hasThreadList = (group.tasks?.length ?? 1) > 1 || Boolean(query);
   const expanded = !group.dm && threadsOpen && density !== "icons" && hasThreadList;
-  const simpleRow = !advanced && density === "comfortable";
+  const simpleRow = !advanced && density === "comfortable", compact = Boolean(oneLine) && density !== "icons";
   const railTile = !advanced && density === "icons";
   const roomBusy = Boolean(group.busyBotId) || Boolean(group.working);
   const members = group.memberIds
@@ -79,20 +81,22 @@ export const GroupListItem = memo(function GroupListItem({
         density === "icons" ? (railTile ? "h-[54px] justify-center" : "justify-center px-1 py-1.5") : simpleRow
           ? cn("gap-2 rounded-[8px] py-2 pr-2 group-hover:pr-9 group-focus-within:pr-9 max-md:gap-3 max-md:pr-2.5 touch:pr-9 md:h-[54px] md:py-0", !group.dm && hasThreadList ? "pl-6" : "pl-2") : "gap-2 py-1.5 pl-6 pr-9",
         density !== "icons" && cn("max-md:rounded-2xl max-md:px-2.5 max-md:py-2.5 max-md:transition-[transform,background-color] max-md:duration-100 max-md:active:scale-[0.985]", !group.dm && hasThreadList && "max-md:pl-7"),
-        selected && !expanded ? rowSelectedSurface : "hover:bg-raised/50",
+        selected && !expanded ? rowSelectedSurface : "hover:bg-raised/50", compact && "gap-2 rounded-lg py-1 md:h-[34px] max-md:py-1.5",
       )}
       title={density === "icons" ? groupDisplayName(group) : undefined}
       aria-label={density === "icons" ? groupDisplayName(group) : undefined}
     >
-      {group.dm ? <StackedMauses members={members} density={railTile ? "comfortable" : density} large={simpleRow || railTile} /> : <RoomMark density={railTile ? "comfortable" : density} large={simpleRow || railTile} />}
+      <span className={cn("relative flex shrink-0", compact && (simpleRow ? "-m-1.5 scale-[0.67]" : "-m-1 scale-75"))}>
+        {group.dm ? <StackedMauses members={members} density={railTile ? "comfortable" : density} large={simpleRow || railTile} /> : <RoomMark density={railTile ? "comfortable" : density} large={simpleRow || railTile} />}
+      </span>
       <div className={cn("min-w-0 flex-1", density === "icons" && "hidden")}>
         <div className={cn("flex items-baseline justify-between gap-2", simpleRow && "pr-7 max-md:pr-0")}>
           <span className={cn("truncate text-[14px] text-ink", simpleRow ? "font-medium leading-5" : "font-semibold", "max-md:text-[16px] max-md:font-semibold max-md:leading-[22px]")}>{groupDisplayName(group)}</span>
           {advanced && selected && last && !expanded && <span className="shrink-0 text-[10px] text-ink-secondary max-md:text-[12px] max-md:text-ink-tertiary">{formatTime(last.at)}</span>}
-          {!simpleRow && expanded && group.unread && <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-label={t("task.unreadMany")} />}
+          {!simpleRow && (expanded || compact) && group.unread && <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-label={t("task.unreadMany")} />}
           {simpleRow && !expanded && group.unread && <RowDot />}
         </div>
-        {!expanded && (preview || group.unread) && <div className="flex items-center justify-between gap-2">
+        {!compact && !expanded && (preview || group.unread) && <div className="flex items-center justify-between gap-2">
           <span className={cn("truncate text-ink-secondary", simpleRow ? "text-[13px] leading-[18px]" : "text-[11px]", "max-md:text-[14px] max-md:leading-[20px]")}>{preview}</span>
           {!simpleRow && group.unread && <span className="size-2 shrink-0 rounded-full bg-accent" />}
         </div>}

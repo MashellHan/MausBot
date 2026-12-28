@@ -257,7 +257,7 @@ export function createAppSettings(deps: AppSettingsDeps) {
         : `${entry.label} is changed only by the owner, in ${entry.where}. Tell the user where to find it; do not try another way.`);
     }
     const notOwner = notOwners(turn);
-    const returnedOwner = notOwner === "someone-else" && entry.tier === "safe" && entry.where !== "about-you" && entry.id !== "engines"
+    const returnedOwner = (notOwner === "someone-else" || notOwner === "service") && entry.tier === "safe" && entry.where !== "about-you" && entry.id !== "engines"
       && !deps.automated?.(turn) && !deps.connectorThread(bot.id, turn.threadId)?.group && deps.ownerAfterPeer?.(turn);
     if (notOwner && !returnedOwner) {
       const refused = notOwner === "shared" ? "Bots can't change settings on this server." : "Settings change only in the owner's own conversation.";
@@ -359,7 +359,7 @@ export function createAppSettings(deps: AppSettingsDeps) {
   return {
     async handle(body: Record<string, unknown>, turn: Turn, ended?: AbortSignal): Promise<{ status: number; body: Record<string, unknown> }> {
       if (typeof body.action === "string" && THEME_ACTIONS.includes(body.action)) return theme(turn, body);
-      const ownerReturnedForSet = body.action === "set" && notOwners(turn) === "someone-else" && !deps.automated?.(turn) && Boolean(deps.ownerAfterPeer?.(turn));
+      const ownerReturnedForSet = body.action === "set" && (notOwners(turn) === "someone-else" || notOwners(turn) === "service") && !deps.automated?.(turn) && Boolean(deps.ownerAfterPeer?.(turn));
       if (!ownerReturnedForSet && (deps.guestDriven(turn.threadId) || deps.turnOwner(turn) === null)) return refuse(403, "Settings are available only in the owner's own conversation.");
       if (body.action === "set") return set(turn, body, ended);
       if (body.action === "show_card") return showCard(turn, body);

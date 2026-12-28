@@ -14,6 +14,7 @@ import { readAheadIntent } from "@/state/use-thread-prefetch";
 import { attentionRowStatus, roomThreadActivity, runningRoutineRuns, type AttentionThread } from "./SidebarBotActivity";
 import { rowSelectedSurface } from "./SidebarRowMarkers";
 import { formatUpdatedAt, isArchived, threadRecency, threadUpdatedLabel, useRelativeNow } from "./SidebarThreadRow";
+import { useSidebarView } from "@/lib/sidebar-view";
 
 type RecentThreadStatus = "working" | "waiting" | "finished";
 
@@ -60,6 +61,7 @@ export function SidebarRecentConversations({ bots, groups, routineRuns, viewerEm
     const rest = rows.filter(({ status }) => status !== "working");
     return { entries: [...working, ...rest].slice(0, Math.max(RECENT_ROWS, working.length)), runs };
   }, [bots, groups, routineRuns, viewerEmail, welcoming, queued]);
+  const compact = useSidebarView().compact;
   if (!entries.length && !runs.length) return null;
 
   const label = t("sidebar.section.recentConversations");
@@ -90,12 +92,12 @@ export function SidebarRecentConversations({ bots, groups, routineRuns, viewerEm
           onClick={() => onOpen({ botId: owner.id, threadId: task.threadId })} {...readAheadIntent(owner.id, task.threadId)}
           className={cn(ROW_CLASS, "ps-6 text-[13px] text-ink", current && rowSelectedSurface)}>
           <Icon size={12} aria-hidden="true" className={cn("shrink-0", colorClass)} />
-          <span className={cn("min-w-0 flex-1", active && "py-1")}>
+          <span className={cn("min-w-0 flex-1", active && !compact && "py-1")}>
             <span className="flex items-center gap-1.5">
               <span className="min-w-0 flex-1 truncate">{title}</span>
               <span className="max-w-[40%] truncate text-[12px] text-ink-secondary">{owner.name}</span>
             </span>
-            {active ? <span className="flex items-center gap-2 text-[12px] leading-4 text-ink-secondary">
+            {active && !compact ? <span className="flex items-center gap-2 text-[12px] leading-4 text-ink-secondary">
               <span className="flex-1 truncate">{activity}</span>
               {stamp && <time dateTime={new Date(at).toISOString()} title={stamp}>{threadUpdatedLabel(at, now)}</time>}
             </span> : <span className="sr-only">{statusLabel}</span>}

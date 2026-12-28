@@ -30,6 +30,7 @@ export function useComposerQueuedMessages({
   locked,
   blocking,
   canSteer,
+  steerSupport,
   steerImages,
   agentsMcp,
   groupBusyBotId,
@@ -47,6 +48,7 @@ export function useComposerQueuedMessages({
   locked: boolean;
   blocking: boolean;
   canSteer: boolean;
+  steerSupport: "yes" | "no" | "unknown";
   steerImages?: boolean;
   agentsMcp?: boolean;
   groupBusyBotId: string | null | undefined;
@@ -74,7 +76,7 @@ export function useComposerQueuedMessages({
     else if (bot) dispatch({ type: "interrupt", botId: bot.id, threadId });
   };
 
-  const sendStops = !group && (!canSteer || queuedNeedStop), offered = canSteerQueued ? (sendStops ? "stop" : "steer") : null;
+  const sendStops = !group && (steerSupport === "no" || queuedNeedStop), offered = canSteerQueued ? (sendStops ? "stop" : canSteer ? "steer" : null) : null;
   // Steer turns into "Stop and send" under the pointer once the messages it took are gone: the second click of a double click stops nothing.
   const offer = useRef({ kind: offered, stopSince: 0 });
   useEffect(() => { offer.current = { kind: offered, stopSince: offered === "stop" && offer.current.kind === "steer" ? Date.now() : 0 }; }, [offered]);
@@ -88,7 +90,7 @@ export function useComposerQueuedMessages({
       else settle();
     } else if (bot && canSteer && !queuedNeedStop) {
       dispatch({ type: "steerQueued", botId: bot.id, threadId, queueId: queueHeadId, onError: settle, onSettled: settle });
-    } else if (bot) {
+    } else if (bot && sendStops) {
       dispatch({ type: "interrupt", botId: bot.id, threadId, sendQueued: true, onError: settle });
     } else {
       settle();

@@ -462,6 +462,12 @@ export class SessionRegistry {
     return this.pairings.map((p) => ({ id: p.id, label: p.label, scopes: [...p.scopes], createdAt: p.createdAt, expiresAt: p.expiresAt }));
   }
 
+  /** Someone else signs in here: a session that can still sign in was opened with a link made for someone else. */
+  hasGuests(): boolean {
+    this.prune();
+    return this.sessions.some((session) => session.audience === "guest");
+  }
+
   /** Someone other than the server's own person or a team member may sign in: a chat-only device has signed in or
    * holds a code or link that has not expired yet. */
   guestMaySignIn(): boolean {

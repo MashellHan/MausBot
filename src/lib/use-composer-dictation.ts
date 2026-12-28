@@ -4,7 +4,7 @@ import { withOpenSettings } from "@/components/OpenSystemSettings";
 import { useStoreSelector } from "@/state/store-select";
 import { useOnCall } from "./call";
 import { t } from "./i18n";
-import { listensHere, recordsClips, speechBridge } from "./speech";
+import { listensHere, recordsClips, speechBridge, speechCapabilities } from "./speech";
 
 export function useComposerDictation({ draftId, text, onText }: {
   draftId: string;
@@ -15,7 +15,7 @@ export function useComposerDictation({ draftId, text, onText }: {
   const config = useStoreSelector((state) => state.config);
   const onCall = useOnCall();
   // A Take turns call shown beside the composer owns the speech helper while it runs.
-  const ready = listensHere(capabilities, config) && onCall === null;
+  const ready = listensHere(speechCapabilities(capabilities, config), config) && onCall === null;
   const configNow = useRef(config);
   configNow.current = config;
   const [recording, setRecording] = useState(false);

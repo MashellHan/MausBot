@@ -336,8 +336,7 @@ const ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
   { method: "GET", path: /^\/api\/threads\/[\w-]+\/messages\/[\w-]+\/app(?:\/download)?$/ },
   { method: "POST", path: /^\/api\/bots\/[\w-]+\/apps\/[\w-]+\/rpc$/ },
   { method: "POST", path: /^\/api\/bots\/[\w-]+\/apps\/[\w-]+\/context$/ },
-  // Dashboards on the phone: the apps the person saved and the sites their bots put online, read only.
-  // The server lists only what this viewer may see; renaming, pinning, deleting and taking down stay on the computer.
+  // Device proof has no personal owner. Only a server session may save a page from a phone.
   { method: "GET", path: /^\/api\/local-apps$/ },
   { method: "GET", path: /^\/api\/local-apps\/la_[A-Za-z0-9_-]{16}\/app$/ },
   { method: "GET", path: /^\/api\/published-apps$/ },
@@ -524,6 +523,7 @@ export function denyReason({ path, method, authenticated }: RouteRequest): Denia
 
   if (ALLOWED.some((route) => route.method === method && route.path.test(path))) return null;
 
+  if (method === "POST" && path === "/api/local-apps") return { status: 403, error: "Saving an app requires a personal session." };
   const explained = EXPLAINED.find((family) => family.path.test(path));
   if (explained) return { status: 403, error: explained.error };
 
