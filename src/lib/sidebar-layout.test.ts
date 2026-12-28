@@ -21,6 +21,9 @@ import {
   simpleOrderedSections,
   simpleSidebarSections,
   tilePinned,
+  nextUnreadHold,
+  unreadFilterOrder,
+  unreadFilterSince,
   userSectionId,
   userSectionName,
   withPrimaryTile,
@@ -358,5 +361,40 @@ describe("active bots first", () => {
     expect(parts.unsectionedBots).toEqual(["a", "b", "c"]);
     expect(parts.pinnedBots).toEqual(["p1", "p2", "p3"]);
     expect(parts.sectionedBots).toEqual(["w1", "h1", "w2"]);
+  });
+});
+describe("the Unread filter", () => {
+  const bots = [
+    { id: "a", unread: true, messages: [{ at: 30 }] },
+    { id: "b", unread: false, messages: [{ at: 50 }] },
+    { id: "c", unread: false, activity: "waiting-on-you", messages: [{ at: 10 }] },
+    { id: "d", unread: true, tasks: [{ unread: true, routineRunId: "r", updatedAt: 90 }] },
+  ];
+  const waiting = (bot: { activity?: string }) => bot.activity === "waiting-on-you";
+
+  it("lists bots showing unread and bots waiting on the person, as their dots do", () => {
+    expect([...unreadFilterSince(bots, waiting)]).toEqual([["a", 30], ["c", 10]]);
+  });
+
+  it("opens oldest first and adds each newcomer at the end without moving the rest", () => {
+    const first = unreadFilterOrder([], new Map([["a", 30], ["c", 10]]));
+    expect(first).toEqual(["c", "a"]);
+    expect(unreadFilterOrder(first, new Map([["a", 99], ["b", 5], ["c", 10]]))).toEqual(["c", "a", "b"]);
+  });
+
+  it("drops a read bot, except the one held open, which keeps its place", () => {
+    const order = ["c", "a", "b"];
+    expect(unreadFilterOrder(order, new Map([["c", 10], ["b", 50]]))).toEqual(["c", "b"]);
+    expect(unreadFilterOrder(order, new Map([["c", 10], ["b", 50]]), { id: "a", since: 30 })).toEqual(order);
+    expect(unreadFilterOrder([], new Map(), null)).toEqual([]);
+  });
+
+  it("ends the hold when another conversation of the same bot is open, and holds the bot again from one that was unread", () => {
+    const none = new Map<string, number>();
+    const held = nextUnreadHold(null, "b", new Map([["b", 20]]), "first");
+    expect(held).toEqual({ id: "b", since: 20, chat: "first" });
+    expect(nextUnreadHold(held, "b", none, "first")).toBe(held);
+    expect(nextUnreadHold(held, "b", none, "second")).toBeNull();
+    expect(nextUnreadHold(held, "b", none, "new-chat-b")).toBeNull();
   });
 });

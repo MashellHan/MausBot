@@ -13,6 +13,9 @@ import type { SidebarDensity } from "@/lib/sidebar-preferences";
 import { localizedTaskTitle } from "@/lib/task-title";
 import { endedOnFailure } from "@/lib/mascot";
 import { handoffStatusText } from "./HandoffStatusChip";
+import { ThreadRenameField } from "./ThreadRenameField";
+import { attentionThreadKey, canRenameBotThread, useAttentionThreadRename } from "./thread-rename";
+import { useThreadRenameMenu } from "./ThreadContextMenu";
 
 export function sidebarBotActivityTasks(bot: Bot, queued: Record<string, unknown[]> | undefined, archivedApprovals = false): Array<Task & { queued: boolean }> {
   const tasks = bot.tasks ?? [{
@@ -229,12 +232,26 @@ export function AttentionFace({ entry, faces, Icon, iconClass }: { entry: Attent
 }
 
 export function AttentionThreadRows({ entries, onJump, inset = false }: { entries: AttentionThread[]; onJump: (entry: AttentionThread) => void; inset?: boolean }) {
+  const rename = useAttentionThreadRename();
+  const list = useThreadRenameMenu(entries, {
+    keyOf: attentionThreadKey,
+    titleOf: (entry) => localizedTaskTitle(entry.task.title),
+    canRename: (entry) => Boolean(rename?.canRename(entry)),
+  });
   return <>
     {entries.map((entry) => {
+      const key = attentionThreadKey(entry);
       const { Icon, colorClass, label: status } = attentionRowStatus(entry.task);
       const name = attentionOwnerName(entry);
       const label = t("attention.item", { title: entry.task.title, name, status });
-      return <button key={`${entry.kind}-${entry.kind === "bot" ? entry.botId : entry.groupId}-${entry.task.threadId}`} type="button" aria-label={label} title={label}
+      if (list.renamingKey === key && rename) {
+        return <div key={key} className={cn("flex w-full items-center gap-2.5 text-left text-[13px] text-ink", inset ? "rounded-md px-2 py-1.5" : "px-3.5 py-2")}>
+          <Icon size={inset ? 16 : 15} aria-hidden="true" className={cn("shrink-0", colorClass)} />
+          <ThreadRenameField title={entry.task.title} className="flex-1"
+            onDone={(next, refocus) => list.finishRename(entry, next, refocus, (title) => rename.onRename(entry, title))} />
+        </div>;
+      }
+      return <button key={key} {...list.rowProps(entry)} type="button" aria-label={label} title={label}
         onClick={() => onJump(entry)}
         className={cn("flex w-full items-center gap-2.5 text-left text-[13px] text-ink hover:bg-menu-hover", inset ? "rounded-md px-2 py-1.5" : "px-3.5 py-2")}>
         <Icon size={inset ? 16 : 15} aria-hidden="true" className={cn("shrink-0", colorClass)} />
@@ -244,6 +261,7 @@ export function AttentionThreadRows({ entries, onJump, inset = false }: { entrie
         </span>
       </button>;
     })}
+    {list.menu}
   </>;
 }
 
@@ -281,8 +299,13 @@ export function PinnedThreadRows({ entries, now, onJump, onUnpin }: { entries: A
 export function SidebarBotActivity({ bot, rowThreadId, density, pendingQueued, dispatch, waitingOnly = false, runsOnly = false }: { bot: Bot; rowThreadId: string; density: SidebarDensity; pendingQueued: AppState["pendingQueued"]; dispatch: Dispatch<Action>; waitingOnly?: boolean; runsOnly?: boolean }) {
   const others = runsOnly ? [] : (waitingOnly ? threadsWaitingOnPerson : threadsWhenTreeHidden)(bot, pendingQueued);
   const tasks = [...others, ...runningRoutineRuns(bot)].filter((task) => task.threadId !== rowThreadId);
-  if (!tasks.length) return null;
   const iconOnly = density === "icons";
+  const list = useThreadRenameMenu(tasks, {
+    keyOf: (task) => task.threadId,
+    titleOf: (task) => localizedTaskTitle(task.title),
+    canRename: (task) => !iconOnly && canRenameBotThread(bot, task),
+  });
+  if (!tasks.length) return null;
   return <div data-sidebar-bot-activity={bot.id} className={cn("mb-1 space-y-0.5", !iconOnly && "ml-6")}>
     {tasks.map((task) => {
       const waiting = isBlockingWait(task);
@@ -294,7 +317,15 @@ export function SidebarBotActivity({ bot, rowThreadId, density, pendingQueued, d
       const title = localizedTaskTitle(task.title);
       const label = `${bot.name}: ${title} · ${status}${task.unread && (waiting || working || teammateWait || task.queued) ? ` · ${t("task.unread")}` : ""}`;
       const Icon = waiting ? CircleAlert : working ? Loader2 : teammateWait || task.queued ? Clock3 : pinnedOnly ? Pin : BellDot;
-      return <button key={task.threadId} type="button" data-sidebar-activity-row={task.threadId} aria-label={label} title={label}
+      if (list.renamingKey === task.threadId) {
+        return <div key={task.threadId} data-sidebar-activity-row={task.threadId}
+          className="flex min-h-7 w-full min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-[11px]">
+          <Icon size={12} aria-hidden="true" className={cn("shrink-0", working && "animate-spin text-success", teammateWait && "text-warning", task.unread && !waiting && !working && !teammateWait && "text-accent")} />
+          <ThreadRenameField title={task.title} className="flex-1"
+            onDone={(next, refocus) => list.finishRename(task, next, refocus, (title) => dispatch({ type: "renameTask", botId: bot.id, threadId: task.threadId, title }))} />
+        </div>;
+      }
+      return <button key={task.threadId} {...list.rowProps(task)} type="button" data-sidebar-activity-row={task.threadId} aria-label={label} title={label}
         onClick={() => dispatch({ type: "switchTask", botId: bot.id, threadId: task.threadId, ...(waiting ? { focusWait: true } : {}) })}
         className={cn("flex min-h-7 w-full min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-left text-[11px] outline-none hover:bg-raised/50 focus-visible:ring-1 focus-visible:ring-accent/60", iconOnly && "justify-center", waiting ? "text-warning" : "text-ink-secondary")}>
         <Icon size={12} aria-hidden="true" className={cn("shrink-0", working && "animate-spin text-success", teammateWait && "text-warning", task.unread && !waiting && !working && !teammateWait && "text-accent")} />
@@ -302,5 +333,6 @@ export function SidebarBotActivity({ bot, rowThreadId, density, pendingQueued, d
           {task.unread && (waiting || working || teammateWait || task.queued) && <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />}</>}
       </button>;
     })}
+    {list.menu}
   </div>;
 }

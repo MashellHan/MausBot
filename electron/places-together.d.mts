@@ -19,6 +19,8 @@ export interface PlaceBotRow {
   waiting?: true;
   working?: true;
   unread?: true;
+  /** Epoch ms its conversations last moved there (the newest thread's `updatedAt`): Unread's order across places. */
+  lastAt?: number;
 }
 
 export interface PlacesTogetherState {

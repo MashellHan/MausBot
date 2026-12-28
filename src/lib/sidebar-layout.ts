@@ -3,6 +3,7 @@ import type { ConnectorCardData } from "../../shared/connector-card";
 import { t } from "./i18n";
 import type { LocaleKey } from "@/locales";
 import type { DefaultBotFields } from "../../shared/default-bot";
+import { botShowsUnread } from "./bot-unread";
 import { hiddenFromSidebar, someoneElsesDefaultBot } from "./default-bot";
 
 export const PINNED_SECTION_ID = "builtin:pinned";
@@ -160,6 +161,50 @@ export function activeBotsFirst<T>(parts: { pinnedBots: T[]; sectionedBots: T[];
   return { pinnedBots: first(parts.pinnedBots), sectionedBots: first(parts.sectionedBots), unsectionedBots: first(parts.unsectionedBots) };
 }
 
+type UnreadListBot = {
+  id: string;
+  unread?: boolean;
+  tasks?: ReadonlyArray<{ unread?: boolean; routineRunId?: string; archivedAt?: number; updatedAt?: number; createdAt?: number }> | null;
+  messages?: ReadonlyArray<{ at: number }>;
+  lastAt?: number;
+};
+
+/** The bot kept in Unread after it was opened from there, with the time it was listed by and the conversation open then. */
+export type UnreadHold = { id: string; since: number; chat?: string };
+
+function unreadSince(bot: UnreadListBot): number {
+  const threads = (bot.tasks ?? []).filter((task) => task.unread && !task.routineRunId && task.archivedAt === undefined);
+  if (threads.length === 0) return bot.messages?.at(-1)?.at ?? bot.lastAt ?? 0;
+  return Math.max(...threads.map((task) => task.updatedAt ?? task.createdAt ?? 0));
+}
+
+/** A bot that showed unread when its conversation `chat` was opened, or while it is open, stays in Unread where it was
+ * until another conversation or view is open, so one opened by mistake can be marked unread again without looking for its
+ * row. Another conversation of the same bot, or a blank new one, ends it too. */
+export function nextUnreadHold(held: UnreadHold | null, openId: string | null, unreadBefore: ReadonlyMap<string, number>, chat?: string): UnreadHold | null {
+  if (openId === null) return null;
+  const same = held?.id === openId && held.chat === chat;
+  const since = unreadBefore.get(openId);
+  if (since !== undefined) return same && held.since === since ? held : { id: openId, since, chat };
+  return same ? held : null;
+}
+
+/** Each bot showing unread or waiting on the person, with the time the Unread filter lists it by. */
+export function unreadFilterSince<T extends UnreadListBot>(bots: readonly T[], waiting: (bot: T) => boolean): Map<string, number> {
+  return new Map(bots.filter((bot) => botShowsUnread(bot) || waiting(bot)).map((bot) => [bot.id, unreadSince(bot)]));
+}
+
+/** The ids the Unread filter lists, in the order they joined it: the ones listed when it opened, oldest first, then
+ * each newcomer at the end. A row never moves while the filter is open; it only leaves once read, and `held` stays. */
+export function unreadFilterOrder(previous: readonly string[], since: ReadonlyMap<string, number>, held: UnreadHold | null = null): string[] {
+  const listed = (id: string) => since.has(id) || id === held?.id;
+  const kept = previous.filter(listed);
+  const at = (id: string) => since.get(id) ?? held?.since ?? 0;
+  const existing = new Set(kept);
+  const added = [...new Set([...since.keys(), ...(held ? [held.id] : [])])].filter((id) => !existing.has(id))
+    .sort((a, b) => at(a) - at(b));
+  return [...kept, ...added];
+}
 export function partitionSidebarGroups<T extends SidebarGroup>(groups: T[]) {
   const botChats = groups.filter((group) => Boolean(group.dm));
   const rooms = groups.filter((group) => !group.dm);

@@ -72,7 +72,8 @@ import { SidebarProfileMenu } from "./SidebarProfileMenu";
 import { PHONE_LAYOUT, useMediaQuery } from "@/lib/use-media-query";
 import { GlassBar, GlassScrollFrame, GlassScroller } from "./GlassScrollFrame";
 import { DesktopWorkspaceSwitcher, endCloudHowTo } from "./DesktopWorkspaceSwitcher"; import { PlaceTint } from "./PlaceTint"; import { ChromeRailToggle } from "./ChromeRailToggle"; import { ViewHistoryButtons } from "./ViewHistoryButtons";
-import { useCloudOwner } from "./CloudOwner"; import { OtherPlaceBots, OwnBotHomeMark } from "./OtherPlaceBots"; import { TailnetSyncedBots } from "./TailnetSyncedBots"; import { NewBotOtherPlaceItem, NewBotPeerComputerItems, useNewBotHereLabel } from "./NewBotPlaceItems";
+import { useCloudOwner } from "./CloudOwner"; import { OtherPlaceBotRow, OtherPlaceBots, OwnBotHomeMark } from "./OtherPlaceBots"; import { TailnetSyncedBots } from "./TailnetSyncedBots"; import { NewBotOtherPlaceItem, NewBotPeerComputerItems, useNewBotHereLabel } from "./NewBotPlaceItems";
+import { placedKey, usePlacesTogether } from "@/lib/places-together";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { NeedsYouButton, OwnerPickerHost } from "./TeamOwner"; import { SidebarPeople } from "./SidebarPeople"; import { SidebarInboxButton, SidebarInboxRow } from "./SidebarInboxRow"; import { SidebarMiniAppsRow } from "./SidebarMiniAppsRow"; import { SidebarActiveThreads } from "./SidebarActiveThreads"; import { setAttentionPinned, useAttentionPinned } from "./inbox/attention-pinned"; import { useInboxSupport } from "@/state/inbox";
 
@@ -89,7 +90,8 @@ import { isRemotePwaMode } from "@/lib/pwa-transport";
 import { setSidebarView } from "@/lib/sidebar-view"; import { SidebarShowStrip, SidebarViewMenu, SidebarViewNotice, useSidebarToggleKey, useSidebarViewing } from "./SidebarViewMenu";
 import { SidebarRailSeparator, SimpleRailFooter } from "./SidebarSimpleRail";
 import { useShowThreads } from "@/lib/thread-preferences";
-import { useBotUnread } from "./unread-notice"; import { MobileSwipeReadRow, toggleBotUnread } from "./MobileSwipeReadRow"; import { useBotLongPress } from "./use-bot-long-press";
+import { SidebarUnreadFilterList, SidebarUnreadFilterRow } from "./SidebarUnreadFilter";
+import { unreadFilterBots, useBotUnread, useUnreadFilter } from "./unread-notice"; import { MobileSwipeReadRow, toggleBotUnread } from "./MobileSwipeReadRow"; import { useBotLongPress } from "./use-bot-long-press";
 import { attentionHasRunningWork, attentionJumpAction, attentionUnpinAction, crossBotAttentionThreads, crossBotPinnedThreads, SidebarBotActivity, sidebarBotActivityTasks, sidebarBotStatus } from "./SidebarBotActivity";
 import { DROP_ZONE, SidebarNoBots, SidebarTileGrid, useTileUnpinDrop } from "./SidebarTiles";
 import { BotContextMenu } from "./SidebarBotMenu";
@@ -132,11 +134,7 @@ function sectionLabel(id: string): string {
   return key ? t(key) : sidebarSectionLabel(id);
 }
 
-export interface MenuState {
-  botId: string;
-  x: number;
-  y: number;
-}
+export interface MenuState { botId: string; x: number; y: number }
 
 export function openBotContextMenu(onMenu: (menu: MenuState) => void, botId: string, event: React.MouseEvent) {
   event.preventDefault();
@@ -782,8 +780,8 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
     onError: (text) => setTeamFeedback({ error: true, text }), onCancelled: () => sidebarRef.current?.focus(),
     isSectionCollapsed: sections.collapsed, onExpandSection: (id) => { if (sections.collapsed(id)) sections.toggle(id); } }), roomDrag = useSidebarRoomDrag({ dispatch, announce: sections.announce, enabled: (sections.interactive || density === "icons") && !phone && !narrowed && view.sort === "manual", groups: state.groups });
 
-  const sideLists = useTeamSideLists(state), matchingBots = viewing.bots(sideLists.bots
-    .filter((b) => !b.hidden)
+  const sideLists = useTeamSideLists(state), allSidebarBots = sideLists.bots.filter((b) => !b.hidden);
+  const matchingBots = viewing.bots(allSidebarBots
     .filter(
       (b) =>
         !q ||
@@ -838,7 +836,12 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const sectionIds = layout.sectionIds;
   const showPinnedCircleThreads = !simpleDesk && pinnedCircleThreadListVisible(pinnedCircles, density, pinnedBots.length);
   const tiles = simpleDesk && (primary !== null || (!raw && pinnedBots.length > 0));
-  const unpinDrop = useTileUnpinDrop(tiles && !phone && !remoteClient, dispatch);
+  const together = usePlacesTogether(), otherPlace = together?.on ? together.other : null;
+  const filterInList = naturalSectionIds.includes(PINNED_SECTION_ID);
+  const filter = useUnreadFilter(unreadFilterBots(allSidebarBots, { universalPins, viewerEmail, welcoming, tile: simpleDesk, defaultBotId: myDefaultBot(state.bots, viewerEmail)?.id }), (bot) => sidebarBotStatus(bot, state.pendingQueued).waiting, state.activeView === "chat" ? state.selectedId : null, sideLists.groups, state.bots, state.newChat?.botId, otherPlace?.bots ?? []);
+  const filterShown = !q && density !== "icons", filterOpen = filterShown && filter.open;
+  const filterRow = filterShown && <SidebarUnreadFilterRow count={filter.count} open={filter.open} large={!advanced} inList={filterInList} onToggle={filter.toggle} />;
+  const unpinDrop = useTileUnpinDrop(tiles && !filterOpen && !phone && !remoteClient, dispatch);
   const { interactive: layoutInteractive, collapsed: sectionCollapsed, toggle: toggleSection } = sections;
   const archivedBots = state.bots.filter((bot) => bot.hidden && !bot.movedTo);
   const archivedEntry = remoteClient ? undefined : { count: archivedBots.length, open: () => setArchivedBotsOpen(true) };
@@ -846,7 +849,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const inboxRunning = attentionHasRunningWork(attention);
   const pinnedThreads = crossBotPinnedThreads(state.bots, state.groups, state.pendingQueued);
   const pendingBotUndo = teamFeedback?.restoreBot;
-  const botRow = (bot: Bot) => botRowProps(state, dispatch, bot, { density, compact: view.compact, query: q, onMenu: setMenu, renameRequest: renameRequest?.botId === bot.id ? renameRequest.nonce : 0, ...drops.row(bot.id) });
+  const botRow = (bot: Bot) => botRowProps(state, dispatch, bot, { density, compact: view.compact, query: q, onMenu: setMenu, renameRequest: renameRequest?.botId === bot.id ? renameRequest.nonce : 0, ...(!filterOpen && drops.row(bot.id)) });
   const railSearch = () => {
     if (collapseToIcons) return openCommandPalette();
     setSearchOpen(true);
@@ -1091,7 +1094,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
           onToggle={layoutInteractive ? () => toggleSection(PINNED_THREADS_SECTION_ID) : undefined}
         />
       )}
-      {tiles && <SidebarTileGrid primary={primary} pinned={raw ? [] : pinnedBots} row={botRow} dispatch={dispatch} pinnable={!remoteClient} corner={corner} raw={raw} />}
+      {tiles && <SidebarTileGrid primary={primary} pinned={raw ? [] : pinnedBots} row={botRow} dispatch={dispatch} pinnable={!remoteClient && !filterOpen} corner={corner} raw={raw} />}{!filterInList && filterRow}
       {simpleDesk && !tiles && <SidebarNoBots />}
       {phone && open && <ChatErrorBanner message={state.error} onDismiss={() => dispatch({ type: "error", message: null })} />}
       </GlassBar>
@@ -1106,7 +1109,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
           {matchingBots.length === 0 && visibleGroups.length === 0 && q && q.length < MIN_QUERY && (
             <div className="px-3 py-6 text-center text-[13px] text-ink-secondary">{t("sidebar.noMatch", { query })}</div>
           )}
-          {!narrowed && quickFilteredEntries !== null && quickFilter !== "all" ? (
+          {!filterOpen && !narrowed && quickFilteredEntries !== null && quickFilter !== "all" ? (
             <PwaQuickFilterList
               filter={quickFilter}
               entries={quickFilteredEntries}
@@ -1126,14 +1129,14 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
               onReset={() => setQuickFilter("all")}
             />
           ) : (<>
-          {!narrowed && <NeedsYouButton compact={rail} />}{!narrowed && onTeamSide && <SidebarPeople compact={rail} onOpened={phone ? onClose : undefined} />}{!phoneTopEveryone && (everyoneGroup ? groupRow(everyoneGroup) : everyoneStandIn && <TeamHubDefaultRow bots={state.bots} sections={state.sections} draw={groupRow} onOpened={phone ? onClose : undefined} />)}
+          {!filterOpen && <>{!narrowed && <NeedsYouButton compact={rail} />}{!narrowed && onTeamSide && <SidebarPeople compact={rail} onOpened={phone ? onClose : undefined} />}{!phoneTopEveryone && (everyoneGroup ? groupRow(everyoneGroup) : everyoneStandIn && <TeamHubDefaultRow bots={state.bots} sections={state.sections} draw={groupRow} onOpened={phone ? onClose : undefined} />)}
           {unsectionedChief && (phone ? (
             <PhoneHero bot={unsectionedChief} selected={botRow(unsectionedChief).selected} deleting={Boolean(state.deletingBots[unsectionedChief.id])} onOpen={() => openBotRow(dispatch, unsectionedChief, showThreads, botRow(unsectionedChief).selected)} onMenu={setMenu} />
           ) : (
             <div className="mb-1.5"><BotListItem {...botRow(unsectionedChief)} /></div>
           ))}
-          {advanced && !narrowed && density !== "icons" && <SidebarRecentConversations bots={sideLists.bots} groups={sideLists.groups} routineRuns={state.routineRuns} viewerEmail={viewerEmail} welcoming={welcoming} selectedId={state.activeView === "chat" && state.newChat?.botId !== state.selectedId ? state.selectedId : null} onOpen={(target) => { if (openThread(dispatch, target, state, showThreads, phone ? "reveal" : "preserve") && phone) onClose(); }} />}
-          {sectionIds.map((id, index) => {
+          {advanced && !narrowed && density !== "icons" && <SidebarRecentConversations bots={sideLists.bots} groups={sideLists.groups} routineRuns={state.routineRuns} viewerEmail={viewerEmail} welcoming={welcoming} selectedId={state.activeView === "chat" && state.newChat?.botId !== state.selectedId ? state.selectedId : null} onOpen={(target) => { if (openThread(dispatch, target, state, showThreads, phone ? "reveal" : "preserve") && phone) onClose(); }} />}</>}
+          {(filterOpen ? sectionIds.filter((id) => id === PINNED_SECTION_ID) : sectionIds).map((id, index) => {
             const sectionName = userSectionName(id);
             const sectionChiefItems = sectionName
               ? sectionChiefs.filter((bot) => bot.section === sectionName)
@@ -1216,11 +1219,11 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
                     )}
                   </>
                 )}
-                {layout.dropLine(id, "after")}
+                {id === PINNED_SECTION_ID && filterInList && filterRow}{!filterOpen && layout.dropLine(id, "after")}
               </div>
             );
           })}
-          <OtherPlaceBots query={query} /><TailnetSyncedBots query={query} /><MovedBotRows bots={state.bots} /><MovedToMyCloudRow bots={state.bots} />{query.trim().length >= MIN_QUERY && <SearchResults query={query} onLanded={() => { setQuery(""); setSearchOpen(false); }} />}
+          {filterOpen ? <SidebarUnreadFilterList rows={filter.rows} line={simple} item={(row) => row.group ? groupRow(row.group) : row.placed ? <OtherPlaceBotRow key={placedKey(row.placed.home, row.placed.id)} row={row.placed} dim={Boolean(otherPlace && otherPlace.state !== "ready" && otherPlace.state !== "loading")} iconOnly={false} simple={simple} /> : <BotListItem key={row.bot.id} {...botRow(row.bot)} />} /> : <><OtherPlaceBots query={query} /><TailnetSyncedBots query={query} /><MovedBotRows bots={state.bots} /><MovedToMyCloudRow bots={state.bots} />{query.trim().length >= MIN_QUERY && <SearchResults query={query} onLanded={() => { setQuery(""); setSearchOpen(false); }} />}
           {showPinnedCircleThreads && (
             <PinnedCircleThreadSection
               bots={pinnedBots}
@@ -1228,7 +1231,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
               onToggle={() => setPinnedCircleThreadsCollapsed((collapsed) => !collapsed)}
               row={botRow}
             />
-          )}
+          )}</>}
           </>)}
         </div>
       </GlassScroller>

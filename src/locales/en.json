@@ -1876,6 +1876,9 @@
   "browser.dialog.takeControl": "Take control to respond.",
   "browser.extensions.empty": "No extensions with a page to open in this browser.",
   "browser.extensions.takeControl": "Take control to open an extension.",
+  "browser.extensions.pin": "Pin {name} to the toolbar",
+  "browser.extensions.unpin": "Unpin {name} from the toolbar",
+  "browser.extensions.pinned": "Pinned extensions",
   "browser.extensions.title": "Extensions",
   "browser.input.notReaching": "Your clicks and typing are not reaching the page.",
   "browser.input.tooSlow": "Browser input stopped because the browser is not keeping up with it (it may be stuck, or the connection may be slow). Reconnect the view before typing again. If it stays stuck, restart the browser.",
@@ -13917,5 +13920,11 @@
   "sidebar.view.noneWaiting": "Nothing is waiting for your reply",
   "sidebar.view.collapseAll": "Collapse all sections",
   "sidebar.view.expandAll": "Expand all sections",
-  "sidebar.view.reset": "Reset view"
+  "sidebar.view.reset": "Reset view",
+  "sidebar.unreadFilter.bots": "Bots",
+  "sidebar.unreadFilter.close": "Show all",
+  "sidebar.unreadFilter.count": "Unread, {count}",
+  "sidebar.unreadFilter.empty": "All read",
+  "sidebar.unreadFilter.label": "Unread",
+  "sidebar.unreadFilter.rooms": "Rooms"
 }
