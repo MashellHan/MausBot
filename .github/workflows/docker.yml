@@ -14,10 +14,15 @@ on:
       - server/**
       - src/**
       - enterprise/**
+      - scripts/bundle-ascii.mjs
       - scripts/bundle-server.mjs
       - package.json
       - pnpm-lock.yaml
       - .github/workflows/docker.yml
+      # .dockerignore keeps these out of the image.
+      - "!**/*.test.ts"
+      - "!**/*.test.tsx"
+      - "!**/*.test.mjs"
   pull_request:
     # The bots' sandbox and what runs in it get the real box (the smoke below) before they merge, not after.
     paths:
@@ -31,6 +36,9 @@ on:
       - shared/bot-sandbox.ts
       - infra/connector/profiles/**
       - .github/workflows/docker.yml
+      - "!**/*.test.ts"
+      - "!**/*.test.tsx"
+      - "!**/*.test.mjs"
 
 permissions:
   contents: read

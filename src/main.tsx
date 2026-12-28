@@ -1,9 +1,11 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  previewBrowserSignIn, readSessionState, rememberTeamSignIn, takeBrowserSignInFromLocation, takePairingCodeFromLocation, takeInvitedEmailFromLocation,
+  previewBrowserSignIn, rememberTeamSignIn, takeBrowserSignInFromLocation, takePairingCodeFromLocation, takeInvitedEmailFromLocation,
 } from "./lib/session";
 import { pairedDestination } from "./lib/phone-pairing";
+import { forgetSharedSession } from "./lib/session-reuse";
+import { readSharedSessionState } from "./lib/shared-session";
 import { bootstrapBrand, productName } from "./lib/brand";
 import {
   attemptPwaStorageBootAutoHeal,
@@ -164,9 +166,10 @@ async function chooseRoot(
     }
   }
   await pageLanguage;
-  let session = await readSessionState();
+  let session = await readSharedSessionState();
   if (session.kind === "unauthenticated" && await tryTailnetPeerReauth()) {
-    session = await readSessionState();
+    forgetSharedSession();
+    session = await readSharedSessionState();
   }
   if (session.kind === "unauthenticated") {
     if (session.errorKey === "serverError.auth.teamLeft" || session.error === TEAM_LEFT_REFUSAL) return framed(<TeamLeftPage team={await teamName()} />);
