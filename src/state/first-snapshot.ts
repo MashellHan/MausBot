@@ -74,7 +74,11 @@ export function startFirstSnapshot(): void {
       res = await get();
     }
     if (res.status === 401 || res.status === 403) void warm?.("drop").catch(() => {});
-    if (!res.ok || !res.body || controller.signal.aborted) return null;
+    if (!res.ok || controller.signal.aborted) return null;
+    if (!res.body) {
+      const parsed: unknown = await res.json();
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Body : null;
+    }
     restartTimer();
     let head = "";
     const text = await readJson(res.body, (part) => {

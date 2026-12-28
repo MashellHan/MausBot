@@ -5972,6 +5972,7 @@
   "homeScreen.signInNamed": "Sign in to open {name}",
   "homeScreen.signInOther": "This computer is signed in to MausBot Cloud with another account. Sign in with the account My Cloud belongs to.",
   "homeScreen.waking": "Waking My Cloud…",
+  "cloudWork.longer": "Taking a little longer than usual.",
   "hostedMcp.access": "Bot access",
   "hostedMcp.accessHint": "Bots using every enabled MCP server inherit this connection. Open a bot’s Access settings to choose its servers. Changes apply to its next task.",
   "hostedMcp.botSettings": "Manage {name}’s access",

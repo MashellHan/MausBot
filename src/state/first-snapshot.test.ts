@@ -197,7 +197,7 @@ describe("returning to a warm desktop workspace", () => {
     expect(tail).not.toContain("run:1");
     startFirstSnapshot();
     const opened = vi.fn();
-    openWithFirstSnapshot(() => true, async () => { expect((await read()).bots[0]!.id).toBe("é"); return true; }, opened);
+    openAfterFirstSnapshot(() => true, async () => { expect((await read()).bots[0]!.id).toBe("é"); return true; }, opened);
     await settle();
     expect(opened).toHaveBeenCalledExactlyOnceWith("run:9");
     expect(fetch.mock.calls[1]![1].headers["x-omb-warm"]).toBe(validator);
