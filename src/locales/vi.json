@@ -5240,7 +5240,7 @@
   "settings.search.showHelper": "Hiện trợ lý trên thanh bên",
   "settings.search.talk": "Phím tắt nói",
   "settings.search.turnOnAdvanced": "Bật chế độ nâng cao",
-  "settings.search.wakeAutomations": "Giữ máy tính này thức cho các tự động hóa đã lên lịch",
+  "settings.search.wakeAutomations": "Giữ máy tính này thức khi bot làm việc và cho các tự động hóa đã lên lịch",
   "settings.searchAria": "Tìm kiếm cài đặt",
   "settings.section.activity": "Hoạt động",
   "settings.section.appearance": "Giao diện",
