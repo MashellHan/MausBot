@@ -199,41 +199,41 @@ export function BotOverviewIntro({ bot, routines, runs, defaultRunOn, onOpenApps
             {t("botOverview.subagent.badge")}
           </span>
         )}
+        {!hasActivity && onOpenThreads && visibleThreadCount > 1 && (
+          <button
+            type="button"
+            data-overview-view-threads
+            onClick={onOpenThreads}
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-hairline/60 bg-card px-2.5 py-1 text-[12px] font-medium text-ink-secondary transition-colors hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <span>{t("sidebar.bot.simple.viewThreads")}</span>
+          </button>
+        )}
+        {hasActivity && (
+          <button
+            ref={activityTriggerRef}
+            type="button"
+            data-overview-activity-trigger
+            aria-expanded={activityOpen}
+            aria-haspopup="dialog"
+            aria-controls={activityPopoverId}
+            title={activitySummary}
+            onClick={() => setActivityOpen((open) => !open)}
+            className={cn(
+              "inline-flex max-w-[55%] shrink-0 items-center gap-1.5 rounded-full border border-hairline/60 bg-card px-2.5 py-1 text-[12px] font-medium text-ink transition-colors hover:bg-inset focus-visible:outline-2 focus-visible:outline-accent",
+              activityOpen && "bg-inset",
+            )}
+          >
+            <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
+            <span className="min-w-0 truncate">{activitySummary}</span>
+            <ChevronDown
+              size={13}
+              aria-hidden="true"
+              className={cn("shrink-0 text-ink-secondary transition-transform", activityOpen && "rotate-180")}
+            />
+          </button>
+        )}
       </div>
-      {!hasActivity && onOpenThreads && visibleThreadCount > 1 && (
-        <button
-          type="button"
-          data-overview-view-threads
-          onClick={onOpenThreads}
-          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-hairline/60 bg-card px-2.5 py-1 text-[12px] font-medium text-ink-secondary transition-colors hover:bg-inset hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          <span>{t("sidebar.bot.simple.viewThreads")}</span>
-        </button>
-      )}
-      {hasActivity && (
-        <button
-          ref={activityTriggerRef}
-          type="button"
-          data-overview-activity-trigger
-          aria-expanded={activityOpen}
-          aria-haspopup="dialog"
-          aria-controls={activityPopoverId}
-          title={activitySummary}
-          onClick={() => setActivityOpen((open) => !open)}
-          className={cn(
-            "inline-flex max-w-[55%] shrink-0 items-center gap-1.5 rounded-full border border-hairline/60 bg-card px-2.5 py-1 text-[12px] font-medium text-ink transition-colors hover:bg-inset focus-visible:outline-2 focus-visible:outline-accent",
-            activityOpen && "bg-inset",
-          )}
-        >
-          <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
-          <span className="min-w-0 truncate">{activitySummary}</span>
-          <ChevronDown
-            size={13}
-            aria-hidden="true"
-            className={cn("shrink-0 text-ink-secondary transition-transform", activityOpen && "rotate-180")}
-          />
-        </button>
-      )}
       {hasActivity && activityOpen && (
         <div
           id={activityPopoverId}
@@ -290,7 +290,7 @@ export function BotOverviewIntro({ bot, routines, runs, defaultRunOn, onOpenApps
                     className="flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-start transition-colors hover:bg-inset focus-visible:outline-2 focus-visible:outline-accent"
                   >
                     <StatusIcon size={13} aria-hidden="true" className={cn("shrink-0 text-ink-secondary", status.colorClass)} />
-                    <span dir="auto" className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-ink" title={title}>{title}</span>
+                    <span dir="auto" className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink" title={title}>{title}</span>
                     <span className="shrink-0 text-[11px] text-ink-secondary">{status.label}</span>
                     <ChevronRight size={13} aria-hidden="true" className="shrink-0 text-ink-tertiary rtl:-scale-x-100" />
                   </button>
