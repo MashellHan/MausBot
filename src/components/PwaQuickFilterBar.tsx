@@ -6,6 +6,7 @@ import { botHasBlockingWait, isBlockingWait } from "@/lib/blocking-wait";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { botUnreadCount } from "@/lib/bot-unread";
+import { openPersonWait, overtakenQuestions } from "../../shared/person-wait";
 import { visibleMessages, type Bot, type Task } from "@/state/store";
 import { sidebarBotActivityTasks, sidebarBotStatus } from "./SidebarBotActivity";
 import { threadRecency } from "./SidebarThreadRow";
@@ -56,18 +57,12 @@ export interface BotQuickFilterEntry {
 
 function blockingWaitReason(bot: Bot, waitingTask: Task | undefined): string {
   const messages = visibleMessages(bot);
-  for (let i = messages.length - 1; i >= 0; i -= 1) {
-    const row = messages[i]!;
-    if (row.kind === "options" && row.card && !row.card.answered && !row.card.dismissed && !row.card.expired) {
-      if (row.card.tool) return t("pwa.filter.reasonApproval");
-      return t("pwa.filter.reasonQuestion");
-    }
-    if (row.kind === "signin" && row.signIn && !row.signIn.stopped) {
-      return t("pwa.filter.reasonSignIn");
-    }
-    if (row.kind === "secret" && row.secret && !row.secret.answered) {
-      return t("pwa.filter.reasonCredential");
-    }
+  const wait = openPersonWait(messages, overtakenQuestions(messages, false));
+  if (wait) {
+    if (wait.kind === "approval" || wait.kind === "review") return t("pwa.filter.reasonApproval");
+    if (wait.kind === "question") return t("pwa.filter.reasonQuestion");
+    if (wait.kind === "sign-in") return t("pwa.filter.reasonSignIn");
+    if (wait.kind === "password" || wait.kind === "connect") return t("pwa.filter.reasonCredential");
   }
   if (waitingTask?.handoff?.state === "waiting") return t("pwa.filter.reasonQuestion");
   return t("pwa.filter.reasonWaiting");

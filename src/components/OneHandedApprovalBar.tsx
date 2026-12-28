@@ -20,7 +20,7 @@ export function isOneHandedApprovalEligible(pending: Pending | null | undefined)
   if (!pending) return false;
   const card = pending.message.card;
   if (!card) return false;
-  if (card.skillBatch || card.skillRequest || card.routineRequest || card.profileRequest || card.modelRequest) return false;
+  if (card.computerAsk || card.skillBatch || card.skillRequest || card.routineRequest || card.profileRequest || card.modelRequest) return false;
   if (isSkillApproval(pending) || isRoutineApproval(pending) || isProfileApproval(pending)) return false;
   if (titledCard(card)) return false;
   return true;
@@ -63,9 +63,9 @@ export function OneHandedApprovalBar({
   const canRememberCommand = !remotePwa && ownerOrAdmin === true && !pending.allowKey && Boolean(pending.commandAllowlist);
   const permanentGrantSuppressed =
     remotePwa && (Boolean(bot && pending.allowKey) || (ownerOrAdmin === true && !pending.allowKey && Boolean(pending.commandAllowlist)));
-  const allowSessionAvailable = !(appGrant && !ownerOrAdmin) && (!pending.allowKey || remotePwa) && Boolean(pending.allowSession);
-  const allowTurnAvailable = !(appGrant && !ownerOrAdmin) && Boolean(pending.allowTurn);
   const alwaysAvailable = !(appGrant && !ownerOrAdmin) && ((!remotePwa && Boolean(bot && pending.allowKey)) || canRememberCommand);
+  const allowSessionAvailable = !(appGrant && !ownerOrAdmin) && !alwaysAvailable && (!pending.allowKey || remotePwa) && Boolean(pending.allowSession);
+  const allowTurnAvailable = !(appGrant && !ownerOrAdmin) && Boolean(pending.allowTurn);
 
   const { title, detail } = approvalHeadline(pending);
   const detailsId = `one-hand-approval-${pending.requestId}`;

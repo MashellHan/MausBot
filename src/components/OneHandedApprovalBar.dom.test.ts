@@ -35,7 +35,7 @@ const makePending = (over: Partial<Pending> = {}, cardOver: Record<string, unkno
     detail: "git status",
     options: ["Allow", "Deny"],
     ...cardOver,
-  } as Message["card"];
+  } as unknown as Message["card"];
   return {
     message: { id: "msg-1", role: "bot", kind: "options", at: 1, card },
     requestId: "req-1",
@@ -79,8 +79,9 @@ describe("OneHandedApprovalBar", () => {
     setLocale("en");
   });
 
-  it("allows standard tool approvals and excludes skillBatch / durable multi-field cards", () => {
+  it("allows standard tool approvals and excludes computerAsk, skillBatch, and durable multi-field cards", () => {
     expect(isOneHandedApprovalEligible(makePending())).toBe(true);
+    expect(isOneHandedApprovalEligible(makePending({}, { computerAsk: { place: "local", reason: "run app" } }))).toBe(false);
     expect(isOneHandedApprovalEligible(makePending({}, { skillBatch: { items: [] } }))).toBe(false);
     expect(isOneHandedApprovalEligible(makePending({}, { skillRequest: { action: "create" } }))).toBe(false);
     expect(isOneHandedApprovalEligible(makePending({}, { profileRequest: { fields: [] } }))).toBe(false);
@@ -137,6 +138,33 @@ describe("OneHandedApprovalBar", () => {
       rememberCommand: undefined,
       allowTurn: undefined,
     }]);
+  });
+
+  it("keeps alwaysAllow and allowSession mutually exclusive on non-remote-PWA viewports", () => {
+    fixture.remotePwa = false;
+    fixture.ownerOrAdmin = true;
+    const pending = makePending({
+      allowKey: undefined,
+      allowSession: true,
+      allowTurn: true,
+      commandAllowlist: { command: "pnpm test", cwd: "/repo", providerInstanceId: "codex" },
+    });
+
+    act(() => {
+      root.render(createElement(OneHandedApprovalBar, {
+        pending,
+        count: 1,
+        threadId: "t-1",
+        bot,
+      }));
+    });
+
+    act(() => {
+      host.querySelector<HTMLButtonElement>("[data-one-handed-approval-details]")!.click();
+    });
+    expect(host.querySelector('[data-one-handed-approval-action="always"]')).not.toBeNull();
+    expect(host.querySelector('[data-one-handed-approval-action="allow-session"]')).toBeNull();
+    expect(host.querySelector('[data-one-handed-approval-action="allow-turn"]')).not.toBeNull();
   });
 
   it("dispatches deny with the standard user denial message", () => {

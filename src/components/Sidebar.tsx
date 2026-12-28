@@ -634,8 +634,6 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const phone = useMediaQuery(PHONE_LAYOUT, false), homeLayout = usePhoneHomeLayout();
   const remotePwa = isRemotePwaMode();
   const remotePwaPhone = phone && remotePwa;
-  const showQuickFilter = (remotePwa || phone) && density !== "icons";
-  const [quickFilter, setQuickFilter] = usePwaQuickFilter(showQuickFilter);
   const importReturnRef = useRef<HTMLButtonElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
   const [confirm, setConfirm] = useState<{ kind: BotConfirmKind; bot: Bot } | null>(null);
@@ -688,6 +686,8 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const [query, setQuery] = useState("");
   const storedDensity = useSidebarDensity();
   const density = collapseToIcons ? "icons" : raw ? "comfortable" : storedDensity;
+  const showQuickFilter = (remotePwa || phone) && density !== "icons";
+  const [quickFilter, setQuickFilter] = usePwaQuickFilter(showQuickFilter);
   const simple = !advanced && density !== "icons";
   const simpleDesk = simple && !phone;
   const rail = !advanced && density === "icons";

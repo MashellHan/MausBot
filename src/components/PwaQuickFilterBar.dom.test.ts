@@ -66,7 +66,7 @@ describe("PwaQuickFilterBar", () => {
         tool: "Bash",
         title: "Run command",
         options: ["Allow", "Deny"],
-      } as Message["card"],
+      } as unknown as Message["card"],
     };
     const failedMsg: Message = {
       id: "m-fail",
@@ -74,7 +74,7 @@ describe("PwaQuickFilterBar", () => {
       kind: "activity",
       at: 90,
       text: "Tool failed",
-      tool: { id: "tool-1", name: "Bash", ok: false },
+      tool: { name: "Bash", ok: false },
     };
 
     const unreadBot = makeBot("b-unread", "Unread Bot", {
