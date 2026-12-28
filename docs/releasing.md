@@ -42,6 +42,13 @@ runs still require `package.json`'s version to be bumped on the selected ref.
 A release is rejected if any installer, stable download
 name, updater feed, blockmap, size, or digest is absent or inconsistent.
 
+After publishing a stable MashellHan/MausBot desktop release, update
+`Casks/mausbot.rb` with its version and pinned SHA-256 digests for the
+versioned `MausBot-<version>-arm64.dmg` and `MausBot-<version>-x64.dmg`
+installers (replacing `:no_check`). This fork cask is separate from upstream
+`milind-soni/OpenMausBot`'s official cask; installed copies receive updates
+through MausBot's desktop updater.
+
 GitHub generates the release body from pull requests since the previous
 canonical tag. The docs changelog combines published canonical releases with
 the legacy archive into one complete history and caches it for five minutes.
