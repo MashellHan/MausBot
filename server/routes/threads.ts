@@ -473,7 +473,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
         const senderId = directBot?.id ?? message.from?.botId;
         const ownedTaskWorkspaceRoots = senderId
           ? (store.tasks(senderId) ?? [])
-            .filter((task) => !hidesThread(visible, task.threadId))
+            .filter((task) => !task.routineRunId && !hidesThread(visible, task.threadId))
             .flatMap((task) => {
               const ownFolder = /^[A-Za-z0-9_-]{1,128}$/.test(senderId) && /^[A-Za-z0-9_-]{1,128}$/.test(task.threadId)
                 ? join(TASK_WORKSPACES_DIR, senderId, task.threadId)
@@ -496,11 +496,11 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
         }
         const runThread = message.automation?.executionThreadId;
         const fromRun = runThread && store.botByThread(runThread)?.id === senderId ? messageFileRootsForThread(senderId, runThread) : [];
-        // Allow read-only preview of files created in the same bot's own task-workspace threads
-        // (e.g. a child thread's report linked in the parent thread), while keeping other bots and
-        // sensitive DATA_DIR files strictly outside the roots.
+        // Allow read-only preview of files created in the same bot's own non-routine task-workspace threads
+        // (e.g. a child thread's report linked in the parent thread). Routine execution threads remain isolated
+        // to their automation report messages (`fromRun`), and other bots / sensitive DATA_DIR files stay outside.
         const ownedTaskWorkspaceRoots = (store.tasks(senderId) ?? [])
-          .filter((task) => !hidesThread(visible, task.threadId))
+          .filter((task) => !task.routineRunId && !hidesThread(visible, task.threadId))
           .flatMap((task) => {
             const ownFolder = /^[A-Za-z0-9_-]{1,128}$/.test(senderId) && /^[A-Za-z0-9_-]{1,128}$/.test(task.threadId)
               ? join(TASK_WORKSPACES_DIR, senderId, task.threadId)
