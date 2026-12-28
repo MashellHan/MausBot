@@ -12866,5 +12866,10 @@
   "skillsFinder.collision.assignExisting": "指派現有技能",
   "skillsFinder.collision.replaceExisting": "取代現有技能",
   "skillsFinder.collision.keepBoth": "兩者都保留 (-2)",
-  "native.update.restartDeferred": "已暫緩重新啟動。請等聊天結束後再重新啟動應用程式並重試。"
+  "native.update.restartDeferred": "已暫緩重新啟動。請等聊天結束後再重新啟動應用程式並重試。",
+  "pwa.tablet.closePreview": "關閉",
+  "pwa.tablet.diffPane": "變更對照",
+  "pwa.tablet.hideSidebar": "收合清單",
+  "pwa.tablet.previewPane": "檔案預覽",
+  "pwa.tablet.showSidebar": "展開清單"
 }

@@ -1,5 +1,5 @@
 import { OrganizationIdentity } from "./OrganizationIdentity"; import { groupDisplayName } from "@/lib/group-name";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Archive, Bot as BotIcon, ChevronRight, Crown, FolderInput, FolderPlus, LayoutTemplate, Loader2, MessageSquarePlus, MoreHorizontal, Network, Phone, Pin, Plus, Search, SquarePen, Trash2, Users } from "lucide-react";
 import { sidebarState } from "./sidebar-state"; import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -620,8 +620,8 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
   );
 });
 
-export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = false, dragProgress = null }: {
-  open: boolean; onClose: () => void; collapseToIcons?: boolean; dragProgress?: number | null;
+export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = false, dragProgress = null, tabletToggle }: {
+  open: boolean; onClose: () => void; collapseToIcons?: boolean; dragProgress?: number | null; tabletToggle?: ReactNode;
 }) {
   const state = useStoreSelector(sidebarState, sameFields), dispatch = useStoreDispatch();
   const now = useRelativeNow();
@@ -1011,6 +1011,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
           {!remotePwaPhone && <SidebarMiniAppsRow phone={phone} corner={corner} simple={simple} icons={density === "icons"} onOpened={phone ? onClose : undefined} />}
           <MobilePwaNotificationBell show={phone && !remotePwaPhone} bar={PHONE_TOP_BUTTON} iconSize={18} />
           {remotePwaPhone && <SidebarSearchToggle ref={searchToggleRef} open={searchShown} className={PHONE_TOP_BUTTON} onToggle={() => (searchShown ? closeSearch() : setSearchOpen(true))} />}
+          {tabletToggle}
           {plusControl}
         </div>}
       </div>

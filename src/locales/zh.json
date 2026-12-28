@@ -13545,5 +13545,10 @@
   "skillsFinder.collision.assignExisting": "分配现有技能",
   "skillsFinder.collision.replaceExisting": "替换现有技能",
   "skillsFinder.collision.keepBoth": "两者都保留 (-2)",
-  "native.update.restartDeferred": "已暂缓重启。请等聊天结束后再重启应用并重试。"
+  "native.update.restartDeferred": "已暂缓重启。请等聊天结束后再重启应用并重试。",
+  "pwa.tablet.closePreview": "关闭",
+  "pwa.tablet.diffPane": "改动对比",
+  "pwa.tablet.hideSidebar": "收起列表",
+  "pwa.tablet.previewPane": "文件预览",
+  "pwa.tablet.showSidebar": "展开列表"
 }

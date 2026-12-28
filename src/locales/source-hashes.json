@@ -127470,7 +127470,14 @@
       "chat.workers.elapsed": "e838846a72722bf68ed8aaed9eb979bd6a2eb7286728579fe3487ff663d4ef61",
       "chat.workers.elsewhereCount": "389ea09b663855eaeeb60b80d27cfb99c1babb57ab04bb1786e26cc6587d122c",
       "chat.workers.elsewhereOne": "fa74a864cacd847332e43d084fa6a61715d37060bd8cba896ebaa85a1bf06c01",
-      "chat.workers.waitingOnTarget": "b7e6da340e6ea603dd242ec06844c9a91047ebd8ea6c975f1082c2ac58cea85e"
+      "chat.workers.waitingOnTarget": "b7e6da340e6ea603dd242ec06844c9a91047ebd8ea6c975f1082c2ac58cea85e",
+      "chat.outbox.uploadingProgress": "c946585f268b13f22d4ec1c2faec01c769b7c1cff926c9ac759367c08a45c7c6",
+      "liveConnection.retryingAll": "4689b458b7d275fed7920489bdd05ec10a8d127e3426f457da9d83ad9bc0a031",
+      "pwa.tablet.closePreview": "7d9eb7acb13e24625c404401d8e88b2350e32162455885f18276cf802f7701ed",
+      "pwa.tablet.diffPane": "bbd4b6a86bc65b6ac8e79e97afc61499158edb40f7bb404c70637b46d80a7ad2",
+      "pwa.tablet.hideSidebar": "fced20c333d45cc1b913feb788e16a8e8b97ee6e49831bd728ded2e9d31a8515",
+      "pwa.tablet.previewPane": "324b134f57c70c729ae3dc4d298bb451656717d70523e942c1ce667b8024ea07",
+      "pwa.tablet.showSidebar": "b22bd94883d2071607d70a859eb14f752620390e14c728a252e4f30f42961539"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -140340,7 +140347,12 @@
       "chat.workers.elapsed": "e838846a72722bf68ed8aaed9eb979bd6a2eb7286728579fe3487ff663d4ef61",
       "chat.workers.elsewhereCount": "389ea09b663855eaeeb60b80d27cfb99c1babb57ab04bb1786e26cc6587d122c",
       "chat.workers.elsewhereOne": "fa74a864cacd847332e43d084fa6a61715d37060bd8cba896ebaa85a1bf06c01",
-      "chat.workers.waitingOnTarget": "b7e6da340e6ea603dd242ec06844c9a91047ebd8ea6c975f1082c2ac58cea85e"
+      "chat.workers.waitingOnTarget": "b7e6da340e6ea603dd242ec06844c9a91047ebd8ea6c975f1082c2ac58cea85e",
+      "pwa.tablet.closePreview": "7d9eb7acb13e24625c404401d8e88b2350e32162455885f18276cf802f7701ed",
+      "pwa.tablet.diffPane": "bbd4b6a86bc65b6ac8e79e97afc61499158edb40f7bb404c70637b46d80a7ad2",
+      "pwa.tablet.hideSidebar": "fced20c333d45cc1b913feb788e16a8e8b97ee6e49831bd728ded2e9d31a8515",
+      "pwa.tablet.previewPane": "324b134f57c70c729ae3dc4d298bb451656717d70523e942c1ce667b8024ea07",
+      "pwa.tablet.showSidebar": "b22bd94883d2071607d70a859eb14f752620390e14c728a252e4f30f42961539"
     }
   }
 }
