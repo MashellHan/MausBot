@@ -203,7 +203,10 @@ describe("instant boot shell theme and CSP invariants", () => {
     expect(second.reload).not.toHaveBeenCalled();
     expect(second.appended).toHaveLength(1);
     expect(second.shell.removedAriaHidden).toBe(true);
-    (second.appended[0]!.children[1] as { onclick?: () => void }).onclick?.();
+    const actions = second.appended[0]!.children[1] as { children?: Array<{ attrs?: Record<string, string>; onclick?: () => void }> };
+    const reloadBtn = actions.children?.find((child) => child.attrs && "data-boot-reload" in child.attrs);
+    expect(reloadBtn).toBeDefined();
+    reloadBtn?.onclick?.();
     await flushMicrotasks();
     expect(second.deletedCaches).toEqual(["omb-pwa-shell-v29", "omb-pwa-shell-v30"]);
     expect(second.reload).toHaveBeenCalledTimes(1);
