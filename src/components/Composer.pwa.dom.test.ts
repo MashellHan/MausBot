@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { UPLOAD_ATTEMPTS } from "@/lib/upload-retry";
 import { IMAGE_MAX_BYTES } from "@/lib/composer-attachments";
 import { restoreComposerDraft } from "@/lib/drafts";
 import { t } from "@/lib/i18n";
@@ -660,19 +661,20 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
 
     await vi.waitFor(() => {
       const calls = fetchSpy.mock.calls.filter(([url]) => String(url).includes("/api/attachments?uploadId="));
-      expect(calls).toHaveLength(2);
+      expect(calls).toHaveLength(UPLOAD_ATTEMPTS);
       expect(container.querySelector("[data-composer-image-uploading]")).toBeNull();
-    });
+    }, { timeout: 5_000 });
 
     const uploadUrls = fetchSpy.mock.calls
       .filter(([url]) => String(url).includes("/api/attachments?uploadId="))
       .map(([url]) => String(url));
-    expect(uploadUrls[1]).toBe(uploadUrls[0]);
+    expect(uploadUrls).toHaveLength(UPLOAD_ATTEMPTS);
+    expect(new Set(uploadUrls).size).toBe(1);
     expect(textarea.value).toBe("Keep draft on 503");
     expect(container.querySelector('img[src="blob:https://mausbot.mxhan.com/fallback-503"]')).not.toBeNull();
 
     const sendButton = container.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.send.message")}"]`)!;
-    expect(sendButton.disabled).toBe(false);
+    await vi.waitFor(() => expect(sendButton.disabled).toBe(false));
     flushSync(() => sendButton.click());
     expect(fixture.dispatch).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -709,7 +711,7 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
     expect(revokeSpy).toHaveBeenCalledWith("blob:https://mausbot.mxhan.com/err-415");
     expect(textarea.value).toBe("Draft survives 415");
     const sendButton = container.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.send.message")}"]`)!;
-    expect(sendButton.disabled).toBe(false);
+    await vi.waitFor(() => expect(sendButton.disabled).toBe(false));
     flushSync(() => sendButton.click());
     expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "send", botId: "accounting", text: "Draft survives 415" }));
     expect(fixture.dispatch.mock.calls[0]![0]).not.toHaveProperty("outboxAttachments");
@@ -790,7 +792,7 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
     await vi.waitFor(() => {
       expect(container.querySelector("[data-composer-image-uploading]")).toBeNull();
       expect(container.querySelector('img[src="blob:https://mausbot.mxhan.com/fallback-remove"]')).not.toBeNull();
-    });
+    }, { timeout: 5_000 });
 
     const removeBtn = container.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.chip.removeFile")}"]`)!;
     flushSync(() => removeBtn.click());

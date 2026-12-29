@@ -145,6 +145,11 @@ describe("speechBridge", () => {
     vi.stubGlobal("window", {});
     expect(speechBridge(null)).toBeUndefined();
   });
+
+  it("returns null/undefined capabilities unchanged while loading", () => {
+    expect(speechCapabilities(null, savedFish)).toBeNull();
+    expect(speechCapabilities(undefined, savedFish)).toBeUndefined();
+  });
 });
 
 

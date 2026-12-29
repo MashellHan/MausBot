@@ -15,8 +15,10 @@ const deepseekSpeech: SpeechBridge = {
 /** DeepSeek voice also hears through DeepSeek, on every computer that can listen at all. */
 const deepseekHears = (config: ConfigStatus | null | undefined) => config?.tts?.provider === "deepseek";
 
-export function speechCapabilities(capabilities: DesktopCapabilities, config: ConfigStatus | null | undefined): DesktopCapabilities {
-  if (capabilities.dictation.reasonCode !== "desktop-app-required" || globalThis.window?.ogb
+export function speechCapabilities(capabilities: DesktopCapabilities, config: ConfigStatus | null | undefined): DesktopCapabilities;
+export function speechCapabilities(capabilities: DesktopCapabilities | null | undefined, config: ConfigStatus | null | undefined): DesktopCapabilities | null | undefined;
+export function speechCapabilities(capabilities: DesktopCapabilities | null | undefined, config: ConfigStatus | null | undefined): DesktopCapabilities | null | undefined {
+  if (!capabilities?.dictation || capabilities.dictation.reasonCode !== "desktop-app-required" || globalThis.window?.ogb
     || !config || config.cloudHome || config.team || config.hostedWorkspace
     || !globalThis.isSecureContext || typeof globalThis.AudioContext !== "function"
     || typeof globalThis.navigator?.mediaDevices?.getUserMedia !== "function" || !fishListeningReady(config)) return capabilities;
