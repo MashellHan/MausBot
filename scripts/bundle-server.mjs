@@ -49,6 +49,7 @@ const ENTRY_POINTS = [
   "message-search.worker.ts",
   "text-changes.worker.ts",
   "lending-memory.worker.ts",
+  "host/name-lookup-process.ts",
   // the `openmausbot` command
   "openmausbot.ts",
   "pair-cli.ts",

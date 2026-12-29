@@ -6704,6 +6704,7 @@
   "mcp.oauth.secretSaved": "Saved · leave blank to keep it",
   "mcp.oauth.title": "Sign-in app · optional",
   "mcp.offFor": "Off for {bots}, because it doesn't start for them. It's checked again on its own.",
+  "mcp.unreachableFor": "Off for {bots}, because its address can't be reached. It's tried again with every message.",
   "mcp.ownBot": "Only for {bot}: its files are in {bot}'s own folder.",
   "mcp.paste.badJson": "That settings block is cut off or broken. Copy all of it again and paste it here.",
   "mcp.paste.badPair": "A header or setting in the command isn't written as Name: value or NAME=value. Fix it and paste it again.",

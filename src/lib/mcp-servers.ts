@@ -9,7 +9,12 @@ export interface McpServerSummary {
   bot?: string;
   /** The bots it is off for, because it doesn't start for them. */
   offFor?: string[];
+  /** It is off because its address can't be reached. */
+  unreachable?: boolean;
 }
+
+/** The words for a server that is off for some bots. */
+export const offForKey = (server: { unreachable?: boolean }) => (server.unreachable ? "mcp.unreachableFor" : "mcp.offFor");
 
 let cached: { servers: McpServerSummary[] | null; error: boolean } = { servers: null, error: false };
 let inflight: Promise<McpServerSummary[]> | null = null;
@@ -24,7 +29,7 @@ const subscribe = (listener: () => void) => {
 export function updateMcpServers(servers: McpServerSummary[]): void {
   generation += 1;
   inflight = null;
-  cached = { servers: servers.map(({ name, enabled, bot, offFor }) => ({ name, enabled: Boolean(enabled), ...(bot ? { bot } : {}), ...(offFor?.length ? { offFor } : {}) })), error: false };
+  cached = { servers: servers.map(({ name, enabled, bot, offFor, unreachable }) => ({ name, enabled: Boolean(enabled), ...(bot ? { bot } : {}), ...(offFor?.length ? { offFor } : {}), ...(unreachable ? { unreachable } : {}) })), error: false };
   for (const listener of listeners) listener();
 }
 

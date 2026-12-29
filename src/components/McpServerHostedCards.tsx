@@ -4,6 +4,7 @@ import { Check, ExternalLink, Globe, Loader2, ServerCog } from "lucide-react";
 import { openExternalLink } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
+import { offForKey } from "@/lib/mcp-servers";
 import { mcpSignInLink, type McpSignInStatus } from "@/lib/mcp-sign-in";
 import { hostedEntry, hostedMcpApp, mcpServerConnected, type HostedApp, type HostedConnections, type HostedMcpAppId } from "@/lib/hosted-mcp-apps";
 import type { Action, Bot } from "@/state/store";
@@ -301,7 +302,7 @@ export function OwnMcpServerTile({
     : needsSignIn
     ? t("mcp.auth.needsSignIn")
     : server.offFor?.length
-      ? t("mcp.offFor", { bots: server.offFor.map(botName).join(", ") })
+      ? t(offForKey(server), { bots: server.offFor.map(botName).join(", ") })
       : isRemoteMcpListing(server)
         ? server.url
         : [server.command, ...server.args].join(" ");

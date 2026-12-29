@@ -49,7 +49,9 @@ import {
 import { appendNative } from "./native.ts";
 import { allowsTool, parseToolScope } from "../../shared/tool-scope.ts";
 import { buildMcpServers, piToolMenu, piToolTitle } from "./pi-mcp-servers.ts";
-import { assertPiAuthReachableInBox, ownPiAgentDir, piAgentDir, preparePiAgentConfig, readPiAgentFile, readPiDefaultModel } from "./pi-agent-dir.ts";
+import { assertPiAuthReachableInBox, ownPiAgentDir, piAgentDir, piHttpProxy, preparePiAgentConfig, readPiAgentFile, readPiDefaultModel } from "./pi-agent-dir.ts";
+import { connectsItself } from "../mcp-gate-config.ts";
+import { customAmong } from "./team-tools.ts";
 import { noticeFailure } from "../chat-notices.ts";
 
 import { decodePiFrame, PiRpcChunks, piLineReader, readPiPromptImages } from "./pi-rpc.ts";
@@ -470,6 +472,13 @@ export const PiDriver: ProviderDriver<PiConfig> = {
           throw err;
         }
       })();
+      const failedServers = new Set<string>();
+      const readStderrLine = piLineReader((line) => {
+        const server = /^\[openmausbot-pi-mcp\] ([a-z][a-z0-9_-]*) did not start: /.exec(line)?.[1];
+        if (server) failedServers.add(server);
+      });
+      child.stderr.setEncoding("utf8");
+      child.stderr.on("data", (chunk: string) => readStderrLine(chunk));
       let assistantText = "";
       let compactionObserved = false;
       const responseWaiters = new Map<string, { resolve: (data: unknown) => void; reject: (err: Error) => void; timer?: NodeJS.Timeout }>();
@@ -537,6 +546,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
             ...base(threadId, turnId),
             type: "turn.completed",
             ...outcome,
+            ...customAmong(failedServers, turn.integrations?.custom),
           });
         })();
         void completion.catch((error: Error) => {
@@ -991,6 +1001,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
           effortLevels: GLOBAL_EFFORT_LEVELS,
           queueing: true, askTool: { kind: "native", name: "ask_user" },
         },
+        connectsUrlMcp: (_name, server) => { const env = { ...process.env, ...input.environment }; return connectsItself(server.url) && connectsItself(server.url, env) && !piHttpProxy(env); },
         sendTurn,
         interruptTurn: async (threadId) => { await active.get(threadId)?.stop(); },
         respondToRequest: async (threadId, requestId, decision) => {
