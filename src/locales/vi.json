@@ -7580,5 +7580,8 @@
   "sidebar.unreadFilter.label": "Chưa đọc",
   "sidebar.unreadFilter.rooms": "Phòng",
   "automations.wake": "Giữ máy tính này thức khi bot làm việc và cho các tự động hóa đã lên lịch",
-  "automations.wakeBattery": "(khi dùng pin, chỉ khi bot đang làm việc)"
+  "automations.wakeBattery": "(khi dùng pin, chỉ khi bot đang làm việc)",
+  "activity.tool.team.handoff": "Bàn giao",
+  "server.teammates.stopped": "{bot}: đã dừng",
+  "mcp.unreachableFor": "Đã tắt cho {bots} vì không thể kết nối đến địa chỉ của nó. Hệ thống sẽ thử lại với mỗi tin nhắn."
 }

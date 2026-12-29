@@ -5606,5 +5606,8 @@
   "sidebar.unreadFilter.label": "Непрочитані",
   "sidebar.unreadFilter.rooms": "Кімнати",
   "automations.wake": "Не давати цьому комп'ютеру засинати, поки боти працюють, і заради запланованих автоматизацій",
-  "automations.wakeBattery": "(від батареї — лише поки боти працюють)"
+  "automations.wakeBattery": "(від батареї — лише поки боти працюють)",
+  "activity.tool.team.handoff": "Передача",
+  "server.teammates.stopped": "{bot}: зупинено",
+  "mcp.unreachableFor": "Вимкнено для: {bots}, бо його адреса недоступна. Повторна спроба відбувається з кожним повідомленням."
 }

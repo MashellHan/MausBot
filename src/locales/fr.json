@@ -5328,5 +5328,8 @@
   "sidebar.unreadFilter.label": "Non lus",
   "sidebar.unreadFilter.rooms": "Salons",
   "automations.wake": "Garder cet ordinateur éveillé pendant que les bots travaillent et pour les automatisations programmées",
-  "automations.wakeBattery": "(sur batterie, uniquement pendant que les bots travaillent)"
+  "automations.wakeBattery": "(sur batterie, uniquement pendant que les bots travaillent)",
+  "activity.tool.team.handoff": "Passation",
+  "server.teammates.stopped": "{bot} : arrêté",
+  "mcp.unreachableFor": "Désactivé pour {bots}, car son adresse est inaccessible. Une nouvelle tentative est effectuée à chaque message."
 }

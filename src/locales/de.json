@@ -5627,5 +5627,7 @@
   "sidebar.unreadFilter.label": "Ungelesen",
   "sidebar.unreadFilter.rooms": "Räume",
   "automations.wake": "Diesen Computer wach halten, während Bots arbeiten, und für geplante Automatisierungen",
-  "automations.wakeBattery": "(im Akkubetrieb nur, während Bots arbeiten)"
+  "automations.wakeBattery": "(im Akkubetrieb nur, während Bots arbeiten)",
+  "activity.tool.team.handoff": "Übergabe",
+  "mcp.unreachableFor": "Aus für {bots}, weil seine Adresse nicht erreichbar ist. Er wird mit jeder Nachricht erneut versucht."
 }

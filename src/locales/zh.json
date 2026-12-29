@@ -13657,5 +13657,8 @@
   "composer.queued.roomSteerAddressee": "这条消息是发给另一个机器人的，所以没有加入当前发言机器人的回合。它仍在队列中，等对应的机器人处理。",
   "composer.queued.roomSteerSpeaker": "已无法加入这个机器人正在进行的回合。你的消息仍在队列中，接下来就会处理；没有停止任何内容。",
   "composer.queued.roomSteerEngine": "这个机器人无法在回合进行中接收消息。你的消息仍在队列中，当前回合结束后就会发送。",
-  "composer.queued.roomSteerTurn": "正在进行的回合还没收到你的消息，就已变更或结束。消息仍在队列中，接下来就会处理。"
+  "composer.queued.roomSteerTurn": "正在进行的回合还没收到你的消息，就已变更或结束。消息仍在队列中，接下来就会处理。",
+  "activity.tool.team.handoff": "交接",
+  "server.teammates.stopped": "{bot}：已停止",
+  "mcp.unreachableFor": "已为 {bots} 关闭，因为无法访问它的地址。每次发消息时都会重新尝试。"
 }
