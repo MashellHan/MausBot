@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "1aa6f5fc2855e8fad4aafe66b96208a261b2a83d",
-  "lastSyncedUpstreamTag": "v0.1.223-39-g1aa6f5fc28",
-  "lastSyncedAt": "2026-12-28",
+  "lastSyncedUpstreamSha": "167a50a0cc3fdb9e64d2d43f209c6073d339a3e1",
+  "lastSyncedUpstreamTag": "v0.1.224-185-g167a50a0cc",
+  "lastSyncedAt": "2026-12-29",
   "lastSyncPrs": [
     "#2073",
     "#2074",
@@ -425,7 +425,14 @@
     "#3222",
     "#3228",
     "#3233",
-    "#3243"
+    "#3243",
+    "#3246",
+    "#3247",
+    "#3249",
+    "#3250",
+    "#3251",
+    "#3253",
+    "#3256"
   ],
   "explicitDispositions": [
     {
@@ -11999,6 +12006,279 @@
       "decision": "SKIPPED",
       "forkPrs": [],
       "reason": "Batch 27: upstream 0.1.223 release bump, Homebrew cask, and release list merge."
+    },
+    {
+      "upstreamPrs": [
+        "#11012"
+      ],
+      "upstreamSha": "7b1b2d69b9",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3249"
+      ],
+      "reason": "Batch 28 (P04): keep desktop workspace tabs steady through switching, native resizes, and page recovery in #3249."
+    },
+    {
+      "upstreamPrs": [
+        "#11013"
+      ],
+      "upstreamSha": "acc42ea922",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 28 (Q67): remove vertical workspace switcher from desktop (53F +378/-1,771); held pending user product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#11039"
+      ],
+      "upstreamSha": "a396fd61a2",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 28: upstream 0.1.224 release-train merge (Casks/openmausbot.rb, announcements/releases.json, package.json version bump)."
+    },
+    {
+      "upstreamPrs": [
+        "#11033"
+      ],
+      "upstreamSha": "5a5cbb469e",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3251"
+      ],
+      "reason": "Batch 28 (P06): failed-turn E2E test assertions and standaloneEnginesRoot fixture CLI path in #3251 (5 absent upstream E2E files omitted)."
+    },
+    {
+      "upstreamPrs": [
+        "#11011"
+      ],
+      "upstreamSha": "e125b0cbd6",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 28: upstream commercial SDK 0.2.0-rc.5 publish packaging (packages/mausbot-sdk/* absent on fork)."
+    },
+    {
+      "upstreamPrs": [
+        "#11017"
+      ],
+      "upstreamSha": "8e911cee7b",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3250"
+      ],
+      "reason": "Batch 28 (P01): refuse raising a bot's approval mode through the bot's own settings in #3250."
+    },
+    {
+      "upstreamPrs": [
+        "#11022"
+      ],
+      "upstreamSha": "9f211e6df1",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3250"
+      ],
+      "reason": "Batch 28 (P01): verify team admin before testing a shared MCP server in #3250."
+    },
+    {
+      "upstreamPrs": [
+        "#11041"
+      ],
+      "upstreamSha": "11d9c407e6",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 28: upstream npm release approval workflow change (not applicable to fork)."
+    },
+    {
+      "upstreamPrs": [
+        "#11042"
+      ],
+      "upstreamSha": "516bac12eb",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 28 (Q71): mixed contributor bundle batch/approved-prs (92F +2,611/-266 including floating chat bubble, whole-window zoom, Chief retry); held pending user decision."
+    },
+    {
+      "upstreamPrs": [
+        "#10645"
+      ],
+      "upstreamSha": "45d25fcd0c",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3251"
+      ],
+      "reason": "Batch 28 (P06): extracted scripts/ci-version-bump.mjs and narrowMainScope in #3251 while preserving fork #3042/#3134 macOS CI concurrency and upstream-sync-audit.test.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#11044"
+      ],
+      "upstreamSha": "ba13afc495",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 28 (Q68): cloud-upgrade-moments commercial UX prompts (37F, 21 locales); held pending user product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#11035"
+      ],
+      "upstreamSha": "d242ef109d",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3253",
+        "#3256"
+      ],
+      "reason": "Batch 28 (P02 + P07): unreachable URL tool server no longer holds up every message in #3253 (absent source-coverage-map.json, pi-process.ts, pi-warm.test.ts omitted); 16-locale i18n synced in #3256."
+    },
+    {
+      "upstreamPrs": [
+        "#11048"
+      ],
+      "upstreamSha": "230d80b4eb",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 28: upstream external docs domain redirect to docs.mausbot.com (apps/docs/* absent on fork)."
+    },
+    {
+      "upstreamPrs": [
+        "#11047"
+      ],
+      "upstreamSha": "b5b66b54dc",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3253"
+      ],
+      "reason": "Batch 28 (P02): re-probe tool server address only for permitted bots and immediately on recovery in #3253."
+    },
+    {
+      "upstreamPrs": [
+        "#9736"
+      ],
+      "upstreamSha": "541a58564e",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 28 (Q72): default independent job reviews (63F +1,687/-393, 6 absent modified files incl. direct-settlement.ts and bot-exchanges.ts); held pending user decision."
+    },
+    {
+      "upstreamPrs": [
+        "#11046"
+      ],
+      "upstreamSha": "9387d2604e",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3250"
+      ],
+      "reason": "Batch 28 (P01): skip scanning every file on first message in a plain non-git folder in #3250."
+    },
+    {
+      "upstreamPrs": [
+        "#11038"
+      ],
+      "upstreamSha": "286eff44d6",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3253"
+      ],
+      "reason": "Batch 28 (P02): launch long inline MCP commands from a private file in #3253 (absent source-coverage-map.json omitted)."
+    },
+    {
+      "upstreamPrs": [
+        "#8784"
+      ],
+      "upstreamSha": "9ecaeb9e78",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3247",
+        "#3256"
+      ],
+      "reason": "Batch 28 (P05 + P07): handoff (stop, continue) MCP tool, workStopRefusal ownership checks, cardsToStop, and stopped teammate result rows in #3247 (4 absent upstream files omitted); 16-locale i18n synced in #3256."
+    },
+    {
+      "upstreamPrs": [
+        "#8889"
+      ],
+      "upstreamSha": "d36f0f8b5e",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 28 (Q69): iPhone Dynamic Island / Live Activity phone push (15F +1,022/-175); held pending user product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#11052"
+      ],
+      "upstreamSha": "64e7db0be7",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Batch 28: upstream Telegram delivery subsystem (server/telegram-delivery.ts, server/telegram-link.test.ts) is verified absent on origin/main."
+    },
+    {
+      "upstreamPrs": [
+        "#8710"
+      ],
+      "upstreamSha": "fd315b4d41",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 28 (Q70): read-only Automation canvas view behind setting (49F +1,639/-28); held pending user product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#11051"
+      ],
+      "upstreamSha": "9f2fab6c56",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3246"
+      ],
+      "reason": "Batch 28 (P03): Slack answers and app-event polling recover quickly after dropped connections in #3246."
+    },
+    {
+      "upstreamPrs": [
+        "#11050"
+      ],
+      "upstreamSha": "cc0d15ee89",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3246"
+      ],
+      "reason": "Batch 28 (P03): check-backs start immediately once a busy conversation becomes free in #3246."
+    },
+    {
+      "upstreamPrs": [
+        "#11053"
+      ],
+      "upstreamSha": "6d8b462802",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3249"
+      ],
+      "reason": "Batch 28 (P04): single-request Mark all as read for a bot's unread conversations in #3249 (absent held-unread.e2e.test.ts and registry-rollback-matrix.test.ts omitted)."
+    },
+    {
+      "upstreamPrs": [
+        "#9155"
+      ],
+      "upstreamSha": "de5e41b0be",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3246"
+      ],
+      "reason": "Batch 28 (P03): Antigravity native CLI auto-allows reads strictly inside the current turn's staged skill folders in #3246 (preserving all fork Antigravity invariants)."
+    },
+    {
+      "upstreamPrs": [
+        "#11057"
+      ],
+      "upstreamSha": "19fa251f0e",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Batch 28 (Q70b): Automation canvas follow-up (13F +199/-50); held together with Q70 (#8710) pending user product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#11059"
+      ],
+      "upstreamSha": "167a50a0cc",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 28: upstream 0.1.225 release-train merge (Casks/, announcements/, package.json version bump, ratchet file)."
     }
   ],
   "historicalGapBackfill": {
