@@ -8,6 +8,7 @@ import { sameDrawnBots } from "@/lib/drawn-bots";
 import { groupDisplayName } from "@/lib/group-name";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
+import { useSelectOnceOnEdit } from "@/hooks/use-select-once-on-edit";
 import { nextRename } from "@/lib/rename";
 import { searchMatchesThreads, useSearchDisclosure } from "@/lib/search-disclosure";
 import type { SidebarDensity } from "@/lib/sidebar-preferences";
@@ -137,6 +138,8 @@ export function RoomContextMenu({
   const group = useStoreSelector((s) => shown ? s.groups.find((g) => g.id === shown.groupId) : undefined);
   const [renaming, setRenaming] = useState(false);
   const [describing, setDescribing] = useState(false);
+  const renameInputRef = useSelectOnceOnEdit(renaming);
+  const describeInputRef = useSelectOnceOnEdit(describing);
   const [draft, setDraft] = useState(group?.name ?? "");
   const [descriptionDraft, setDescriptionDraft] = useState(group?.description ?? "");
 
@@ -192,12 +195,12 @@ export function RoomContextMenu({
       {!remoteClient && describing ? (
         <div className="flex items-center gap-1 px-2 py-1">
           <input
+            ref={describeInputRef}
             autoFocus
             value={descriptionDraft}
             maxLength={120}
             placeholder={t("sidebar.room.descriptionPlaceholder")}
             aria-label={t("sidebar.room.descriptionAria", { name: groupDisplayName(group) })}
-            onFocus={(event) => event.currentTarget.select()}
             onChange={(event) => setDescriptionDraft(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.nativeEvent.isComposing) {
@@ -233,11 +236,11 @@ export function RoomContextMenu({
       ) : !remoteClient && (renaming ? (
         <div className="flex items-center gap-1 px-2 py-1">
           <input
+            ref={renameInputRef}
             autoFocus
             value={draft}
             maxLength={100}
             aria-label={t("sidebar.room.renameAria", { name: groupDisplayName(group) })}
-            onFocus={(event) => event.currentTarget.select()}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.nativeEvent.isComposing) {

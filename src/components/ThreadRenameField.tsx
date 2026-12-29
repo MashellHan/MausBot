@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
+import { useSelectOnceOnEdit } from "@/hooks/use-select-once-on-edit";
 import { nextRename } from "@/lib/rename";
 import { imeComposing } from "@/lib/send-key";
 
@@ -9,13 +10,14 @@ import { imeComposing } from "@/lib/send-key";
 export function ThreadRenameField({ title, onDone, className }: { title: string; onDone: (title: string | null, refocus?: boolean) => void; className?: string }) {
   const [draft, setDraft] = useState(title);
   const finished = useRef(false);
+  const inputRef = useSelectOnceOnEdit(true);
   const finish = (save: boolean, refocus: boolean) => {
     if (finished.current) return;
     finished.current = true;
     onDone(save ? nextRename(title, draft) : null, refocus);
   };
-  return <input autoFocus value={draft} maxLength={80} aria-label={t("task.renameAria")} dir="auto"
-    onFocus={(event) => event.currentTarget.select()} onChange={(event) => setDraft(event.target.value)}
+  return <input ref={inputRef} autoFocus value={draft} maxLength={80} aria-label={t("task.renameAria")} dir="auto"
+    onChange={(event) => setDraft(event.target.value)}
     onClick={(event) => event.stopPropagation()} onMouseDown={(event) => event.stopPropagation()}
     onBlur={() => finish(true, false)}
     onKeyDown={(event) => {
