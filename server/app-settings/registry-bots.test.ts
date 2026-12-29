@@ -127,12 +127,13 @@ describe("botEntries", () => {
       expect(entry.value.safeParse({ botId: "bot-1", mode: "ask", apiKey: "secret" }).success).toBe(false);
     });
 
-    it("describes changes, refuses missing bots, custom approval, and auto on local desktop", () => {
+    it("describes lowering changes and refuses raising approval mode, missing bots, custom approval, and auto on local desktop", () => {
       const h = makeHarness({
         bots: [
-          makeBot({ id: "b1", name: "Ada", approvalMode: "ask" }),
+          makeBot({ id: "b1", name: "Ada", approvalMode: "full" }),
           makeBot({ id: "b2", name: "CustomBot", approvalMode: "custom" }),
-          makeBot({ id: "b3", name: "LocalBot", approvalMode: "ask", computer: "local" }),
+          makeBot({ id: "b3", name: "LocalBot", approvalMode: "full", computer: "local" }),
+          makeBot({ id: "b4", name: "Clive", approvalMode: "ask" }),
         ],
       });
       const entry = h.get("bots.approvalModes");
@@ -147,6 +148,15 @@ describe("botEntries", () => {
       expect(entry.describe?.({ botId: "b3", mode: "auto" })).toEqual({
         refusal:
           "Approve for me while LocalBot uses this computer's own desktop needs a warning only LocalBot's Settings shows. Tell the user to choose it there.",
+      });
+      expect(entry.describe?.({ botId: "b4", mode: "full" })).toEqual({
+        refusal: expect.stringContaining("Raising Clive's approval mode is changed only by the person"),
+      });
+      expect(entry.describe?.({ botId: "b4", mode: "edits" })).toEqual({
+        refusal: expect.stringContaining("Raising Clive's approval mode is changed only by the person"),
+      });
+      expect(entry.describe?.({ botId: "b4", mode: "auto" })).toEqual({
+        refusal: expect.stringContaining("Raising Clive's approval mode is changed only by the person"),
       });
       expect(entry.describe?.({ botId: "b1", mode: "ask" })).toEqual({
         change: "Make Ada ask you before each command or file change (Ask for approval)",
