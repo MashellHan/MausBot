@@ -128,7 +128,7 @@ const UNGATED: Record<string, (server: Started) => Started> = {
   },
   Codex: (server) => {
     const config: Record<string, unknown> = {}, own: Record<string, string | undefined> = {};
-    mountMcpServer(config, own, "shop", { command: server.command, args: server.args, env: server.env ?? {} }, "prompt", {}, new Set(), [], true);
+    mountMcpServer(config, own, "shop", { command: server.command, args: server.args, env: server.env ?? {} }, "prompt", {}, new Set(), []);
     expect(Object.keys(own).filter((name) => name.startsWith(START_ENV_PREFIX))).toEqual([]);
     const named = Object.fromEntries((config["mcp_servers.shop.env_vars"] as string[]).map((name) => [name, own[name]!]));
     return { command: config["mcp_servers.shop.command"] as string, args: config["mcp_servers.shop.args"] as string[], env: { ...named, ...config["mcp_servers.shop.env"] as Record<string, string> } };
