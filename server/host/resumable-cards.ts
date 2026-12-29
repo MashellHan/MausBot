@@ -55,3 +55,9 @@ export function anyCardLive(store: Pick<Store, "messagesFor">, threadId: string,
   const open = new Set(resumableCards({ activePath: (id) => store.messagesFor(id) as ReturnType<Store["activePath"]> }, threadId, 0).map((card) => card.id));
   return ids.some((id) => open.has(id));
 }
+/** The cards that close when this thread is stopped: those its parked work waits on. A stop of one hand-off ends only that
+ * one, so work parked beside it keeps its cards. */
+export function cardsToStop(coordinator: Pick<Coordinator, "active" | "stoppingOneHandoff">, threadId: string): Set<string> {
+  if (coordinator.stoppingOneHandoff()) return new Set();
+  return new Set(coordinator.active().filter((node) => node.threadId === threadId && (node.status === "waiting" || node.status === "queued")).flatMap((node) => node.cards ?? []));
+}

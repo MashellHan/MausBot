@@ -50,6 +50,8 @@ let lastThreadBody: any = null;
 let threadCalls = 0;
 let threadsList: unknown = { threads: [] };
 let closeReply: unknown = {};
+let handoffReply: { status: number; body: unknown } = { status: 200, body: {} };
+let lastHandoff: { url: string; body: unknown } | null = null;
 let lastCloseBody: unknown = null;
 let threadResponse: unknown = { threadId: "thread-new", title: "QA: PR #1", botId: "bot-asker", botName: "Asker", self: true, state: "running", limit: 3 };
 let computerRequests: { method: string; url: string; body: unknown }[] = [];
@@ -282,6 +284,17 @@ beforeAll(async () => {
         lastCloseBody = JSON.parse(data || "{}");
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify(closeReply));
+      });
+      return;
+    }
+    if (req.method === "POST" && req.url?.startsWith("/api/internal/handoffs/")) {
+      const url = req.url;
+      let data = "";
+      req.on("data", (c) => (data += c));
+      req.on("end", () => {
+        lastHandoff = { url, body: JSON.parse(data || "{}") };
+        res.writeHead(handoffReply.status, { "content-type": "application/json" });
+        res.end(JSON.stringify(handoffReply.body));
       });
       return;
     }
@@ -651,6 +664,7 @@ describe("agents-proxy MCP surface", () => {
       "list_room_targets",
       "coordinate_bots",
       "assignment_status",
+      "handoff",
       "list_bots",
       "usage_limits",
       "list_rooms",
@@ -1420,6 +1434,32 @@ describe("agents-proxy MCP surface", () => {
     closeReply = { closed: true, threadId: "t-1", title: "Export CSV", botName: "Ops", archived: false, pinned: true };
     expect((await callTool("close_thread", { thread_id: "t-1", archive: true })).result.content[0].text)
       .toBe("Closed #Export CSV on @Ops. It stays in the person's sidebar, idle, with a note that you closed it. The person pinned it, so it was not archived.");
+  });
+
+  it("handoff says what a stop did, what goes on all the same, and why it was refused", async () => {
+    const stop = async (status: number, body: unknown) => {
+      handoffReply = { status, body };
+      const { result } = await callTool("handoff", { action: "stop", id: "as-1" });
+      expect(lastHandoff).toEqual({ url: "/api/internal/handoffs/as-1/stop", body: {} });
+      return [result.isError === true, result.content[0].text];
+    };
+    try {
+      expect(await stop(200, { outcome: "stopped", status: "cancelled" })).toEqual([false,
+        "Stopped hand-off as-1 and what it handed on. Its report comes back to you as stopped; check what it already did before handing the work on again."]);
+      expect(await stop(200, { outcome: "stopped", status: "cancelled", goesOnElsewhere: true })).toEqual([false,
+        "Hand-off as-1 is stopped here and its report comes back to you as stopped, but its teammate is on another server, which can't be told to stop: what it already started there goes on. Tell the person that."]);
+      expect(await stop(200, { outcome: "already-ended", status: "completed" })).toEqual([false, "Hand-off as-1 had already ended (completed); nothing was stopped."]);
+      expect(await stop(403, { error: "Only Priya or an admin can stop this." })).toEqual([true, "Couldn't stop hand-off as-1: Only Priya or an admin can stop this."]);
+
+      handoffReply = { status: 200, body: { receipts: [{ botId: "bot-ops", outcome: "queued", requestId: "as-2" }], message: "Sent." } };
+      await callTool("handoff", { action: "continue", id: "as-1", follow_up: "  Now the second half " });
+      expect(lastHandoff).toEqual({ url: "/api/internal/handoffs/as-1/continue", body: { message: "Now the second half" } });
+      lastHandoff = null;
+      expect((await callTool("handoff", { action: "pause", id: "as-1" })).result.isError).toBe(true);
+      expect(lastHandoff).toBeNull();
+    } finally {
+      handoffReply = { status: 200, body: {} };
+    }
   });
 
   it("assignment_status with an id renders status, outcome, the result and the assignment's own hand-offs", async () => {
