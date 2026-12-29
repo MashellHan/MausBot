@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, ArrowUp, Check, Copy, Download, Maximize2, Search, WrapText, X } from "lucide-react";
@@ -6,7 +6,7 @@ import { isTableAmount, tableCsv, tableRowOrder, type TableSort } from "@/lib/ta
 import { intlLocale, t } from "@/lib/i18n";
 import { copyRichText } from "@/lib/copy-text";
 import { tableHtml } from "@/lib/table-html";
-import { columnMinimums, fitsColumns } from "@/lib/table-fit";
+import { balancedColumnWidths, columnMinimums, fitsColumns, horizontalOverflow, overflowFadeMask, type HorizontalOverflow } from "@/lib/table-fit";
 import { cn } from "@/lib/cn";
 import { useAdvancedMode } from "@/lib/interface-mode";
 
@@ -183,21 +183,51 @@ function TableViewport({ columns, rows, order, name, wrap, large, sort, onSort, 
     return () => observer.disconnect();
   }, []);
   const virtual = order.length > 80;
-  const minimums = useMemo(() => columnMinimums(columns.map((column) => column.text), rows.map((row) => row.map((cell) => cell.text))), [columns, rows]);
+  const cellTexts = useMemo(() => rows.map((row) => row.map((cell) => cell.text)), [rows]);
+  const minimums = useMemo(() => columnMinimums(columns.map((column) => column.text), cellTexts), [columns, cellTexts]);
   const [available, setAvailable] = useState<number | null>(null);
+  const [overflow, setOverflow] = useState<HorizontalOverflow>({ left: false, right: false });
+  const fit = fitsColumns({ wrap, virtual, minimums, available });
+  const widths = useMemo(() => balancedColumnWidths(columns, cellTexts, available), [columns, cellTexts, available]);
+  const totalFixedWidth = useMemo(() => widths.reduce((a, b) => a + b, 0), [widths]);
+  const syncOverflow = useCallback((element: HTMLDivElement | null, widthOverride?: number | null) => {
+    if (!element) return;
+    const viewportWidth = widthOverride ?? (element.getBoundingClientRect().width || available || 0);
+    const contentWidth = Math.max(element.scrollWidth, !fit ? totalFixedWidth : 0);
+    const next = horizontalOverflow({
+      scrollLeft: element.scrollLeft,
+      scrollWidth: contentWidth,
+      viewportWidth,
+      direction,
+    });
+    setOverflow((previous) => (previous.left === next.left && previous.right === next.right ? previous : next));
+  }, [available, direction, fit, totalFixedWidth]);
   useEffect(() => {
     const element = scroll.current;
-    if (!element || typeof ResizeObserver === "undefined") return;
+    if (!element) return;
+    const onScroll = () => syncOverflow(element);
+    element.addEventListener("scroll", onScroll, { passive: true });
+    if (typeof ResizeObserver === "undefined") {
+      return () => element.removeEventListener("scroll", onScroll);
+    }
     // A classic scrollbar shrinks clientWidth, and `fit` decides whether that scrollbar exists, so measuring the
     // content box would feed back and oscillate; the border box stays put when the scrollbar appears.
-    const observer = new ResizeObserver(() => setAvailable(element.getBoundingClientRect().width || null));
+    const measure = () => {
+      const width = element.getBoundingClientRect().width || null;
+      setAvailable(width);
+      syncOverflow(element, width);
+    };
+    const observer = new ResizeObserver(measure);
     observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  const fit = fitsColumns({ wrap, virtual, minimums, available });
-  const widths = useMemo(() => columns.map((column, index) => column.width ?? Math.min(320, Math.max(140,
-    Math.max(column.text.length, ...rows.slice(0, 100).map((row) => Math.min(40, row[index]?.text.length ?? 0))) * 7 + 40,
-  ))), [columns, rows]);
+    return () => {
+      observer.disconnect();
+      element.removeEventListener("scroll", onScroll);
+    };
+  }, [syncOverflow]);
+  useEffect(() => {
+    syncOverflow(scroll.current);
+  }, [syncOverflow, order]);
+  const fadeMask = overflowFadeMask(overflow);
   const numeric = useMemo(() => columns.map((_, index) => {
     const nonempty = rows.slice(0, 200).map((row) => row[index]?.text.trim() ?? "").filter(Boolean);
     return nonempty.length > 0 && nonempty.every(isTableAmount);
@@ -215,9 +245,16 @@ function TableViewport({ columns, rows, order, name, wrap, large, sort, onSort, 
   const arrow = (index: number, className?: string) => sort?.column === index && sort.descending ? <ArrowDown size={12} className={className} /> : <ArrowUp size={12} className={cn(className, sort?.column !== index && !card && "opacity-35")} />;
   const cardArrow = (index: number) => arrow(index, cn("shrink-0 text-ink-tertiary transition-opacity", sort?.column === index ? "opacity-100" : "opacity-0 group-hover/th:opacity-100 group-focus-within/th:opacity-100 touch:opacity-100"));
   return <div ref={scroll} tabIndex={0} role="region" aria-label={name}
-    className={cn("overflow-auto overscroll-x-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60", card && !fit && "[mask-image:linear-gradient(90deg,#000_calc(100%-40px),transparent)]")}
-    style={{ maxHeight: large ? "65dvh" : virtual || !wrap ? 400 : undefined }} data-fit={fit || undefined}>
-    <table dir={direction} aria-label={name} aria-rowcount={order.length + 1} className={cn("w-full border-separate border-spacing-0 text-[14px]", fit ? "table-auto" : "table-fixed", card && "leading-5")} style={fit ? undefined : { minWidth: widths.reduce((a, b) => a + b, 0) }}>
+    className="overflow-auto overscroll-x-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
+    style={{
+      maxHeight: large ? "65dvh" : virtual || !wrap ? 400 : undefined,
+      maskImage: fadeMask,
+      WebkitMaskImage: fadeMask,
+    }}
+    data-fit={fit || undefined}
+    data-overflow-left={overflow.left ? "true" : undefined}
+    data-overflow-right={overflow.right ? "true" : undefined}>
+    <table dir={direction} aria-label={name} aria-rowcount={order.length + 1} className={cn("w-full border-separate border-spacing-0 text-[14px]", fit ? "table-auto" : "table-fixed", card && "leading-5")} style={fit ? undefined : { minWidth: totalFixedWidth }}>
       {!fit && <colgroup>{widths.map((width, index) => <col key={index} style={{ width }} />)}</colgroup>}
       <thead ref={heading} hidden={headless} className={cn("sticky top-0 z-10", look === "panel" ? "bg-raised" : look === "card" ? "bg-card" : "bg-composer")}><tr aria-rowindex={1}>
         {columns.map((column, index) => <th key={index} scope="col" aria-sort={sort?.column === index ? sort.descending ? "descending" : "ascending" : "none"}
