@@ -1,9 +1,9 @@
 // Recall rides in front of the turn's message, never the system prompt; fence markers are neutralised so a note cannot close the block.
 import { withoutCitationMarkers } from "../src/lib/citations.ts";
-import { applicationDatabase, recallMessages, recallTerms, type MemoryEntryHit, type MemoryHit, type RecallHit } from "./message-db.ts";
+import { applicationDatabase, lookupRecall, recallMessages, recallTerms, type MemoryEntryHit, type MemoryHit, type RecallHit } from "./message-db.ts";
 import { normalizeTopicSlug, parseTopicHeader, readTopicHead, topicBody, topicWords } from "./memory-topics.ts";
 import { spreadActivation } from "./memory-graph.ts";
-import { listMemoryTopics, memoryDate, readMemoryFile, readMemoryTopic, searchMemoryEntries, searchMemoryFiles, workspaceDir } from "./workspace.ts";
+import { listMemoryTopics, memoryDate, readMemoryFile, readMemoryTopic, searchMemoryEntries, searchMemoryFiles, syncMemoryIndex, workspaceDir } from "./workspace.ts";
 import { isFuture, parseMemoryEntries, withoutExpired, withoutSuperseded } from "./memory-entries.ts";
 import { archiveIndex, matchNotes, noteSnippet, noteTerms, replaces, sameWord } from "./recall-notes.ts";
 import { hasCjk } from "./cjk-search.ts";
@@ -197,17 +197,10 @@ export function archivePassages(memoryIds: readonly string[], query: string): Re
 
 export function memoryPassages(botId: string, query: string): RecallPassage[] {
   const today = memoryDate();
-  const out: RecallPassage[] = [];
-  const seenFiles = new Set<string>();
   const historical = isHistoricalQuery(query);
+  let entryHits: MemoryEntryHit[] = [];
   try {
-    const entryHits = searchMemoryEntries(botId, query, { limit: MEMORY_HITS * 3, mode: "any", today, includeUpcomingDays: 14 });
-    for (const hit of entryHits) {
-      if (!recalled(hit.file) || !enoughMatches(query, hit.snippet)) continue;
-      if (seenFiles.has(hit.file)) continue;
-      seenFiles.add(hit.file);
-      out.push({ source: "memory", memoryId: botId, label: hit.file, at: hit.at, snippet: formatEntrySnippet(hit, today) });
-    }
+    entryHits = searchMemoryEntries(botId, query, { limit: MEMORY_HITS * 3, mode: "any", today, includeUpcomingDays: 14 });
   } catch {
     // Fall through to file-level recall below.
   }
@@ -217,22 +210,43 @@ export function memoryPassages(botId: string, query: string): RecallPassage[] {
   } catch {
     hits = [];
   }
+  const initial = renderMemoryHits(botId, query, today, hits, entryHits);
+  if (!historical || initial.length >= MEMORY_HITS) return initial;
+  try {
+    const pastHits = searchMemoryEntries(botId, query, { limit: MEMORY_HITS, mode: "any", today, includeHistorical: true });
+    return renderMemoryHits(botId, query, today, hits, entryHits, pastHits);
+  } catch {
+    return initial;
+  }
+}
+
+function renderMemoryHits(
+  botId: string,
+  query: string,
+  today: string,
+  hits: readonly MemoryHit[],
+  entryHits: readonly MemoryEntryHit[] = [],
+  historicalHits: readonly MemoryEntryHit[] = [],
+): RecallPassage[] {
+  const out: RecallPassage[] = [];
+  const seenFiles = new Set<string>();
+  for (const hit of entryHits) {
+    if (!recalled(hit.file) || !enoughMatches(query, hit.snippet) || seenFiles.has(hit.file)) continue;
+    seenFiles.add(hit.file);
+    out.push({ source: "memory", memoryId: botId, label: hit.file, at: hit.at, snippet: formatEntrySnippet(hit, today) });
+  }
   for (const hit of hits) {
     if (!recalled(hit.file) || !enoughMatches(query, hit.snippet) || seenFiles.has(hit.file)) continue;
     seenFiles.add(hit.file);
     out.push({ source: "memory", memoryId: botId, label: hit.file, at: hit.at, snippet: plain(hit.snippet) });
   }
-  if (historical && out.length < MEMORY_HITS) {
-    try {
-      const pastHits = searchMemoryEntries(botId, query, { limit: MEMORY_HITS, mode: "any", today, includeHistorical: true });
-      for (const hit of pastHits) {
-        if (!enoughMatches(query, hit.snippet)) continue;
-        const label = `${hit.file} (historical)`;
-        if (seenFiles.has(label)) continue;
-        seenFiles.add(label);
-        out.push({ source: "memory", memoryId: botId, label, at: hit.at, snippet: formatEntrySnippet(hit, today) });
-      }
-    } catch {
+  if (historicalHits.length && out.length < MEMORY_HITS) {
+    for (const hit of historicalHits) {
+      if (!enoughMatches(query, hit.snippet)) continue;
+      const label = `${hit.file} (historical)`;
+      if (seenFiles.has(label)) continue;
+      seenFiles.add(label);
+      out.push({ source: "memory", memoryId: botId, label, at: hit.at, snippet: formatEntrySnippet(hit, today) });
     }
   }
   return out;
@@ -246,6 +260,10 @@ export function conversationPassages(input: RecallInput, query: string): RecallP
   } catch {
     return [];
   }
+  return renderRecallHits(input, query, hits);
+}
+
+function renderRecallHits(input: RecallInput, query: string, hits: RecallHit[]): RecallPassage[] {
   return hits
     .filter((hit) => enoughMatches(query, hit.snippet))
     .slice(0, CONVERSATION_HITS)
@@ -350,4 +368,55 @@ export function selectMemoryPassages(matches: readonly RecallPassage[], topics: 
 
 export function withRecalled(recalled: string, text: string): string {
   return recalled ? `${recalled}\n\n${text}` : text;
+}
+
+export async function buildRecallAsync(input: RecallInput, stillAllowed: () => boolean): Promise<RecallResult | null> {
+  const query = recallQuery(input.message);
+  if (!query) return null;
+  const today = memoryDate();
+  const historical = isHistoricalQuery(query);
+  const memoryIds = input.memoryIds?.length ? input.memoryIds : [input.botId];
+  const indexed = memoryIds.filter(id => {
+    try { syncMemoryIndex(id); return true; }
+    catch { return false; }
+  });
+  const hits = await lookupRecall(query, input.threadIds, indexed, CONVERSATION_HITS * 3, MEMORY_HITS * 3, {
+    today,
+    upcomingDays: 14,
+    includeHistorical: historical,
+    historicalLimit: MEMORY_HITS,
+  });
+  if (!stillAllowed()) return null;
+  const topics = memoryIds.flatMap(id => topicPassages(id, query));
+  const memory = indexed.flatMap((id, i) =>
+    renderMemoryHits(id, query, today, hits.memory[i] ?? [], hits.memoryEntries[i] ?? [], hits.historicalEntries[i] ?? []),
+  );
+  const associative = memoryIds.flatMap(id => associativePassages(id, [...topics, ...memory].map(p => p.label)));
+  const notes = selectMemoryPassages([...memory, ...archivePassages(memoryIds, query), ...associative], topics);
+  return renderRecall([...notes, ...renderRecallHits(input, query, hits.messages)]);
+}
+
+export function scopedRecall<Room extends RecallRoom & { name: string }, Bot extends RecallOwner>(
+  message: string, scope: () => { bot: Bot; memoryIds: readonly string[]; rooms: Map<string, Room> } | null,
+  conversations: boolean, readable: (id: string) => boolean, label: RecallInput["label"], author: RecallInput["author"],
+) {
+  const initial = scope();
+  if (!initial) return null;
+  let rooms = initial.rooms;
+  const threadIds = conversations ? recallThreadIds(initial.bot, rooms).filter(readable) : [];
+  const memoryIds = [...initial.memoryIds];
+  return buildRecallAsync({
+    botId: initial.bot.id, memoryIds, message, threadIds, author,
+    label: id => {
+      const room = rooms.get(id);
+      return room ? "room " + JSON.stringify(room.name) : label(id);
+    },
+  }, () => {
+    const current = scope();
+    if (!current || current.bot.id !== initial.bot.id || current.memoryIds.length !== memoryIds.length ||
+        !memoryIds.every((id, i) => current.memoryIds[i] === id)) return false;
+    rooms = current.rooms;
+    const owned = new Set(recallThreadIds(current.bot, rooms));
+    return threadIds.every(id => owned.has(id) && readable(id));
+  });
 }

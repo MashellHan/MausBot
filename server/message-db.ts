@@ -8,11 +8,11 @@ import { peerProvenanceAuthor, type WorkOrigin } from "./peer-provenance.ts";
 import type { ResolvedSender, SteerQueueReason } from "../shared/wire.ts";
 import type { Message } from "./store.ts";
 import type { UsageTrigger } from "./usage-ledger.ts";
-import { deleteMemoryFileRows, ensureMemoryIndex, listIndexedMemoryFiles, queryMemoryEntries, queryMemoryFiles, upsertMemoryFile, type MemoryEntryHit, type MemoryEntryRecord, type MemoryFileStat, type MemoryHit } from "./message-db-memory-index.ts";
+import { deleteMemoryFileRows, ensureMemoryIndex, listIndexedMemoryFiles, queryMemoryEntries, upsertMemoryFile, type MemoryEntryHit, type MemoryEntryRecord, type MemoryFileStat, type MemoryHit } from "./message-db-memory-index.ts";
 import { createAttachmentNameIndex, STORED_UPLOAD_NAME } from "./message-db-attachment-names.ts";
 import { cjkTokenParts, ensureSearchIndex, ftsPhrase, hasCjk, withoutSearchMarks } from "./cjk-search.ts";
 import { attentionSelect } from "./message-db-attention.ts";
-import { PEER_NOTE_HEAD_CHARS, recallRows, SNIPPET_TOKENS } from "./message-db-recall.ts";
+import { memoryEntryHits, memoryHits, memoryRows, PEER_NOTE_HEAD_CHARS, rangeClause, recallRows, SNIPPET_TOKENS, type RecallRange, type RecallRow } from "./message-db-recall.ts";
 import { MessageSearchWorker } from "./message-search-worker.ts"; import { messageRow, messageWritten, UPDATE_MESSAGE, UPSERT_MESSAGE } from "./message-writes.ts";
 import { searchMessagesInDatabase, type SearchHit } from "./message-search-query.ts";
 import { GOAL_MESSAGE_INDEXES_SQL } from "./message-db-goals.ts";
@@ -41,6 +41,7 @@ let statements = new Map<string, StatementSync>();
 /** SQLite keeps writing to a database file deleted under it without an error, so the file is looked for again this often. */
 const FILE_RECHECK_MS = 1_000;
 let searchWorker: MessageSearchWorker | null = null;
+let recallWorker: MessageSearchWorker | null = null;
 let closingSearch: Promise<void> = Promise.resolve();
 
 function open(): DatabaseSync {
@@ -714,6 +715,27 @@ export function searchMessagesAsync(query: string, limit = 40, threadId?: string
   return searchWorker.search(query, limit, threadId);
 }
 
+export async function lookupRecall(
+  query: string,
+  threadIds: readonly string[],
+  memoryIds: readonly string[],
+  messageLimit: number,
+  memoryLimit: number,
+  entryOptions?: { today?: string; upcomingDays?: number; includeHistorical?: boolean; historicalLimit?: number },
+) {
+  const match = ftsQuery(query, "any");
+  if (!match || (!threadIds.length && !memoryIds.length)) return { messages: [], memory: [], memoryEntries: [], historicalEntries: [] };
+  db();
+  recallWorker ??= new MessageSearchWorker(DB_FILE());
+  const rows = await recallWorker.recall({ match, threadIds, memoryIds, messageLimit, memoryLimit, ...entryOptions });
+  return {
+    messages: messageHits(rows.messages),
+    memory: rows.memory.map(memoryHits),
+    memoryEntries: rows.memoryEntries.map(memoryEntryHits),
+    historicalEntries: rows.historicalEntries.map(memoryEntryHits),
+  };
+}
+
 export interface RecallHit {
   threadId: string;
   messageId: string;
@@ -809,29 +831,16 @@ export function readMessageText(
   };
 }
 
-export interface RecallRange {
-  since?: number;
-  until?: number;
-}
-
-function rangeClause(range: RecallRange | undefined, column: string): { sql: string; params: number[] } {
-  const parts: string[] = [];
-  const params: number[] = [];
-  if (range?.since !== undefined) {
-    parts.push(`${column} >= ?`);
-    params.push(range.since);
-  }
-  if (range?.until !== undefined) {
-    parts.push(`${column} <= ?`);
-    params.push(range.until);
-  }
-  return { sql: parts.map((part) => ` AND ${part}`).join(""), params };
-}
+export type { RecallRange };
 
 export function recallMessages(query: string, threadIds: readonly string[], limit = 12, range?: RecallRange, mode: SearchMode = "all"): RecallHit[] {
   const match = ftsQuery(query, mode);
   if (!match || !threadIds.length) return [];
-  return recallRows(match, threadIds, rangeClause(range, "at"), limit).map((row) => {
+  return messageHits(recallRows(prepared, match, threadIds, rangeClause(range, "at"), limit));
+}
+
+function messageHits(rows: RecallRow[]): RecallHit[] {
+  return rows.map((row) => {
     const peer = peerAuthor(row.peer_name, row.head);
     return {
       threadId: row.thread_id,
@@ -933,7 +942,8 @@ export function indexedMemoryFiles(botId: string): MemoryFileStat[] {
 
 export function recallMemory(query: string, botId: string, limit = 12, mode: SearchMode = "all"): MemoryHit[] {
   const match = ftsQuery(query, mode);
-  return match ? queryMemoryFiles(db(), match, botId, SNIPPET_TOKENS, limit, mode === "any") : [];
+  if (!match) return [];
+  return memoryHits(memoryRows(prepared, match, botId, limit, mode));
 }
 
 export function recallMemoryEntries(
@@ -953,9 +963,9 @@ export function recallMemoryEntries(
 
 /** Await before maintenance replaces the database or shutdown releases its lease. */
 export async function closeMessageSearch(): Promise<void> {
-  const worker = searchWorker;
-  searchWorker = null;
-  if (worker) closingSearch = Promise.all([closingSearch, worker.close()]).then(() => {});
+  const search = searchWorker, recall = recallWorker;
+  searchWorker = recallWorker = null;
+  if (search || recall) closingSearch = Promise.all([closingSearch, search?.close(), recall?.close()]).then(() => {});
   await closingSearch;
 }
 
