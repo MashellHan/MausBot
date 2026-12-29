@@ -23,7 +23,7 @@ interface PageBoundaryState {
 
 // React unmounts everything below a root that has no error boundary when a render or an effect throws (react.dev,
 // "Catching rendering errors with an error boundary"), which left a page showing only the body's background.
-export class PageBoundary extends Component<{ children: ReactNode }, PageBoundaryState> {
+export class PageBoundary extends Component<{ children: ReactNode; frameError?: (page: ReactNode) => ReactNode }, PageBoundaryState> {
   state: PageBoundaryState = {
     error: null,
     autoReloading: false,
@@ -110,7 +110,7 @@ export class PageBoundary extends Component<{ children: ReactNode }, PageBoundar
     if (!this.state.error) return this.props.children;
     if (this.state.autoReloading) return null;
     const { uploadStatus, clearingCache } = this.state;
-    return (
+    const page = (
       <div role="alert" className="flex min-h-screen items-center justify-center p-6 text-center">
         <div className="max-w-md space-y-3">
           <h1 className="text-lg font-semibold">{t("page.broken.title")}</h1>
@@ -155,5 +155,6 @@ export class PageBoundary extends Component<{ children: ReactNode }, PageBoundar
         </div>
       </div>
     );
+    return this.props.frameError ? this.props.frameError(page) : page;
   }
 }
