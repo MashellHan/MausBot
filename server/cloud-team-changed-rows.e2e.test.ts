@@ -43,7 +43,7 @@ const watch = (who: Who, query: string) => openSse(`${team.base}/api/events${que
 const ofScout = (stream: SseRecorder) => stream.frames.filter((frame) => (frame.kind === "bot" && frame.bot.id === scout) || (frame.kind === "bot.deleted" && frame.botId === scout));
 
 beforeAll(async () => {
-  fx = await launchCloudSendFixture({ onePasswordToken: `ops_fake-team-${randomBytes(8).toString("hex")}`, team: { id: "team-acme-1", name: "Acme", alone: true } });
+  fx = await launchCloudSendFixture({ onePasswordToken: `ops_fake-team-${randomBytes(8).toString("hex")}`, team: { id: "team-acme-1", name: "Acme" } });
   team = fx.team!;
   for (const who of everyone) tokens[who] = (await team.pair(PEOPLE[who])).token!;
   scout = (await as("olive", "POST", "/api/bots", { name: "Scout", visibility: "everyone" })).bot.id;
