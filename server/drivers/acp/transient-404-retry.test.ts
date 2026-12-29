@@ -67,9 +67,20 @@ async function createFixture(options: {
   });
   instances.push(instance);
   const recorder = recordEvents(instance.adapter);
-  const calls = () => existsSync(rpcFile)
-    ? readFileSync(rpcFile, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as { pid: number; method: string })
-    : [];
+  const calls = () => {
+    if (!existsSync(rpcFile)) return [];
+    const entries: Array<{ pid: number; method: string }> = [];
+    for (const line of readFileSync(rpcFile, "utf8").split("\n")) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      try {
+        entries.push(JSON.parse(trimmed) as { pid: number; method: string });
+      } catch {
+        // Concurrent append from fake-acp-cli may expose a partial trailing line on darwin; next poll sees the full line.
+      }
+    }
+    return entries;
+  };
   return { folder, instance, recorder, calls, starts: () => starts, writeFailure };
 }
 
