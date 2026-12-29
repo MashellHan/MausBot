@@ -12,6 +12,7 @@ import {
   PWA_CRASH_LOOP_WINDOW_MS,
   PWA_RELOAD_BUDGET_MS,
   PWA_RELOAD_GUARD_KEY,
+  pwaReloadGuardStorageFailureCount,
   readPwaBootSentinel,
   resetPwaReloadGuardForTests,
 } from "./pwa-reload-guard";
@@ -208,5 +209,37 @@ describe("pwa-reload-guard cross-module circuit breaker and crash-loop safe mode
     expect(hydrated.requestedMiniAppId).toBeNull();
     expect(resolveLiveResumeId(bots, [])).toBe("bot-1");
     expect(resolveLiveResumeThreadId(bots, [], "bot-2")).toBeUndefined();
+  });
+
+  it("records storage guard failures without throwing when storage getters, writes, or removals fail", () => {
+    const throwingStorage: Storage = {
+      length: 0,
+      clear: () => {},
+      key: () => null,
+      getItem: () => null,
+      setItem: () => { throw new Error("QuotaExceededError"); },
+      removeItem: () => { throw new Error("SecurityError"); },
+    };
+
+    expect(pwaReloadGuardStorageFailureCount()).toBe(0);
+    beginPwaBootSentinel({ now: 3_000_000, storage: throwingStorage, bootId: "quota-1" });
+    expect(claimPwaAutoReloadBudget({ source: "test", now: 3_000_500, storage: throwingStorage })).toBe(false);
+    expect(claimPwaAutoReloadBudget({ source: "test", now: 3_000_500, storage: throwingStorage, allowUnwritableStorage: true })).toBe(true);
+    clearPwaReloadGuard(throwingStorage);
+    expect(pwaReloadGuardStorageFailureCount()).toBeGreaterThanOrEqual(4);
+
+    // Privacy-mode throwing global storage getters fall back cleanly without throwing.
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      get: () => { throw new Error("SecurityError"); },
+    });
+    Object.defineProperty(globalThis, "sessionStorage", {
+      configurable: true,
+      get: () => { throw new Error("SecurityError"); },
+    });
+    const before = pwaReloadGuardStorageFailureCount();
+    expect(readPwaBootSentinel()).toBeNull();
+    expect(claimPwaAutoReloadBudget({ source: "privacy", now: 3_001_000 })).toBe(false);
+    expect(pwaReloadGuardStorageFailureCount()).toBeGreaterThan(before);
   });
 });

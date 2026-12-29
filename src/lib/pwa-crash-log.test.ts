@@ -9,10 +9,12 @@ import {
   PWA_BOOT_SENTINEL_KEY,
   PWA_CLIENT_LOG_ENDPOINT,
   clearPwaLocalCachePreservingPairing,
+  detectCurrentBundleName,
   flushPwaCrashLogQueue,
   initPwaCrashSentinel,
   installPwaGlobalCrashHandlers,
   markPwaBootSentinelPhase,
+  pwaCrashLogBestEffortFailureCount,
   readPwaBootSentinel,
   readPwaCrashQueue,
   recordPwaCrashBreadcrumb,
@@ -299,5 +301,42 @@ describe("pwa-crash-log sentinel, queue auto-flush, global handlers, and pairing
       if (prevLoc) Object.defineProperty(window, "location", prevLoc);
       if (prevLs) Object.defineProperty(window, "localStorage", prevLs);
     }
+  });
+
+  it("tracks best-effort browser and storage failures without throwing during crash logging or recovery", async () => {
+    const throwingStorage: Storage = {
+      length: 0,
+      clear: () => {},
+      key: () => null,
+      getItem: () => null,
+      setItem: () => { throw new Error("QuotaExceededError"); },
+      removeItem: () => { throw new Error("SecurityError"); },
+    };
+
+    expect(pwaCrashLogBestEffortFailureCount()).toBe(0);
+    const qsaSpy = vi.spyOn(document, "querySelectorAll").mockImplementation(() => {
+      throw new Error("DOM access denied");
+    });
+    expect(detectCurrentBundleName()).toBeUndefined();
+    qsaSpy.mockRestore();
+
+    const mmSpy = vi.spyOn(window, "matchMedia").mockImplementation(() => {
+      throw new Error("matchMedia unsupported");
+    });
+    const entry = recordPwaSafeModeEntered(2, { storage: throwingStorage, now: () => 1_735_300_500_000 });
+    expect(entry.payload.displayMode).toBe("unknown");
+    mmSpy.mockRestore();
+
+    initPwaCrashSentinel({ storage: throwingStorage, now: () => 1_735_300_501_000 });
+
+    const navigate = vi.fn();
+    await clearPwaLocalCachePreservingPairing({
+      storage: throwingStorage,
+      idb: null,
+      clearShellCachesFn: async () => {},
+      navigate,
+    });
+    expect(navigate).toHaveBeenCalledWith("/");
+    expect(pwaCrashLogBestEffortFailureCount()).toBeGreaterThanOrEqual(4);
   });
 });

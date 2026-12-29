@@ -43,28 +43,36 @@ let inMemorySafeMode = false;
 let inMemoryPreviousDirty = false;
 let activeBootId: string | null = null;
 let lastKnownSentinel: PwaBootSentinelRecord | null = null;
+let storageGuardFailures = 0;
+
+/** Diagnostic hook: count of swallowed storage availability/quota errors in this module. */
+export function pwaReloadGuardStorageFailureCount(): number {
+  return storageGuardFailures;
+}
+
+function readGlobalStorage(kind: "localStorage" | "sessionStorage"): GuardStorage | null {
+  try {
+    const candidate = (globalThis as Record<string, unknown>)[kind] as GuardStorage | undefined;
+    return candidate ?? null;
+  } catch {
+    storageGuardFailures += 1;
+    return null;
+  }
+}
 
 function listGuardStorages(explicit?: GuardStorage | null): GuardStorage[] {
   if (explicit !== undefined) return explicit ? [explicit] : [];
   const out: GuardStorage[] = [];
-  try {
-    if (typeof localStorage !== "undefined" && localStorage) out.push(localStorage);
-  } catch {}
-  try {
-    if (typeof sessionStorage !== "undefined" && sessionStorage) out.push(sessionStorage);
-  } catch {}
+  const local = readGlobalStorage("localStorage");
+  if (local) out.push(local);
+  const session = readGlobalStorage("sessionStorage");
+  if (session) out.push(session);
   return out;
 }
 
 function primarySentinelStorage(explicit?: GuardStorage | null): GuardStorage | null {
   if (explicit !== undefined) return explicit;
-  try {
-    if (typeof localStorage !== "undefined" && localStorage) return localStorage;
-  } catch {}
-  try {
-    if (typeof sessionStorage !== "undefined" && sessionStorage) return sessionStorage;
-  } catch {}
-  return null;
+  return readGlobalStorage("localStorage") ?? readGlobalStorage("sessionStorage");
 }
 
 function parseSentinel(raw: string | null): PwaBootSentinelRecord | null {
@@ -124,7 +132,9 @@ function writePwaBootSentinel(record: PwaBootSentinelRecord, storage?: GuardStor
   if (!target) return;
   try {
     target.setItem(PWA_BOOT_SENTINEL_KEY, JSON.stringify(record));
-  } catch {}
+  } catch {
+    storageGuardFailures += 1;
+  }
 }
 
 function isDirtyRecord(record: PwaBootSentinelRecord, now: number): boolean {
@@ -296,7 +306,9 @@ export function claimPwaAutoReloadBudget(options: {
       storage.setItem(PWA_RELOAD_GUARD_KEY, encoded);
       wrote = true;
       break;
-    } catch {}
+    } catch {
+      storageGuardFailures += 1;
+    }
   }
   return wrote || Boolean(options.allowUnwritableStorage);
 }
@@ -305,7 +317,9 @@ export function clearPwaReloadGuard(storage?: GuardStorage | null): void {
   for (const candidate of listGuardStorages(storage)) {
     try {
       candidate.removeItem?.(PWA_RELOAD_GUARD_KEY);
-    } catch {}
+    } catch {
+      storageGuardFailures += 1;
+    }
   }
 }
 
@@ -314,6 +328,7 @@ export function resetPwaReloadGuardForTests(): void {
   inMemoryPreviousDirty = false;
   activeBootId = null;
   lastKnownSentinel = null;
+  storageGuardFailures = 0;
   if (typeof window !== "undefined") {
     const win = window as unknown as {
       __ombBootId?: string;
