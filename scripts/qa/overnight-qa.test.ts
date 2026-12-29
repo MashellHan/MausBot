@@ -7,6 +7,7 @@ import {
   AUDIT_RULES,
   DEFAULT_SKINS,
   DEFAULT_VIEWPORTS,
+  browserSessionEnv,
   createOvernightGitHubApi,
   extractConsoleErrors,
   overnightSignature,
@@ -25,6 +26,25 @@ afterEach(() => {
 });
 
 describe("overnight QA runner", () => {
+  it("matches control-omb ui launch env on Linux so agent-browser does not relaunch Chrome on viewport commands", () => {
+    const linuxEnv = browserSessionEnv(
+      { home: "/tmp/h", session: "omb-ui-1234", chrome: "/opt/chrome" },
+      { PATH: "/usr/bin" },
+      "linux",
+    );
+    expect(linuxEnv.AGENT_BROWSER_HEADLESS).toBe("1");
+    expect(linuxEnv.AGENT_BROWSER_ARGS).toBe("--password-store=basic");
+    expect(linuxEnv.AGENT_BROWSER_EXECUTABLE_PATH).toBe("/opt/chrome");
+
+    const ownedEnv = browserSessionEnv(
+      { home: "/tmp/h", session: "omb-ui-1234", chrome: "/opt/chrome", ownedChrome: { endpoint: "ws://127.0.0.1:9222/devtools/browser/1", pid: 42 } },
+      { PATH: "/usr/bin" },
+      "darwin",
+    );
+    expect(ownedEnv.AGENT_BROWSER_ARGS).toBeUndefined();
+    expect(ownedEnv.AGENT_BROWSER_HEADLESS).toBeUndefined();
+  });
+
   it("parses CLI flags cleanly and rejects missing/flag-like --out values and unknown options", () => {
     expect(parseOvernightArgs(["--publish-issues", "--skip-ui", "--dry-run", "--out", "/tmp/qa-out"])).toMatchObject({
       outDir: "/tmp/qa-out",

@@ -702,11 +702,9 @@ describe("trusted CI follow-up", () => {
     }
   });
 
-  it("schedules overnight isolated UI + security QA staggered ahead of CI's 17:00 UTC full macOS lane with minimal permissions", () => {
+  it("schedules overnight isolated UI + security QA on ubuntu-24.04 with Chrome sandbox userns and minimal permissions", () => {
     const overnight = parse(readFileSync(new URL("../.github/workflows/overnight-qa.yml", import.meta.url), "utf8"));
     expect(overnight.on.schedule).toEqual([{ cron: "0 16 * * *" }]);
-    // Keep at least 60 minutes between Overnight UI QA (20m timeout) and any CI full-lane cron
-    // so both macOS workflows never compete for hosted arm64 runner capacity.
     const toMinuteOfDay = (cron: string): number => {
       const [minute, hour] = cron.trim().split(/\s+/).map(Number);
       return hour * 60 + minute;
@@ -721,11 +719,17 @@ describe("trusted CI follow-up", () => {
     expect(overnight.permissions).toEqual({});
     const job = overnight.jobs["overnight-qa"];
     expect(job.if).toBe("github.ref == 'refs/heads/main'");
-    expect(job["runs-on"]).toBe("macos-latest");
+    expect(job["runs-on"]).toBe("ubuntu-24.04");
     expect(job.permissions).toEqual({ contents: "read", issues: "write" });
     expect(job.steps[0].with).toEqual({ ref: "${{ github.sha }}", "persist-credentials": false });
-    const runStep = job.steps.find((s: { env?: Record<string, string> }) => s.env?.QA_ISSUE_TOKEN);
-    expect(runStep?.env).toMatchObject({
+    const steps = job.steps as Array<{ run?: string; env?: Record<string, string> }>;
+    const apparmorIdx = steps.findIndex((s) =>
+      s.run?.includes("sysctl -w kernel.apparmor_restrict_unprivileged_userns=0"),
+    );
+    const runIdx = steps.findIndex((s) => s.env?.QA_ISSUE_TOKEN);
+    expect(apparmorIdx).toBeGreaterThan(0);
+    expect(runIdx).toBeGreaterThan(apparmorIdx);
+    expect(steps[runIdx]?.env).toMatchObject({
       GH_TOKEN: "${{ github.token }}",
       QA_ISSUE_TOKEN: "${{ secrets.QA_ISSUE_PAT }}",
     });

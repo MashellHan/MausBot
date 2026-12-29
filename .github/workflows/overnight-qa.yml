@@ -2,8 +2,7 @@ name: Overnight UI QA
 
 on:
   schedule:
-    # 00:00 Asia/Shanghai (16:00 UTC) — runs 1h before CI's 17:00 UTC full macOS lane
-    # so Overnight UI QA never collides with CI's macOS waves or 15-minute arm64 queue timeouts.
+    # 00:00 Asia/Shanghai (16:00 UTC), 1h ahead of CI's 17:00 UTC full lane.
     - cron: "0 16 * * *"
   workflow_dispatch:
     inputs:
@@ -21,7 +20,7 @@ permissions: {}
 jobs:
   overnight-qa:
     if: github.ref == 'refs/heads/main'
-    runs-on: macos-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: read
@@ -37,6 +36,10 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Ubuntu 24.04 restricts unprivileged user namespaces by default; allow them
+      # so headless Chrome for Testing runs with its sandbox enabled.
+      - name: Allow Chrome unprivileged userns sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Run isolated overnight real-UI + security + audit QA
         env:
           GH_TOKEN: ${{ github.token }}
