@@ -13,7 +13,7 @@ import { harnessClientFromEnv } from "./agents-client.ts";
 import type { HarnessClient, Json } from "./agents-client.ts";
 import { memoryMovedText, memorySearchText } from "./memory-search-text.ts";
 import { TEAM_MEMORY_TOOL, teamMemoryRequest } from "./agents-team-memory-tool.ts";
-import { boundedAgentResult } from "./agents-result.ts";
+import { apiAnswer, boundedAgentResult } from "./agents-result.ts";
 import { completedProposalResult } from "./agents-proposal-result.ts";
 import { callSkillTool, SKILL_TOOL_NAMES } from "./agents-skill-tools.ts";
 import { outOfBounds } from "./agents-schema.ts";
@@ -357,6 +357,19 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
     return {
       text: `Outstanding assignments of this conversation (${outstanding.length}):\n${outstanding.map((a) => `- ${assignmentLine(a)}`).join("\n")}\nEach resumes you when it settles; do not wait on them in this turn.${settled}`,
     };
+  }
+  if (name === "handoff") {
+    const action = String(args.action ?? ""), id = String(args.id ?? "").trim();
+    if (!["stop", "continue"].includes(action) || !/^[\w-]{4,64}$/.test(id)) {
+      return { text: 'handoff takes action ("stop" or "continue"), id (the assignment id from your receipt) and, for continue, follow_up.', isError: true };
+    }
+    const message = typeof args.follow_up === "string" ? args.follow_up.trim() : "";
+    const { ok, status, body: r } = await apiResponse(`/api/internal/handoffs/${encodeURIComponent(id)}/${action}`, { method: "POST", body: JSON.stringify(message ? { message } : {}) });
+    if (action === "continue") return apiAnswer(ok, status, r);
+    if (!ok) return { text: `Couldn't ${action} hand-off ${id}: ${String(r.error ?? `HTTP ${status}`).replace(/\.$/, "")}.`, isError: true };
+    if (r.outcome === "already-ended") return { text: `Hand-off ${id} had already ended (${String(r.status ?? "")}); nothing was stopped.` };
+    if (r.goesOnElsewhere) return { text: `Hand-off ${id} is stopped here and its report comes back to you as stopped, but its teammate is on another server, which can't be told to stop: what it already started there goes on. Tell the person that.` };
+    return { text: `Stopped hand-off ${id} and what it handed on. Its report comes back to you as stopped; check what it already did before handing the work on again.` };
   }
   if (name === "list_bots") {
     const r = await api(`/api/internal/agents?self=${encodeURIComponent(BOT_ID)}`);
