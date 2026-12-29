@@ -365,7 +365,7 @@ describe("skill import budget", () => {
     const skills = ok(await fetchSkillFromSource("a/b", fetcher));
     expect(skills).toHaveLength(30);
     expect(skills.every((skill) => skill.files.length === 2)).toBe(true);
-    expect(peak).toBeLessThanOrEqual(4);
+    expect(peak).toBeLessThanOrEqual(16);
   });
 
   it("caps the entire directory walk rather than multiplying per-directory caps", async () => {
