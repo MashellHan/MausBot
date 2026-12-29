@@ -49,6 +49,7 @@ const ENTRY_POINTS = [
   "message-search.worker.ts",
   "text-changes.worker.ts",
   "lending-memory.worker.ts",
+  "host/name-lookup-process.ts",
   // the `openmausbot` command
   "openmausbot.ts",
   "pair-cli.ts",
@@ -72,6 +73,7 @@ const ENTRY_POINTS = [
   "connector-proxy.ts",
   "mcp-gate.ts",
   "mcp-remote-proxy.ts",
+  "mcp-start.ts",
   "harness-mcp-proxy.ts",
   "drivers/agents-proxy.ts",
   "drivers/dweb-proxy.ts",

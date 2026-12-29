@@ -4,7 +4,7 @@ import { CheckCircle2, FlaskConical, FolderOpen, Globe, Loader2, Pencil, Plus, S
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { listenLiveFrames } from "@/lib/live-events";
-import { mcpServersForBot, mcpServersOfBot, mcpSwitch, updateMcpServers } from "@/lib/mcp-servers";
+import { mcpServersForBot, mcpServersOfBot, mcpSwitch, offForKey, updateMcpServers } from "@/lib/mcp-servers";
 import { api, useStore, type Bot } from "@/state/store";
 import { OrgSkillsCard } from "./bot-settings/OrgSkillsCard";
 import { canUseOnAllBots, onAllBots, SkillReviewDialog, skillSwitchOn, useManagedSkills, useSkillImport, type ManagedSkill } from "./bot-settings/SkillsSection";
@@ -268,7 +268,7 @@ export function BotOverviewMcpPage({ bot }: { bot: Bot }) {
           const statusHint = !server.enabled
             ? (isOwn ? t("mcp.badge.off") : t("botAccess.mcpDisabled"))
             : server.offFor?.includes(bot.id)
-              ? t("mcp.offFor", { bots: bot.name })
+              ? t(offForKey(server), { bots: bot.name })
               : endpoint;
           return (
             <div key={server.name} data-panel-row={`mcp:${server.name}`} className="px-3.5 py-2.5">

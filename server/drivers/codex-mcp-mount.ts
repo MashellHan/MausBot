@@ -1,5 +1,6 @@
 import type { McpServerSpec, StdioMcpSpec } from "../contracts.ts";
 import { BOX_NO_PROXY_ENV, BOX_PROXY_ENV, botBox } from "../bot-box/box.ts";
+import { START_ENV_PREFIX, directStart } from "../mcp-inline-start.ts";
 import { tomlInlineTable } from "./codex-process.ts";
 import { ownMcpHttpEnabled, withLoopbackNoProxy } from "./own-mcp-http.ts";
 import { ownMcpOverHttp } from "./turn-mcp.ts";
@@ -34,13 +35,20 @@ export function mountMcpServer(
   const prefix = `mcp_servers.${name}`;
   const set = configSetter(target);
   if (mountOwnOverHttp(set, env, prefix, server, approval, written)) return;
-  Object.assign(env, server.env);
-  for (const name of Object.keys(server.env)) written.add(name);
-  set(`${prefix}.command`, server.command);
-  set(`${prefix}.args`, server.args);
+  // The program goes in the thread's config, where its arguments would have been, and never on Codex's own command line.
+  const start = Array.isArray(target) ? server : directStart(server);
+  const fromFile = start !== server;
+  const program = fromFile ? Object.fromEntries(Object.entries(start.env).filter(([key]) => key.startsWith(START_ENV_PREFIX))) : {};
+  const asNode: Record<string, string> = fromFile ? { ELECTRON_RUN_AS_NODE: "1" } : {};
+  const mounted = { ...start, env: server.env };
+  Object.assign(env, mounted.env);
+  for (const name of Object.keys(mounted.env)) written.add(name);
+  set(`${prefix}.command`, mounted.command);
+  set(`${prefix}.args`, mounted.args);
   // Names only, so credentials never appear in process listings or the thread's config.
-  set(`${prefix}.env_vars`, [...new Set([...Object.keys(server.env), ...forward])]);
-  if (Object.keys(literalEnv).length) set(`${prefix}.env`, literalEnv);
+  set(`${prefix}.env_vars`, [...new Set([...Object.keys(mounted.env), ...forward])]);
+  const mountEnv = { ...literalEnv, ...program, ...asNode };
+  if (Object.keys(mountEnv).length) set(`${prefix}.env`, mountEnv);
   if (approval !== "prompt") set(`${prefix}.default_tools_approval_mode`, approval);
 }
 

@@ -21,10 +21,12 @@ export const SPAWNED_PROXIES = {
   connectors: resolveProxy("connector-proxy"),
   mcpGate: resolveProxy("mcp-gate"),
   mcpRemote: resolveProxy("mcp-remote-proxy"),
+  mcpStart: resolveProxy("mcp-start"),
   phone: resolveProxy("drivers/phone-proxy"),
   chatgptPlanToken: resolveProxy("drivers/chatgpt-plan-token-command"),
   hook: resolveProxy("hooks/omb-hook"),
   piMcpExtension: resolveProxy("drivers/pi-mcp-extension"),
+  nameLookup: resolveProxy("host/name-lookup-process"),
 } as const;
 
 // in the packaged app process.execPath is Electron — run the proxy as node

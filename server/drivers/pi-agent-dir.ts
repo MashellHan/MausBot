@@ -40,6 +40,19 @@ export function readPiAgentFile(path: string): string | null {
   }
 }
 
+/** Whether settings.json gives Pi a proxy, which it applies as HTTP_PROXY and HTTPS_PROXY to itself and what it starts
+ * (pi-coding-agent 1.12.0). Unreadable settings give it none. */
+export function piHttpProxy(env: Record<string, string | undefined>): boolean {
+  try {
+    const text = readPiAgentFile(join(piAgentDir(env), "settings.json"));
+    if (!text) return false;
+    const { httpProxy } = JSON.parse(text) as { httpProxy?: unknown };
+    return typeof httpProxy === "string" && httpProxy.trim() !== "";
+  } catch {
+    return false;
+  }
+}
+
 export function readPiDefaultModel(env: Record<string, string | undefined>): string {
   try {
     const text = readPiAgentFile(join(piAgentDir(env), "settings.json"));
