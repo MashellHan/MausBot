@@ -106,6 +106,17 @@ let flushInFlight: Promise<{ sent: number; remaining: number }> | null = null;
 const sentReportIds = new Set<string>();
 const inFlightReportIds = new Set<string>();
 const globalErrorThrottle = new Map<string, number>();
+let bestEffortFailures = 0;
+
+/** Diagnostic hook for tests and telemetry: count of swallowed best-effort browser/storage failures in this module. */
+export function pwaCrashLogBestEffortFailureCount(): number {
+  return bestEffortFailures;
+}
+
+function noteBestEffortFailure(error: unknown): void {
+  bestEffortFailures += 1;
+  void error;
+}
 
 function resolveStorage(explicit?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null): Pick<Storage, "getItem" | "setItem" | "removeItem"> | null {
   if (explicit !== undefined) return explicit;
@@ -165,7 +176,9 @@ export function detectCurrentBundleName(): string | undefined {
       const match = /\/assets\/([A-Za-z0-9._-]+\.js)(?:[?#]|$)/.exec(src);
       if (match?.[1]) return `assets/${match[1]}`;
     }
-  } catch {}
+  } catch (error) {
+    noteBestEffortFailure(error);
+  }
   return undefined;
 }
 
@@ -191,7 +204,9 @@ function detectDisplayMode(): PwaClientLogPayload["displayMode"] {
       if (window.matchMedia("(display-mode: minimal-ui)").matches) return "minimal-ui";
       return "browser";
     }
-  } catch {}
+  } catch (error) {
+    noteBestEffortFailure(error);
+  }
   return "unknown";
 }
 
@@ -271,7 +286,9 @@ function writePwaBootSentinel(sentinel: PwaBootSentinel, storage?: Pick<Storage,
   try {
     const ls = resolveStorage(storage);
     ls?.setItem(PWA_BOOT_SENTINEL_KEY, JSON.stringify(sentinel));
-  } catch {}
+  } catch (error) {
+    noteBestEffortFailure(error);
+  }
 }
 
 export function readPwaCrashQueue(storage?: Pick<Storage, "getItem"> | null): QueuedPwaCrashReport[] {
@@ -307,7 +324,9 @@ function writePwaCrashQueue(
     } else {
       ls.setItem(PWA_CRASH_QUEUE_KEY, JSON.stringify(queue.slice(-PWA_CRASH_QUEUE_MAX)));
     }
-  } catch {}
+  } catch (error) {
+    noteBestEffortFailure(error);
+  }
 }
 
 export function enqueuePwaCrashReport(
@@ -902,7 +921,9 @@ export async function clearPwaLocalCachePreservingPairing(options: {
   clearAllPwaLastPlacesSync(ls);
   try {
     ls?.removeItem(PWA_BOOT_SENTINEL_KEY);
-  } catch {}
+  } catch (error) {
+    noteBestEffortFailure(error);
+  }
   await whenPwaStorageIdle(1_000).catch(() => undefined);
   await Promise.all([
     deleteIndexedDbSafe(OMB_PWA_DB_NAME, options.idb),
@@ -924,4 +945,5 @@ export function resetPwaCrashLogStateForTests(): void {
   sentReportIds.clear();
   inFlightReportIds.clear();
   globalErrorThrottle.clear();
+  bestEffortFailures = 0;
 }
