@@ -202,11 +202,20 @@ test("main.mjs decouples PWA bridge keep-awake from companion stops and clears i
   assert.doesNotMatch(stopCompanionSlice, /pwaBridgeWake/);
 
   const crashCompanionSlice = main.slice(
-    main.indexOf("setCompanionLifecycleListener("),
+    main.indexOf("const companionRecovery = createCompanionRecovery("),
     main.indexOf("async function stopManagedCompanionEndpointLocally"),
   );
-  assert.match(crashCompanionSlice, /syncCompanionKeepAwake\(false, false\)/);
+  assert.match(crashCompanionSlice, /setCompanionLifecycleListener\(companionRecovery\.exited\)/);
+  assert.match(crashCompanionSlice, /settled:\s*\(\)\s*=>\s*void\s+desktopCompanionState\(\)/);
   assert.doesNotMatch(crashCompanionSlice, /pwaBridgeWake/);
+
+  const decorateCompanionSlice = main.slice(
+    main.indexOf("function decorateDesktopCompanionState("),
+    main.indexOf("function companionLaunchOptions("),
+  );
+  assert.match(decorateCompanionSlice, /syncCompanionKeepAwake\(/);
+  assert.match(decorateCompanionSlice, /companionRecovery\.active\s*\|\|\s*reachableForKeepAwake\(/);
+  assert.doesNotMatch(decorateCompanionSlice, /pwaBridgeWake/);
 
   const supervisorSlice = main.slice(
     main.indexOf("const serverSupervisor = createServerSupervisor("),

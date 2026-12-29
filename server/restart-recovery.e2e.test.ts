@@ -42,7 +42,7 @@ async function scenario(test: (f: any) => Promise<void>) {
         method,
         headers: { "content-type": "application/json", origin: url },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        signal: AbortSignal.timeout(20_000),
+        signal: AbortSignal.timeout(hostTimeout(20_000)),
       });
       const raw = await response.text();
       let parsed: any = raw;
@@ -72,20 +72,23 @@ async function scenario(test: (f: any) => Promise<void>) {
     const ready = (name: string) => join(dataDir, `${name}.ready`);
     const settle = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
     const restart = async (signal: NodeJS.Signals = "SIGTERM") => {
-      await waitForExit(server, { signal });
+      await waitForExit(server, { signal, graceMs: hostTimeout(5_000) });
       const env = verificationServerEnvironment(parentEnv, dataDir, Number(new URL(url).port));
       const log = openSync(session.info.logPath, "a", 0o600);
       server = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: ["ignore", log, log] });
       restarted = true;
       closeSync(log);
       await expect.poll(async () => {
-        try { return (await fetch(`${url}/api/health`, { signal: AbortSignal.timeout(1_000) })).ok; } catch { return false; }
-      }, { timeout: 30_000 }).toBe(true);
+        if (server.exitCode !== null || server.signalCode !== null) {
+          throw new Error(`restarted server exited early (code=${server.exitCode}, signal=${server.signalCode}); see ${session.info.logPath}`);
+        }
+        try { return (await fetch(`${url}/api/health`, { signal: AbortSignal.timeout(hostTimeout(2_000)) })).ok; } catch { return false; }
+      }, { timeout: hostTimeout(30_000) }).toBe(true);
     };
 
     await test({ api, bot, dataDir, script, say, turns, turn, own, messages, gate, open, ready, settle, restart });
   } finally {
-    if (restarted) await waitForExit(server, { signal: "SIGTERM" });
+    if (restarted) await waitForExit(server, { signal: "SIGTERM", graceMs: hostTimeout(5_000) });
     await session.close();
   }
 }
@@ -119,15 +122,15 @@ it("recovers interrupted self-started parallel subtask after SIGTERM with workin
   );
 
   await f.say(f.bot.id, parentThread, "T23-E2E-PARENT: kick off background thread work.");
-  await expect.poll(() => existsSync(f.ready("child")), { timeout: 30_000 }).toBe(true);
-  await expect.poll(() => readBackgroundTasks(f.dataDir).filter(r => r.status === "running").length, { timeout: 15_000 }).toBe(1);
+  await expect.poll(() => existsSync(f.ready("child")), { timeout: hostTimeout(30_000) }).toBe(true);
+  await expect.poll(() => readBackgroundTasks(f.dataDir).filter(r => r.status === "running").length, { timeout: hostTimeout(15_000) }).toBe(1);
   const childRow = readBackgroundTasks(f.dataDir)[0]!;
   expect(childRow.kind).toBe("self_thread");
   expect(typeof childRow.working_dir).toBe("string");
 
   // 1st restart: parent thread should be woken once with RECOVERY_HEADER + child's working_dir.
   await f.restart("SIGTERM");
-  await expect.poll(() => Boolean(f.turn("P-RECOVER")), { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => Boolean(f.turn("P-RECOVER")), { timeout: hostTimeout(30_000) }).toBe(true);
   const recoveryOwn = f.own(f.turn("P-RECOVER"));
   expect(recoveryOwn).toContain(RECOVERY_HEADER);
   expect(recoveryOwn).toContain(String(childRow.working_dir));
@@ -135,7 +138,7 @@ it("recovers interrupted self-started parallel subtask after SIGTERM with workin
   await expect.poll(async () => {
     const res = await f.api("GET", `/api/restart-recovery/tasks?threadId=${parentThread}`);
     return res.status === 200 ? res.body.tasks[0] : null;
-  }, { timeout: 15_000 }).toMatchObject({ status: "completed", recoveryAttempts: 1 });
+  }, { timeout: hostTimeout(15_000) }).toMatchObject({ status: "completed", recoveryAttempts: 1 });
 
   // 2nd restart: completed task does not re-trigger recovery.
   await f.restart("SIGTERM");
@@ -171,13 +174,13 @@ it("supports PATCH config, thread opt-out, dismiss route, and posts blocked noti
   );
 
   await f.say(f.bot.id, parentThread, "T23-E2E-NOAUTO-PARENT: test blocked recovery.");
-  await expect.poll(() => existsSync(f.ready("child2")), { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => existsSync(f.ready("child2")), { timeout: hostTimeout(30_000) }).toBe(true);
 
   await f.restart("SIGTERM");
   await expect.poll(async () => {
     const msgs = await f.messages(parentThread);
     return msgs.some((m: any) => String(m.tool?.name ?? "").includes("automatic recovery reached its retry limit"));
-  }, { timeout: 20_000 }).toBe(true);
+  }, { timeout: hostTimeout(20_000) }).toBe(true);
   await f.settle(500);
   expect(f.turns().filter((record: any) => f.own(record).includes(RECOVERY_HEADER))).toHaveLength(0);
 

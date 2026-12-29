@@ -22,6 +22,7 @@ it("sends a thread's change alone to a stream that asked for it, the whole bot t
   const known = await snapshot(bot.id);
   expect(known.tasks).toHaveLength(3);
   const threadId = known.tasks.find((task: any) => task.title === "Second").threadId as string;
+  const previousMainId = known.mainThreadId as string;
 
   const threads = await openSse(`${url}/api/events?frames=thread`, { origin: url });
   let whole = await openSse(`${url}/api/events`, { origin: url });
@@ -32,14 +33,24 @@ it("sends a thread's change alone to a stream that asked for it, the whole bot t
   };
   try {
     await turn("Reply with one line.");
-    await vi.waitFor(() => expect(botFrames(threads).at(-1)?.bot.tasks[0]).toMatchObject({ busy: false, unread: true }), { timeout: 10_000 });
+    await vi.waitFor(() => expect(botFrames(threads).at(-1)?.bot.tasks.find((task: any) => task.threadId === threadId)).toMatchObject({ busy: false, unread: true }), { timeout: 10_000 });
     const partial = botFrames(threads);
     expect(partial.length).toBeGreaterThanOrEqual(5);
+    let mainMovedFrames = 0;
     for (const frame of partial) {
       expect(frame.tasksPartial).toBe(true);
-      expect(frame.bot.tasks.map((task: any) => task.threadId)).toEqual([threadId]);
+      const ids = frame.bot.tasks.map((task: any) => task.threadId);
+      if (ids.length === 2 && previousMainId !== threadId) {
+        // The first message in a secondary thread moves mainThreadId, so that single transition frame carries both
+        // the moved-from main thread and the changed thread; every other frame carries only the changed thread.
+        mainMovedFrames += 1;
+        expect(ids).toEqual(expect.arrayContaining([previousMainId, threadId]));
+      } else {
+        expect(ids).toEqual([threadId]);
+      }
       expect(frame.bot).toMatchObject({ id: bot.id, name: "Maus" });
     }
+    expect(mainMovedFrames).toBeLessThanOrEqual(1);
 
     await vi.waitFor(() => expect(botFrames(whole).length).toBe(partial.length), { timeout: 10_000 });
     for (const frame of botFrames(whole)) {

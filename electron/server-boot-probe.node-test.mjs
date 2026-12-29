@@ -307,18 +307,21 @@ test("the listening line is heard when stdout splits it across chunks", () => {
 
 test("an answer in flight when the child starts listening gets the grace", async () => {
   let listening = false;
+  let clock = 0;
   // The answer lands after the plain budget; the child says it is listening meanwhile.
   const slowAnswer = async (...args) => {
-    setTimeout(() => { listening = true; }, 50);
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    clock = 500;
+    listening = true;
+    clock = 1_500;
     return okFetch()(...args);
   };
   const outcome = await pollServerIdentity({
     port: 8799, pid: () => 4242, bootTimeoutMs: 1_000, listeningGraceMs: 2_000,
     isListening: () => listening, fetchImpl: slowAnswer,
-    now: (() => { const t0 = Date.now(); return () => t0 + (Date.now() - t0) * 5; })(),
+    now: () => clock,
   });
   assert.equal(outcome.outcome, "ready");
+  assert.equal(outcome.latencyMs, 1_500);
 });
 
 test("the listening line ends the wait between probes once; later waits run their full interval", async () => {

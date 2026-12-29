@@ -9,6 +9,7 @@ import { ensureDirs } from "../../config.ts";
 import type { ProviderInstance } from "../../contracts.ts";
 import { removeTempDir } from "../../testing/cleanup.ts";
 import { recordEvents } from "../../testing/events.ts";
+import { hostTimeout } from "../../testing/host-timeout.ts";
 import { createAcpDriver, type AcpSupport } from "./core.ts";
 
 const FAKE_CLI = join(dirname(fileURLToPath(import.meta.url)), "../../testing/fake-acp-cli.ts");
@@ -85,13 +86,13 @@ describe("ACP transient 404 NOT_FOUND retry", () => {
       once: true,
     });
     const { turnId } = await instance.adapter.sendTurn({ threadId: "t-404-ok", text: "ping", model: "fixture", cwd: folder });
-    const done = await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+    const done = await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId, hostTimeout(15_000));
     expect(done).toMatchObject({ ok: true });
     expect(recorder.events.filter((event) => event.turnId === turnId && event.type === "runtime.error")).toEqual([]);
     const prompts = calls().filter((call) => call.method === "session/prompt");
     expect(prompts).toHaveLength(2);
     expect(prompts[1]!.pid).not.toBe(prompts[0]!.pid);
-  }, 30_000);
+  }, hostTimeout(30_000));
 
   it("never replays after assistant output or tool calls already emitted", async () => {
     const { folder, instance, recorder, calls } = await createFixture({
@@ -100,11 +101,11 @@ describe("ACP transient 404 NOT_FOUND retry", () => {
       afterOutput: true,
     });
     const { turnId } = await instance.adapter.sendTurn({ threadId: "t-404-after-output", text: "ping", model: "fixture", cwd: folder });
-    const done = await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+    const done = await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId, hostTimeout(15_000));
     expect(done).toMatchObject({ ok: false });
     expect(recorder.events.some((event) => event.turnId === turnId && event.type === "runtime.error")).toBe(true);
     expect(calls().filter((call) => call.method === "session/prompt")).toHaveLength(1);
-  }, 30_000);
+  }, hostTimeout(30_000));
 
   it("never retries a permanent 404 error", async () => {
     const { folder, instance, recorder, calls } = await createFixture({
@@ -112,11 +113,11 @@ describe("ACP transient 404 NOT_FOUND retry", () => {
       once: true,
     });
     const { turnId } = await instance.adapter.sendTurn({ threadId: "t-404-permanent", text: "ping", model: "fixture", cwd: folder });
-    const done = await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+    const done = await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId, hostTimeout(15_000));
     expect(done).toMatchObject({ ok: false });
     expect(recorder.events.some((event) => event.turnId === turnId && event.type === "runtime.error")).toBe(true);
     expect(calls().filter((call) => call.method === "session/prompt")).toHaveLength(1);
-  }, 30_000);
+  }, hostTimeout(30_000));
 
   it("caps transient 404 retries at one attempt when the failure persists", async () => {
     const { folder, instance, recorder, calls } = await createFixture({
@@ -124,13 +125,13 @@ describe("ACP transient 404 NOT_FOUND retry", () => {
       once: false,
     });
     const { turnId } = await instance.adapter.sendTurn({ threadId: "t-404-capped", text: "ping", model: "fixture", cwd: folder });
-    const done = await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+    const done = await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId, hostTimeout(15_000));
     expect(done).toMatchObject({ ok: false });
     expect(recorder.events.some((event) => event.turnId === turnId && event.type === "runtime.error")).toBe(true);
     const prompts = calls().filter((call) => call.method === "session/prompt");
     expect(prompts).toHaveLength(2);
     expect(prompts[1]!.pid).not.toBe(prompts[0]!.pid);
-  }, 30_000);
+  }, hostTimeout(30_000));
 
   it("cancels the backoff timer on interruptTurn and never sends a second prompt", async () => {
     const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
@@ -154,7 +155,7 @@ describe("ACP transient 404 NOT_FOUND retry", () => {
         expect(backoffTimers()).toHaveLength(1);
         expect(instance.adapter.hasSession?.(threadId)).toBe(true);
         expect(instance.adapter.enginePid?.(threadId)).toBeUndefined();
-      }, { interval: 10, timeout: 10_000 });
+      }, { interval: 10, timeout: hostTimeout(15_000) });
 
       const [{ delay, handle }] = backoffTimers();
       expect(clearTimeoutSpy).not.toHaveBeenCalledWith(handle);
@@ -180,7 +181,7 @@ describe("ACP transient 404 NOT_FOUND retry", () => {
       setTimeoutSpy.mockRestore();
       clearTimeoutSpy.mockRestore();
     }
-  }, 30_000);
+  }, hostTimeout(30_000));
 
   it("never replays the original prompt when a mid-turn steer fails with transient 404 after an empty original prompt", async () => {
     const { folder, instance, recorder, calls, starts, writeFailure } = await createFixture({
@@ -199,21 +200,21 @@ describe("ACP transient 404 NOT_FOUND retry", () => {
     const { turnId } = await instance.adapter.sendTurn({ threadId, text: "original", model: "fixture", cwd: folder });
     await vi.waitFor(() => {
       expect(calls().filter((call) => call.method === "session/prompt")).toHaveLength(1);
-    }, { interval: 10, timeout: 10_000 });
+    }, { interval: 10, timeout: hostTimeout(15_000) });
 
     writeFailure();
     expect(await instance.adapter.steer!(threadId, "newer instruction")).toBe("steered");
     await vi.waitFor(() => {
       expect(calls().some((call) => call.method === "session/prompt.error")).toBe(true);
-    }, { interval: 10, timeout: 10_000 });
+    }, { interval: 10, timeout: hostTimeout(15_000) });
 
     writeFileSync(gateFile, "1");
-    const done = await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+    const done = await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId, hostTimeout(15_000));
     expect(done).toMatchObject({ ok: false });
     expect(recorder.events.some((event) => event.turnId === turnId && event.type === "runtime.error")).toBe(true);
     expect(starts()).toBe(1);
     expect(calls().filter((call) => call.method === "session/prompt")).toHaveLength(2);
-  }, 30_000);
+  }, hostTimeout(30_000));
 
   it("clears a discarded resumeCursor when retrying a sessionReset turn", async () => {
     const { folder, instance, recorder, calls } = await createFixture({
@@ -228,14 +229,14 @@ describe("ACP transient 404 NOT_FOUND retry", () => {
       sessionReset: true,
       resumeCursor: "discarded-session",
     });
-    const done = await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+    const done = await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId, hostTimeout(15_000));
     expect(done).toMatchObject({ ok: true });
     expect(calls().filter((call) => call.method === "session/load")).toEqual([]);
     const newSessions = calls().filter((call) => call.method === "session/new");
     expect(newSessions).toHaveLength(2);
     expect(newSessions[1]!.pid).not.toBe(newSessions[0]!.pid);
     expect(calls().filter((call) => call.method === "session/prompt")).toHaveLength(2);
-  }, 30_000);
+  }, hostTimeout(30_000));
 
   it("preserves resumeCursor on retry for an ordinary resumed turn", async () => {
     const { folder, instance, recorder, calls } = await createFixture({
@@ -249,11 +250,11 @@ describe("ACP transient 404 NOT_FOUND retry", () => {
       cwd: folder,
       resumeCursor: "live-session",
     });
-    const done = await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+    const done = await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId, hostTimeout(15_000));
     expect(done).toMatchObject({ ok: true });
     const loads = calls().filter((call) => call.method === "session/load");
     expect(loads).toHaveLength(2);
     expect(loads[1]!.pid).not.toBe(loads[0]!.pid);
     expect(calls().filter((call) => call.method === "session/prompt")).toHaveLength(2);
-  }, 30_000);
+  }, hostTimeout(30_000));
 });
