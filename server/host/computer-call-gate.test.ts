@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { createComputerCallGate, takesAsked } from "./computer-call-gate.ts";
+import { createComputerCallGate, fromEarlierTurn, takesAsked } from "./computer-call-gate.ts";
 import type { AutoVmClaimSlot } from "../auto-vm-claims.ts";
 
 it.each([5_000, 5_001, 8_000, 45_000, 45_001])("checks concurrent startup at %i ms", async (duration) => {
@@ -62,4 +62,15 @@ it.each([
   ["takes=9007199254740993", [undefined, true]],
 ])("reads what a check asks about takes from %j", (query, asked) => {
   expect(takesAsked(new URLSearchParams(query))).toEqual(asked);
+});
+
+it.each([
+  ["99", 100, true],
+  ["100", 100, true],
+  ["101", 100, false],
+  [null, 100, false],
+  ["soon", 100, false],
+  ["99", undefined, false],
+])("knows a call of an earlier turn by when it was sent: at %j in a turn begun at %s", (arrived, turnStartedAt, earlier) => {
+  expect(fromEarlierTurn(arrived, { turnStartedAt })).toBe(earlier);
 });
