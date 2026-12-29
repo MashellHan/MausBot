@@ -27,6 +27,9 @@ vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   useCaptionChrome: () => ({}),
 }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => null }));
+vi.mock("@/lib/shared-session", () => ({
+  readSharedSessionState: async () => ({ kind: "loopback" as const }),
+}));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
 const { setLocale } = await import("@/lib/i18n");
@@ -93,11 +96,15 @@ beforeEach(() => {
   fixture.state = { bots: [bot], routines: [], instances: [] as InstanceInfo[], config: {}, groups: [] };
   limits.rememberLimits({ checkedAt: NOW, engines: [claude(92)] });
 });
-afterEach(() => {
+afterEach(async () => {
   root?.unmount();
   root = null;
   document.body.innerHTML = "";
   vi.useRealTimers();
+  // Drain any in-flight background loadLimits() started by a mounted UsageBars/LimitWarnings so the next test starts
+  // with a clean `loading = null` slot instead of coalescing onto this test's mock call.
+  await limits.loadLimits().catch(() => undefined);
+  await settle();
 });
 
 describe("the words", () => {
@@ -347,15 +354,13 @@ describe("the bars", () => {
     await advanceHover(HOVER_MS);
     expect(document.querySelector("[data-usage-card]")).toBeNull();
     hover(spot, "mouse");
-    const card = await vi.waitFor(() => {
-      const element = document.querySelector<HTMLElement>("[data-usage-card]");
-      expect(element).not.toBeNull();
-      return element!;
-    });
-    expect(card.querySelector("[data-usage-rows] > div")?.textContent).toBe("Claude usagechecked just now");
-    expect([...card.querySelectorAll("[data-usage-row]")].map((row) => row.textContent)).toEqual(["5-hour62% left · resets 3:40 PM", "Weekly20% left · resets Mon 9:00 AM"]);
-    expect([...card.querySelectorAll<HTMLElement>("[data-usage-track]")].map((track) => track.style.width)).toEqual(["38%", "80%"]);
-    expect(card.textContent).not.toContain("Check again");
+    await advanceHover(HOVER_MS);
+    const card = document.querySelector<HTMLElement>("[data-usage-card]");
+    expect(card).not.toBeNull();
+    expect(card!.querySelector("[data-usage-rows] > div")?.textContent).toBe("Claude usagechecked just now");
+    expect([...card!.querySelectorAll("[data-usage-row]")].map((row) => row.textContent)).toEqual(["5-hour62% left · resets 3:40 PM", "Weekly20% left · resets Mon 9:00 AM"]);
+    expect([...card!.querySelectorAll<HTMLElement>("[data-usage-track]")].map((track) => track.style.width)).toEqual(["38%", "80%"]);
+    expect(card!.textContent).not.toContain("Check again");
     leave(spot);
     await advanceHover(HOVER_MS);
     expect(document.querySelector("[data-usage-card]")).toBeNull();
@@ -402,8 +407,9 @@ describe("the bars", () => {
   it("read limits on their own as a background poll, so a sleeping Cloud home stays asleep", async () => {
     fixture.api.mockClear();
     mount(createElement(UsageBars, { engine: "claude" }));
-    await settle();
-    expect(fixture.api).toHaveBeenCalledWith("/api/limit-resets", { background: true });
+    await vi.waitFor(() => {
+      expect(fixture.api).toHaveBeenCalledWith("/api/limit-resets", { background: true });
+    });
     expect(fixture.api).not.toHaveBeenCalledWith("/api/limit-resets");
   });
 
