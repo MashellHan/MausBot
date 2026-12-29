@@ -483,22 +483,31 @@ export class ThoughtTagStreamParser {
     return { assistant, reasoning };
   }
 
-  flush(): ThoughtStreamOutput {
+  peekFlush(): ThoughtStreamOutput {
     const held = this.hold;
-    this.hold = "";
     const pendingWs = this.pendingLeadingWhitespace;
-    this.pendingLeadingWhitespace = "";
     if (this.mode === "thought") {
-      this.mode = "assistant";
-      this.activeTag = null;
       return { assistant: "", reasoning: held };
     }
     if (!held) return { assistant: "", reasoning: "" };
     if ((this.trimLeadingAssistantWhitespace || !this.hasEmittedAssistant) && !held.trim()) {
       return { assistant: "", reasoning: "" };
     }
+    return { assistant: pendingWs + held, reasoning: "" };
+  }
+
+  flush(): ThoughtStreamOutput {
+    const out = this.peekFlush();
+    this.hold = "";
+    this.pendingLeadingWhitespace = "";
+    if (this.mode === "thought") {
+      this.mode = "assistant";
+      this.activeTag = null;
+      return out;
+    }
+    if (!out.assistant) return out;
     this.hasEmittedAssistant = true;
     this.trimLeadingAssistantWhitespace = false;
-    return { assistant: pendingWs + held, reasoning: "" };
+    return out;
   }
 }

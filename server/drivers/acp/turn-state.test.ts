@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { ThoughtTagStreamParser } from "../../../shared/thought-tags.ts";
 import { endTurn, type AcpTurn } from "./turn-state.ts";
 
 const ERROR_BODY = '403 {"type":"error","error":{"type":"permission_error","message":"OAuth authentication is currently not allowed for this organization."}}';
@@ -160,5 +161,29 @@ describe("endTurn on a reply that ends on tool-call markup", () => {
   it("leaves a cut-off fenced example alone", () => {
     const { current } = turnWith('Here is the shape:\n```xml\n<tool_call>\n<parameter name="path">src/a.ts</parameter>');
     expect(endTurn(current, true, null, "Grok")).toEqual({ ok: true, stopReason: null });
+  });
+
+  it("checks thoughtStream held assistant tail before endTurn classification and flushes reasoning on error replies", () => {
+    const parser = new ThoughtTagStreamParser();
+    // Trailing backticks remain in parser.hold until flush, turning an otherwise bare `</invoke>` tail into prose ending on `` ` ``.
+    const streamed = parser.push("Applying the edit.\n</invoke>`");
+    expect(streamed.assistant).toBe("Applying the edit.\n</invoke>");
+    expect(parser.peekFlush().assistant).toBe("`");
+    const { current } = turnWith(streamed.assistant);
+    current.thoughtStream = parser;
+    expect(endTurn(current, true, null, "Grok")).toEqual({ ok: true, stopReason: null });
+
+    const errParser = new ThoughtTagStreamParser();
+    const errPush = errParser.push(`${ERROR_BODY}<thought>held reasoning</tho`);
+    const reasoningFlushed: string[] = [];
+    const errTurn = turnWith(errPush.assistant);
+    errTurn.current.thoughtStream = errParser;
+    errTurn.current.flushReasoningTail = () => {
+      const tail = errParser.flush();
+      if (tail.reasoning) reasoningFlushed.push(tail.reasoning);
+    };
+    expect(endTurn(errTurn.current, true, null, "Grok")).toMatchObject({ ok: false, stopReason: "rpc_error" });
+    expect(errTurn.replies).toEqual([]);
+    expect(reasoningFlushed).toEqual(["</tho"]);
   });
 });

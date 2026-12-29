@@ -5,6 +5,7 @@ import type { BoxSpawnOptions, killCliTree, spawnCli } from "../../procs.ts";
 import { acpModelOption } from "./config-options.ts";
 import type { AcpSupport } from "./core.ts";
 import { promptTokenUsage } from "./prompt-usage.ts";
+import { extractPromptResultOutput, extractUpdateOutput } from "./turn-end-output.ts";
 
 export const BACKGROUND_TEXT_TIMEOUT_MS = 120_000;
 export const BACKGROUND_TEXT_MAX_CHARS = 200_000;
@@ -103,6 +104,7 @@ export function runAcpOneShot(input: AcpOneShotInput): Promise<string> {
     let buffer = "";
     let received = 0;
     let output = "";
+    let streamedChunk = false;
     let sessionId: string | null = null;
     let model: string | undefined;
     let usage: TextGenerationUsage | undefined;
@@ -171,11 +173,30 @@ export function runAcpOneShot(input: AcpOneShotInput): Promise<string> {
         return;
       }
       if (kind === "agent_message_chunk") {
-        const text = update?.content?.text;
-        if (typeof text !== "string") return;
+        const text = extractUpdateOutput(update, "text").text;
+        if (!text) return;
+        streamedChunk = true;
+        output += text;
+        if (output.length > BACKGROUND_TEXT_MAX_CHARS) finish(new Error(`${name} background answer exceeded its limit`));
+      } else if (kind === "agent_message" && !streamedChunk && !output) {
+        const text = extractUpdateOutput(update, "text").text;
+        if (!text) return;
         output += text;
         if (output.length > BACKGROUND_TEXT_MAX_CHARS) finish(new Error(`${name} background answer exceeded its limit`));
       }
+    };
+
+    const dispatchLine = (line: string) => {
+      const trimmed = line.trim();
+      if (!trimmed) return;
+      let msg: unknown;
+      try {
+        msg = JSON.parse(trimmed);
+      } catch {
+        // agents print banners and logs on stdout; only JSON lines count
+        return;
+      }
+      onMessage(msg);
     };
 
     child.stdout.setEncoding("utf8");
@@ -191,16 +212,14 @@ export function runAcpOneShot(input: AcpOneShotInput): Promise<string> {
       while (!settled && (newline = buffer.indexOf("\n")) !== -1) {
         const line = buffer.slice(0, newline);
         buffer = buffer.slice(newline + 1);
-        if (!line.trim()) continue;
-        let msg: unknown;
-        try {
-          msg = JSON.parse(line);
-        } catch {
-          // agents print banners and logs on stdout; only JSON lines count
-          continue;
-        }
-        onMessage(msg);
+        dispatchLine(line);
       }
+    });
+    child.stdout.on("end", () => {
+      if (settled || !buffer) return;
+      const tail = buffer;
+      buffer = "";
+      dispatchLine(tail);
     });
     signal?.addEventListener("abort", abort, { once: true });
 
@@ -257,6 +276,13 @@ export function runAcpOneShot(input: AcpOneShotInput): Promise<string> {
         };
       }
       if (result?.stopReason !== "end_turn") throw new Error(`${name} background call stopped: ${String(result?.stopReason ?? "unknown")}`);
+      if (!output.trim()) {
+        const fallback = extractPromptResultOutput(result).text;
+        if (fallback) {
+          if (fallback.length > BACKGROUND_TEXT_MAX_CHARS) throw new Error(`${name} background answer exceeded its limit`);
+          output = fallback;
+        }
+      }
       finish();
     })().catch((error: unknown) => finish(error instanceof Error ? error : new Error(String(error))));
   });

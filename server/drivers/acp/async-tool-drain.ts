@@ -1,6 +1,7 @@
 import { isInternalWaitMarker, stripLeakedSystemHarnessMessages } from "../../../shared/system-message-guard.ts";
 import { stripThoughtTags } from "../../../shared/thought-tags.ts";
 import type { PromptSplitReceipt } from "../prompt-split.ts";
+import { extractUpdateOutput } from "./turn-end-output.ts";
 import type { AcpSession, AcpTurn } from "./turn-state.ts";
 
 /** Options controlling post-`end_turn` async tool drain for Antigravity CLI 1.5.x, which can
@@ -130,13 +131,14 @@ export async function drainPostEndTurnAsyncTools(
     const onActivity = (u?: Record<string, any>) => {
       if (state.settled || state.stopped || session.closing) { finish(); return; }
       const kind = typeof u?.sessionUpdate === "string" ? u.sessionUpdate : undefined;
-      if (kind === "tool_call" || kind === "tool_call_update" || kind === "agent_message_chunk" || kind === "agent_thought_chunk") {
+      if (kind === "tool_call" || kind === "tool_call_update" || kind === "agent_message_chunk" || kind === "agent_thought_chunk" || kind === "agent_message" || kind === "agent_thought") {
         sawPostEndUpdate = true;
       }
       if (kind === "tool_call") {
         sawPostEndReplyText = false;
-      } else if (kind === "agent_message_chunk" && typeof u?.content?.text === "string" && u.content.text.length > 0) {
-        if (hasVisibleReplyAfterThoughtTags(u.content.text, thoughtState) && !isInternalWaitMarker(state.text)) {
+      } else if (kind === "agent_message_chunk" || kind === "agent_message") {
+        const text = extractUpdateOutput(u, "text").text;
+        if (text.length > 0 && hasVisibleReplyAfterThoughtTags(text, thoughtState) && !isInternalWaitMarker(state.text)) {
           sawPostEndReplyText = true;
         }
       }

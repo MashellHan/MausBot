@@ -39,6 +39,12 @@ export interface AcpTurn {
     failedChunk: { chunk: string; failure: string | Error } | null;
     /** Stop went unanswered: only the cancel timeout settles the turn, once its session is closed or its process gone. */
     cancelling: boolean;
+    /** Whether assistant text, reasoning, or an image was already delivered in the current post-tool segment. */
+    segmentStreamedText?: boolean;
+    segmentStreamedReasoning?: boolean;
+    segmentStreamedImage?: boolean;
+    /** Last flushed visible assistant text, used to skip redundant turn-end copies after tool calls. */
+    lastFlushedText?: string;
   };
   acknowledge: () => void;
   asks: Map<string, AcpAskFinish>;
@@ -58,6 +64,8 @@ export interface AcpTurn {
   interruptTimer: ReturnType<typeof setTimeout> | null;
   stopQuietWatch: (() => void) | null;
   flushAssistantText: () => void;
+  /** Emits any buffered reasoning tail without publishing the buffered assistant text (used on error-body turns). */
+  flushReasoningTail?: () => void;
   steerBoundary?: SteerTextBoundary;
   thoughtStream?: ThoughtTagStreamParser;
   receiveModelVariants: (result: any) => void;
@@ -140,6 +148,9 @@ export function trackToolEndShown(state: AcpTurn["state"]): void {
   state.producedItem = true;
   state.toolsSinceShown = true;
   state.thoughtSinceTool = false;
+  state.segmentStreamedText = false;
+  state.segmentStreamedReasoning = false;
+  state.segmentStreamedImage = false;
 }
 
 /** Reasoning in the wordless window: if no reply lands after it, the turn ends midstream and the person sees nothing. */
@@ -172,10 +183,13 @@ export function endsOnToolCallMarkup(text: string): boolean {
 export function endTurn(current: AcpTurn, ok: boolean, stopReason: string | null, ai: string,
   signInLost?: () => { message: string; text: ServerText } | null): AcpTurnEnd {
   const ended = ok && stopReason === null;
-  const errorReply = ended && !current.state.stopped && !current.state.repliedText ? errorReplyFailure(ai, current.state.text) : null;
+  const pendingTail = current.thoughtStream?.peekFlush();
+  const candidateText = pendingTail?.assistant ? current.state.text + pendingTail.assistant : current.state.text;
+  const errorReply = ended && !current.state.stopped && !current.state.repliedText ? errorReplyFailure(ai, candidateText) : null;
   const toolCallTail = ended && !current.state.stopped && !errorReply && current.runningTools.size === 0 && current.endedToolIds.size === 0
-    && endsOnToolCallMarkup(current.state.text);
-  if (!errorReply) current.flushAssistantText();
+    && endsOnToolCallMarkup(candidateText);
+  if (errorReply) current.flushReasoningTail?.();
+  else current.flushAssistantText();
   if (ended && current.state.stopped) return { ok, stopReason: "cancelled" };
   if (errorReply) {
     const { stopReason: failed, ...error } = errorReply;

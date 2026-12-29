@@ -157,6 +157,18 @@ export class AcpHost {
     this.child = child;
     this.key = key;
     this.options = options;
+    const dispatchLine = (line: string) => {
+      const trimmed = line.trim();
+      if (!trimmed) return;
+      let msg: any;
+      try {
+        msg = JSON.parse(trimmed);
+      } catch {
+        return;
+      }
+      this.#spoke = true;
+      this.#receive(msg);
+    };
     let buf = "";
     // decode as UTF-8 across chunk boundaries — a raw `buf += chunk` splits
     // multibyte characters that straddle two reads and corrupts the text
@@ -167,16 +179,14 @@ export class AcpHost {
       while ((nl = buf.indexOf("\n")) !== -1) {
         const line = buf.slice(0, nl);
         buf = buf.slice(nl + 1);
-        if (!line.trim()) continue;
-        let msg: any;
-        try {
-          msg = JSON.parse(line);
-        } catch {
-          continue;
-        }
-        this.#spoke = true;
-        this.#receive(msg);
+        dispatchLine(line);
       }
+    });
+    child.stdout.on("end", () => {
+      if (!buf) return;
+      const tail = buf;
+      buf = "";
+      dispatchLine(tail);
     });
     child.stderr.setEncoding("utf8");
     let partial = "";

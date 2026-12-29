@@ -46,6 +46,26 @@ describe("an ACP process's exit", () => {
     expect(exits).toEqual([[null, "SIGABRT", expect.stringMatching(/^starting \| Open https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth\?«redacted \d+ chars» \| fatal: out of cheese$/u)]]);
     expect(exits[0]![2]).not.toContain("private-state");
   });
+
+  it("dispatches a final JSON-RPC message on stdout EOF even without a trailing newline", async () => {
+    const { child, written } = fakeChild();
+    const host = new AcpHost(child, null, { source: "test.acp", logMessage: (msg) => msg, unrouted: () => {} });
+    const inbox: any[] = [];
+    const linked = host.link("eof", "/work/eof");
+    linked.sessionId = "s-eof";
+    linked.inbound = { request: () => {}, notification: (msg) => inbox.push(msg), error: () => {}, busy: () => false, exit: () => {} };
+
+    const promptPromise = linked.request("session/prompt", { sessionId: "s-eof" });
+    await flush();
+    const id = written[0].id;
+    const stdout = child.stdout as unknown as PassThrough;
+    stdout.write(JSON.stringify({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "s-eof", update: { sessionUpdate: "agent_message", content: { type: "text", text: "from eof" } } } }) + "\n");
+    stdout.end(JSON.stringify({ jsonrpc: "2.0", id, result: { stopReason: "end_turn" } }));
+
+    await expect(promptPromise).resolves.toEqual({ stopReason: "end_turn" });
+    expect(inbox).toHaveLength(1);
+    expect(inbox[0].params.update.content.text).toBe("from eof");
+  });
 });
 
 describe("one ACP process for several threads", () => {
