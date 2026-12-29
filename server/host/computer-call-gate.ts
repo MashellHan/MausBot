@@ -28,7 +28,7 @@ export function fromEarlierTurn(arrived: string | null, turn: { turnStartedAt?: 
   return arrived !== null && turn.turnStartedAt !== undefined && Number(arrived) <= turn.turnStartedAt;
 }
 
-export function createComputerCallGate<T extends { threadId: string; generation: string; botId: string }>(deps: {
+export function createComputerCallGate<T extends { threadId: string; generation: string; botId: string; turnStartedAt?: number }>(deps: {
   autoVmClaims: AutoVmClaimTable;
   sharedVm: ReturnType<typeof createSharedVmControl> & { takeSequence?: () => number; lastTake?: (botId: string, threadId: string) => number };
   computerGateAnswers?: ComputerGateAnswers;
@@ -94,7 +94,7 @@ export function createComputerCallGate<T extends { threadId: string; generation:
           if (signal?.aborted || now > deadline || now - askedAt - startupMs > COMPUTER_CALL_ACT_WITHIN_MS) {
             return { held: true, helpOpen, blockedReason: computerGateAnswers?.waited?.(owner) ?? CONTROL_WAITED };
           }
-          return { held: false, helpOpen, ...(countTakes || lazyClaim?.localVmStartup ? { takeSequence: tookFrom } : {}), ...(startupMs ? { startupMs } : {}) };
+          return { held: false, helpOpen, ...(countTakes || lazyClaim?.localVmStartup ? { takeSequence: tookFrom } : {}), ...(countTakes ? { turn: internalCapability.turnStartedAt } : {}), ...(startupMs ? { startupMs } : {}) };
         }
       }
       if (Date.now() >= deadline || signal?.aborted || !internalCapabilityIsActive(internalCapability)) return held;
