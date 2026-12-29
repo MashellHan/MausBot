@@ -56,7 +56,34 @@ describe("toggleBotUnread", () => {
     expect(request).not.toHaveBeenCalled();
   });
 
-  it("marks unread bot threads read and dispatches botPatched", async () => {
+  it("marks unread bot threads read in one batched request and dispatches botPatched", async () => {
+    const dispatch = vi.fn();
+    const patched = { id: "b1", unread: false };
+    const request = vi.fn().mockResolvedValue({ bot: patched, read: 2 });
+    await toggleBotUnread(
+      {
+        id: "b1",
+        threadId: "t1",
+        unread: true,
+        tasks: [
+          { threadId: "t1", title: "One", unread: true } as never,
+          { threadId: "t2", title: "Two", unread: false } as never,
+          { threadId: "t3", title: "Three", unread: true } as never,
+        ],
+      },
+      true,
+      dispatch,
+      request,
+    );
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith("/api/bots/b1/read", {
+      method: "POST",
+      body: JSON.stringify({ threadId: "t1", threadIds: ["t1", "t3"] }),
+    });
+    expect(dispatch).toHaveBeenCalledWith({ type: "botPatched", bot: patched });
+  });
+
+  it("falls back to marking remaining unread threads individually when the server omits read count", async () => {
     const dispatch = vi.fn();
     const patched = { id: "b1", unread: false };
     const request = vi.fn().mockResolvedValue({ bot: patched });
@@ -78,7 +105,7 @@ describe("toggleBotUnread", () => {
     expect(request).toHaveBeenCalledTimes(2);
     expect(request).toHaveBeenNthCalledWith(1, "/api/bots/b1/read", {
       method: "POST",
-      body: JSON.stringify({ threadId: "t1" }),
+      body: JSON.stringify({ threadId: "t1", threadIds: ["t1", "t3"] }),
     });
     expect(request).toHaveBeenNthCalledWith(2, "/api/bots/b1/read", {
       method: "POST",
