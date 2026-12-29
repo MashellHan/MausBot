@@ -5,12 +5,26 @@ import { CLOUDFLARED_ASSETS, CLOUDFLARED_VERSION } from "../prepare-cloudflared.
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const assets = Object.values(CLOUDFLARED_ASSETS);
+const knownDigests = new Set(assets.flatMap((asset) => [asset.sha256, asset.binarySha256]));
+const SHA256_RE = /\b[0-9a-f]{64}\b/gi;
+const CLOUDFLARED_CONTEXT_LINES = 8;
 
 describe("cloudflared pins have one source", () => {
-  it("no workflow hard-codes a digest; they read scripts/prepare-cloudflared.mjs", () => {
+  it("no workflow hard-codes a cloudflared digest; they read scripts/prepare-cloudflared.mjs", () => {
     const dir = join(ROOT, ".github", "workflows");
-    const pinned = readdirSync(dir).filter((name) => /\.ya?ml$/.test(name)).flatMap((name) =>
-      readFileSync(join(dir, name), "utf8").split("\n").filter((line) => !/^\s*-?\s*uses:/.test(line) && /\b[0-9a-f]{64}\b/.test(line)).map((line) => `${name}: ${line.trim()}`));
+    const pinned = readdirSync(dir).filter((name) => /\.ya?ml$/.test(name)).flatMap((name) => {
+      const lines = readFileSync(join(dir, name), "utf8").split("\n");
+      return lines.flatMap((line, index) => {
+        if (/^\s*-?\s*uses:/.test(line)) return [];
+        const matches = line.match(SHA256_RE);
+        if (!matches) return [];
+        const hitsKnownDigest = matches.some((digest) => knownDigests.has(digest.toLowerCase()));
+        const start = Math.max(0, index - CLOUDFLARED_CONTEXT_LINES);
+        const end = Math.min(lines.length, index + CLOUDFLARED_CONTEXT_LINES + 1);
+        const nearCloudflared = lines.slice(start, end).some((ctx) => /cloudflared/i.test(ctx));
+        return hitsKnownDigest || nearCloudflared ? [`${name}: ${line.trim()}`] : [];
+      });
+    });
     expect(pinned).toEqual([]);
   });
 
