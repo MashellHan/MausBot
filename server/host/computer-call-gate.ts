@@ -14,6 +14,14 @@ export interface ComputerGateAnswers {
   waited?(owner: TurnOwner): string;
 }
 
+/** What a check asks about people taking the computer, as the gate's last two arguments: `takes` asks for the count so far,
+ * `takes=<count>` whether a person took this computer after that count. */
+export function takesAsked(query: URLSearchParams): [since: number | undefined, countTakes: boolean] {
+  const count = query.get("takes");
+  const since = count !== null && /^\d+$/.test(count) ? Number(count) : undefined;
+  return [Number.isSafeInteger(since) ? since : undefined, count !== null];
+}
+
 export function createComputerCallGate<T extends { threadId: string; generation: string; botId: string }>(deps: {
   autoVmClaims: AutoVmClaimTable;
   sharedVm: ReturnType<typeof createSharedVmControl> & { takeSequence?: () => number; lastTake?: (botId: string, threadId: string) => number };
@@ -30,12 +38,12 @@ export function createComputerCallGate<T extends { threadId: string; generation:
   return computerCallGate;
 
   /** Waits here up to COMPUTER_CALL_WAIT_MS; a call that waited through a person's hold, or whose turn ended, is never performed. `since`, a `takeSequence`, is where a call that waited its turn counts takes from. */
-  async function computerCallGate(internalCapability: T, signal?: AbortSignal, call?: ReturnType<typeof yourComputerCallFrom>, since?: number): Promise<ControlState> {
+  async function computerCallGate(internalCapability: T, signal?: AbortSignal, call?: ReturnType<typeof yourComputerCallFrom>, since?: number, countTakes = false): Promise<ControlState> {
     const { botId, threadId, generation } = internalCapability;
     const askedAt = Date.now();
     const deadline = askedAt + COMPUTER_CALL_WAIT_MS;
     let initiator: AutoVmClaimSlot | undefined;
-    let personHeld = false; const owner = { threadId, generation }, person = { held: () => sharedVm.snapshot(botId, threadId).held, lastTake: () => sharedVm.lastTake?.(botId, threadId) ?? 0 }, tookFrom = since ?? sharedVm.takeSequence?.() ?? 0;
+    let personHeld = false; const owner = { threadId, generation }, person = { held: () => sharedVm.snapshot(botId, threadId).held, lastTake: () => sharedVm.lastTake?.(botId, threadId) ?? 0 }, tookFrom = Math.min(since ?? Infinity, sharedVm.takeSequence?.() ?? 0);
     for (;;) {
       const snapshot = sharedVm.snapshot(botId, threadId);
       const helpOpen = snapshot.helpReason !== null;
@@ -80,7 +88,7 @@ export function createComputerCallGate<T extends { threadId: string; generation:
           if (signal?.aborted || now > deadline || now - askedAt - startupMs > COMPUTER_CALL_ACT_WITHIN_MS) {
             return { held: true, helpOpen, blockedReason: computerGateAnswers?.waited?.(owner) ?? CONTROL_WAITED };
           }
-          return { held: false, helpOpen, ...(lazyClaim?.localVmStartup ? { takeSequence: tookFrom } : {}), ...(startupMs ? { startupMs } : {}) };
+          return { held: false, helpOpen, ...(countTakes || lazyClaim?.localVmStartup ? { takeSequence: tookFrom } : {}), ...(startupMs ? { startupMs } : {}) };
         }
       }
       if (Date.now() >= deadline || signal?.aborted || !internalCapabilityIsActive(internalCapability)) return held;

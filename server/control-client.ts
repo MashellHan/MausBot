@@ -25,6 +25,10 @@ export const CONTROL_HANDED_BACK =
 export const CONTROL_WAITED =
   "This computer is free now, but this call had to wait for it, so it was NOT performed. " +
   "Call again: the next call goes through at once. If you meant to click or type from an earlier screenshot, take a fresh one first — the screen may have changed while you waited.";
+/** The bridge's own answer while the computer's helper is still starting again behind it. */
+export const CONTROL_RESTARTING =
+  "Computer control is still starting again, so this call was NOT performed. " +
+  "Try again in a few seconds. If you meant to click or type from an earlier screenshot, take a fresh one first — the screen may have changed while you waited.";
 export const CONTROL_BUSY =
   "Another thread is using this computer. This call was not performed. This turn gets the computer as soon as it is free: " +
   `to keep waiting, take a screenshot (each computer call waits up to ${WAIT_WORDS}) instead of ending your turn.`;
