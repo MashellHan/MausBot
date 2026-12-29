@@ -9,7 +9,17 @@ import { describe, expect, it, vi } from "vitest";
 import { RichTable } from "./RichTable";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { ReplyBlocks } from "./ReplyBlocks";
-import { CHAR_PX, COLUMN_MAX_CHARS, COLUMN_MIN_CHARS, columnMinimums, fitsColumns } from "@/lib/table-fit";
+import {
+  balancedColumnWidths,
+  CHAR_PX,
+  COLUMN_MAX_CHARS,
+  COLUMN_MIN_CHARS,
+  columnMinimums,
+  displayWidth,
+  fitsColumns,
+  horizontalOverflow,
+  overflowFadeMask,
+} from "@/lib/table-fit";
 import { formattedReplyWidth } from "@/lib/formatted-reply";
 
 // Simple mode draws its own plain table; this pins the Advanced table's fitting.
@@ -150,5 +160,113 @@ describe("a table in a reply", () => {
     expect(prose).toHaveLength(2);
     for (const block of prose) expect(block.className).toBe("min-w-full max-w-[var(--chat-bubble-max)]");
     expect(doc.querySelector("[data-reply-table]")!.className).toBe("min-w-0");
+  });
+
+  it("counts CJK, fullwidth and emoji at double display width and balances fixed column widths without bloating short columns", () => {
+    expect(displayWidth("ID")).toBe(2);
+    expect(displayWidth("状态")).toBe(4);
+    expect(displayWidth("中文🚀A")).toBe(7);
+    expect(columnMinimums(["状态", "模块说明"], [["正常", "核心任务调度"], ["异常", "日志收集"]])).toEqual([
+      Math.round(4 * CHAR_PX),
+      Math.round(12 * CHAR_PX),
+    ]);
+
+    const columns = [{ text: "#" }, { text: "状态" }, { text: "详细说明" }, { text: "固定列", width: 110 }];
+    const sampleRows = [
+      ["1", "正常", "在窄屏侧栏或移动端下对长文本描述列按显示宽度均衡分配空间", "v1"],
+      ["2", "异常", "短编号和状态列不应被强制拉宽到一百四十像素浪费横向视口", "v2"],
+    ];
+    const unconstrained = balancedColumnWidths(columns, sampleRows, null);
+    expect(unconstrained[3]).toBe(110);
+    expect(unconstrained[0]).toBeLessThan(100);
+    expect(unconstrained[1]).toBeLessThan(100);
+    expect(unconstrained[2]).toBeGreaterThan(unconstrained[0]! * 2);
+
+    const compressed = balancedColumnWidths(columns, sampleRows, 420);
+    expect(compressed[3]).toBe(110);
+    expect(compressed.reduce((sum, width) => sum + width, 0)).toBeLessThanOrEqual(422);
+    expect(compressed[2]).toBeGreaterThan(compressed[0]!);
+
+    const tight = balancedColumnWidths(columns, sampleRows, 200);
+    expect(tight[3]).toBe(110);
+    expect(tight[0]).toBeLessThan(100);
+    expect(tight[2]).toBeGreaterThan(tight[0]!);
+  });
+
+  it("tracks dynamic left/right edge-fade across horizontal scroll, RTL, and container widen reflow without reading clientWidth", () => {
+    expect(horizontalOverflow({ scrollLeft: 0, scrollWidth: 800, viewportWidth: 300 })).toEqual({ left: false, right: true });
+    expect(horizontalOverflow({ scrollLeft: 120, scrollWidth: 800, viewportWidth: 300 })).toEqual({ left: true, right: true });
+    expect(horizontalOverflow({ scrollLeft: 500, scrollWidth: 800, viewportWidth: 300 })).toEqual({ left: true, right: false });
+    expect(horizontalOverflow({ scrollLeft: 0, scrollWidth: 300, viewportWidth: 300 })).toEqual({ left: false, right: false });
+    expect(horizontalOverflow({ scrollLeft: 0, scrollWidth: 800, viewportWidth: 300, direction: "rtl" })).toEqual({ left: true, right: false });
+    expect(horizontalOverflow({ scrollLeft: -150, scrollWidth: 800, viewportWidth: 300, direction: "rtl" })).toEqual({ left: true, right: true });
+    expect(horizontalOverflow({ scrollLeft: -500, scrollWidth: 800, viewportWidth: 300, direction: "rtl" })).toEqual({ left: false, right: true });
+
+    const reports: Array<(entries: ResizeObserverEntry[]) => void> = [];
+    vi.stubGlobal("ResizeObserver", class { constructor(callback: (entries: ResizeObserverEntry[]) => void) { reports.push(callback); } observe() {} disconnect() {} });
+    let boxWidth = 300;
+    let fakeScrollWidth = 900;
+    let fakeScrollLeft = 0;
+    const clientWidth = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(280);
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const box = new DOMRect();
+      if (this.getAttribute("role") === "region") box.width = boxWidth;
+      return box;
+    });
+    const scrollWidth = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute("role") === "region" ? fakeScrollWidth : 0;
+    });
+    const scrollLeft = vi.spyOn(HTMLElement.prototype, "scrollLeft", "get").mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute("role") === "region" ? fakeScrollLeft : 0;
+    });
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    try {
+      flushSync(() => root.render(createElement(RichTable, {
+        columns: header.map((text) => ({ text })),
+        rows: Array.from({ length: 10 }, () => row.map((text) => ({ text }))),
+      })));
+      const viewport = host.querySelector<HTMLElement>("[role=region]")!;
+      const triggerResize = () => flushSync(() => { for (const report of reports) report([]); });
+
+      // Narrow pane: initial scrollLeft=0 fades only right edge
+      triggerResize();
+      expect(viewport.dataset.fit).toBeUndefined();
+      expect(viewport.dataset.overflowLeft).toBeUndefined();
+      expect(viewport.dataset.overflowRight).toBe("true");
+      expect(viewport.style.maskImage).toBe(overflowFadeMask({ left: false, right: true }));
+
+      // Mid-scroll: fades both left and right edges
+      fakeScrollLeft = 200;
+      flushSync(() => { viewport.dispatchEvent(new Event("scroll")); });
+      expect(viewport.dataset.overflowLeft).toBe("true");
+      expect(viewport.dataset.overflowRight).toBe("true");
+      expect(viewport.style.maskImage).toBe(overflowFadeMask({ left: true, right: true }));
+
+      // Scrolled to far right: right edge fade clears so the last column is never obscured
+      fakeScrollLeft = Math.max(fakeScrollWidth, Number.parseFloat(host.querySelector("table")!.style.minWidth || "0")) - boxWidth;
+      flushSync(() => { viewport.dispatchEvent(new Event("scroll")); });
+      expect(viewport.dataset.overflowLeft).toBe("true");
+      expect(viewport.dataset.overflowRight).toBeUndefined();
+      expect(viewport.style.maskImage).toBe(overflowFadeMask({ left: true, right: false }));
+
+      // Widening container reflows back to fit mode and clears all edge fades
+      boxWidth = 960;
+      fakeScrollWidth = 960;
+      fakeScrollLeft = 0;
+      triggerResize();
+      expect(viewport.dataset.fit).toBe("true");
+      expect(viewport.dataset.overflowLeft).toBeUndefined();
+      expect(viewport.dataset.overflowRight).toBeUndefined();
+      expect(viewport.style.maskImage).toBe("");
+      expect(clientWidth).not.toHaveBeenCalled();
+    } finally {
+      root.unmount();
+      clientWidth.mockRestore();
+      rect.mockRestore();
+      scrollWidth.mockRestore();
+      scrollLeft.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 });
