@@ -64,6 +64,22 @@ export function createRoomReads(dataDir: string, alsoForget?: (person: string) =
       delete reads[bucket]![person];
       save();
     },
+    /** A person read these bots' conversations, each up to the message named, in one save; their marks on them end. */
+    readThreads(person: string, newest: ReadonlyMap<string, string | undefined>): void {
+      let changed = false;
+      for (const [threadId, messageId] of newest) {
+        const held = reads[threadHoldKey(threadId)], line = threadReadKey(threadId);
+        if (held?.[person] !== undefined) {
+          delete held[person];
+          changed = true;
+        }
+        if (messageId && reads[line]?.[person] !== messageId) {
+          (reads[line] ??= {})[person] = messageId;
+          changed = true;
+        }
+      }
+      if (changed) save();
+    },
     markThread(groupId: string, person: string, threadId: string, unread: boolean, newest?: string): void {
       const hold = key(groupId, threadHoldKey(threadId)), line = key(groupId, threadId);
       const next = { ...reads, [hold]: { ...reads[hold] } };
@@ -166,8 +182,25 @@ export function createPersonRooms(deps: PersonRoomsDeps) {
     const bot = deps.store().botByThread(threadId), frame = bot ? deps.wireBot(bot.id) : null;
     if (frame) deps.broadcast({ kind: "bot", bot: frame }, { person });
   }
+  function personReadThreads(auth: RequestAuth, threadIds: readonly string[]): readonly string[] {
+    if (!reads || auth.kind !== "session") return threadIds;
+    const newest = new Map<string, string | undefined>(), left: string[] = [];
+    for (const threadId of threadIds) {
+      if (deps.shared(threadId)) newest.set(threadId, deps.newestMessageId(threadId));
+      else left.push(threadId);
+    }
+    const [first] = newest.keys();
+    if (first === undefined) return left;
+    const person = personKey(auth.session);
+    reads.readThreads(person, newest);
+    broadcastRead(person, first);
+    return left;
+  }
   return {
     broadcastRead,
+    /** Reads conversations of one bot for the person signed in, with one save and one frame to their streams alone.
+     * Returns those it leaves: private chats, which keep their one mark, and all of them anywhere but a Team Cloud. */
+    personReadThreads,
     reads,
     groupForPerson,
     taskForPerson,
@@ -209,15 +242,11 @@ export function createPersonRooms(deps: PersonRoomsDeps) {
      * a private chat, which keeps its one mark. Unread reads up to just before the conversation's newest reply. */
     personMarkThread: (auth: RequestAuth, threadId: string, unread: boolean): boolean => {
       if (auth.kind !== "session" || !deps.shared(threadId)) return false;
+      if (!unread) return personReadThreads(auth, [threadId]).length === 0;
       const person = personKey(auth.session), key = threadReadKey(threadId);
-      if (unread) {
-        const path = deps.store().activePath(threadId), reply = path.findLastIndex(isReply);
-        if (reply > 0) reads.read(key, person, path[reply - 1]!.id);
-        else reads.forget(key, person);
-      } else {
-        const newest = deps.newestMessageId(threadId);
-        if (newest) reads.read(key, person, newest);
-      }
+      const path = deps.store().activePath(threadId), reply = path.findLastIndex(isReply);
+      if (reply > 0) reads.read(key, person, path[reply - 1]!.id);
+      else reads.forget(key, person);
       broadcastRead(person, threadId);
       return true;
     } } : {}),

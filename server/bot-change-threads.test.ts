@@ -55,6 +55,8 @@ const CHANGES: Array<[name: string, run: (w: World) => unknown, named: (w: World
   ["a conversation's model made the bot's default", (w) => w.store.switchTaskModel(w.bot.id, w.second, haiku, true, false), () => "every"],
   ["conversations set back to the bot's model", (w) => w.store.followBotModel(w.bot.id, [w.own, w.second]), (w) => [w.own]],
   ["clearing stale auto destinations", (w) => w.store.clearAutoSurfacePins(w.bot.id, "local"), (w) => [w.third]],
+  ["one conversation read", (w) => w.store.readThreads(w.bot.id, new Map([[w.second, { lastReadMessageId: "m1" }]])), (w) => [w.second]],
+  ["several read", (w) => w.store.readThreads(w.bot.id, new Map([[w.second, {}], [w.third, { lastReadMessageId: "m1" }]])), (w) => [w.second, w.third]],
   ["unpinning a conversation's folder", (w) => w.store.unpinTaskCwd(w.second), (w) => [w.second]],
   ["a new project", (w) => w.store.createProject(w.bot.id, "Next"), NONE],
   ["a project renamed", (w) => w.store.patchProject(w.bot.id, w.project.id, { name: "Launch 2" }), NONE],
