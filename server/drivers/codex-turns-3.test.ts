@@ -412,7 +412,7 @@ describe("CodexDriver turns (fake app-server, part 3)", () => {
     expect(config["mcp_servers.shop.command"]).toBe(started.command);
     expect(config["mcp_servers.shop.args"]).toEqual(started.args);
     const own = Object.fromEntries(config["mcp_servers.shop.env_vars"].map((name: string) => [name, seen.env[name]]));
-    expect(own).toEqual({ SHOP_REGION: "eu", ELECTRON_RUN_AS_NODE: "1" });
+    expect(own).toEqual({ SHOP_REGION: "eu" });
     expect({ ...config["mcp_servers.shop.env"], ...own }).toEqual(started.env);
     expect(JSON.stringify([seen.argv, seen.env])).not.toContain("INLINE-PROGRAM");
     await flushNativeLog("t-custom-inline");

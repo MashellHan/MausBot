@@ -36,6 +36,10 @@ export function piToolMenu(turn: SendTurnInput, contextWindow: number | undefine
   };
 }
 
+/** The stderr line written by the Pi MCP extension when a tool server fails to start. */
+const FAILED_SERVER = /^\[openmausbot-pi-mcp\] ([a-z][a-z0-9_-]*) did not start: /;
+export const piFailedMcpServer = (line: string): string | undefined => FAILED_SERVER.exec(line)?.[1];
+
 /** A step's title: for the tool search's call, the tool it runs, as the extension names it. */
 export function piToolTitle(name: unknown, args: unknown): string {
   const target = name === SEARCH_CALL && args && typeof args === "object" ? (args as { name?: unknown }).name : undefined;

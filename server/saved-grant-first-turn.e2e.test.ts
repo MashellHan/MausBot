@@ -41,7 +41,7 @@ it("allows a tool saved in the earlier form in the first turn, in a direct chat 
     rmSync(dump, { force: true });
     await api("POST", path, { threadId, text: "Read my ledger." });
     await expect.poll(() => existsSync(dump), { timeout: 20_000 }).toBe(true);
-    const socket = connect(JSON.parse(readFileSync(dump, "utf8")).askSocket as string);
+    const socket = connect(JSON.parse(readFileSync(dump, "utf8")).mcpConfig.mcpServers.ogb.args[1] as string);
     sockets.push(socket);
     let reply = "";
     socket.on("data", (chunk) => { reply += chunk; });

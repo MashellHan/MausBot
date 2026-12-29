@@ -40,7 +40,7 @@ export function mountMcpServer(
   const fromFile = start !== server;
   const program = fromFile ? Object.fromEntries(Object.entries(start.env).filter(([key]) => key.startsWith(START_ENV_PREFIX))) : {};
   const asNode: Record<string, string> = fromFile ? { ELECTRON_RUN_AS_NODE: "1" } : {};
-  const mounted = { ...start, env: { ...server.env, ...asNode } };
+  const mounted = { ...start, env: server.env };
   Object.assign(env, mounted.env);
   for (const name of Object.keys(mounted.env)) written.add(name);
   set(`${prefix}.command`, mounted.command);

@@ -2,12 +2,16 @@ import { EventEmitter } from "node:events";
 import { createServer, type AddressInfo, type Server } from "node:net";
 import { afterEach, expect, it, vi } from "vitest";
 
-const net = vi.hoisted(() => ({ silent: 0, tries: 0 }));
+const net = vi.hoisted(() => ({ silent: 0, tries: 0, errors: 0 }));
 vi.mock("node:net", async (importOriginal) => {
   const real = await importOriginal<typeof import("node:net")>();
   return { ...real, connect: (...args: Parameters<typeof real.connect>) => {
     net.tries += 1;
-    if (net.silent <= 0) return real.connect(...args);
+    if (net.silent <= 0) {
+      const socket = real.connect(...args);
+      socket.once("error", () => { net.errors += 1; });
+      return socket;
+    }
     net.silent -= 1;
     return Object.assign(new EventEmitter(), { destroy: () => {} });
   } };
@@ -19,7 +23,7 @@ const { connects, opens } = await import("./mcp-reach.ts");
 
 const servers: Server[] = [];
 afterEach(async () => {
-  net.silent = net.tries = 0;
+  net.silent = net.tries = net.errors = 0;
   vi.useRealTimers();
   await Promise.all(servers.splice(0).map((server) => new Promise((resolve) => server.close(resolve))));
 });
@@ -65,7 +69,7 @@ it("tries patiently twice, so one lost try or a server that starts meanwhile is 
   const lost = connects(await listen(), true);
   const url = await closedPort();
   const starting = connects(url, true);
-  await vi.waitFor(() => expect(net.tries).toBe(2));
+  await vi.waitFor(() => expect([net.tries, net.errors]).toEqual([2, 1]));
   await listen(Number(new URL(url).port));
   vi.advanceTimersByTime(1_500);
   expect(await starting).toBe(true);

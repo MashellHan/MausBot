@@ -39,16 +39,10 @@ import type {
 import { GLOBAL_EFFORT_LEVELS } from "../../shared/wire.ts";
 import { newEventId, newId } from "../contracts.ts";
 import { ASK_USER_TOOL, MAX_QUESTION_TEXT, parseAskQuestions, parseChoices, questionAnswersByQuestion } from "../../shared/ask-question.ts";
-import {
-  decodeInjectId,
-  encodeInjectId,
-  hostApiKey,
-  localHost,
-  mergeLocalInject,
-} from "./local-inject.ts";
+import { decodeInjectId, encodeInjectId, hostApiKey, localHost, mergeLocalInject } from "./local-inject.ts";
 import { appendNative } from "./native.ts";
 import { allowsTool, parseToolScope } from "../../shared/tool-scope.ts";
-import { buildMcpServers, piToolMenu, piToolTitle } from "./pi-mcp-servers.ts";
+import { buildMcpServers, piFailedMcpServer, piToolMenu, piToolTitle } from "./pi-mcp-servers.ts";
 import { assertPiAuthReachableInBox, ownPiAgentDir, piAgentDir, piHttpProxy, preparePiAgentConfig, readPiAgentFile, readPiDefaultModel } from "./pi-agent-dir.ts";
 import { connectsItself } from "../mcp-gate-config.ts";
 import { customAmong } from "./team-tools.ts";
@@ -473,12 +467,8 @@ export const PiDriver: ProviderDriver<PiConfig> = {
         }
       })();
       const failedServers = new Set<string>();
-      const readStderrLine = piLineReader((line) => {
-        const server = /^\[openmausbot-pi-mcp\] ([a-z][a-z0-9_-]*) did not start: /.exec(line)?.[1];
-        if (server) failedServers.add(server);
-      });
       child.stderr.setEncoding("utf8");
-      child.stderr.on("data", (chunk: string) => readStderrLine(chunk));
+      child.stderr.on("data", piLineReader((line) => { const server = piFailedMcpServer(line); if (server) failedServers.add(server); }));
       let assistantText = "";
       let compactionObserved = false;
       const responseWaiters = new Map<string, { resolve: (data: unknown) => void; reject: (err: Error) => void; timer?: NodeJS.Timeout }>();
