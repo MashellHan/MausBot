@@ -853,7 +853,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         const mark = loginMark();
         if (!mark || (!missing && mark[1] === launchedLogin)) return false;
         loginRaceRetried = true;
-        void relaunch("auth", raw, "auth_required").catch(() => {});
+        void relaunch("auth", raw, "auth_required").catch(launchFailed);
         return true;
       };
       const failConnection = (message: string) => {
@@ -888,11 +888,11 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       };
       const noteInvalidEncrypted = (session: string | null) => { state.invalidEncrypted = true; if (session) state.invalidatedSessionId = session; };
       const turnError = (error: { message?: unknown; codexErrorInfo?: unknown; additionalDetails?: unknown }) => {
-        if (codexConnectionInputRefused(error)) return void handleConnectionInputRefusal();
+        if (codexConnectionInputRefused(error)) return void handleConnectionInputRefusal().catch(launchFailed);
         if (codexInvalidEncryptedContent(error)) noteInvalidEncrypted(resumedNativeThread ? codexThreadId : null);
         const raw = String(error.message);
         if (route === "other" && isCodexToolConversionRefusal(raw)) return void failConnection(CODEX_TOOL_CONVERSION_REFUSAL);
-        if (config.endpoint && webSearchSent && codexWebSearchRefused(raw)) { endpointWebSearchOff = true; if (!state.streamed && !stopRequested) { void relaunch("web_search_unsupported", raw, "rpc_error").catch(() => {}); return; } }
+        if (config.endpoint && webSearchSent && codexWebSearchRefused(raw)) { endpointWebSearchOff = true; if (!state.streamed && !stopRequested) { void relaunch("web_search_unsupported", raw, "rpc_error").catch(launchFailed); return; } }
         const refused = chatgptTurn && loginMark() !== null && (codexSignInRefused(error) ||
           (state.authRecovery && !/\b403\b|forbidden/i.test(raw) && /\b401\b|unauthorized/i.test(raw)));
         if (retryLoginRace(raw, refused)) return;
@@ -1169,7 +1169,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         }`;
         // Relaunch only when turn/start was never sent on a kept process (excluding terminal auth/provider exits), or on a transient cold exit before ack.
         if (!stopRequested && codexTurnId === null && earlyNotifications.length === 0 && (reused ? !promptSubmitted && verdict.reason !== "auth" && verdict.reason !== "provider_safety" && verdict.reason !== "quota" && verdict.reason !== "unknown_model" : verdict.transient && attempt < RETRY_MAX_ATTEMPTS - 1)) {
-          void relaunch(verdict.reason, exitMessage, "exit_before_result", Boolean(reused)).catch(() => {});
+          void relaunch(verdict.reason, exitMessage, "exit_before_result", Boolean(reused)).catch(launchFailed);
           return;
         }
         emit({ ...base(threadId, turnId), type: "runtime.error", message: exitMessage });
