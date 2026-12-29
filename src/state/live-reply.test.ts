@@ -10,6 +10,7 @@ import {
   noteLiveReplyEvent,
   noteLiveReplyMessage,
   resetLiveReplies,
+  resumeLiveReply,
   roomLiveSpeaker,
   settleLiveReplies,
   stopLiveReply,
@@ -409,5 +410,50 @@ describe("concurrent primary and read-only worker streams in one thread", () => 
     delta("kept ", "gap-205", { turnId: "after-gap", itemId: "g205" });
     expect(liveReplies("gap-0")).toEqual([]);
     expect(shown("gap-205")).toEqual(["kept "]);
+  });
+
+  it("resumes live deltas after a refused Stop without gluing across dropped words", () => {
+    delta("Hello ", "t", { turnId: "turn-1", itemId: "item-1" });
+    const token = stopLiveReply("t", "turn-1");
+    expect(shown()).toEqual(["Hello "]);
+
+    // No delta was dropped during the round-trip: resuming continues the open item seamlessly.
+    resumeLiveReply("t", token);
+    delta("world ", "t", { turnId: "turn-1", itemId: "item-1" });
+    expect(shown()).toEqual(["Hello world "]);
+
+    // When a delta WAS dropped during the round-trip, resuming keeps that item frozen until item.completed,
+    // while allowing subsequent items to stream normally.
+    const token2 = stopLiveReply("t", "turn-1");
+    delta("missed middle ", "t", { turnId: "turn-1", itemId: "item-1" });
+    resumeLiveReply("t", token2);
+    delta("glued tail ", "t", { turnId: "turn-1", itemId: "item-1" });
+    expect(shown()).toEqual(["Hello world "]);
+
+    note({ type: "item.completed", itemType: "assistant_text", text: "Hello world missed middle glued tail", turnId: "turn-1", itemId: "item-1" } as Partial<RuntimeEvent>);
+    expect(shown()).toEqual(["Hello world missed middle glued tail"]);
+
+    delta("Next item ", "t", { turnId: "turn-1", itemId: "item-2" });
+    expect(shown()).toEqual(["Hello world missed middle glued tail", "Next item "]);
+  });
+
+  it("never suppresses a newer turn while a stale Stop is in flight, and ignores stale resume tokens", () => {
+    delta("Old ", "t", { turnId: "turn-1", itemId: "item-1" });
+    const staleToken = stopLiveReply("t", "turn-1");
+    delta("Fresh turn ", "t", { turnId: "turn-2", itemId: "item-2" });
+    expect(shown()).toEqual(["Old ", "Fresh turn "]);
+
+    const newerToken = stopLiveReply("t", "turn-2");
+    resumeLiveReply("t", staleToken);
+    delta("should stay held ", "t", { turnId: "turn-2", itemId: "item-2" });
+    expect(shown()).toEqual(["Old ", "Fresh turn "]);
+
+    resumeLiveReply("t", newerToken);
+    delta("continued ", "t", { turnId: "turn-2", itemId: "item-2" });
+    expect(shown()).toEqual(["Old ", "Fresh turn "]);
+
+    note({ type: "item.completed", itemType: "assistant_text", text: "Fresh turn should stay held continued", turnId: "turn-2", itemId: "item-2" } as Partial<RuntimeEvent>);
+    delta("next paragraph ", "t", { turnId: "turn-2", itemId: "item-3" });
+    expect(shown()).toEqual(["Old ", "Fresh turn should stay held continued", "next paragraph "]);
   });
 });

@@ -1,17 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { runtimeFrameAction } from "@/state/store";
+import { liveReplies, noteLiveReplyEvent, resetLiveReplies } from "@/state/live-reply";
 import type { RuntimeEvent } from "../../shared/runtime-events";
 import { forgetStops, sendStop, STOP_REPEAT_MS } from "./stop-turn";
 
 const frame = (type: string, turnId: string, threadId = "thread-1") =>
   ({ eventId: `e-${Math.random()}`, provider: "fake", threadId, turnId, createdAt: "", type, ok: true }) as unknown as RuntimeEvent;
 
+const deltaFrame = (delta: string, turnId: string, itemId: string, threadId = "thread-1") =>
+  ({ eventId: `e-${Math.random()}`, provider: "fake", threadId, turnId, itemId, createdAt: "", type: "content.delta", streamKind: "assistant_text", delta }) as unknown as RuntimeEvent;
+
 const bodies = (api: ReturnType<typeof vi.fn>) => api.mock.calls.map(([path, init]) => [path, JSON.parse(String(init?.body ?? "null"))]);
 
 beforeEach(() => {
   vi.useFakeTimers();
   forgetStops();
+  resetLiveReplies();
 });
 
 afterEach(() => {
@@ -89,5 +94,28 @@ describe("Stop", () => {
     expect(showError).toHaveBeenCalledWith(expect.objectContaining({ message: "the bot switched tasks" }));
     sendStop(api, action, showError);
     expect(api).toHaveBeenCalledTimes(2);
+  });
+
+  it("resumes live reply streaming when the server refuses a Stop", async () => {
+    const api = vi.fn().mockRejectedValueOnce(new Error("stop_not_yours"));
+    const onError = vi.fn();
+    runtimeFrameAction(frame("turn.started", "turn-1"));
+    noteLiveReplyEvent(deltaFrame("Hello ", "turn-1", "item-1"));
+    sendStop(api, { type: "interrupt", botId: "bot-1", threadId: "thread-1", onError }, vi.fn());
+    await vi.waitFor(() => expect(onError).toHaveBeenCalled());
+    noteLiveReplyEvent(deltaFrame("world ", "turn-1", "item-1"));
+    expect(liveReplies("thread-1").map((item) => item.text)).toEqual(["Hello world "]);
+  });
+
+  it("keeps live reply streaming for a newer turn when a stale Stop answers already-stopped", async () => {
+    const api = vi.fn().mockResolvedValueOnce({ ok: true, outcome: "already-stopped" });
+    runtimeFrameAction(frame("turn.started", "turn-1"));
+    sendStop(api, { type: "interrupt", botId: "bot-1", threadId: "thread-1" }, vi.fn());
+    // turn-2 deltas arrive even before the already-stopped response settles, and continue after.
+    noteLiveReplyEvent(deltaFrame("Queued ", "turn-2", "item-2"));
+    await vi.waitFor(() => expect(api).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    noteLiveReplyEvent(deltaFrame("reply ", "turn-2", "item-2"));
+    expect(liveReplies("thread-1").map((item) => item.text)).toEqual(["Queued reply "]);
   });
 });
