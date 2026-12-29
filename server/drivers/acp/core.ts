@@ -66,7 +66,8 @@ import { AcpRetryPreparation, raceAbort, runBeforeSpawn, type AcpTurnOwner } fro
 import { AcpHost } from "./host.ts"; import { withSkillReads } from "../skill-reads.ts"; import { ACP_CLIENT_INFO, LiveSwitchRefused, SignInRequests, type AcpDriverHooks } from "./driver-hooks.ts";
 import { exitBeforeResult } from "./exit-report.ts"; import { readNodeVersion } from "./node-version.ts";
 import { decodeAcpConfig } from "./config-decode.ts"; import { ToolCallDetails } from "./tool-call-details.ts";
-import { endTurn, receiveText, trackAssistantImage, trackAssistantWords, trackThoughtAfterTool, trackRunningTool, trackToolEndShown, type AcpAskFinish, type AcpSession, type AcpTurn } from "./turn-state.ts";
+import { endTurn, trackAssistantWords, trackThoughtAfterTool, trackRunningTool, trackToolEndShown, type AcpAskFinish, type AcpSession, type AcpTurn } from "./turn-state.ts";
+import { deliverAssistantDelta, extractPromptResultOutput, extractUpdateOutput, ingestTurnOutput } from "./turn-end-output.ts";
 import { settlePromptCompletion, type AsyncToolDrainOption } from "./async-tool-drain.ts";
 import { recoveryPromptFor } from "../../resume-recovery.ts";
 import { noticeFailure } from "../../chat-notices.ts";
@@ -725,7 +726,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           if (p.update?.sessionUpdate === "config_option_update" && (support.modelVariants || (!current && support.selectModel))) {
             return receiveConfigOptionUpdate(session, p.sessionId, p.update);
           }
-          if (current && ["agent_message_chunk", "agent_thought_chunk", "tool_call", "tool_call_update", "plan"].includes(p.update?.sessionUpdate)) {
+          if (current && ["agent_message_chunk", "agent_thought_chunk", "agent_message", "agent_thought", "tool_call", "tool_call_update", "plan"].includes(p.update?.sessionUpdate)) {
             current.state.startupActivity = true; if (current.state.promptSent) { current.acknowledge(); clocks.get(current.turnId)?.firstUpdate(Date.now()); }
           }
           if (!current || !current.state.promptSent) return void (!current && support.backgroundWork?.wakes(p.update) && endBackground(threadId, session));
@@ -741,54 +742,36 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             }
           };
           switch (u.sessionUpdate) {
-            case "agent_message_chunk": {
-              const content = u.content;
-              const delta = content?.text;
-              if (content?.type === "image" && typeof content.data === "string" && content.data) {
-                if (current.state.failedChunk) {
-                  current.state.text += current.state.failedChunk.chunk;
-                  current.state.failedChunk = null;
-                }
-                current.flushAssistantText();
-                trackAssistantImage(current.state);
-                emit({
-                  ...base(threadId, current.turnId),
-                  type: "item.completed",
-                  itemType: "assistant_image",
-                  data: content.data,
-                  alt: "Generated image",
-                });
-              } else if (typeof delta === "string" && delta) {
+            case "agent_message_chunk":
+            case "agent_message": {
+              const extracted = extractUpdateOutput(u, "text");
+              const nonChunk = u.sessionUpdate === "agent_message";
+              if (extracted.text) {
                 const messageId = typeof u.messageId === "string" && u.messageId ? u.messageId : null;
                 if (current.steerBoundary?.shouldFlushForMessageChunk(messageId)) current.flushAssistantText();
-                if (support.resendsReasoningReply && messageId && messageId === current.state.textMessageId
-                    && isHermesReasoningReplay(delta, current.state.text)) break;
+                if (!nonChunk && support.resendsReasoningReply && messageId && messageId === current.state.textMessageId
+                    && isHermesReasoningReplay(extracted.text, current.state.text)) break;
                 current.state.textMessageId = messageId;
-                const split = current.thoughtStream?.push(delta) ?? { assistant: delta, reasoning: "" };
-                if (split.reasoning) {
-                  trackThoughtAfterTool(current.state);
-                  emit({ ...base(threadId, current.turnId), type: "content.delta", streamKind: "reasoning_text", delta: split.reasoning });
-                }
-                if (split.assistant) {
-                  const heldChunk = current.state.failedChunk?.chunk;
-                  receiveText(current.state, split.assistant, support.replyFailure);
-                  const trimmed = current.state.text.trimStart();
-                  if (!current.state.failedChunk &&
-                      !trimmed.startsWith("<SYSTEM_MESSAGE") &&
-                      !trimmed.startsWith("The following is a <SYSTEM_MESSAGE") &&
-                      !trimmed.startsWith("<SYSTEM_NOTIFICATION") &&
-                      !isInternalWaitMarker(trimmed)) {
-                    emit({ ...base(threadId, current.turnId), type: "content.delta", streamKind: "assistant_text", delta: heldChunk ? heldChunk + split.assistant : split.assistant });
-                  }
-                }
               }
+              ingestTurnOutput(current, extracted, {
+                nonChunk,
+                replyFailure: support.replyFailure,
+                emitReasoning: (delta) => emit({ ...base(threadId, current.turnId), type: "content.delta", streamKind: "reasoning_text", delta }),
+                emitAssistant: (delta) => emit({ ...base(threadId, current.turnId), type: "content.delta", streamKind: "assistant_text", delta }),
+                emitImage: (data) => emit({ ...base(threadId, current.turnId), type: "item.completed", itemType: "assistant_image", data, alt: "Generated image" }),
+              });
               break;
             }
-            case "agent_thought_chunk": {
-              const delta = u.content?.text;
+            case "agent_thought_chunk":
+            case "agent_thought": {
+              const extracted = extractUpdateOutput(u, "reasoning");
               if (current.steerBoundary?.isArmed()) current.flushAssistantText();
-              if (typeof delta === "string" && delta) trackThoughtAfterTool(current.state);
-              if (typeof delta === "string" && delta) emit({ ...base(threadId, current.turnId), type: "content.delta", streamKind: "reasoning_text", delta });
+              ingestTurnOutput(current, extracted, {
+                nonChunk: u.sessionUpdate === "agent_thought",
+                replyFailure: support.replyFailure,
+                emitReasoning: (delta) => emit({ ...base(threadId, current.turnId), type: "content.delta", streamKind: "reasoning_text", delta }),
+                emitAssistant: (delta) => emit({ ...base(threadId, current.turnId), type: "content.delta", streamKind: "assistant_text", delta }),
+              });
               break;
             }
             case "tool_call": {
@@ -1058,18 +1041,34 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         const thoughtStream = new ThoughtTagStreamParser();
         const steerBoundary = new SteerTextBoundary();
         const delivered = support.retainsAssistantText === false ? new DeliveredOutputCollector() : null;
+        const flushReasoningTail = () => {
+          const tail = thoughtStream.flush();
+          if (tail.reasoning) {
+            state.segmentStreamedReasoning = true;
+            trackThoughtAfterTool(state);
+            emit({ ...base(threadId, turnId), type: "content.delta", streamKind: "reasoning_text", delta: tail.reasoning });
+          }
+          thoughtStream.resetForNextMessage();
+        };
         const flushAssistantText = () => {
           steerBoundary.clear();
           const tail = thoughtStream.flush();
           if (tail.reasoning) {
+            state.segmentStreamedReasoning = true;
             trackThoughtAfterTool(state);
             emit({ ...base(threadId, turnId), type: "content.delta", streamKind: "reasoning_text", delta: tail.reasoning });
           }
-          const raw = state.text + tail.assistant;
+          if (tail.assistant) {
+            state.segmentStreamedText = true;
+            deliverAssistantDelta(state, tail.assistant, support.replyFailure, (delta) =>
+              emit({ ...base(threadId, turnId), type: "content.delta", streamKind: "assistant_text", delta }));
+          }
+          const raw = state.text;
           state.text = "";
           thoughtStream.resetForNextMessage();
           const text = stripThoughtTags(stripLeakedSystemHarnessMessages(raw));
           if (!text.trim()) return;
+          state.lastFlushedText = text;
           trackAssistantWords(state);
           delivered?.record(text);
           emit({ ...base(threadId, turnId), type: "item.completed", itemType: "assistant_text", text });
@@ -1089,6 +1088,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           interruptTimer: null,
           stopQuietWatch: null,
           flushAssistantText,
+          flushReasoningTail,
           steerBoundary,
           receiveModelVariants,
           steering: support.steer && turnSteering(support.steer, {
@@ -1428,6 +1428,15 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             if (failure && reason === "end_turn") {
               flushAssistantText();
               throw typeof failure === "string" ? new Error(failure) : failure;
+            }
+            if (reason === "end_turn" && !state.stopped && !state.settled) {
+              ingestTurnOutput(current, extractPromptResultOutput(final), {
+                nonChunk: true,
+                replyFailure: support.replyFailure,
+                emitReasoning: (delta) => emit({ ...base(threadId, turnId), type: "content.delta", streamKind: "reasoning_text", delta }),
+                emitAssistant: (delta) => emit({ ...base(threadId, turnId), type: "content.delta", streamKind: "assistant_text", delta }),
+                emitImage: (data) => emit({ ...base(threadId, turnId), type: "item.completed", itemType: "assistant_image", data, alt: "Generated image" }),
+              });
             }
             await settlePromptCompletion({
               reason, final, threadId, session, current, promptIdleMs,

@@ -1,6 +1,8 @@
+import { EventEmitter } from "node:events";
 import { chmodSync, existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,7 +10,7 @@ import { ensureDirs } from "../../config.ts";
 import type { ProviderDriver, ProviderInstance, TextGenerationUsage } from "../../contracts.ts";
 import { removeTempDir } from "../../testing/cleanup.ts";
 import * as procs from "../../procs.ts";
-import { BACKGROUND_TEXT_TIMEOUT_MS } from "./background-text.ts";
+import { BACKGROUND_TEXT_TIMEOUT_MS, runAcpOneShot } from "./background-text.ts";
 import { createAcpDriver, type AcpConfig, type AcpSupport } from "./core.ts";
 import { CursorAgentDriver } from "./cursor.ts";
 import { GeminiAgentDriver } from "./gemini.ts";
@@ -277,5 +279,75 @@ describe("ACP memory one-shot (generateMemoryText)", () => {
       pickAuthMethod: () => null, authFailure: "continue", isAuthenticated: () => true, backgroundText: false,
     };
     expect((await create(createAcpDriver(support))).generateMemoryText).toBeUndefined();
+  });
+
+  describe("turn-end non-chunk, prompt-result fallback, and stdout EOF flush", () => {
+    function runMockOneShot(onPrompt: (id: number, stdout: PassThrough) => void): Promise<string> {
+      const emitter = new EventEmitter();
+      const child = Object.assign(emitter, {
+        stdin: new PassThrough(),
+        stdout: new PassThrough(),
+        stderr: new PassThrough(),
+        exitCode: null as number | null,
+        kill() {
+          if (child.exitCode === null) {
+            child.exitCode = 0;
+            queueMicrotask(() => emitter.emit("close", 0, null));
+          }
+          return true;
+        },
+      });
+      let inBuf = "";
+      child.stdin.setEncoding("utf8");
+      child.stdin.on("data", (chunk: string) => {
+        inBuf += chunk;
+        let nl: number;
+        while ((nl = inBuf.indexOf("\n")) !== -1) {
+          const line = inBuf.slice(0, nl);
+          inBuf = inBuf.slice(nl + 1);
+          if (!line.trim()) continue;
+          const msg = JSON.parse(line);
+          if (msg.method === "initialize") child.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1 } })}\n`);
+          else if (msg.method === "session/new") child.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "s-one" } })}\n`);
+          else if (msg.method === "session/prompt") onPrompt(msg.id, child.stdout);
+        }
+      });
+      return runAcpOneShot({
+        displayName: "Mock ACP",
+        spawn: (() => child) as unknown as typeof procs.spawnCli,
+        kill: async () => { child.kill(); return true; },
+        command: "mock",
+        argv: [],
+        env: {},
+        cwd: scratch,
+        prompt: "summarize",
+        defaultModel: "m",
+        pickAuthMethod: () => null,
+        authRequired: false,
+        loginNote: "sign in",
+      });
+    }
+
+    it("accepts non-chunk agent_message and ignores it when streaming chunks already arrived", async () => {
+      const nonChunkOnly = await runMockOneShot((id, stdout) => {
+        stdout.write(`${JSON.stringify({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "s-one", update: { sessionUpdate: "agent_message", content: [{ type: "text", text: "from non-chunk" }] } } })}\n`);
+        stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id, result: { stopReason: "end_turn" } })}\n`);
+      });
+      expect(nonChunkOnly).toBe("from non-chunk");
+
+      const deduplicated = await runMockOneShot((id, stdout) => {
+        stdout.write(`${JSON.stringify({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "s-one", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "streamed" } } } })}\n`);
+        stdout.write(`${JSON.stringify({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "s-one", update: { sessionUpdate: "agent_message", content: { type: "text", text: "streamed" } } } })}\n`);
+        stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", text: "streamed" } })}\n`);
+      });
+      expect(deduplicated).toBe("streamed");
+    });
+
+    it("falls back to session/prompt result text and flushes final stdout JSON line without trailing newline on EOF", async () => {
+      const fromEofResult = await runMockOneShot((id, stdout) => {
+        stdout.end(JSON.stringify({ jsonrpc: "2.0", id, result: { stopReason: "end_turn", message: { role: "assistant", content: [{ type: "text", text: "from eof result" }] } } }));
+      });
+      expect(fromEofResult).toBe("from eof result");
+    });
   });
 });
