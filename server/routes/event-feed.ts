@@ -12,6 +12,18 @@ export interface EventWriter {
 /** Room for a frame's id and its framing on the wire. */
 const FRAME_OVERHEAD_BYTES = 64;
 
+export function parseHelloFrame(raw: string): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
+    }
+  } catch {
+    // Fall back to a minimal hello frame when the opening payload is malformed.
+  }
+  return { kind: "hello" };
+}
+
 /** Everything `subscribe` sends before it returns, which is the hello and then what a returning stream missed, goes out
  * once it is known to fit. A stream that would be cut off while it catches up comes back to the same frames each time,
  * so it is told to load everything again instead. */
@@ -29,7 +41,7 @@ function openFeed(subscribe: (writer: EventWriter) => void, writer: EventWriter,
   // Taken out: `send` holds `opening` for as long as the stream is open.
   const frames = opening.splice(0), hello = frames[0];
   if (hello?.[0] === "hello" && bytes > maxBytes) {
-    writer.send("hello", JSON.stringify({ ...JSON.parse(hello[1]), resumed: false }));
+    writer.send("hello", JSON.stringify({ ...parseHelloFrame(hello[1]), resumed: false }));
     return;
   }
   for (const frame of frames) if (!writer.send(...frame)) return;

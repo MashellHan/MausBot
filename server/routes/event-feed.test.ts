@@ -7,7 +7,7 @@ import { WebSocket } from "ws";
 import { SSE_MAX_BUFFERED_BYTES } from "../sse-fanout.ts";
 import { openSse } from "../testing/sse.ts";
 import { createUpgrades } from "./upgrades.ts";
-import { createEventFeed, type EventWriter } from "./event-feed.ts";
+import { createEventFeed, parseHelloFrame, type EventWriter } from "./event-feed.ts";
 import { ReplayBuffer } from "../host/sse-replay.ts";
 
 it("destroys the stalled SSE transport on the write that crosses its buffer limit", async () => {
@@ -280,3 +280,42 @@ it("ends a slow socket's round of being cut off by one frame on every return", a
     back.ws.terminate();
   } finally { await feed.close(); }
 }, 30_000);
+
+it.each([
+  ["malformed JSON", "{not-json"],
+  ["non-object array payload", "[1,2,3]"],
+  ["primitive string payload", '"hello"'],
+  ["null payload", "null"],
+] as const)("falls back to a minimal hello with resumed=false when opening hello is %s over the replay limit", async (_label, rawHello) => {
+  expect(parseHelloFrame(rawHello)).toEqual({ kind: "hello" });
+  expect(parseHelloFrame('{"kind":"hello","cursor":"s:5","resumed":true}')).toEqual({ kind: "hello", cursor: "s:5", resumed: true });
+
+  const upgrades = createUpgrades();
+  const feed = createEventFeed(upgrades, 60_000, () => true, 128);
+  const live = new Set<EventWriter>();
+  const server = createServer((req, res) => {
+    let current: EventWriter | undefined;
+    feed(req, res, { kind: "loopback", scopes: ["admin", "client"] }, writer => {
+      if (!writer.send("hello", rawHello)) return;
+      if (!writer.send("bot", JSON.stringify(big(256)), "s:2")) return;
+      live.add(current = writer);
+    }, () => { if (current) live.delete(current); });
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const stream = await openSse(`${url}/api/events?replay=merged&since=1`);
+  try {
+    await expect.poll(() => stream.frames.length).toBe(1);
+    expect(stream.frames[0]).toEqual({ kind: "hello", resumed: false });
+    expect(live.size).toBe(1);
+    for (const writer of live) writer.send("message", '{"kind":"message","text":"after-fallback"}');
+    await expect.poll(() => stream.frames.at(-1)).toEqual({ kind: "message", text: "after-fallback" });
+  } finally {
+    stream.close();
+    for (const writer of live) writer.close();
+    upgrades.close();
+    server.closeAllConnections();
+    await new Promise<void>(done => server.close(() => done()));
+  }
+});

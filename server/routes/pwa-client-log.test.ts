@@ -1,9 +1,9 @@
-import { lstatSync, mkdtempSync, readFileSync, statSync, symlinkSync } from "node:fs";
+import fs, { lstatSync, mkdtempSync, readFileSync, statSync, symlinkSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { json, readBody } from "../harness/http.ts";
 import { isBridgeRouteAllowed } from "../pwa-bridge-wire.ts";
@@ -14,6 +14,7 @@ import {
   PWA_CLIENT_LOG_PATH,
   appendPwaClientLogRecord,
   createPwaClientLogRoutes,
+  readPwaClientLogTail,
   redactPwaLogText,
   resolvePwaClientLogPath,
   sanitizePwaClientLogPayload,
@@ -35,6 +36,7 @@ const servers: Server[] = [];
 const dirs: string[] = [];
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await Promise.all(servers.splice(0).map((s) => new Promise((done) => s.close(done))));
   await Promise.all(dirs.splice(0).map(removeTempDir));
 });
@@ -284,5 +286,59 @@ describe("PWA client log routing, allowlist, and security guardrails", () => {
     const cleaned = redactPwaLogText("DPoP abcdef1234567890 token=omb_bridge_secret9999", 200);
     expect(cleaned).not.toContain("abcdef1234567890");
     expect(cleaned).not.toContain("omb_bridge_secret9999");
+  });
+
+  it("ignores benign chmod/close errors and logs non-benign I/O failures without breaking log writes or reads", () => {
+    const dir = mkdtempSync(join(tmpdir(), "omb-pwa-client-log-io-"));
+    dirs.push(dir);
+    const logFilePath = join(dir, "pwa-client-errors.ndjson");
+    const warnings: string[] = [];
+    const makeRecord = (msg: string) =>
+      sanitizePwaClientLogPayload({ kind: "boot_recovery", errorMessage: msg }, loopbackAdmin, Date.now())!;
+
+    // Seed initial entry so the next write triggers rotation.
+    appendPwaClientLogRecord(logFilePath, 200, makeRecord(`seed-${"a".repeat(120)}`), (line) => warnings.push(line));
+    expect(warnings).toEqual([]);
+
+    const realChmod = fs.chmodSync;
+    const realClose = fs.closeSync;
+
+    // Benign errors (EPERM on chmod, EBADF on close) stay quiet and do not interrupt persistence.
+    vi.spyOn(fs, "chmodSync").mockImplementationOnce(() => {
+      throw Object.assign(new Error("benign perm"), { code: "EPERM" });
+    });
+    vi.spyOn(fs, "closeSync").mockImplementationOnce((fd) => {
+      realClose(fd);
+      throw Object.assign(new Error("already closed"), { code: "EBADF" });
+    });
+    appendPwaClientLogRecord(logFilePath, 200, makeRecord(`benign-${"b".repeat(120)}`), (line) => warnings.push(line));
+    expect(warnings).toEqual([]);
+
+    // Non-benign errors (EIO on chmod and close) emit redacted code-only diagnostics without failing write/read.
+    if (process.platform !== "win32") {
+      vi.spyOn(fs, "chmodSync").mockImplementationOnce((target, mode) => {
+        realChmod(target, mode);
+        throw Object.assign(new Error("disk io error /secret/path"), { code: "EIO" });
+      });
+    }
+    vi.spyOn(fs, "closeSync").mockImplementationOnce((fd) => {
+      realClose(fd);
+      throw Object.assign(new Error("close io error /secret/path"), { code: "EIO" });
+    });
+    appendPwaClientLogRecord(logFilePath, 200, makeRecord(`nonbenign-${"c".repeat(120)}`), (line) => warnings.push(line));
+
+    vi.spyOn(fs, "closeSync").mockImplementationOnce((fd) => {
+      realClose(fd);
+      throw Object.assign(new Error("read close io error /secret/path"), { code: "EIO" });
+    });
+    const entries = readPwaClientLogTail(logFilePath, 10, (line) => warnings.push(line));
+    expect(entries).toHaveLength(1);
+    expect(entries[0]?.errorMessage).toContain("nonbenign-");
+
+    const expected = process.platform === "win32"
+      ? ["[pwa-client-log] close failed code=EIO", "[pwa-client-log] close failed code=EIO"]
+      : ["[pwa-client-log] chmod failed code=EIO", "[pwa-client-log] close failed code=EIO", "[pwa-client-log] close failed code=EIO"];
+    expect(warnings).toEqual(expected);
+    expect(warnings.join("\n")).not.toContain("/secret/path");
   });
 });
