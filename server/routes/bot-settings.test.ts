@@ -39,7 +39,7 @@ vi.mock("../thread-presence.ts", async (importOriginal) => {
 
 vi.mock("./notifications.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./notifications.ts")>();
-  return { ...actual, readThreadNotifications: vi.fn() };
+  return { ...actual, readThreadNotifications: vi.fn(), readThreadsNotifications: vi.fn() };
 });
 
 const generateAvatarMock = vi.mocked(avatarImage.generateAvatarImage);
@@ -47,7 +47,7 @@ const saveImageMock = vi.mocked(attachments.saveImage);
 const deleteAttachmentMock = vi.mocked(attachments.deleteAttachment);
 const recordProfileChangeMock = vi.mocked(profileVersions.recordProfileChange);
 const sawThreadMock = vi.mocked(threadPresence.sawThread);
-const readThreadNotificationsMock = vi.mocked(notifications.readThreadNotifications);
+const readThreadsNotificationsMock = vi.mocked(notifications.readThreadsNotifications);
 
 const sonnet: ModelSelection = { instanceId: "claude", model: "claude-sonnet-5" };
 const gpt: ModelSelection = { instanceId: "codex", model: "gpt-6" };
@@ -363,32 +363,33 @@ describe("createBotSettingsRoutes", () => {
         },
       });
       store.patchTask(bot.id, bot.threadId, { unread: true });
-      const patchTask = vi.spyOn(store, "patchTask");
+      const readThreads = vi.spyOn(store, "readThreads");
 
       const first = await call("POST", `/api/bots/${bot.id}/read`, { body: {} });
       expect(first.response?.status).toBe(200);
       expect(sawThreadMock).toHaveBeenCalledWith(bot.threadId);
       expect(threadRead).toHaveBeenCalledWith(ownerAuth, bot.threadId);
-      expect(readThreadNotificationsMock).toHaveBeenCalledTimes(1);
-      expect(patchTask).toHaveBeenCalledTimes(1);
+      expect(readThreadsNotificationsMock).toHaveBeenCalledTimes(1);
+      expect(readThreads).toHaveBeenCalledTimes(1);
+      expect(readThreads.mock.calls[0]?.[1]?.size).toBe(1);
       expect(store.taskByThread(bot.id, bot.threadId)?.unread).toBe(false);
       expect(store.taskByThread(bot.id, bot.threadId)?.lastReadMessageId).toBe("msg-9");
-      // store.patchTask already emits the read thread's frame; route must not broadcast the whole bot again.
+      // store.readThreads already emits the read thread's frame; route must not broadcast the whole bot again.
       expect(broadcasts).toHaveLength(0);
 
-      // Calling again with no change does not re-patch or broadcast.
+      // Calling again with no change passes an empty map and does not broadcast.
       const second = await call("POST", `/api/bots/${bot.id}/read`, { body: {} });
       expect(second.response?.status).toBe(200);
-      expect(patchTask).toHaveBeenCalledTimes(1);
+      expect(readThreads.mock.calls[1]?.[1]?.size).toBe(0);
       expect(broadcasts).toHaveLength(0);
 
-      // Shared Team Cloud personMarkThread short-circuits global task patch.
-      const personMarkThread = vi.fn(() => true);
-      const fTeam = fixture({ deps: { personMarkThread } });
+      // Shared Team Cloud personReadThreads short-circuits global task read.
+      const personReadThreads = vi.fn(() => []);
+      const fTeam = fixture({ deps: { personReadThreads } });
       fTeam.store.patchTask(fTeam.bot.id, fTeam.bot.threadId, { unread: true });
       const teamRes = await fTeam.call("POST", `/api/bots/${fTeam.bot.id}/read`, { body: {} });
       expect(teamRes.response?.status).toBe(200);
-      expect(personMarkThread).toHaveBeenCalledWith(ownerAuth, fTeam.bot.threadId, false);
+      expect(personReadThreads).toHaveBeenCalledWith(ownerAuth, [fTeam.bot.threadId]);
       expect(fTeam.store.taskByThread(fTeam.bot.id, fTeam.bot.threadId)?.unread).toBe(true);
       expect(fTeam.broadcasts).toHaveLength(0);
     });
