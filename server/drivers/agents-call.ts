@@ -13,7 +13,7 @@ import { harnessClientFromEnv } from "./agents-client.ts";
 import type { HarnessClient, Json } from "./agents-client.ts";
 import { memoryMovedText, memorySearchText } from "./memory-search-text.ts";
 import { TEAM_MEMORY_TOOL, teamMemoryRequest } from "./agents-team-memory-tool.ts";
-import { boundedAgentResult } from "./agents-result.ts";
+import { apiAnswer, boundedAgentResult } from "./agents-result.ts";
 import { completedProposalResult } from "./agents-proposal-result.ts";
 import { callSkillTool, SKILL_TOOL_NAMES } from "./agents-skill-tools.ts";
 import { outOfBounds } from "./agents-schema.ts";

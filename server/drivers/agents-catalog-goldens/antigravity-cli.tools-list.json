@@ -22,8 +22,7 @@
       "name": "list_room_targets",
       "inputSchema": {
         "type": "object",
-        "properties": {},
-        "additionalProperties": false
+        "properties": {}
       }
     },
     {
@@ -106,6 +105,32 @@
       }
     },
     {
+      "name": "handoff",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "stop",
+              "continue"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "follow_up": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ]
+      }
+    },
+    {
       "name": "list_bots",
       "inputSchema": {
         "type": "object",
@@ -116,7 +141,6 @@
       "name": "usage_limits",
       "inputSchema": {
         "type": "object",
-        "additionalProperties": false,
         "properties": {}
       }
     },
@@ -124,7 +148,6 @@
       "name": "list_rooms",
       "inputSchema": {
         "type": "object",
-        "additionalProperties": false,
         "properties": {}
       }
     },
@@ -151,7 +174,6 @@
       "name": "list_threads",
       "inputSchema": {
         "type": "object",
-        "additionalProperties": false,
         "properties": {}
       }
     },
@@ -498,7 +520,6 @@
       "name": "mini_app_connect",
       "inputSchema": {
         "type": "object",
-        "additionalProperties": false,
         "properties": {}
       }
     },
@@ -781,7 +802,6 @@
       "name": "list_team_setup",
       "inputSchema": {
         "type": "object",
-        "additionalProperties": false,
         "properties": {}
       }
     },
@@ -789,7 +809,6 @@
       "name": "list_team_library",
       "inputSchema": {
         "type": "object",
-        "additionalProperties": false,
         "properties": {}
       }
     },
@@ -1680,7 +1699,6 @@
       "name": "list_waits",
       "inputSchema": {
         "type": "object",
-        "additionalProperties": false,
         "properties": {}
       }
     },
@@ -2677,8 +2695,7 @@
       "name": "restart_browser",
       "inputSchema": {
         "type": "object",
-        "properties": {},
-        "additionalProperties": false
+        "properties": {}
       }
     }
   ],

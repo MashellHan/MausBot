@@ -1,4 +1,5 @@
 import type { OptionCardData } from "../../shared/wire.ts";
+import type { Coordinator } from "../coordinator.ts";
 import type { Store } from "../store.ts";
 
 function decision(card: OptionCardData | undefined): { kind: string; request: { result?: unknown; resumed?: boolean } } | null {
