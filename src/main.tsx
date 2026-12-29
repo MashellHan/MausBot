@@ -272,7 +272,7 @@ function BootThrow({ error }: { error: unknown }): never {
 
 function renderBootFallback(rootEl: HTMLElement, error: unknown): void {
   try {
-    createRoot(rootEl).render(<StrictMode><PageBoundary><BootThrow error={error} /></PageBoundary></StrictMode>);
+    createRoot(rootEl).render(<StrictMode><PageBoundary frameError={framed}><BootThrow error={error} /></PageBoundary></StrictMode>);
   } catch {
     const wrapper = document.createElement("div");
     wrapper.setAttribute("role", "alert");
@@ -303,7 +303,7 @@ void Promise.all([
   .then(([, root]) => {
     disarmBootRecovery();
     pwaPerf.mark("root_render_called");
-    createRoot(rootEl).render(<StrictMode><PageBoundary>{root ?? <StorageAutoHealPending />}</PageBoundary></StrictMode>);
+    createRoot(rootEl).render(<StrictMode><PageBoundary frameError={framed}>{root ?? <StorageAutoHealPending />}</PageBoundary></StrictMode>);
   })
   .catch((error: unknown) => {
     disarmBootRecovery();
