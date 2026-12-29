@@ -326,7 +326,7 @@ import { coordinateResultMessage, createAsksActingPerson, createTeammatePrompts 
 import { cancelPeerApprovalsFor, cancelPeerApprovalsForThread, dismissStalePeerCards, peerApprovalFailure, requestPeerApproval, resolvePeerComms, type ApprovalBus } from "./peer-approval.ts";
 import { createQueuedReason } from "./host/queued-reason.ts";
 import { roomReasonFor } from "./host/room-queued-reason.ts";
-import { ReplayBuffer, type ReplayFrame } from "./host/sse-replay.ts";
+import { ReplayBuffer, type ReplayFrame } from "./host/sse-replay.ts"; import { createSentRows } from "./host/sent-rows.ts";
 import {
   mentionedBots,
   roomResponders,
@@ -4694,7 +4694,7 @@ const openEventFeed = createEventFeed(upgrades, SSE_HEARTBEAT_MS, id => sessions
 let lastSeq = 0;
 const replayBuffer = new ReplayBuffer();
 
-const wants = (client: SseClient, kind: string) => kind !== "screen" || client.screens; /** A stream narrowed to what one person may see derives fields from the bot's whole thread list, so it keeps whole frames. */ const botFrameForm = (client: SseClient): BotFrameForm => client.viewer.kind === "all" && !visibleTo(client.viewer).filtersThreads ? client.frames : "whole"; const botFrames = createBotFrames<BotRecord>({ broadcast, wire: wireBotThreads, wholeListeners: (oneThread) => Array.from(sseClients).some((client) => !takesThreadsAlone(botFrameForm(client), oneThread)), lastSeq: () => lastSeq });
+const wants = (client: SseClient, kind: string) => kind !== "screen" || client.screens; const sentRows = createSentRows(); /** A stream narrowed to what one person may see is worked out from the whole bot: its fields follow from the whole thread list. `sentRows` then leaves out what that stream has. */ const botFrameForm = (client: SseClient): BotFrameForm => client.viewer.kind === "all" && !visibleTo(client.viewer).filtersThreads ? client.frames : "whole"; const botFrames = createBotFrames<BotRecord>({ broadcast, wire: wireBotThreads, wholeListeners: (oneThread) => Array.from(sseClients).some((client) => !takesThreadsAlone(botFrameForm(client), oneThread)), lastSeq: () => lastSeq });
 
 function cursorSeq(raw: string | string[] | undefined): number | null {
   const value = Array.isArray(raw) ? raw[0] : raw;
@@ -4725,12 +4725,12 @@ function broadcast(payload: Record<string, unknown>, options: { adminOnly?: bool
   const ownGroups: OwnGroupFrames | undefined = kind === "group" && sseClients.size > 1 ? new Map() : undefined;
   const projected = ownGroups && new Map<Record<string, unknown>, string>();
   for (const client of Array.from(sseClients)) {
-    const out = streamJson(client, event, ownGroups, projected);
+    const out = streamJson(client, event, ownGroups, projected, true);
     if (out !== null) client.send(kind, out, id);
   }
 }
 
-function streamJson(client: SseClient, event: ReplayFrame, ownGroups?: OwnGroupFrames, projected?: Map<Record<string, unknown>, string>): string | null {
+/** `live`: sent now, not worked out for a stream that is coming back, which may be told to load everything again instead. */ function streamJson(client: SseClient, event: ReplayFrame, ownGroups?: OwnGroupFrames, projected?: Map<Record<string, unknown>, string>, live = false): string | null {
   const { kind, seq } = event, body = event.whole === undefined || takesThreadsAlone(botFrameForm(client), event.oneThread === true) ? event : event.whole;
   const payload = body?.payload, pwaJson = body?.pwaJson !== undefined ? body.pwaJson : body?.clientJson;
   const base = client.admin ? body?.json : client.pwa ? pwaJson : body?.clientJson;
@@ -4739,6 +4739,9 @@ function streamJson(client: SseClient, event: ReplayFrame, ownGroups?: OwnGroupF
     ? configForAccess(payload as ReturnType<typeof configStatus>, client.admin, client.person)
     : memberPayload(client, payload, ownGroups);
   if (!selected) return null;
+  const view = selected === payload && !client.admin ? memberFramePayload(payload) : selected;
+  const trimmed = live && botFrameForm(client) !== client.frames ? sentRows.trim(client, event, view) : null;
+  if (trimmed) return numberedJson(client.compact ? compactBotStreamPayload(trimmed) : trimmed, seq);
   const shaped = client.compact ? compactBotStreamPayload(selected) : selected;
   if (shaped === payload) return base;
   const cached = projected?.get(shaped);
