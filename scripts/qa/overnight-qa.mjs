@@ -237,7 +237,7 @@ function runControlOmbCommand(args, { cwd = ROOT, timeoutMs = STEP_TIMEOUT_MS } 
   return start >= 0 && stdout.slice(start).startsWith("{") ? JSON.parse(stdout.slice(start)) : { raw: stdout };
 }
 
-function browserSessionEnv(handle, parentEnv = process.env) {
+export function browserSessionEnv(handle, parentEnv = process.env, platform = process.platform) {
   const temp = join(handle.home, "tmp");
   const env = {
     HOME: handle.home,
@@ -254,6 +254,13 @@ function browserSessionEnv(handle, parentEnv = process.env) {
   }
   if (!handle.ownedChrome) {
     env.AGENT_BROWSER_HEADLESS = "1";
+    // Match `control-omb ui`'s `sessionEnv` launch flags so agent-browser never sees
+    // launch-env drift and relaunches Chrome (dropping the mounted page) on Linux.
+    env.AGENT_BROWSER_ARGS = platform === "darwin"
+      ? "--use-mock-keychain"
+      : platform === "linux"
+        ? "--password-store=basic"
+        : "";
     if (handle.chrome) env.AGENT_BROWSER_EXECUTABLE_PATH = handle.chrome;
   }
   return env;
