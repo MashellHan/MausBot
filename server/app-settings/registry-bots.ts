@@ -2,13 +2,13 @@
 // exact effect, written through PATCH /api/bots/:id so that route's checks still run.
 import { z } from "zod";
 
-import { approvalModeFor, type ApprovalMode } from "../../shared/approval-mode.ts";
+import { approvalModeFor, approvalModeWidens, type ApprovalMode } from "../../shared/approval-mode.ts";
 import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile.ts";
 import { TOOL_GROUP_LABELS, TOOL_GROUPS, type ToolGroup } from "../../shared/tool-groups.ts";
 import { MAUS_COLOR_NAMES } from "../../shared/wire.ts";
 import { botDefaultModelSchema } from "../model-selection-schema.ts";
 import type { BotRecord } from "../store.ts";
-import { withoutKeys, type RegistryDeps, type SettingEntry, type WritableSpec } from "./registry.ts";
+import { withoutKeys, personOnly, type RegistryDeps, type SettingEntry, type WritableSpec } from "./registry.ts";
 
 const botId = z.string().regex(/^[\w-]{1,120}$/);
 const forBot = <S extends z.ZodRawShape>(shape: S) => withoutKeys(z.object({ botId, ...shape }).strict());
@@ -84,6 +84,8 @@ export function botEntries(deps: Pick<RegistryDeps, "bots" | "engines" | "patchB
         if (approvalModeFor(one) === "custom") return { refusal: `${one.name} is on Custom approval, which is changed only in the desktop app, in ${one.name}'s Settings. Tell the user where.` };
         // The route takes Approve for me on this computer's own desktop only with the warning its Settings dialog shows.
         if (mode === "auto" && one.computer === "local") return { refusal: `Approve for me while ${one.name} uses this computer's own desktop needs a warning only ${one.name}'s Settings shows. Tell the user to choose it there.` };
+        // Security: a bot raising its own or another bot's level is broadening what it may do without a person; only the person lifts a level.
+        if (approvalModeWidens(approvalModeFor(one), mode)) return { refusal: personOnly(`Raising ${one.name}'s approval mode`, "bot-settings") };
         return { change: `${APPROVAL[mode].effect(one.name)} (${APPROVAL[mode].label})` };
       },
       was: (one, { botId }) => ({ botId, mode: approvalModeFor(one) as Exclude<ApprovalMode, "custom"> }),

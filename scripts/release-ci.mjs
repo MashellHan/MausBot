@@ -7,7 +7,8 @@
 // run is never re-run in place: the re-run would join main's group and cancel
 // the newest merge's waiting run.
 import { pathToFileURL } from "node:url";
-import { ALL_OS, FULL_LANE_EVENTS, vitestMatrix, versionOnlyPackageJson } from "./ci-scope.mjs";
+import { ALL_OS, FULL_LANE_EVENTS, vitestMatrix } from "./ci-scope.mjs";
+import { versionOnlyPackageJson } from "./ci-version-bump.mjs";
 import { fullPushPlan, fullRunPlan } from "./qa/contracts.mjs";
 import { artifactFiles, pages, runJobs as producingRunJobs, runPlan as trustedRunPlan } from "./qa/github.mjs";
 

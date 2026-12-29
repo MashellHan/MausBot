@@ -134,6 +134,7 @@ jobs:
             scripts/release-ci.mjs
             scripts/ci-integration.mjs
             scripts/ci-scope.mjs
+            scripts/ci-version-bump.mjs
             scripts/qa/contracts.mjs
             scripts/qa/github.mjs
           sparse-checkout-cone-mode: false

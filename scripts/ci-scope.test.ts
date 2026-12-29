@@ -7,10 +7,11 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
+import { versionOnlyPackageJson } from "./ci-version-bump.mjs";
 import {
-  ALL_OS, AREA_CHECKS, ciOutputs, codeOfLine, FAST_AFFECTED_LIMIT, FULL_LANE_EVENTS, FULL_SCOPE, laneOf, LINUX_OS, MAIN_SCOPE, PLATFORM_POLICY, readCheckPolicy, SELECTABLE_JOBS,
+  ALL_OS, AREA_CHECKS, ciOutputs, codeOfLine, FAST_AFFECTED_LIMIT, FULL_LANE_EVENTS, FULL_SCOPE, laneOf, LINUX_OS, MAIN_SCOPE, NARROW_ON_MAIN, narrowMainScope, PLATFORM_POLICY, readCheckPolicy, SELECTABLE_JOBS,
   selectCheckPlan, selectCiScope, SOURCE_GUARD_SKIP,
-  pullRequestControls, SRC_OUTSIDE_RENDERER, versionOnlyPackageJson, VITEST_SUBSETS, vitestMatrix, WINDOWS_LABEL, WINDOWS_OS, windowsReason,
+  pullRequestControls, SRC_OUTSIDE_RENDERER, VITEST_SUBSETS, vitestMatrix, WINDOWS_LABEL, WINDOWS_OS, windowsReason,
 } from "./ci-scope.mjs";
 import { MAIN_EVIDENCE_QUERY } from "./ci-integration.mjs";
 import { fullPushPlan, narrowPushPlan } from "./qa/contracts.mjs";
@@ -207,6 +208,9 @@ describe("CI path scope", () => {
       .toEqual({ areas: ["control-plane", "locales", "web"], checks: ["build", "control-plane", "host-tests", "locale-tests", "ui-smoke"] });
   });
 
+  it("treats scripts/ci-version-bump.mjs as a full-scope CI selector script", () => {
+    expect(selectCiScope(["scripts/ci-version-bump.mjs"])).toEqual(FULL_SCOPE);
+  });
   it.each([
     [".github/workflows/docker.yml"], [".github/workflows/release.yml"], [".github/workflows/ci-stop-closed.yml"], [".github/CODEOWNERS"],
     [".github/pull_request_template.md"], [".github/ISSUE_TEMPLATE/bug.yml"], [".github/release.yml"],
@@ -762,6 +766,16 @@ describe("version-only package.json", () => {
     expect(versionOnlyPackageJson(before, after)).toBe(false);
   });
 
+  it("narrows a push to main only when no eval, package or server smoke can see any of its files", () => {
+    for (const area of NARROW_ON_MAIN) {
+      expect(AREA_CHECKS[area as keyof typeof AREA_CHECKS].filter((check) => ["behavior-evals", "foss", "electron-smokes", "browser-identity", "browser-driver"].includes(check)), area).toEqual([]);
+    }
+    expect(narrowMainScope(["src/App.tsx", "docs/ci.md"])).toEqual({ areas: ["docs", "web"], checks: ["build", "docs-tests", "host-tests", "ui-smoke"] });
+    for (const file of ["server/index.ts", "electron/main.mjs", "package.json", "scripts/a.test.ts", "infra/cloudflare/control-plane/src/index.ts", ...SRC_OUTSIDE_RENDERER]) {
+      expect(narrowMainScope(["src/App.tsx", file]), file).toBeNull();
+    }
+    expect(narrowMainScope([])).toBeNull();
+  });
 });
 
 const pushSeed = (sha: string, patch: Record<string, unknown> = {}) => ({
