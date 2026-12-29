@@ -1,5 +1,10 @@
 import { isServerLine, serverLine } from "../server-lines.ts";
+import { STOPPED_BY_USER } from "../runtime/types.ts";
 import type { Message } from "../store.ts";
+
+function stoppedByPerson(child: { status: string; outcome?: string; outcomeDetail?: string }): boolean {
+  return child.status === "cancelled" && child.outcome === "stopped" && child.outcomeDetail === STOPPED_BY_USER;
+}
 
 export const WAIT_CARD_CLOSED_REASON = "The card it waited on was replaced or closed";
 
@@ -47,7 +52,7 @@ export function sentRow(input: { sender: Who; recipient: Who; threadId: string; 
 }
 
 /** The row a requester's conversation shows when a teammate's work comes back, in that conversation's language. */
-export function teammateResultRow(language: string | undefined, child: { status: string; result: string; groupId?: string }, botName: string | undefined,
+export function teammateResultRow(language: string | undefined, child: { status: string; result: string; groupId?: string; outcome?: string; outcomeDetail?: string }, botName: string | undefined,
   problem: string | null | undefined, roomName: string | undefined): string {
   if (problem) return serverLine(language, "server.teammates.resultWithheld", { problem });
   const bot = botName ?? serverLine(language, "server.teammates.teammate");
@@ -55,6 +60,7 @@ export function teammateResultRow(language: string | undefined, child: { status:
     return child.groupId ? serverLine(language, "server.teammates.repliedInRoom", { bot, room: roomName || serverLine(language, "server.teammates.room") })
       : serverLine(language, "server.teammates.replied", { bot });
   }
+  if (stoppedByPerson(child)) return serverLine(language, "server.teammates.stopped", { bot });
   const key = child.status === "failed" ? "server.teammates.failed" : child.status === "cancelled" ? "server.teammates.cancelled" : "server.teammates.other";
   const detail = child.status === "cancelled" && isServerLine("server.teammates.waitCardClosed", child.result)
     ? serverLine(language, "server.teammates.waitCardClosed") : child.result;

@@ -1,7 +1,7 @@
 {
   "default": {
-    "bytes": 19260,
-    "sha256": "d02aa57a5aefbe29d19504e36de3080ce9d7fdce823f74e30229ff46fce7da11",
+    "bytes": 19165,
+    "sha256": "cbb6d2fdf5848c478bb2e397e36ea3982911fd9150aeacc3bd0bb673afb611bf",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -26,8 +26,8 @@
     ]
   },
   "voice": {
-    "bytes": 20015,
-    "sha256": "341e2841c83e4e6b6de5899d07c432df007001f427c61589d7742e8948422f8e",
+    "bytes": 19920,
+    "sha256": "45338337cbfc84029c2dcb6772a4b96ca8c568ef5280e849d44349d6e8e75948",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -53,8 +53,8 @@
     ]
   },
   "shared": {
-    "bytes": 19300,
-    "sha256": "25c6ad648dab60edfbff70bea896725f4364535b4764ba0b00bc01c60087516e",
+    "bytes": 19205,
+    "sha256": "a42887959e5e9082d6846a2067f38d3fae3c69b9c1a9543353fc158dd78825c4",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -79,8 +79,8 @@
     ]
   },
   "shared+voice": {
-    "bytes": 20055,
-    "sha256": "8079e88ff3ff992b86c0c984fa22c6141a9fb3db1606d65f5e2bf0c60f294c4e",
+    "bytes": 19960,
+    "sha256": "f6a3b9a5d8e699039af17ab03f96c10776d3fc53953aa854f0bbc58cf92c5f15",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -106,8 +106,8 @@
     ]
   },
   "skills": {
-    "bytes": 23433,
-    "sha256": "ecdbf788178e362885e6d6eb1a23066289c3714bac01bf55def9ac9dfe443a14",
+    "bytes": 23338,
+    "sha256": "da0a6ada7c713494602b4c794b44712f50de18abac3a8abcf93ace728dd3212a",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -133,8 +133,8 @@
     ]
   },
   "skills+voice": {
-    "bytes": 24188,
-    "sha256": "f870e48fcbc864130628a3a1c6b1aab87fad979d3a50980bacb2bc6153188482",
+    "bytes": 24093,
+    "sha256": "17fa0964dcf1a05ccbb4670c84bc9a7c9b4bc67cb1cdb12bdf36eb767173ac54",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -161,8 +161,8 @@
     ]
   },
   "skills+shared": {
-    "bytes": 23473,
-    "sha256": "f953893110d0a9bdbafa43265af9ef17bba28703e3db279b2ffe4b1bed9baed9",
+    "bytes": 23378,
+    "sha256": "940651de16c048659fcfbdf7483470e03635a05bd8b363ec81926a0c8f7480c4",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -188,8 +188,8 @@
     ]
   },
   "skills+shared+voice": {
-    "bytes": 24228,
-    "sha256": "1e806aee908e487aad65794efdd0ff99224abbec5e656788b373d276c1ac01ee",
+    "bytes": 24133,
+    "sha256": "b23057686a7503b79d2938cc6718069a2ceddaa2a0135baf5304d8859125cd91",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -216,8 +216,8 @@
     ]
   },
   "non-chief": {
-    "bytes": 19143,
-    "sha256": "17484520ed5c6f8701f1777769b97fb03a4f27a7a939c3e1e0501ff83f43b943",
+    "bytes": 19048,
+    "sha256": "71d8d506e85bf08b87300ad547f1acb8bdd00d8ea8133239d449f3ed182c7705",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -242,8 +242,8 @@
     ]
   },
   "voice+non-chief": {
-    "bytes": 19898,
-    "sha256": "f58666d262866aba25464bd51323ddc3091cbaeb0b50679655975415a6d94331",
+    "bytes": 19803,
+    "sha256": "c9b0d755ee5f94222f1c4b3a78bba8b2e732509410829a180241b3a8a9267196",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -269,8 +269,8 @@
     ]
   },
   "shared+non-chief": {
-    "bytes": 19183,
-    "sha256": "61e6c7fcab1b8c3b4699d5c796b975d318c750f744a729ba9e26f2217bb2c549",
+    "bytes": 19088,
+    "sha256": "ee67d0987c9f3a19691dc553bb5c94f525561eb822ef30eeebfcebfa87897946",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -295,8 +295,8 @@
     ]
   },
   "shared+voice+non-chief": {
-    "bytes": 19938,
-    "sha256": "1b3fd56ab19edfcc99500248464176507e8bb012ee2ae5ca165f499e93e4d41a",
+    "bytes": 19843,
+    "sha256": "d1bcd43f9a23eebeb060246f085ad10a80e5a34bca78f72bf7b68f065c823b54",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -322,8 +322,8 @@
     ]
   },
   "skills+non-chief": {
-    "bytes": 22896,
-    "sha256": "078b77840ec89852073ebb947a7484c07e5ebcd10d8c88f8624b3116bf5562b7",
+    "bytes": 22801,
+    "sha256": "a1ecfcb6ba21cee858027a492402f91f4804041f322b9bb5c21b762bb0d757b3",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -349,8 +349,8 @@
     ]
   },
   "skills+voice+non-chief": {
-    "bytes": 23651,
-    "sha256": "38a6167a122f60656da95f121cfd94283119cd3f5541539dce82ce7d9a3f5801",
+    "bytes": 23556,
+    "sha256": "f077d370cfd81852345532b74622d125cf3d50f31b154930510810d4fb5284ff",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -377,8 +377,8 @@
     ]
   },
   "skills+shared+non-chief": {
-    "bytes": 22936,
-    "sha256": "889ad315d679c1c07b4fa3d758b0677768b6fc219233365e233839d78e999e83",
+    "bytes": 22841,
+    "sha256": "b07a4ce29f8ca06abfdfa9b97077c53d83bc222efca4fab3c13428520ec794f4",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -404,8 +404,8 @@
     ]
   },
   "skills+shared+voice+non-chief": {
-    "bytes": 23691,
-    "sha256": "002170996fa0a1cef157074cf58a6136da01661f5d291dd4c302c0d1ad92614f",
+    "bytes": 23596,
+    "sha256": "882e247cf25338d2dc2f75ee86782c6feaa2d48dab72eb69a2f01292487cafd3",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -432,8 +432,8 @@
     ]
   },
   "skills+shared+voice+cloud-home": {
-    "bytes": 24139,
-    "sha256": "079c39358143ef6f08a5ea5c02e6aa17afd664cc8806aa38e54fefb680e4aa6d",
+    "bytes": 24044,
+    "sha256": "6bf1fb9ddb3a7e5871fcdd66be5090b38bc90aa3f0ffd42d1b2efc39a46f9314",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -460,8 +460,8 @@
     ]
   },
   "skills+shared+voice+non-chief+cloud-home": {
-    "bytes": 23602,
-    "sha256": "1dde5e08062d20d1ccca924f47df68f2a91636c298c09ceee39123c0a0c94925",
+    "bytes": 23507,
+    "sha256": "379a3665f3541ff723752463217f598b65afac58e49aa55e354e7687b1831918",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -488,8 +488,8 @@
     ]
   },
   "skills+shared+voice+x": {
-    "bytes": 24289,
-    "sha256": "2dac5f41d58fcd100c4ff49db8adfb1d872492ce73daadb59d1b43c86cbdf3ad",
+    "bytes": 24194,
+    "sha256": "94edfacbc6ba5cc043bc9fa4e7622225e93a79d8a9045487f4a9adaca5c8bd9f",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -516,8 +516,8 @@
     ]
   },
   "skills+shared+voice+x+team": {
-    "bytes": 24289,
-    "sha256": "2dac5f41d58fcd100c4ff49db8adfb1d872492ce73daadb59d1b43c86cbdf3ad",
+    "bytes": 24194,
+    "sha256": "94edfacbc6ba5cc043bc9fa4e7622225e93a79d8a9045487f4a9adaca5c8bd9f",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -544,8 +544,8 @@
     ]
   },
   "skills+shared+voice+x+team+images": {
-    "bytes": 24317,
-    "sha256": "5ab7b8b12f8f99dabbfbd86ae7f8db4d91cd09ae4a7def0eed30bd04faa246a6",
+    "bytes": 24222,
+    "sha256": "2cf23ac50d3932643421950391cc7074f3e339ba4278f34279543ebf5df89897",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -572,8 +572,8 @@
     ]
   },
   "default+legacy-switches": {
-    "bytes": 19260,
-    "sha256": "d02aa57a5aefbe29d19504e36de3080ce9d7fdce823f74e30229ff46fce7da11",
+    "bytes": 19165,
+    "sha256": "cbb6d2fdf5848c478bb2e397e36ea3982911fd9150aeacc3bd0bb673afb611bf",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -598,8 +598,8 @@
     ]
   },
   "default+mausbot": {
-    "bytes": 19312,
-    "sha256": "2f0f35325f6a3f19b079bf0721e2d229b47d74c114a5a521444b5b37b21926df",
+    "bytes": 19217,
+    "sha256": "9635ba6c799f6846ec4801ec5f15a47549529102d92648546e2c2543de699140",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -624,8 +624,8 @@
     ]
   },
   "skills+shared+voice+mausbot": {
-    "bytes": 24280,
-    "sha256": "db12b0d2b91a8370bfa3295af37fbd2fc5ada1f92230132f9b229c5c80a22d80",
+    "bytes": 24185,
+    "sha256": "d7ffc8c79029dba7c8de3d92dde4dfe5adc0a69f8823009ff1c14e45a7ddf613",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -652,8 +652,8 @@
     ]
   },
   "default+no-computer-pick": {
-    "bytes": 18048,
-    "sha256": "63cd38cfe21d01ef72ae4a6e1681ea8abb1489d3217b567df85f0c569a0de0be",
+    "bytes": 17953,
+    "sha256": "cda030e1f20018efd9abc649025839daca5f40772eb5db4fc4c0d6814842e3b3",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -677,8 +677,8 @@
     ]
   },
   "default+room": {
-    "bytes": 17964,
-    "sha256": "b03abd030e05441c0875f5cc628fa6d831bddfe262c350e47c3e15479e2d79ba",
+    "bytes": 17860,
+    "sha256": "4e2508eaae6ab937835de5de80a5d221c294b2108ed1303b9f33f3f632b48126",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -702,8 +702,8 @@
     ]
   },
   "non-chief+room": {
-    "bytes": 17847,
-    "sha256": "f923d4fb638663b3bbcb61f80a94bb6d09b59b784dad6fb0fd6e7798606deee5",
+    "bytes": 17743,
+    "sha256": "14e5a53c8b86afc34eb1b661d8df86d13575e2f91a3b6bcc66e8bdd574b01e39",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -727,8 +727,8 @@
     ]
   },
   "default+images": {
-    "bytes": 19288,
-    "sha256": "18589d6cc3f4d2a026fe5c1b40559469e0e87cf41a90b5a18a94f714568cbfbb",
+    "bytes": 19193,
+    "sha256": "fc24bf3b2443d1a357d6a664328d56b31096728ef9b442700d2b04b2b35d6b1b",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -753,8 +753,8 @@
     ]
   },
   "skills+shared+voice+x+team+images+hosting": {
-    "bytes": 25519,
-    "sha256": "29a15054dde07182546da0d81e1900881172d54fa650da6bb3275d089c8a5038",
+    "bytes": 25424,
+    "sha256": "c1d4b81b73d8cf0a2537c9cf1e3179d0d992c35e2f2ecdc633ed7e38373a0399",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -782,8 +782,8 @@
     ]
   },
   "default+hosting": {
-    "bytes": 20462,
-    "sha256": "4e834d7d14689c736e0a517a490ca506513b627d28c0fd448f10b1585e0f4969",
+    "bytes": 20367,
+    "sha256": "fca3389197ebf3654d009d939367a9152eedf4d568b38788645f8ba258379f59",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -809,8 +809,8 @@
     ]
   },
   "skills+shared+voice+x+team+images+hosting+video": {
-    "bytes": 25535,
-    "sha256": "b95638eecb1faf1433aab274585f225dd47239d4f080f3fc7cf2c9e8d99be55c",
+    "bytes": 25440,
+    "sha256": "9031e122204b9e3c811a4e53ba8297d6968b7b266804cbd6d4577b27ac142479",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -838,8 +838,8 @@
     ]
   },
   "default+video": {
-    "bytes": 19276,
-    "sha256": "0b6a086f02dd99c7c9e7e7b4c6f506b5096508ac4718543b54524b9956355e84",
+    "bytes": 19181,
+    "sha256": "bd7bfceb02878da132a2c73edb366eb480e45ab45935f9883db3758baf4a442c",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -864,8 +864,8 @@
     ]
   },
   "default+tools-off": {
-    "bytes": 17546,
-    "sha256": "2843b566daea5d74bc9636b0ac36a9cae9a40e69f23b29ed45989e738f105f75",
+    "bytes": 17451,
+    "sha256": "c8a376ebe48e78b12f1cd64dbabf24943e454a71cbfcb697c6f10d008aa7455e",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -888,8 +888,8 @@
     ]
   },
   "skills+teammates-off": {
-    "bytes": 23013,
-    "sha256": "f8ce98d0720c05223db72e5fba2d5d4d94f3b98c314cf300eda8fccf6cc20b77",
+    "bytes": 22918,
+    "sha256": "1b1e74bbc2319f44963c138d1ca910543d8190dfc56394bbcf12d503f1982d64",
     "tools": [
       "tool_result_read",
       "list_room_targets",

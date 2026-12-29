@@ -3,6 +3,8 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { integrationRange, MAIN_EVIDENCE_QUERY, MAIN_HISTORY_LIMIT } from "./ci-integration.mjs";
+import { versionOnlyPackageJson } from "./ci-version-bump.mjs";
+export { versionOnlyPackageJson };
 
 // The ci.yml jobs a pull request runs only when its change can affect them;
 // `static` and the `CI` gate always run. Besides these job ids a scope's checks
@@ -209,6 +211,7 @@ export const VITEST_SUBSETS = {
       "server/same-name-mentions.e2e.test.ts",
       "server/skill-switch.test.ts",
       "server/wait-follow-up-lineage.e2e.test.ts",
+      "server/host/handoff-sent.test.ts",
     ],
     shards: 2,
     nodeTests: true,
@@ -282,6 +285,16 @@ export const MAIN_SCOPE = {
     "browser-identity", "build", "electron-smokes", "host-tests", "ui-smoke",
   ],
 };
+
+/** The areas whose change no eval, package or server smoke can see: a push to main that changes only these runs
+ * the checks a pull request runs for them. */
+export const NARROW_ON_MAIN = ["docs", "locales", "web", "announcements", "relay", "pwa-relay", "github"];
+
+/** The checks for a push to main that changes only NARROW_ON_MAIN's areas, or null when it runs main's. */
+export function narrowMainScope(files) {
+  if (files.length === 0 || !files.every((file) => NARROW_ON_MAIN.includes(areaOf(file)))) return null;
+  return selectCiScope(files);
+}
 
 /** A pull request's areas and the checks they select, from its changed files. */
 export function selectCiScope(files) {
@@ -477,25 +490,6 @@ export function windowsReason({ files, labels = [], hostE2e = [], lines = () => 
     return WINDOWS_TEXT.test(code) || (inFile === SELECTION_LOGIC && code.trim() !== "" && !LIST_ENTRY.test(code));
   });
   return line ? `the changed line ${JSON.stringify(line.slice(0, 80))}` : null;
-}
-
-/** True when two package.json texts differ only in the top-level "version"
- * (the release bump, prepare-release.yml). Anything else that changed, a
- * reordered key included, or text that is not a JSON object, is false. */
-export function versionOnlyPackageJson(before, after) {
-  let a, b;
-  try {
-    a = JSON.parse(before);
-    b = JSON.parse(after);
-  } catch {
-    return false;
-  }
-  const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
-  if (!isObject(a) || !isObject(b)) return false;
-  if (typeof a.version !== "string" || typeof b.version !== "string" || a.version === b.version) return false;
-  const { version: _before, ...restBefore } = a;
-  const { version: _after, ...restAfter } = b;
-  return JSON.stringify(restBefore) === JSON.stringify(restAfter);
 }
 
 export const ALL_OS = ["macos-latest"];

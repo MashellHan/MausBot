@@ -222,12 +222,12 @@ const TOOL_DEFINITIONS = [
   },
   {
     name: "list_room_targets",
-    description: "Discover actual OpenMausBot teammates you can reach, in every department, and rooms. Works in a normal bot conversation too; no room is required. Returns bot and room IDs, roles and working folders, never other conversations' history. Use these bots, not native coding helpers with similar names, when the user asks their team to work together.",
+    description: "OpenMausBot teammates you can reach, in every department, and rooms, from any conversation: bot and room IDs, roles and working folders, never other conversations' history. Use these bots, not native coding helpers with similar names, when the user asks their team to work together.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
     name: "coordinate_bots",
-    description: "Use for work a teammate owns. The one way to hand work on: ask existing OpenMausBot teammates a question or assign them concrete work. Give 1-4 bot_ids from list_bots; they see only what you send, so include constraints and done_when, and pass files they need in files. In a room it goes to this room; elsewhere to your standing work thread with each teammate. Results return here and resume you, so end your turn after sending; on return, verify the outcome and send fixes with rework true. Never target whoever assigned you this work or anyone above it: end your turn and your reply reaches them. Never thank a finished teammate or repeat a refused call unchanged.",
+    description: "Use for work a teammate owns. The one way to hand work on: ask existing OpenMausBot teammates a question or assign them concrete work. Give 1-4 bot_ids from list_bots; they see only what you send, so include constraints and done_when, and pass files they need in files. In a room it goes to this room; elsewhere to your standing work thread with each teammate. Results return here and resume you, so end your turn after sending; on return, verify the outcome and send fixes with rework true. Never target whoever assigned you this work or anyone above it: end your turn and your reply reaches them. Never thank a finished teammate or repeat a refused call unchanged. Outside a room, handoff stops or continues one.",
     inputSchema: { type: "object", additionalProperties: false, properties: {
       group_id: { type: "string", description: "Another room, from list_room_targets." },
       bot_ids: { type: "array", items: { type: "string", description: "A teammate's id as list_bots prints it, or its unique name." }, minItems: 1, maxItems: 4, uniqueItems: true },
@@ -243,27 +243,13 @@ const TOOL_DEFINITIONS = [
       files: { type: "array", items: { type: "string" }, maxItems: 5, description: "Paths as for attach_file, 100 MB together: copied into each teammate's inbox. Files a teammate attaches with attach_file come back with its result." },
     }, required: ["bot_ids", "message"] },
   },
-  {
-    name: "assignment_status",
-    description: "Read-only. Check how a hand-off is going. Give an id from coordinate_bots or list_threads for status and results. Omit it for pending and recent work here. Results resume the bot automatically. A bot never needs this to wait. Only external runtimes should long-poll with wait_ms.",
-    inputSchema: { type: "object", additionalProperties: false, properties: {
-      id: { type: "string", description: "The assignment id (a coordinate_bots receipt's requestId, or a delegation id from list_threads). Omit to list outstanding and recently settled assignments of this conversation." },
-      wait_ms: { type: "integer", minimum: 0, description: "Only for a standing external runtime: hold the answer up to this many milliseconds (at most 240000) for the assignment to settle. Omit inside a turn." },
-    } },
-  },
-  {
-    name: "list_bots",
-    description:
-      "List every other bot (agent) you can contact, in every department, with its department, model and current status. Call this to discover exact teammate IDs before assigning work or asking advice with coordinate_bots.",
-    inputSchema: { type: "object", properties: {} },
-  },
+  { name: "assignment_status", description: "Read-only. How a hand-off is going: give an id from coordinate_bots or list_threads, or omit it for pending and recent work here. Results resume the bot automatically, so a bot never needs this to wait. Only external runtimes should long-poll with wait_ms.",
+    inputSchema: { type: "object", additionalProperties: false, properties: { id: { type: "string", description: "A coordinate_bots receipt's requestId, or a delegation id from list_threads. Omit for this conversation's open and recently settled work." }, wait_ms: { type: "integer", minimum: 0, description: "Only for a standing external runtime: hold the answer up to this many milliseconds (at most 240000) for the assignment to settle. Omit inside a turn." } } } },
+  { name: "handoff", description: "Stop or continue a hand-off when asked. Only a stopped or finished one continues, with follow_up.",
+    inputSchema: { type: "object", additionalProperties: false, properties: { action: { type: "string", enum: ["stop", "continue"] }, id: { type: "string", description: "requestId from the coordinate_bots receipt." }, follow_up: { type: "string", description: "For continue: what the teammate does next." } }, required: ["action", "id"] } },
+  { name: "list_bots", description: "List every other bot you can contact, in every department, with its id, department, model and current status. Call this before assigning work or asking advice with coordinate_bots.", inputSchema: { type: "object", properties: {} } },
   USAGE_LIMITS_TOOL_DEFINITION,
-  {
-    name: "list_rooms",
-    description:
-      "List the shared rooms (team channels) you belong to, with the other members of each. Call this before post_to_room. One-to-one bot channels are never listed; discover individual teammates with list_bots. A room you are in but cannot post into is named without an id, together with the reason, so you can tell the user why.",
-    inputSchema: { type: "object", additionalProperties: false, properties: {} },
-  },
+  { name: "list_rooms", description: "The shared rooms (team channels) you belong to, with their other members. Call this before post_to_room. One-to-one channels are never listed; find teammates with list_bots. A room you are in but cannot post into comes without an id, with the reason to tell the user.", inputSchema: { type: "object", additionalProperties: false, properties: {} } },
   {
     name: "select_computer",
     description:
@@ -932,8 +918,8 @@ const WATCHER_TOOL_NAMES = new Set(["create_options_card"]);
 
 const LOCAL_VM_TOOL_NAMES = new Set(["vm_exec"]);
 const LOCAL_ONLY_TOOL_NAMES = new Set(["vm_exec", ...MINI_APP_TOOL_NAMES]);
-/** Room threads cannot hold waits, check-backs, withdraw a person's thread, or swarm. */
-const ROOM_REFUSED_TOOL_NAMES = new Set([...WAIT_TOOL_NAMES, ...CHECK_BACK_TOOL_NAMES, "withdraw_waiting_thread", "swarm", "chat_folders"]);
+/** Room threads cannot hold waits, check-backs, withdraw a person's thread, swarm, or handoff control. */
+const ROOM_REFUSED_TOOL_NAMES = new Set([...WAIT_TOOL_NAMES, ...CHECK_BACK_TOOL_NAMES, "withdraw_waiting_thread", "swarm", "chat_folders", "handoff"]);
 const CLOUD_HOME_SURFACE = {
   type: "string", enum: ["auto", "cloud", "browser"],
   description: "auto = suitable configured computer, cloud = the bot's cloud computer, browser = built-in browser. Omit to list. This server runs in the cloud: the user's own computer and a Local VM are not places here.",

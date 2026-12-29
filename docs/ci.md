@@ -47,7 +47,7 @@ of their checks; explicit full requests use `FULL_SCOPE`.
 | GitHub | `.github/` workflows other than `ci.yml`, `CODEOWNERS`, issue/PR templates, `.github/release.yml` | nothing beyond `static` |
 | relay | `relay/` | Relay typecheck, tests, fuzz and dependency audit |
 | shared E2E vectors | `companion/src/e2e/vectors/` | server and Relay contracts |
-| everything | workflows, dependency/toolchain configuration, scripts and unknown paths | full selection |
+| everything | workflows, dependency/toolchain configuration, `scripts/ci-scope.mjs`, `scripts/ci-version-bump.mjs`, other scripts and unknown paths | full selection |
 
 The build includes typecheck, Electron syntax and the production UI build.
 The ordinary PR retains applicable static checks and defers the production
@@ -83,8 +83,12 @@ The required `CI` job binds its selection artifact to the same run, revision
 and producing attempt. For PRs it verifies the live head, base and merge tree,
 as well as current controls, applicable QA holds and every required job. Failed-job reruns retain valid successful
 execution from the same immutable run, with each job's newest attempt taking
-precedence. PR pushes supersede that PR's older checks. The independent
-process scan records timing overruns without failing or cancelling the gate.
+precedence. PR pushes supersede that PR's older checks. Pushes touching only
+narrow areas (`NARROW_ON_MAIN`: docs, locales, web, announcements, relay,
+pwa-relay, or other workflows) can also be scoped via `narrowMainScope`, and
+release version-only bumps are detected by `scripts/ci-version-bump.mjs`. The
+independent process scan records timing overruns without failing or cancelling
+the gate.
 
 ## Vitest shards
 

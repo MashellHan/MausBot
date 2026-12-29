@@ -751,7 +751,7 @@ export function createBotLink(deps: BotLinkDeps) {
       const place = placeName(remote.peer), linked = linkedId(remote.peer, remote.bot.id);
       const problem = authorize(remote);
       if (problem) { refused.push(problem); receipts.push(receipt(remote, "failed", problem)); continue; }
-      const threadId = `${linked}:${call.thread === "new" ? `${context.generation}:${receipts.length}` : context.address.threadId}`;
+      const threadId = call.continues ? call.thread : `${linked}:${call.thread === "new" ? `${context.generation}:${receipts.length}` : context.address.threadId}`;
       try {
         const { node, duplicate } = coordinator.enqueue(context.address, context.generation, context.parentId, { botId: linked, threadId }, call.message, {
           mode, reply: call.reply === "none" ? "none" : "resume", thread: call.thread === "new" ? "new" : "standing", rework: call.rework,

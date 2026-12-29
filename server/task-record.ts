@@ -27,6 +27,27 @@ export function reopenForAsk(bot: BotRecord, task: TaskRecord, at: number): void
   task.askedAt = at;
   bot.unread = bot.tasks!.some(taskCountsAsBotUnread);
 }
+export function clearSurfaces(tasks: readonly TaskRecord[]): void {
+  for (const task of tasks) {
+    task.surface = undefined;
+    task.surfaceSource = undefined;
+  }
+}
+
+export function titleFromFirstMessage(task: TaskRecord, title: string): void {
+  task.title = title;
+  Object.assign(task, { titleFromFirstMessage: true, titleMode: "automatic" });
+}
+
+export type ReadCursor = Pick<TaskRecord, "lastReadMessageId">;
+
+export function readUpTo(bot: BotRecord, tasks: readonly TaskRecord[], cursors: ReadonlyMap<string, ReadCursor>): void {
+  for (const task of tasks) {
+    Object.assign(task, cursors.get(task.threadId));
+    task.unread = false;
+  }
+  bot.unread = bot.tasks!.some(taskCountsAsBotUnread);
+}
 /** A new thread starts at its bot's level. A pending grant is not that level: a composer grant belongs to its own
  * thread, and a bot-wide one may still roll back, so a thread made meanwhile follows the bot live instead of keeping
  * the Ask mask the grant shows (or a Full access that was never confirmed). */

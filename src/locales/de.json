@@ -3232,6 +3232,7 @@
   "server.teammates.sentInRoom": "An {bot} gesendet · {room}",
   "server.teammates.stillWaiting": "Wartet noch auf deine Antwort: {question} Diese Arbeit wird in {days} Tagen beendet, wenn niemand antwortet.",
   "server.teammates.stillWaitingCard": "Diese Arbeit wartet noch auf dich. Sie wird in {days} Tagen beendet, wenn sich nichts ändert.",
+  "server.teammates.stopped": "{bot}: gestoppt",
   "server.teammates.teammate": "Teammitglied",
   "server.teammates.teammateWork": "Arbeit für ein Teammitglied",
   "server.teammates.told": "{name} Bescheid gegeben",
