@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { t } from "@/lib/i18n";
 import { Pencil } from "lucide-react";
 
+import { useSelectOnceOnEdit } from "@/hooks/use-select-once-on-edit";
 import { nextRename } from "@/lib/rename";
 import { cn } from "@/lib/cn";
 import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile";
@@ -32,12 +33,15 @@ export function RenameTitle({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
   const handledRequest = useRef(editRequest);
+  const finished = useRef(false);
+  const inputRef = useSelectOnceOnEdit(editing);
 
   useEffect(() => {
     if (!editing) setDraft(value);
   }, [value, editing]);
 
   const setMode = (next: boolean) => {
+    if (next) finished.current = false;
     setEditing(next);
     onEditingChange?.(next);
   };
@@ -51,6 +55,8 @@ export function RenameTitle({
   }, [editRequest]);
 
   const finish = (save: boolean) => {
+    if (finished.current) return;
+    finished.current = true;
     const next = save ? nextRename(value, draft) : null;
     setMode(false);
     if (next) onCommit(next);
@@ -60,11 +66,11 @@ export function RenameTitle({
   if (editing) {
     return (
       <input
+        ref={inputRef}
         autoFocus
         value={draft}
         maxLength={BOT_PROFILE_LIMITS.name}
         aria-label={t("rename.aria")}
-        onFocus={(event) => event.currentTarget.select()}
         onChange={(event) => setDraft(event.target.value)}
         onBlur={() => finish(true)}
         onClick={(event) => event.stopPropagation()}
