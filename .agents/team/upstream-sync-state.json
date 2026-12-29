@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "167a50a0cc3fdb9e64d2d43f209c6073d339a3e1",
-  "lastSyncedUpstreamTag": "v0.1.224-185-g167a50a0cc",
+  "lastSyncedUpstreamSha": "e676209b4ceb12cb3c91fc754ea53e5ef89378b1",
+  "lastSyncedUpstreamTag": "v0.1.224-210-ge676209b4c",
   "lastSyncedAt": "2026-12-29",
   "lastSyncPrs": [
     "#2073",
@@ -432,7 +432,11 @@
     "#3250",
     "#3251",
     "#3253",
-    "#3256"
+    "#3256",
+    "#3307",
+    "#3309",
+    "#3310",
+    "#3312"
   ],
   "explicitDispositions": [
     {
@@ -12279,6 +12283,70 @@
       "decision": "SKIPPED",
       "forkPrs": [],
       "reason": "Batch 28: upstream 0.1.225 release-train merge (Casks/, announcements/, package.json version bump, ratchet file)."
+    },
+    {
+      "upstreamPrs": [
+        "#11058"
+      ],
+      "upstreamSha": "727349850a",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3307"
+      ],
+      "reason": "Batch 29 (P03): Team Cloud incremental per-person changed conversation rows (server/host/sent-rows.ts + streamJson wiring) in #3307 (2 absent upstream files omitted)."
+    },
+    {
+      "upstreamPrs": [
+        "#11061"
+      ],
+      "upstreamSha": "3c6b1c3869",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Batch 29: empty release history link merge commit (0 files changed)."
+    },
+    {
+      "upstreamPrs": [
+        "#9981"
+      ],
+      "upstreamSha": "d33fd88be1",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3312"
+      ],
+      "reason": "Batch 29 (P04): replace cloud computer that keeps not waking and continue on the new one in #3312."
+    },
+    {
+      "upstreamPrs": [
+        "#11065"
+      ],
+      "upstreamSha": "1b831b6271",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3309"
+      ],
+      "reason": "Batch 29 (P01): install a skill collection with one listing and one download in #3309."
+    },
+    {
+      "upstreamPrs": [
+        "#11063"
+      ],
+      "upstreamSha": "7582643a6a",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3310"
+      ],
+      "reason": "Batch 29 (P02): Codex atomic configuration file write and non-leaking refused-value error in #3310 (also ported the 14-file #11054 code slice from 167a50a0cc as prerequisite without mutating prior Batch 28 ledger rows)."
+    },
+    {
+      "upstreamPrs": [
+        "#11066"
+      ],
+      "upstreamSha": "e676209b4c",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3309"
+      ],
+      "reason": "Batch 29 (P01): install skills from a large repository with one listing in #3309."
     }
   ],
   "historicalGapBackfill": {
