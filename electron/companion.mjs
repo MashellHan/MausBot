@@ -284,12 +284,16 @@ async function start({ resourcesPath, harnessPort, mutationToken, hostedUrl = nu
     lastError = "the companion process could not be started";
     return companionState();
   }
+  let sentE2e = null;
   child.once("spawn", () => {
     // Never expose this capability in argv, environment, logs or the renderer.
     try {
       child.postMessage({ type: "openmausbot:companion-mutation-token", token: mutationToken, controlToken });
       const e2e = e2eHooks.initialMessage();
-      if (e2e) child.postMessage(e2e);
+      if (e2e) {
+        sentE2e = JSON.stringify(e2e);
+        child.postMessage(e2e);
+      }
     } catch {
       log?.("companion authorization could not be initialized");
       child.kill();
@@ -353,7 +357,10 @@ async function start({ resourcesPath, harnessPort, mutationToken, hostedUrl = nu
       sidecarLog = log;
       // The person may have switched a way in off while this process came up: it still has what was on at the fork.
       const latest = e2eHooks.initialMessage();
-      if (latest) postCompanionMessage(latest);
+      if (latest && JSON.stringify(latest) !== sentE2e) {
+        sentE2e = JSON.stringify(latest);
+        postCompanionMessage(latest);
+      }
       const wanted = directRoutesOn(companionSettings());
       if (wanted.wifi !== direct.wifi || wanted.tailscale !== direct.tailscale) await tellRoutes(child);
       if (exited) continue;

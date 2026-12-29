@@ -437,12 +437,17 @@ test("full lifecycle: start, auth/e2e messages, hosted URL, direct routes, pairi
   assert.equal(companion.postCompanionMessage({ type: "ping" }), false);
   assert.equal(testState.originCleanups.length, 1);
 
-  // Restart and simulate unexpected crash: lifecycleListener sees expected: false
+  // Restart and simulate unexpected crash: lifecycleListener sees expected: false with uptimeMs
   await companion.startCompanion({ resourcesPath: "/res", harnessPort: 8799, mutationToken: "mut-2" });
   assert.equal(companion.companionRunning(), true);
   child.emit("exit", 137);
   assert.equal(companion.companionRunning(), false);
-  assert.deepEqual(lifecycleEvents, [{ type: "exit", expected: false, pid: 6001 }]);
+  assert.equal(lifecycleEvents.length, 1);
+  assert.equal(lifecycleEvents[0].type, "exit");
+  assert.equal(lifecycleEvents[0].expected, false);
+  assert.equal(lifecycleEvents[0].pid, 6001);
+  assert.equal(typeof lifecycleEvents[0].uptimeMs, "number");
+  assert.ok(lifecycleEvents[0].uptimeMs >= 0);
 });
 
 test("companionState and companionPairing handle unresponsive sidecar, and at-rest revoke removes device or rejects occupied port", async (t) => {
