@@ -106,3 +106,13 @@ it("cancels delayed help when an initial connection recovers", async () => {
   await act(async () => { await vi.advanceTimersByTimeAsync(CONNECTION_HELP_AFTER_MS); });
   expect(container.textContent).toBe("");
 });
+
+it("offsets its fixed overlay past the desktop places rail", () => {
+  draw(true);
+  act(() => { window.dispatchEvent(new Event("offline")); });
+  const overlay = container.querySelector("[data-live-connection-overlay]");
+  expect(overlay).not.toBeNull();
+  expect(overlay!.className).toContain("fixed");
+  expect(overlay!.className).toContain("left-[var(--rail-beside,0px)]");
+  expect(overlay!.className).toContain("right-0");
+});
