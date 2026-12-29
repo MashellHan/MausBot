@@ -74,7 +74,7 @@ import { customApprovalParams, namedApprovalParams, permissionProfileUnsupported
 import { isEffortLevel } from "../../shared/model-selection.ts";
 import { canUseMcpServer } from "../../shared/tool-scope.ts";
 import { assertToolScopeSupported } from "../../shared/tool-scope-support.ts";
-import { appMountFor, connectsItself, gateServer, mcpStdioServer } from "../mcp-gate-config.ts"; import { OWN_APPS_SERVER } from "../../shared/own-apps.ts";
+import { appMountFor, connectsItself, gateServer, mcpStdioServer } from "../mcp-gate-config.ts"; import { withoutStartProgram } from "../mcp-inline-start.ts"; import { OWN_APPS_SERVER } from "../../shared/own-apps.ts";
 import { CALL_TOOL, DESCRIBE_TOOL, SEARCH_TOOL, directoryCallTarget } from "../mcp-directory.ts"; import { codexToolSearch } from "./codex-tool-search.ts"; import { noteToolUse } from "../tool-usage.ts"; import { codexCommandOutput, codexPatchProgress } from "./tool-progress.ts";
 
 export { decodeCodexSelection, readCodexModelCatalog, STATIC_CODEX_MODELS } from "./codex-catalog.ts";
@@ -124,7 +124,7 @@ function codexNativeLogMessage(message: unknown): unknown {
   const params = record.params;
   if (!params || typeof params !== "object" || Array.isArray(params)) return message;
   if (record.method === "thread/start" || record.method === "thread/resume") {
-    return { ...record, params: { ...params, developerInstructions: "[developer instructions omitted]" } };
+    return { ...record, params: { ...withoutStartProgram(params), developerInstructions: "[developer instructions omitted]" } };
   }
   if (record.method === "thread/inject_items") {
     return { ...record, params: { ...params, items: "[developer instruction update omitted]" } };

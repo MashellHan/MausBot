@@ -6,7 +6,9 @@ import { createConnection, type AddressInfo } from "node:net";
 import { createServer } from "node:http";
 import { join } from "node:path";
 
-import { DATA_DIR } from "../config.ts";
+import { DATA_DIR, NATIVE_DIR } from "../config.ts";
+import { directStart } from "../mcp-inline-start.ts";
+import { flushNativeLog } from "./native.ts";
 import { ChatGptPlanAuthController } from "./chatgpt-plan-auth.ts";
 import { publishedMessages, replyProblems } from "../harness/text-items.testkit.ts";
 import { caseTokens, LIVE_REPLY_CASES, liveReplyScripts } from "../testing/live-reply-cases.ts";
@@ -393,6 +395,30 @@ describe("CodexDriver turns (fake app-server, part 3)", () => {
     expect(seen.env.ELECTRON_RUN_AS_NODE).toBe("1");
     const thread = seen.calls.find((call: { method: string }) => call.method === "thread/start");
     expect(thread.params.config["shell_environment_policy.exclude"]).toContain("ELECTRON_RUN_AS_NODE");
+  });
+
+  it("hands Codex a server with a long inline program as one started from a file, and keeps the program out of its log", async () => {
+    await fx.create();
+    const dump = join(fx.scratch, "custom-inline.json");
+    process.env.FAKE_CODEX_DUMP = dump;
+    const server = { command: "python3", args: ["-c", "INLINE-PROGRAM", "x".repeat(20_000)], env: { SHOP_REGION: "eu" } };
+    mkdirSync(NATIVE_DIR, { recursive: true });
+    await fx.instance.adapter.sendTurn({ threadId: "t-custom-inline", text: "go", integrations: { custom: { shop: server } } });
+    await fx.recorder.until((event) => event.type === "turn.completed");
+
+    const seen = JSON.parse(readFileSync(dump, "utf8"));
+    const config = seen.calls.find((call: { method: string }) => call.method === "thread/start").params.config;
+    const started = directStart(server);
+    expect(config["mcp_servers.shop.command"]).toBe(started.command);
+    expect(config["mcp_servers.shop.args"]).toEqual(started.args);
+    const own = Object.fromEntries(config["mcp_servers.shop.env_vars"].map((name: string) => [name, seen.env[name]]));
+    expect(own).toEqual({ SHOP_REGION: "eu", ELECTRON_RUN_AS_NODE: "1" });
+    expect({ ...config["mcp_servers.shop.env"], ...own }).toEqual(started.env);
+    expect(JSON.stringify([seen.argv, seen.env])).not.toContain("INLINE-PROGRAM");
+    await flushNativeLog("t-custom-inline");
+    const log = readFileSync(join(NATIVE_DIR, "t-custom-inline.ndjson"), "utf8");
+    expect(log).toContain("mcp_servers.shop.command");
+    expect(log).not.toContain("INLINE-PROGRAM");
   });
 
   it("runs a turn for a restarted custom server, leaving the host's restart count out of its environment", async () => {
