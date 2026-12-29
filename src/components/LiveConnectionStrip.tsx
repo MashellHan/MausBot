@@ -93,7 +93,7 @@ export function LiveConnectionStrip({ connected, hydrated, cachedHydrated = fals
   return (
     <div
       data-live-connection-overlay
-      className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top,0px)+3.25rem)] z-20 flex justify-center px-3"
+      className="pointer-events-none fixed left-[var(--rail-beside,0px)] right-0 top-[calc(env(safe-area-inset-top,0px)+3.25rem)] z-20 flex justify-center px-3"
     >
       <div
         role="status"
