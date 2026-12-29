@@ -9,6 +9,7 @@ import { WebSocket } from "ws";
 import { loadEnvironmentId } from "./environment.ts";
 import { sessionCookieName } from "./request-auth.ts";
 import { SessionRegistry } from "./sessions.ts";
+import { openAppPage } from "./testing/app-page.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 
@@ -75,13 +76,13 @@ async function waitFor<T>(read: () => Promise<T | null | undefined> | T | null |
 }
 
 /** `lastEventId` resumes from a cursor the way a browser's EventSource does. */
-function openStream(as: string, lastEventId?: string) {
+function openStream(as: string, lastEventId?: string, query = "") {
   const controller = new AbortController();
   const frames: any[] = [];
   const state: { hello: any; ended: boolean; cursor?: string } = { hello: null, ended: false };
   void (async () => {
     try {
-      const res = await fetch(`${BASE}/api/events`, {
+      const res = await fetch(`${BASE}/api/events${query}`, {
         headers: { ...headers(as, false), ...(lastEventId ? { "last-event-id": lastEventId } : {}) },
         signal: controller.signal,
       });
@@ -437,6 +438,38 @@ posixOnly("per-bot visibility on a shared workspace", () => {
     expect(invalid.body.error).toMatch(/not an email address/);
     expect((await api("GET", "/api/bots?messages=0", undefined, BOSS)).body.bots.find((b: any) => b.id === ids.pub).visibility).toBeUndefined();
   });
+
+  it("sends a member only the conversations that changed, and partial frames converge to the server's bot state", async () => {
+    const { id } = await makeBot("Reception Finch"), at = `/api/bots/${id}`, list = async () => (await api("GET", "/api/bots?messages=0", undefined, BOB)).body;
+    const held = async () => (await list()).bots.find((bot: any) => bot.id === id);
+    const made = await api("POST", `${at}/tasks`, { title: "Before" }, BOSS);
+    expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
+    const { threadId } = made.body.task, bob = openStream(BOB, undefined, "?frames=thread&changes=any"), page = await openAppPage();
+    const ofBot = () => bob.frames.filter((frame) => frame.kind === "bot" && frame.bot.id === id);
+    const say = async (description: string) => {
+      expect((await api("PATCH", at, { description }, BOSS)).status).toBe(200);
+      expect(await waitFor(() => ofBot().some((frame) => frame.bot.description === description))).toBe(true);
+    };
+    try {
+      expect(await bob.ready()).toBeTruthy();
+      page.list(await list());
+      await say("First");
+      await say("Between");
+      const from = ofBot().length;
+      expect((await api("PATCH", `${at}/tasks/${threadId}`, { title: "After" }, BOSS)).status).toBe(200);
+      await say("Last");
+      const late = ofBot().slice(from);
+      expect(late.map((frame) => frame.tasksPartial)).toEqual(late.map(() => true));
+      expect([...new Set(late.flatMap((frame) => frame.bot.tasks.map((task: any) => task.threadId)))]).toEqual([threadId]);
+      const { tasks } = await held();
+      expect(tasks.length).toBeGreaterThan(1);
+      for (const frame of ofBot()) page.frame(frame);
+      expect(page.bot(id)).toMatchObject({ description: "Last", tasks });
+    } finally {
+      bob.close();
+      await api("DELETE", at, undefined, BOSS);
+    }
+  }, 60_000);
 
   it.each([{ transport: "SSE", open: openStream }, { transport: "WebSocket", open: openSocket }])("streams a member only what they may see over $transport, and hands a fresh snapshot to the member streams an audience change concerns", async ({ transport, open }) => {
     const secret = `Quarterly bonus plan ${transport}`;
