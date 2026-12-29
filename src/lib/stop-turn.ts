@@ -7,7 +7,7 @@ import { useSyncExternalStore } from "react";
 import type { RuntimeEvent } from "../../shared/runtime-events";
 import { isCancelledTranscriptRow } from "../../shared/client-cancel";
 import type { Message } from "@/state/store";
-import { stopLiveReply } from "@/state/live-reply";
+import { resumeLiveReply, stopLiveReply } from "@/state/live-reply";
 
 export const STOP_REPEAT_MS = 1_000;
 
@@ -68,8 +68,8 @@ export function sendStop(api: Api, action: StopAction, showError: (error: unknow
   const last = lastStops.get(key);
   if (last !== undefined && now - last < STOP_REPEAT_MS) return;
   lastStops.set(key, now);
-  if (action.threadId) stopLiveReply(action.threadId);
   const turnId = action.threadId ? liveTurns.get(action.threadId) : undefined;
+  const skipToken = action.threadId ? stopLiveReply(action.threadId, turnId) : undefined;
   api(`/api/bots/${action.botId}/interrupt`, {
     method: "POST",
     body: action.threadId ? JSON.stringify({ threadId: action.threadId, ...(turnId ? { turnId } : {}), ...(action.sendQueued ? { sendQueued: true } : {}) }) : undefined,
@@ -80,13 +80,17 @@ export function sendStop(api: Api, action: StopAction, showError: (error: unknow
       stopsHere.set(action.threadId, now);
       notify();
     }
-    if (over && action.threadId && liveTurns.get(action.threadId) === turnId) {
-      liveTurns.delete(action.threadId);
-      notify();
+    if (over && action.threadId) {
+      if (skipToken !== undefined) resumeLiveReply(action.threadId, skipToken);
+      if (liveTurns.get(action.threadId) === turnId) {
+        liveTurns.delete(action.threadId);
+        notify();
+      }
     }
   }).catch((error) => {
     // Refused: the next press is a new Stop, not a repeat.
     if (lastStops.get(key) === now) lastStops.delete(key);
+    if (action.threadId && skipToken !== undefined) resumeLiveReply(action.threadId, skipToken);
     showError(error);
     action.onError?.();
   });
