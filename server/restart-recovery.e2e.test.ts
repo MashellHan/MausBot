@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, existsSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
@@ -18,14 +19,25 @@ const jsonl = (path: string): any[] => existsSync(path)
 function readBackgroundTasks(dataDir: string): Array<Record<string, unknown>> {
   const path = join(dataDir, "messages.db");
   if (!existsSync(path)) return [];
-  const db = new DatabaseSync(path, { readOnly: true });
+  let db: DatabaseSync | undefined;
   try {
+    db = new DatabaseSync(path, { readOnly: true });
+    db.exec("PRAGMA busy_timeout = 1000");
     return db.prepare("SELECT * FROM background_tasks ORDER BY started_at ASC").all() as Array<Record<string, unknown>>;
   } catch {
     return [];
   } finally {
-    db.close();
+    db?.close();
   }
+}
+
+async function waitForPortRelease(port: number, timeoutMs: number): Promise<void> {
+  const probe = () => new Promise<boolean>((resolve) => {
+    const server = createServer();
+    server.once("error", () => resolve(false));
+    server.listen(port, "127.0.0.1", () => server.close(() => resolve(true)));
+  });
+  await expect.poll(probe, { timeout: timeoutMs }).toBe(true);
 }
 
 async function scenario(test: (f: any) => Promise<void>) {
@@ -73,14 +85,18 @@ async function scenario(test: (f: any) => Promise<void>) {
     const settle = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
     const restart = async (signal: NodeJS.Signals = "SIGTERM") => {
       await waitForExit(server, { signal, graceMs: hostTimeout(5_000) });
-      const env = verificationServerEnvironment(parentEnv, dataDir, Number(new URL(url).port));
+      const port = Number(new URL(url).port);
+      await waitForPortRelease(port, hostTimeout(10_000));
+      await waitForPortRelease(port + 1, hostTimeout(10_000));
+      const env = verificationServerEnvironment(parentEnv, dataDir, port);
       const log = openSync(session.info.logPath, "a", 0o600);
       server = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: ["ignore", log, log] });
       restarted = true;
       closeSync(log);
       await expect.poll(async () => {
         if (server.exitCode !== null || server.signalCode !== null) {
-          throw new Error(`restarted server exited early (code=${server.exitCode}, signal=${server.signalCode}); see ${session.info.logPath}`);
+          const tail = existsSync(session.info.logPath) ? readFileSync(session.info.logPath, "utf8").slice(-2048) : "";
+          throw new Error(`restarted server exited early (code=${server.exitCode}, signal=${server.signalCode}); log tail:\n${tail}`);
         }
         try { return (await fetch(`${url}/api/health`, { signal: AbortSignal.timeout(hostTimeout(2_000)) })).ok; } catch { return false; }
       }, { timeout: hostTimeout(30_000) }).toBe(true);
@@ -175,6 +191,7 @@ it("supports PATCH config, thread opt-out, dismiss route, and posts blocked noti
 
   await f.say(f.bot.id, parentThread, "T23-E2E-NOAUTO-PARENT: test blocked recovery.");
   await expect.poll(() => existsSync(f.ready("child2")), { timeout: hostTimeout(30_000) }).toBe(true);
+  await expect.poll(() => readBackgroundTasks(f.dataDir).filter((r) => r.status === "running").length, { timeout: hostTimeout(15_000) }).toBe(1);
 
   await f.restart("SIGTERM");
   await expect.poll(async () => {

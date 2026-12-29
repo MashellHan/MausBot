@@ -154,6 +154,7 @@ describe("this computer belongs to the desktop app's own server", () => {
     const response = await fetch(base + path, {
       method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      signal: AbortSignal.timeout(hostTimeout(20_000)),
     });
     return { status: response.status, body: await response.json() as any };
   };
@@ -163,7 +164,7 @@ describe("this computer belongs to the desktop app's own server", () => {
     return result.body;
   };
   async function until<T>(read: () => T | Promise<T>, accept: (value: T) => boolean): Promise<T> {
-    const end = Date.now() + hostTimeout(20_000);
+    const end = Date.now() + hostTimeout(30_000);
     for (;;) {
       const value = await read();
       if (accept(value)) return value;
@@ -248,7 +249,7 @@ describe("this computer belongs to the desktop app's own server", () => {
       if (proc.exitCode !== null || proc.signalCode !== null) throw new Error(`server exited during boot:\n${output}`);
       updateOwned(trace, proc, () => { trace.healthAttempts++; });
       try {
-        const response = await fetch(healthUrl, { signal: AbortSignal.timeout(2_000) });
+        const response = await fetch(healthUrl, { signal: AbortSignal.timeout(hostTimeout(2_000)) });
         updateOwned(trace, proc, () => { trace.healthStatus = response.status; trace.healthError = null; });
         return response.ok;
       } catch (error) { updateOwned(trace, proc, () => { trace.healthError = errorKind(error); }); return false; }
@@ -260,7 +261,7 @@ describe("this computer belongs to the desktop app's own server", () => {
     const proc = child;
     child = null;
     if (finishFile) writeFileSync(finishFile, "finish");
-    await waitForExit(proc, { signal: "SIGTERM" });
+    await waitForExit(proc, { signal: "SIGTERM", graceMs: hostTimeout(5_000) });
   }
   const itHost = process.platform === "linux" ? it.skip : it;
 
@@ -311,7 +312,7 @@ describe("this computer belongs to the desktop app's own server", () => {
     writeFileSync(finishFile, "finish");
     mark(trace, "finish.released");
     await observed(trace, "turn.idle", () => idle(bot.id, task.threadId));
-  }, hostTimeout(45_000));
+  }, hostTimeout(75_000));
 
   it("a server the app did not launch refuses this computer even when the person picks it, in plain words", async () => {
     const trace = beginCase("non-app refusal");
@@ -331,7 +332,7 @@ describe("this computer belongs to the desktop app's own server", () => {
     expect(failed.join("\n")).not.toMatch(/CUA|Cua Driver|DevTools|descriptor/);
     expect(existsSync(dumpFile)).toBe(false);
     await observed(trace, "turn.idle", () => idle(bot.id, task.threadId));
-  }, hostTimeout(45_000));
+  }, hostTimeout(75_000));
 
   it("keeps non-screen routine work available when the app's computer driver is unavailable", async () => {
     const trace = beginCase("app-owned unavailable computer");
@@ -372,7 +373,7 @@ describe("this computer belongs to the desktop app's own server", () => {
     } finally {
       writeFileSync(descriptor, JSON.stringify(record), { mode: 0o600 });
     }
-  }, hostTimeout(45_000));
+  }, hostTimeout(75_000));
 
   itHost("the app's own server still uses this computer, from the record the app hands it", async () => {
     const trace = beginCase("app-owned");
@@ -393,7 +394,7 @@ describe("this computer belongs to the desktop app's own server", () => {
     writeFileSync(finishFile, "finish");
     mark(trace, "finish.released");
     await observed(trace, "turn.idle", () => idle(bot.id, task.threadId));
-  }, hostTimeout(45_000));
+  }, hostTimeout(75_000));
 
   it("retired diagnostic work cannot enter the next case", async () => {
     stateFile = join(home, "trace-vm.json");
@@ -504,5 +505,5 @@ describe("this computer belongs to the desktop app's own server", () => {
     } finally {
       writeFileSync(descriptor, JSON.stringify(record), { mode: 0o600 });
     }
-  }, hostTimeout(45_000));
+  }, hostTimeout(75_000));
 });

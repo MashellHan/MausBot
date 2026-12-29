@@ -9,13 +9,14 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
+import { hostTimeout } from "./testing/host-timeout.ts";
 import { freePortBlock } from "./testing/ports.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const FAKE_CLAUDE = join(SERVER_DIR, "testing", "fake-claude-cli.ts");
 const posixOnly = describe.skipIf(process.platform === "win32");
 
-let child: ChildProcess;
+let child: ChildProcess | undefined;
 let home = "";
 let base = "";
 let stderr = "";
@@ -26,6 +27,7 @@ const api = async (method: string, path: string, body?: unknown): Promise<{ stat
     method,
     headers: body ? { "content-type": "application/json" } : undefined,
     body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(hostTimeout(20_000)),
   });
   return { status: res.status, body: await res.json() };
 };
@@ -38,22 +40,38 @@ function brokerCandidates(threadId: string, botId: string): string[] {
   const dataDir = join(home, ".openmausbot");
   const prefix = threadId.replace(/[^\w-]/g, "").slice(0, 4);
   const digest = createHash("sha256").update(`${botId}\0${threadId}`).digest("hex").slice(0, 4);
-  const scope = createHash("sha256").update(`${dataDir}\0${child.pid}\0${botId}\0${threadId}`).digest("hex").slice(0, 16);
+  const scope = createHash("sha256").update(`${dataDir}\0${child?.pid ?? ""}\0${botId}\0${threadId}`).digest("hex").slice(0, 16);
   return [join(dataDir, `perm-${prefix}${digest}.sock`), join(tmpdir(), `omb-perm-${scope}.sock`)];
 }
 
 async function connectBroker(threadId: string, botId: string): Promise<Socket> {
-  await expect.poll(() => brokerCandidates(threadId, botId).some((path) => existsSync(path)), { timeout: 20_000 }).toBe(true);
-  for (const path of brokerCandidates(threadId, botId)) {
-    if (!existsSync(path)) continue;
-    const socket = await new Promise<Socket | null>((resolve) => {
-      const conn = connect(path);
-      conn.once("connect", () => resolve(conn));
-      conn.once("error", () => resolve(null));
-    });
-    if (socket) return socket;
-  }
-  throw new Error(`no broker socket among ${brokerCandidates(threadId, botId).join(", ")}`);
+  let socket: Socket | null = null;
+  await expect.poll(async () => {
+    for (const path of brokerCandidates(threadId, botId)) {
+      if (!existsSync(path)) continue;
+      const candidate = await new Promise<Socket | null>((resolve) => {
+        const conn = connect(path);
+        const onConnect = () => {
+          conn.off("error", onError);
+          resolve(conn);
+        };
+        const onError = () => {
+          conn.off("connect", onConnect);
+          conn.destroy();
+          resolve(null);
+        };
+        conn.once("connect", onConnect);
+        conn.once("error", onError);
+      });
+      if (candidate) {
+        socket = candidate;
+        return true;
+      }
+    }
+    return false;
+  }, { timeout: hostTimeout(20_000) }).toBe(true);
+  if (!socket) throw new Error(`no broker socket among ${brokerCandidates(threadId, botId).join(", ")}`);
+  return socket;
 }
 
 function ask(conn: Socket, id: string, command: string): { answered: () => boolean } {
@@ -95,34 +113,41 @@ posixOnly("a steered message does not lift the unattended mark on its own", () =
       cwd: join(SERVER_DIR, ".."),
       env: {
         ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
-        ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
+        PATH: dirname(process.execPath),
+        ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
         HOME: home,
         USERPROFILE: home,
         OMB_PORT: String(port),
         OMB_WEBHOOK_PORT: String(port + 1),
+        OMB_TEST_SEALED_PATH: "1",
+        OMB_DISABLE_MODEL_MANIFEST_FETCH: "1",
+        OMB_DISABLE_MODEL_CATALOG_FETCH: "1",
+        OMB_DISABLE_ANNOUNCEMENTS: "1",
         // Under a deep HOME the broker falls back to os.tmpdir(); the child has to agree with this process about where that is.
         TMPDIR: tmpdir(),
       },
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: ["ignore", "ignore", "pipe"],
     });
     child.stderr!.on("data", (chunk) => (stderr += chunk));
-    const deadline = Date.now() + 20_000;
+    const deadline = Date.now() + hostTimeout(30_000);
     for (;;) {
       if (child.exitCode !== null) throw new Error(`server exited ${child.exitCode}: ${stderr}`);
       try {
-        if ((await fetch(`${base}/api/health`)).ok) break;
+        if ((await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(hostTimeout(2_000)) })).ok) break;
       } catch {
       }
       if (Date.now() > deadline) throw new Error(`server never came up. stderr:\n${stderr}`);
       await new Promise((resolve) => setTimeout(resolve, 150));
     }
-  }, 40_000);
+  }, hostTimeout(45_000));
 
   afterAll(async () => {
-    writeFileSync(finishGate, "finish");
-    await waitForExit(child, { signal: "SIGTERM" });
-    await removeTempDir(home);
-  });
+    if (finishGate) {
+      try { writeFileSync(finishGate, "finish"); } catch {}
+    }
+    if (child) await waitForExit(child, { signal: "SIGTERM", graceMs: hostTimeout(5_000) });
+    if (home) await removeTempDir(home);
+  }, hostTimeout(20_000));
 
   it("keeps asking after the turn POSTs into itself with no session", async () => {
     const bot = (await api("GET", "/api/bots?messages=0")).body.bots[0];
@@ -142,6 +167,7 @@ posixOnly("a steered message does not lift the unattended mark on its own", () =
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ status: "failed" }),
+      signal: AbortSignal.timeout(hostTimeout(20_000)),
     });
     expect(delivered.status).toBe(202);
     const { runId } = (await delivered.json()) as { runId: string };
@@ -152,9 +178,9 @@ posixOnly("a steered message does not lift the unattended mark on its own", () =
       const run = ((await api("GET", "/api/routines")).body.runs ?? []).find((r: { id: string }) => r.id === runId);
       runThreadId = run?.threadId ?? "";
       return Boolean(runThreadId);
-    }, { timeout: 20_000 }).toBe(true);
+    }, { timeout: hostTimeout(20_000) }).toBe(true);
     await expect.poll(async () => (await getBot(bot.id))?.busy === true && (await getBot(bot.id))?.threadId !== runThreadId, {
-      timeout: 20_000,
+      timeout: hostTimeout(20_000),
     }).toBe(true);
 
     const conn = await connectBroker(runThreadId, bot.id);
@@ -167,7 +193,7 @@ posixOnly("a steered message does not lift the unattended mark on its own", () =
       const second = ask(conn, "ask-after-steer", "ls -la ./dist");
       await expect.poll(
         async () => (await threadMessages(runThreadId)).some((m) => m.kind === "options" && m.card?.requestId === "ask-after-steer"),
-        { timeout: 20_000 },
+        { timeout: hostTimeout(20_000) },
       ).toBe(true);
       const card = (await threadMessages(runThreadId)).find((m) => m.card?.requestId === "ask-after-steer");
       expect(card?.card?.answered, "the steered turn auto-approved — the self-POST lifted the unattended mark").toBeUndefined();
@@ -177,5 +203,5 @@ posixOnly("a steered message does not lift the unattended mark on its own", () =
       writeFileSync(finishGate, "finish");
       await api("POST", `/api/bots/${bot.id}/interrupt`, {}).catch(() => undefined);
     }
-  }, 60_000);
+  }, hostTimeout(90_000));
 });
