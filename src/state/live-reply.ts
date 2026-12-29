@@ -30,10 +30,22 @@ import {
 
 export { isLiveReply, liveReplyRows, liveReplyText, roomLiveSpeaker, withLiveRows, type LiveReplyItem, type LiveSpeaker };
 
+interface SkipState {
+  token: number;
+  /** When set, only deltas from this turn (or turnless deltas) are held back; a newer turn streams immediately. */
+  turnId?: string;
+  /** Open item keys that missed at least one delta while skipped: resuming must not glue later deltas onto them. */
+  droppedKeys: Set<string>;
+}
+
 interface ThreadReplies {
   items: readonly LiveReplyItem[];
   /** Deltas were missed (a stream gap or a Stop): later ones of the same item would draw a reply without its start. */
   skipping: boolean;
+  /** Active Stop suppression metadata; cleared on turn/item boundary or when the Stop is refused/stale. */
+  skip?: SkipState;
+  /** Open items that missed deltas during an aborted Stop; their remaining deltas wait for `item.completed`. */
+  abortedItemKeys?: ReadonlySet<string>;
 }
 
 interface TurnAnchorMeta {
@@ -52,6 +64,7 @@ const MAX_ENDED_TURNS = 64;
 const MAX_ITEMS = 32;
 const EMPTY: readonly LiveReplyItem[] = [];
 const threads = new Map<string, ThreadReplies>();
+let nextSkipToken = 1;
 const listeners = new Map<string, Set<() => void>>();
 const seenEvents = new Set<string>();
 const streamed = new Set<string>();
@@ -87,10 +100,17 @@ function markBoundarySinceGap(threadId: string): void {
 
 function put(threadId: string, next: ThreadReplies): void {
   const current = threads.get(threadId);
-  if (current && current.items === next.items && current.skipping === next.skipping) return;
+  if (
+    current &&
+    current.items === next.items &&
+    current.skipping === next.skipping &&
+    current.skip === next.skip &&
+    current.abortedItemKeys === next.abortedItemKeys
+  ) return;
   if (next.items.length > MAX_ITEMS) next = { ...next, items: next.items.slice(-MAX_ITEMS) };
   threads.delete(threadId);
-  if (next.items.length || next.skipping) threads.set(threadId, next);
+  const keepAborted = Boolean(next.abortedItemKeys?.size);
+  if (next.items.length || next.skipping || keepAborted) threads.set(threadId, next);
   while (threads.size > MAX_THREADS) evictThread(threads.keys().next().value!);
   if ((current?.items ?? EMPTY) === next.items) return;
   pace(threadId, current?.items ?? EMPTY, next.items);
@@ -243,11 +263,22 @@ export function noteLiveReplyEvent(rawEvent: RuntimeEvent): void {
   const current = threads.get(threadId) ?? { items: EMPTY, skipping: false };
   const { items } = current;
   if (event.type === "content.delta") {
-    if (event.streamKind !== "assistant_text" || !event.delta || !firstSeen(event.eventId) || current.skipping) return;
+    if (event.streamKind !== "assistant_text" || !event.delta || !firstSeen(event.eventId)) return;
     if (gapped && !boundarySinceGap.has(threadId)) return;
-    const meta = recordTurnMeta(threadId, event);
     const at = event.itemId ? items.findIndex((item) => item.itemId === event.itemId) : legacyOpen(items, event.turnId);
     const growing = items[at];
+    const itemKey = event.itemId ?? growing?.key ?? "";
+    if (current.skipping) {
+      const skip = current.skip;
+      const matchesStoppedTurn = !skip?.turnId || !event.turnId || event.turnId === skip.turnId;
+      if (matchesStoppedTurn) {
+        if (skip) skip.droppedKeys.add(itemKey);
+        return;
+      }
+      // A different turn is already streaming (e.g. Stop named an older turn that ended before the client saw it).
+    }
+    if (current.abortedItemKeys?.has(itemKey)) return;
+    const meta = recordTurnMeta(threadId, event);
     if (growing) {
       if (!growing.done) {
         put(threadId, {
@@ -293,7 +324,20 @@ export function noteLiveReplyEvent(rawEvent: RuntimeEvent): void {
           ...(meta?.concurrentWorker && !item.concurrentWorker ? { concurrentWorker: meta.concurrentWorker } : {}),
         } : item)
       : items;
-    put(threadId, { items: next, skipping: false });
+    const completedKey = event.itemId ?? (at >= 0 ? items[at]!.key : "");
+    let abortedItemKeys = current.abortedItemKeys;
+    if (abortedItemKeys?.has(completedKey)) {
+      const remaining = new Set(abortedItemKeys);
+      remaining.delete(completedKey);
+      abortedItemKeys = remaining.size ? remaining : undefined;
+    }
+    const keepSkip = current.skipping && Boolean(current.skip?.turnId && event.turnId && current.skip.turnId !== event.turnId);
+    put(threadId, {
+      items: next,
+      skipping: keepSkip,
+      ...(keepSkip && current.skip ? { skip: current.skip } : {}),
+      ...(abortedItemKeys ? { abortedItemKeys } : {}),
+    });
   } else if (event.type === "item.started" && event.itemType === "tool") {
     if (gapped) markBoundarySinceGap(threadId);
   } else if (event.type === "turn.started") {
@@ -313,9 +357,11 @@ export function noteLiveReplyEvent(rawEvent: RuntimeEvent): void {
   } else if (isTurnEnd(event)) {
     if (gapped) markBoundarySinceGap(threadId);
     markTurnEnded(threadId, event.turnId);
+    const keepSkip = current.skipping && Boolean(current.skip?.turnId && event.turnId && current.skip.turnId !== event.turnId);
     put(threadId, {
       items: kept(items, (item) => isSaved(item) || Boolean(event.turnId && item.turnId && item.turnId !== event.turnId)),
-      skipping: false,
+      skipping: keepSkip,
+      ...(keepSkip && current.skip ? { skip: current.skip } : {}),
     });
   }
 }
@@ -344,13 +390,41 @@ export function noteLiveReplyMessage(threadId: string, message: (Pick<Message, "
 }
 
 /** The person pressed Stop: what streamed so far stays as it is and grows no more. An engine that keeps the words a
- * Stop cut short completes the item and its saved message takes its place; otherwise the turn's end removes it. */
-export function stopLiveReply(threadId: string): void {
-  put(threadId, { items: threads.get(threadId)?.items ?? EMPTY, skipping: true });
+ * Stop cut short completes the item and its saved message takes its place; otherwise the turn's end removes it.
+ * Returns a token that `resumeLiveReply` can use if the server refuses the Stop or says that turn was already over. */
+export function stopLiveReply(threadId: string, turnId?: string): number {
+  const token = nextSkipToken++;
+  const current = threads.get(threadId);
+  put(threadId, {
+    items: current?.items ?? EMPTY,
+    skipping: true,
+    skip: { token, ...(turnId ? { turnId } : {}), droppedKeys: new Set() },
+    ...(current?.abortedItemKeys ? { abortedItemKeys: current.abortedItemKeys } : {}),
+  });
   if (pacing.delete(threadId)) {
     paceVersion += 1;
     notify(threadId);
   }
+  return token;
+}
+
+/** A Stop was refused or targeted a turn that was already over: lift that Stop's suppression so live streaming resumes.
+ * Any open item that dropped deltas during the round-trip stays frozen until its `item.completed` instead of gluing
+ * words across a missing middle. */
+export function resumeLiveReply(threadId: string, token: number): void {
+  const current = threads.get(threadId);
+  if (!current?.skipping || current.skip?.token !== token) return;
+  let abortedItemKeys = current.abortedItemKeys;
+  if (current.skip.droppedKeys.size > 0) {
+    const merged = new Set(abortedItemKeys);
+    for (const key of current.skip.droppedKeys) merged.add(key);
+    abortedItemKeys = merged;
+  }
+  put(threadId, {
+    items: current.items,
+    skipping: false,
+    ...(abortedItemKeys ? { abortedItemKeys } : {}),
+  });
 }
 
 /** The live stream restarted without the frames it missed: no thread's open item can be completed from here. */
