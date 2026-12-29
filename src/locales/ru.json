@@ -8670,5 +8670,8 @@
   "sidebar.unreadFilter.count": "Непрочитанные: {count}",
   "sidebar.unreadFilter.empty": "Всё прочитано",
   "sidebar.unreadFilter.label": "Непрочитанные",
-  "sidebar.unreadFilter.rooms": "Комнаты"
+  "sidebar.unreadFilter.rooms": "Комнаты",
+  "activity.tool.team.handoff": "Передача",
+  "server.teammates.stopped": "{bot}: остановлено",
+  "mcp.unreachableFor": "Выключен для: {bots}, потому что его адрес недоступен. Проверка повторяется с каждым сообщением."
 }

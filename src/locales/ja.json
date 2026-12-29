@@ -12918,5 +12918,8 @@
   "sidebar.unreadFilter.count": "未読 {count} 件",
   "sidebar.unreadFilter.empty": "すべて既読",
   "sidebar.unreadFilter.label": "未読",
-  "sidebar.unreadFilter.rooms": "ルーム"
+  "sidebar.unreadFilter.rooms": "ルーム",
+  "activity.tool.team.handoff": "引き継ぎ",
+  "server.teammates.stopped": "{bot}：停止しました",
+  "mcp.unreachableFor": "アドレスに到達できないため、{bots} ではオフになっています。メッセージごとに再試行されます。"
 }

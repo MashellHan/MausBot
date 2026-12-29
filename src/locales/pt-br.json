@@ -12943,5 +12943,8 @@
   "sidebar.unreadFilter.count": "Não lidos: {count}",
   "sidebar.unreadFilter.empty": "Tudo lido",
   "sidebar.unreadFilter.label": "Não lidos",
-  "sidebar.unreadFilter.rooms": "Salas"
+  "sidebar.unreadFilter.rooms": "Salas",
+  "activity.tool.team.handoff": "Repasse",
+  "server.teammates.stopped": "{bot} — interrompido",
+  "mcp.unreachableFor": "Desligado para {bots} porque não foi possível alcançar o endereço. Uma nova tentativa é feita a cada mensagem."
 }

@@ -9146,5 +9146,8 @@
   "sidebar.unreadFilter.count": "읽지 않음, {count}개",
   "sidebar.unreadFilter.empty": "모두 읽음",
   "sidebar.unreadFilter.label": "읽지 않음",
-  "sidebar.unreadFilter.rooms": "대화방"
+  "sidebar.unreadFilter.rooms": "대화방",
+  "activity.tool.team.handoff": "인계",
+  "server.teammates.stopped": "{bot}: 중지됨",
+  "mcp.unreachableFor": "주소에 연결할 수 없어 {bots}에서는 꺼져 있어요. 메시지를 보낼 때마다 다시 시도해요."
 }

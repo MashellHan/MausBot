@@ -12942,5 +12942,8 @@
   "sidebar.unreadFilter.count": "Non letti, {count}",
   "sidebar.unreadFilter.empty": "Tutto letto",
   "sidebar.unreadFilter.label": "Non letti",
-  "sidebar.unreadFilter.rooms": "Stanze"
+  "sidebar.unreadFilter.rooms": "Stanze",
+  "activity.tool.team.handoff": "Passaggio di consegne",
+  "server.teammates.stopped": "{bot}: interrotto",
+  "mcp.unreachableFor": "Spento per {bots}, perché il suo indirizzo non è raggiungibile. Viene riprovato a ogni messaggio."
 }

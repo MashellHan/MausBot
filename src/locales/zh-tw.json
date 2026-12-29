@@ -12976,5 +12976,8 @@
   "sidebar.unreadFilter.count": "未讀，{count} 則",
   "sidebar.unreadFilter.empty": "全部已讀",
   "sidebar.unreadFilter.label": "未讀",
-  "sidebar.unreadFilter.rooms": "聊天室"
+  "sidebar.unreadFilter.rooms": "聊天室",
+  "activity.tool.team.handoff": "交接",
+  "server.teammates.stopped": "{bot}：已停止",
+  "mcp.unreachableFor": "已為 {bots} 關閉，因為無法連線到它的位址。每次傳送訊息時都會重新嘗試。"
 }

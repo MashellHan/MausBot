@@ -12866,5 +12866,8 @@
   "sidebar.unreadFilter.count": "Okunmamış, {count}",
   "sidebar.unreadFilter.empty": "Tümü okundu",
   "sidebar.unreadFilter.label": "Okunmamış",
-  "sidebar.unreadFilter.rooms": "Odalar"
+  "sidebar.unreadFilter.rooms": "Odalar",
+  "activity.tool.team.handoff": "Devir",
+  "server.teammates.stopped": "{bot}: durduruldu",
+  "mcp.unreachableFor": "{bots} için kapalı, çünkü adresine ulaşılamıyor. Her mesajda yeniden denenir."
 }

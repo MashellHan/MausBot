@@ -7923,5 +7923,8 @@
   "sidebar.unreadFilter.count": "No leídos, {count}",
   "sidebar.unreadFilter.empty": "Todo leído",
   "sidebar.unreadFilter.label": "No leídos",
-  "sidebar.unreadFilter.rooms": "Salas"
+  "sidebar.unreadFilter.rooms": "Salas",
+  "activity.tool.team.handoff": "Traspaso",
+  "server.teammates.stopped": "{bot}: detenido",
+  "mcp.unreachableFor": "Apagado para {bots}, porque no se puede alcanzar su dirección. Se vuelve a intentar con cada mensaje."
 }

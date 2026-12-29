@@ -8616,5 +8616,8 @@
   "sidebar.unreadFilter.count": "Nieprzeczytane: {count}",
   "sidebar.unreadFilter.empty": "Wszystko przeczytane",
   "sidebar.unreadFilter.label": "Nieprzeczytane",
-  "sidebar.unreadFilter.rooms": "Pokoje"
+  "sidebar.unreadFilter.rooms": "Pokoje",
+  "activity.tool.team.handoff": "Przekazanie",
+  "server.teammates.stopped": "{bot}: zatrzymano",
+  "mcp.unreachableFor": "Wyłączony dla: {bots}, bo nie można połączyć się z jego adresem. Ponowna próba następuje przy każdej wiadomości."
 }
