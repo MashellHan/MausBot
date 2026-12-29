@@ -1,18 +1,20 @@
 // A cloud computer that stopped answering: waited for while the provider is still restoring its disk, restarted once, then
 // replaced (its deletion frees the plan's place, and the next use creates a new one) or, with automatic replacement off,
-// left for the person. The bot and the person are told once. Nothing here asks the person anything.
-import { existsSync, readFileSync } from "node:fs";
+// left for the person. A bot's computer that keeps not waking is replaced the same way (within WAKE_REPLACEMENTS) and
+// recreated for the turn or routine run. The bot and the person are told once. Nothing here asks the person anything.
 import { join } from "node:path";
 
-import { writeFileAtomic } from "./atomic.ts";
 import * as boat from "./boat.ts";
 import { BOAT_DELETING, BOAT_DELETION_FINISHED, getBoatDeletion } from "./boat-delete-journal.ts";
 import { boatHealth, DEAD_COMPUTER, stalledProbe, type BoatHealth } from "./boat-health.ts";
 import { boatReadiness, boatSignals, readBoat, READY_WAIT, type BoatReadiness } from "./boat-ready.ts";
+import { createReplacements } from "./boat-replacements.ts";
+import { createWakeHealing, movedOn, wakeReplaceLimited, type WakeHealAsker, type WakeHealingDeps } from "./boat-wake-heal.ts";
 import { cloudComputerCounters } from "./cloud-computer-counters.ts";
 import { eventLoopStalls } from "./event-loop-stalls.ts";
 import { cloudFailureOf } from "./boat-limit.ts";
 import { DATA_DIR, type AppConfig } from "./config.ts";
+import type { MissRecord } from "./host/cloud-computer-lifecycle.ts";
 import {
   CLOUD_COMPUTER_CAPPED, CLOUD_COMPUTER_DEAD_WAITING, CLOUD_COMPUTER_NEEDS_PERSON, CLOUD_COMPUTER_NOT_RESPONDING, CLOUD_COMPUTER_REPLACED,
   CLOUD_COMPUTER_REPLACED_BY_PERSON, CLOUD_COMPUTER_RESTARTED, CLOUD_COMPUTER_RESTARTING, CLOUD_COMPUTER_RESTARTING_UNANSWERED, CLOUD_COMPUTER_RESTORING,
@@ -22,7 +24,6 @@ import {
 
 const HOUR_MS = 60 * 60_000;
 const DAY_MS = 24 * HOUR_MS;
-const KEPT_MS = DAY_MS;
 const STOP_WAIT_MS = 90_000;
 const WAKE_BUDGET_MS = 120_000;
 const POLL_MS = 2_500;
@@ -36,17 +37,6 @@ const SOLO_SILENCE_MS = 5 * 60_000;
 const MANUAL_ANSWER_WAIT_MS = 3 * 60_000;
 const READY = new Set(["idle", "ready", "running"]);
 
-/** One replacement, written before its delete is sent: a crash after it still counts against the hourly limit and still
- * owes the bot and the person their line. */
-interface Replacement {
-  owner: string;
-  boxId: string;
-  at: number;
-  manual?: true;
-  toldBot?: true;
-  toldPerson?: true;
-}
-
 /** Whether a dead computer is deleted and replaced without the person. Off unless OMB_CLOUD_COMPUTER_AUTO_REPLACE is "1" or
  * config.json has `"features": {"cloudComputerAutoReplace": true}`; the environment, "1" or "0", wins. Off by default until
  * the provider confirms that deleting a computer whose host is unreachable is safe for the rest of the account. */
@@ -57,16 +47,38 @@ export function cloudComputerAutoReplace(cfg: Pick<AppConfig, "features">, env: 
   return cfg.features?.cloudComputerAutoReplace === true;
 }
 
+export interface WakeTimeoutContext {
+  turn?: { threadId: string; generation: string };
+  onRestarting?(): void;
+  onReplacing?(): void;
+}
+
+export type WakeTimeoutOutcome = { kind: "answers" | "replaced" | "gone" } | { kind: "kept"; why: string };
+
 export interface BoatRecoveryDeps {
   cfg(): AppConfig;
   /** Posts the person's line: in a bot's chat and Inbox, or for a team's computer where its admins see it (the Team map). */
   tell(owner: string, line: CloudComputerPersonLine): void;
   changed?(owner: string): void;
   log(line: string): void;
+  /** Takes the owner's lifecycle lane while replacing a computer that never wakes; throws when it is already being changed. */
+  claim?(owner: string): () => void;
+  /** A turn other than `asking` is running on this bot now: never replace its computer from under it. */
+  turnRunning?(owner: string, asking?: { threadId: string; generation: string }): boolean;
   /** Only a bot's own computer is ever restarted or deleted by itself; a team's shared one is only reported. */
   eligible?(owner: string): boolean;
   /** A person is driving or viewing this owner's desktop now. */
   personActive?(owner: string): boolean;
+  /** Another bot's turn (not `asking`) holds this computer or machine now. */
+  usedByOther?(owner: string, boxId: string, asking?: { threadId: string; generation: string }): boolean;
+  /** A replacement computer was created for this owner (arms idle timer and fresh-wake wait). */
+  created?(owner: string, boxId: string): void;
+  /** Drops the lifecycle owner's wake-miss record for a computer that was replaced or is gone. */
+  forgetWakes?(boxId: string): void;
+  /** Lifecycle owner's wake-miss record, used by boat-wake-heal.ts to decide replaceIfStuck. */
+  wakes?: WakeHealingDeps["lifecycle"];
+  /** A turn's start is waiting on this computer to answer. */
+  turnWaiting?(boxId: string): boolean;
   file?: string;
   now?: () => number;
   health?: BoatHealth;
@@ -85,6 +97,7 @@ export type RecoveryVerdict = "restart-failed" | "person-busy" | "restart-limite
 
 type Dead = { boxId: string; name: string };
 type ReplaceOutcome = "confirmed" | "pending" | "kept" | "held" | "waiting" | "capped" | "failed";
+const kept = (why: string): WakeTimeoutOutcome => ({ kind: "kept", why });
 
 export function createBoatRecovery(deps: BoatRecoveryDeps) {
   const health = deps.health ?? boatHealth;
@@ -116,21 +129,9 @@ export function createBoatRecovery(deps: BoatRecoveryDeps) {
   let lastAutoRestartAt = -Infinity;
   let closed = false;
 
-  const load = (): Replacement[] => {
-    try {
-      const parsed = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : [];
-      return Array.isArray(parsed) ? parsed.filter((entry): entry is Replacement => typeof entry?.owner === "string"
-        && typeof entry.boxId === "string" && typeof entry.at === "number") : [];
-    } catch {
-      return [];
-    }
-  };
-  let entries = load();
-  const write = (next: Replacement[]) => {
-    entries = next.filter((entry) => now() - entry.at < KEPT_MS);
-    writeFileAtomic(file, JSON.stringify(entries));
-  };
-  const update = (boxId: string, patch: Partial<Replacement>) => write(entries.map((entry) => entry.boxId === boxId ? { ...entry, ...patch } : entry));
+  const records = createReplacements({ file, now, log: deps.log });
+  /** The replacements of computers that never woke now under way, by owner; each resolves once it ended. */
+  const replacing = new Map<string, Promise<void>>();
 
   const set = (owner: string, boxId: string, state: CloudComputerRecoveryState, manual = false) => {
     states.set(owner, { state, at: now(), boxId, ...(manual ? { manual: true as const } : {}) });
@@ -220,24 +221,25 @@ export function createBoatRecovery(deps: BoatRecoveryDeps) {
   }
 
   /** `dead` is the provider's word that the machine is gone; otherwise this computer only stopped answering. */
-  async function replace(owner: string, target: Dead, opts: { manual?: boolean; dead?: boolean } = {}): Promise<ReplaceOutcome> {
+  async function replace(owner: string, target: Dead, opts: { manual?: boolean; dead?: boolean; wake?: boolean; onReplacing?: () => void } = {}): Promise<ReplaceOutcome> {
     const cfg = deps.cfg();
-    const recorded = entries.find((entry) => entry.boxId === target.boxId);
+    const recorded = records.current(target.boxId);
     // Only a delete already fenced on disk is finished without asking again.
     const fenced = Boolean(recorded && getBoatDeletion(target.boxId));
     if (!opts.manual) {
       if (!eligible(owner)) { needsPerson(owner, target.boxId); return "held"; }
-      if (!fenced && health.answeredWithin(target.boxId, DEAD_COMPUTER.answeredGraceMs)) { clear(owner, target.boxId); return "kept"; }
+      if (records.unreadable()) { needsPerson(owner, target.boxId); return "held"; }
+      if (!fenced && !opts.wake && health.answeredWithin(target.boxId, DEAD_COMPUTER.answeredGraceMs)) { clear(owner, target.boxId); return "kept"; }
       if (!autoReplace()) {
         needsPerson(owner, target.boxId);
-        deps.log(`cloud computer ${owner}: ${target.boxId} is ${opts.dead ? "dead" : "not responding"}; automatic replacement is off, so it waits for the person`);
+        deps.log(`cloud computer ${owner}: ${target.boxId} is ${opts.dead ? "dead" : opts.wake ? "not waking" : "not responding"}; automatic replacement is off, so it waits for the person`);
         return "held";
       }
       if (!fenced) {
         if (personBusy(owner, target.boxId)) { needsPerson(owner, target.boxId); return "held"; }
         if (opts.dead && !deadConfirmed(target.boxId)) { needsPerson(owner, target.boxId); return "waiting"; }
-        if (!(await listWorks(cfg))) { unreachable(owner, target.boxId); return "held"; }
-        const automatic = entries.filter((entry) => !entry.manual && entry.boxId !== target.boxId && now() - entry.at < HOUR_MS);
+        if (!opts.wake && !(await listWorks(cfg))) { unreachable(owner, target.boxId); return "held"; }
+        const automatic = records.all().filter((entry) => !entry.manual && !entry.unchanged && entry.boxId !== target.boxId && now() - entry.at < HOUR_MS);
         if (automatic.filter((entry) => entry.owner === owner).length >= DEAD_COMPUTER.replacementsPerHour) {
           tellOnce(owner, target.boxId, "capped", "capped");
           deps.log(`cloud computer ${owner}: ${target.boxId} was already replaced in the last hour; left as it is`);
@@ -251,7 +253,8 @@ export function createBoatRecovery(deps: BoatRecoveryDeps) {
       }
     }
     set(owner, target.boxId, "replacing", opts.manual);
-    if (!recorded) write([...entries, { owner, boxId: target.boxId, at: now(), ...(opts.manual ? { manual: true as const } : {}) }]);
+    opts.onReplacing?.();
+    if (!recorded) records.put({ owner, boxId: target.boxId, at: now(), ...(opts.manual ? { manual: true as const } : {}), ...(opts.wake ? { wake: true as const } : {}) });
     retired.add(target.boxId);
     let outcome: ReplaceOutcome;
     try {
@@ -264,16 +267,66 @@ export function createBoatRecovery(deps: BoatRecoveryDeps) {
     boat.forgetBoatId(target.boxId);
     health.forget(target.boxId);
     if (outcome === "failed") {
-      if (!getBoatDeletion(target.boxId)) retired.delete(target.boxId);
+      if (!getBoatDeletion(target.boxId)) {
+        retired.delete(target.boxId);
+        if (opts.wake) records.update(target.boxId, { unchanged: true, refusedAt: now() });
+      }
       return outcome;
     }
     set(owner, target.boxId, "replaced", opts.manual);
     if (!opts.manual) {
       deps.tell(owner, "replaced");
-      update(target.boxId, { toldPerson: true });
+      records.update(target.boxId, { toldPerson: true });
     }
-    deps.log(`cloud computer ${owner}: replaced ${target.boxId} (${opts.manual ? "asked for" : opts.dead ? "the provider reports it in error" : "not responding"})`);
+    deps.log(`cloud computer ${owner}: replaced ${target.boxId} (${opts.manual ? "asked for" : opts.dead ? "the provider reports it in error" : opts.wake ? "never woke" : "not responding"})`);
     return outcome;
+  }
+
+  /** A bot's own computer that keeps not waking (boat-wake-heal.ts decided so, `why`, on its waits, the `last` of them):
+   * replaced through the existing delete+recreate path within every automatic replacement guard and WAKE_REPLACEMENTS,
+   * and only while the provider still reports it asleep as that wait left it. `kept` says why not, for the operators' log. */
+  async function neverWakes(owner: string, boxId: string, ctx: WakeHealAsker & { why: string; last?: MissRecord }): Promise<WakeTimeoutOutcome> {
+    if (!eligible(owner)) return kept("a team's shared computer is never replaced by itself");
+    // A new computer on a person's own provider key would be made, and paid, on their own account: never by itself.
+    if (boat.boatAccount(deps.cfg())?.included !== true) return kept("a computer on the person's own provider key is never replaced by itself for not waking");
+    if (records.unreadable()) return kept("the record of earlier replacements could not be read");
+    const refused = () => !autoReplace() ? "automatic replacement is off"
+      : ctx.signal?.aborted ? "the run that asked for it was stopped"
+      : personBusy(owner, boxId) || deps.usedByOther?.(owner, boxId, ctx.turn) === true || deps.turnRunning?.(owner, ctx.turn) === true ? "a person or a turn is using it"
+      : wakeReplaceLimited(records.all(), owner, boxId, now());
+    const early = refused();
+    if (early) return kept(early);
+    let release: () => void;
+    try { release = deps.claim?.(owner) ?? (() => {}); } catch { return kept("it is being changed"); }
+    let ended = () => {};
+    replacing.set(owner, new Promise((resolve) => { ended = resolve; }));
+    try {
+      const cfg = deps.cfg();
+      if (!(await listWorks(cfg))) return kept("the provider's list does not answer");
+      const seen = await boat.inspectBoatIdentity(cfg, boxId);
+      if (!seen.available) return kept("its state could not be read");
+      if (!seen.identity || !(await boat.boatNameMatchesBot(owner, seen.identity.name))) return { kind: "gone" };
+      const moved = movedOn(await read(cfg, boxId), boxId, ctx.last);
+      if (moved) return moved;
+      const late = refused();
+      if (late) return kept(late);
+      deps.log(`cloud computer ${owner}: ${boxId} did not wake (${ctx.why}); replacing it with a new one`);
+      const outcome = await replace(owner, seen.identity, { wake: true, onReplacing: ctx.onReplacing });
+      if (outcome !== "confirmed" && outcome !== "pending") return kept(`it was not replaced (${outcome})`);
+      if (outcome === "confirmed") {
+        try {
+          const made = await boat.provisionBoat(cfg, owner, owner);
+          if (typeof made?.boxId === "string") deps.created?.(owner, made.boxId);
+        } catch (error) {
+          deps.log(`cloud computer ${owner}: deleted stuck ${boxId}, and the next start will finish creating the new one: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+      return { kind: "replaced" };
+    } finally {
+      replacing.delete(owner);
+      release();
+      ended();
+    }
   }
 
   /** A fresh probe that got no answer, with the provider's list working; false when that is not so (the outcome is
@@ -429,6 +482,8 @@ export function createBoatRecovery(deps: BoatRecoveryDeps) {
       { status: 409, code: outcome === "confirmed" ? BOAT_DELETION_FINISHED : BOAT_DELETING });
   });
 
+  const healing = deps.wakes ? createWakeHealing({ lifecycle: deps.wakes, lane, replace: neverWakes, now }) : null;
+
   return {
     /** What the computer panel shows; ended states for an hour. */
     status(owner: string): CloudComputerRecovery | null {
@@ -459,21 +514,26 @@ export function createBoatRecovery(deps: BoatRecoveryDeps) {
       if (found?.boxId === boxId && found.state === "needs-person") return eligible(owner!) ? CLOUD_COMPUTER_NEEDS_PERSON : CLOUD_COMPUTER_TEAM_NOT_RESPONDING;
       return health.notRespondingSince(boxId) === null ? null : CLOUD_COMPUTER_NOT_RESPONDING;
     },
+    neverWakes: (owner: string, boxId: string, ctx: Parameters<typeof neverWakes>[2]): Promise<WakeTimeoutOutcome> => lane(owner, () => neverWakes(owner, boxId, ctx)),
+    /** boat-wake-heal.ts's rule on the recorded waits, then neverWakes when it says so (the routine gate and a turn's start ask). */
+    replaceIfStuck: (owner: string, boxId: string, asker?: WakeHealAsker) => healing?.replaceIfStuck(owner, boxId, asker) ?? Promise.resolve({ next: false, why: "no wait is recorded here", quiet: true as const }),
+    /** The replacement of this owner's computer for never waking that is under way (it holds `claim`), resolved once it ended. */
+    replacing: (owner: string): Promise<void> | null => replacing.get(owner) ?? null,
     /** Told once, with the first call on the owner's computer after a replacement or a restart. */
     notice(boxId: string): string | null {
       const owner = boat.boatOwnerOf(boxId);
       if (!owner) return null;
       if (restartedOwners.delete(owner)) return CLOUD_COMPUTER_RESTARTED;
-      const owed = entries.filter((entry) => entry.owner === owner && entry.boxId !== boxId && !entry.toldBot);
+      const owed = records.all().filter((entry) => entry.owner === owner && entry.boxId !== boxId && !entry.toldBot && !entry.undone && !entry.unchanged);
       if (!owed.length) return null;
-      write(entries.map((entry) => owed.includes(entry) ? { ...entry, toldBot: true as const, toldPerson: true as const } : entry));
+      for (const entry of owed) records.update(entry.boxId, { toldBot: true, toldPerson: true });
       if (owed.some((entry) => !entry.toldPerson && !entry.manual)) deps.tell(owner, "replaced");
       return owed.every((entry) => entry.manual) ? CLOUD_COMPUTER_REPLACED_BY_PERSON : CLOUD_COMPUTER_REPLACED;
     },
     /** A start the Admin turned away for computers at once, right after this owner's computer was replaced: the old one's
      * place is still being given back. */
     claimSentence(owner: string, error: unknown): string | undefined {
-      const recent = entries.some((entry) => entry.owner === owner && now() - entry.at < 15 * 60_000);
+      const recent = records.all().some((entry) => entry.owner === owner && !entry.unchanged && now() - entry.at < 15 * 60_000);
       return recent && cloudFailureOf(error).limit?.reason === "at_once" ? CLOUD_COMPUTER_NOT_RESPONDING : undefined;
     },
     /** Its computer is dead at the provider, has stopped answering, or is being handled here: what lets the person act

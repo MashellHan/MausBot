@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppConfig } from "./config.ts";
 
-type Box = { id: string; name: string; state: string; error?: string; hydrated?: boolean; lastSnapshotStatus?: string };
+type Box = { id: string; name: string; state: string; error?: string; hydrated?: boolean; lastSnapshotStatus?: string; replace?: string; stateSince?: string; resumedAt?: string };
 type Seen = { method: string; path: string; headers: IncomingMessage["headers"] };
 
 const ALPHABET = "23456789abcdefghjkmnpqrstuvwxyz";
@@ -26,6 +26,13 @@ let resumeAnswers = new Set<string>();
 let deleteDelayMs = 0;
 let autoOn = true;
 let stalls: number[] = [];
+let turnBusy = new Set<string>();
+let otherBotUsed = new Set<string>();
+let claimBlocked = new Set<string>();
+let claimsHeld = new Set<string>();
+let deleteFails = new Set<string>();
+let createdIds: Array<[string, string]> = [];
+let onBoxRead: (() => void) | null = null;
 const teamOwners = new Set<string>();
 const watched = new Set<string>();
 const deleteSpans: Array<{ boxId: string; start: number; end: number }> = [];
@@ -69,11 +76,13 @@ beforeAll(async () => {
       if (!match || !box) return send(res, 404, { ok: false, code: "not_found", message: "That cloud computer does not exist." });
       const action = match[2];
       if (!action && method === "GET") {
+        onBoxRead?.();
         const status = boxReadStatus.get(box.id) ?? 200;
         return status === 200 ? send(res, 200, { ok: true, box }) : send(res, status, { ok: false, code: "upstream_unavailable" });
       }
       if (!action && method === "PATCH") { box.name = body.name; return send(res, 200, { ok: true, box }); }
       if (!action && method === "DELETE") {
+        if (deleteFails.has(box.id)) return send(res, 502, { ok: false, code: "upstream_unavailable", message: "Delete failed" });
         if (req.headers["x-ascii-confirm-delete"] !== box.id) return send(res, 409, { ok: false, code: "confirmation_required" });
         const start = Date.now();
         setTimeout(() => {
@@ -141,19 +150,29 @@ async function load() {
   words = await import("../shared/cloud-computer-recovery.ts");
   journal = await import("./boat-delete-journal.ts");
 }
-function start() {
+function start(over: Partial<import("./boat-recovery.ts").BoatRecoveryDeps> = {}) {
   told = [];
   health = healthModule.createBoatHealth(now);
   recovery = recoveryModule.createBoatRecovery({ cfg: () => cfg, tell: (owner, line) => told.push([owner, line]), log: () => {}, file, now, health, pollMs: 5, recheckMs: 20,
+    claim: (owner) => {
+      if (claimBlocked.has(owner)) throw new Error("busy");
+      claimsHeld.add(owner);
+      return () => { claimsHeld.delete(owner); };
+    },
+    turnRunning: (owner) => turnBusy.has(owner),
+    usedByOther: (owner) => otherBotUsed.has(owner),
+    created: (owner, boxId) => { createdIds.push([owner, boxId]); },
     stalled: (from, to) => stalls.some((at) => from <= at && at <= to), autoReplace: () => autoOn, eligible: (owner) => !teamOwners.has(owner), personActive: (owner) => watched.has(owner),
     // One probe stands for the wait, so a restart that does not help is judged at once.
-    readiness: { awaitAnswer: async (_cfg, boxId) => ((await boat.probeBoat(cfg, boxId)) === true ? { ok: true, waitedMs: 0 } : { ok: false, phase: "waking", waitedMs: 0 }) } });
+    readiness: { awaitAnswer: async (_cfg, boxId) => ((await boat.probeBoat(cfg, boxId)) === true ? { ok: true, waitedMs: 0 } : { ok: false, phase: "waking", waitedMs: 0 }) },
+    ...over });
 }
 
 beforeEach(async () => {
   boxes = []; requests = []; commandStatus = new Map(); boxReadStatus = new Map(); listStatus = 200; deleteCompletes = true; resumeAnswers = new Set();
   pendingDeletes.clear();
   deleteDelayMs = 0; autoOn = true; stalls = []; deleteSpans.length = 0; teamOwners.clear(); watched.clear();
+  turnBusy = new Set(); otherBotUsed = new Set(); claimBlocked = new Set(); claimsHeld = new Set(); deleteFails = new Set(); createdIds = []; onBoxRead = null;
   at += 24 * 60 * 60_000;
   file = join(mkdtempSync(join(tmpdir(), "omb-repl-")), "boat-replacements.json");
   await load();
@@ -924,5 +943,121 @@ describe("deletes from this installation", () => {
     expect(deleteSpans).toHaveLength(2);
     const [a, b] = deleteSpans;
     expect(b!.start).toBeGreaterThanOrEqual(a!.end);
+  });
+});
+
+describe("a cloud computer that never wakes", () => {
+  const HOUR = 60 * 60_000;
+  const WHY = "it stayed stuck stopping 3 times in a row over 70 minutes";
+
+  it("replaces the stuck computer, creates a new one for the bot, and tells the bot and the person once", async () => {
+    const { botId, box } = await botWith("archiving");
+    await expect(recovery.neverWakes(botId, box.id, { why: WHY })).resolves.toEqual({ kind: "replaced" });
+    expect(deletes().map((request) => request.headers["x-ascii-confirm-delete"])).toEqual([box.id]);
+    expect(boxes.some((candidate) => candidate.id === box.id)).toBe(false);
+    const fresh = await boat.findBoat(cfg, botId);
+    expect(fresh).toBeTruthy();
+    expect(fresh!.id).not.toBe(box.id);
+    expect(createdIds).toEqual([[botId, fresh!.id]]);
+    expect(told).toEqual([[botId, "replaced"]]);
+    expect(recovery.notice(fresh!.id)).toBe(words.CLOUD_COMPUTER_REPLACED);
+    expect(recovery.notice(fresh!.id)).toBeNull();
+    expect(claimsHeld.has(botId)).toBe(false);
+    expect(recovery.replacing(botId)).toBeNull();
+  });
+
+  it("is never replaced while a turn runs, a person is active, another bot holds it, for a team computer, or with auto-replace off", async () => {
+    const { botId, box } = await botWith("archiving");
+    turnBusy.add(botId);
+    await expect(recovery.neverWakes(botId, box.id, { why: WHY })).resolves.toEqual({ kind: "kept", why: "a person or a turn is using it" });
+    turnBusy.clear();
+    watched.add(botId);
+    await expect(recovery.neverWakes(botId, box.id, { why: WHY })).resolves.toEqual({ kind: "kept", why: "a person or a turn is using it" });
+    watched.clear();
+    otherBotUsed.add(botId);
+    await expect(recovery.neverWakes(botId, box.id, { why: WHY })).resolves.toEqual({ kind: "kept", why: "a person or a turn is using it" });
+    otherBotUsed.clear();
+    teamOwners.add(botId);
+    await expect(recovery.neverWakes(botId, box.id, { why: WHY })).resolves.toEqual({ kind: "kept", why: "a team's shared computer is never replaced by itself" });
+    teamOwners.clear();
+    autoOn = false;
+    await expect(recovery.neverWakes(botId, box.id, { why: WHY })).resolves.toEqual({ kind: "kept", why: "automatic replacement is off" });
+    expect(deletes()).toHaveLength(0);
+  });
+
+  it("is never replaced on a person's own provider key, nor while the relay holds replacements", async () => {
+    const { botId, box } = await botWith("archiving", { replace: "hold" });
+    await expect(recovery.neverWakes(botId, box.id, { why: WHY })).resolves.toEqual({ kind: "kept", why: "the Cloud's relay holds automatic replacements now" });
+    delete box.replace;
+    const ownKey = { box: { token: "box_own_key" } } as AppConfig;
+    recovery.close();
+    start({ cfg: () => ownKey });
+    await expect(recovery.neverWakes(botId, box.id, { why: WHY })).resolves.toEqual({ kind: "kept", why: "a computer on the person's own provider key is never replaced by itself for not waking" });
+    expect(deletes()).toHaveLength(0);
+  });
+
+  it("is left as it is once the run that asked for it is stopped, or when auto-replace flips off or someone starts using it while checked", async () => {
+    const { botId, box } = await botWith("archiving");
+    const controller = new AbortController();
+    controller.abort();
+    await expect(recovery.neverWakes(botId, box.id, { why: WHY, signal: controller.signal })).resolves.toEqual({ kind: "kept", why: "the run that asked for it was stopped" });
+    onBoxRead = () => { autoOn = false; };
+    await expect(recovery.neverWakes(botId, box.id, { why: WHY })).resolves.toEqual({ kind: "kept", why: "automatic replacement is off" });
+    autoOn = true;
+    onBoxRead = () => { watched.add(botId); };
+    await expect(recovery.neverWakes(botId, box.id, { why: WHY })).resolves.toEqual({ kind: "kept", why: "a person or a turn is using it" });
+    expect(deletes()).toHaveLength(0);
+  });
+
+  it("is held for its bot while replaced, and left alone when another change already holds its lane", async () => {
+    const { botId, box } = await botWith("archiving");
+    claimBlocked.add(botId);
+    await expect(recovery.neverWakes(botId, box.id, { why: WHY })).resolves.toEqual({ kind: "kept", why: "it is being changed" });
+    claimBlocked.clear();
+    let sawReplacing: Promise<void> | null = null;
+    let sawClaim = false;
+    onBoxRead = () => { sawReplacing = recovery.replacing(botId); sawClaim = claimsHeld.has(botId); };
+    await expect(recovery.neverWakes(botId, box.id, { why: WHY })).resolves.toEqual({ kind: "replaced" });
+    expect(sawClaim).toBe(true);
+    expect(sawReplacing).toBeTruthy();
+    expect(recovery.replacing(botId)).toBeNull();
+  });
+
+  it("is left as it is when a last look finds it ready, gone, unreadable, or moved on from its stop", async () => {
+    const ready = await botWith("ready");
+    await expect(recovery.neverWakes(ready.botId, ready.box.id, { why: WHY })).resolves.toEqual({ kind: "answers" });
+    await expect(recovery.neverWakes("bot-missing", "bx_23456789", { why: WHY })).resolves.toEqual({ kind: "gone" });
+    const unread = await botWith("archiving");
+    boxReadStatus.set(unread.box.id, 502);
+    await expect(recovery.neverWakes(unread.botId, unread.box.id, { why: WHY })).resolves.toEqual({ kind: "kept", why: "its state could not be read" });
+    const moved = await botWith("archiving", { stateSince: new Date(at - 10_000).toISOString() });
+    await expect(recovery.neverWakes(moved.botId, moved.box.id, { why: WHY, last: { at: at - 60_000, reason: "still_stopping", retry: "later", newComputerHelps: false, state: "archiving", stateSince: at - 2 * HOUR } }))
+      .resolves.toEqual({ kind: "kept", why: "something woke it, or it left its stop, since its last wait" });
+    expect(deletes()).toHaveLength(0);
+  });
+
+  it("is replaced at most once per bot in six hours, and at most three times a day in this installation", async () => {
+    const first = await botWith("archiving");
+    await expect(recovery.neverWakes(first.botId, first.box.id, { why: WHY })).resolves.toEqual({ kind: "replaced" });
+    const fresh = (await boat.findBoat(cfg, first.botId))!;
+    boxes.find((candidate) => candidate.id === fresh.id)!.state = "archiving";
+    at += 2 * HOUR;
+    await expect(recovery.neverWakes(first.botId, fresh.id, { why: WHY })).resolves.toEqual({ kind: "kept", why: "this bot's computer was already replaced for not waking in the last 6 hours" });
+    const second = await botWith("archiving");
+    await expect(recovery.neverWakes(second.botId, second.box.id, { why: WHY })).resolves.toEqual({ kind: "replaced" });
+    at += 2 * HOUR;
+    const third = await botWith("archiving");
+    await expect(recovery.neverWakes(third.botId, third.box.id, { why: WHY })).resolves.toEqual({ kind: "replaced" });
+    at += 2 * HOUR;
+    const fourth = await botWith("archiving");
+    await expect(recovery.neverWakes(fourth.botId, fourth.box.id, { why: WHY })).resolves.toEqual({ kind: "kept", why: "this installation already replaced 3 computers for not waking today" });
+  });
+
+  it("counts a fenced deletion that failed against the wake limit so it is not retried endlessly", async () => {
+    const { botId, box } = await botWith("archiving");
+    deleteFails.add(box.id);
+    await expect(recovery.neverWakes(botId, box.id, { why: WHY })).resolves.toEqual({ kind: "kept", why: "it was not replaced (failed)" });
+    expect(journal.getBoatDeletion(box.id)).toBeTruthy();
+    await expect(recovery.neverWakes(botId, box.id, { why: WHY })).resolves.toMatchObject({ kind: "kept", why: expect.stringContaining("in the last 6 hours") });
   });
 });
