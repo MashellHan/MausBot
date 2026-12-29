@@ -353,8 +353,43 @@ export function sanitizePwaClientLogPayload(
   return record;
 }
 
+const BENIGN_CHMOD_CODES = new Set(["ENOENT", "EPERM", "EROFS"]);
+const BENIGN_CLOSE_CODES = new Set(["EBADF", "ENOENT"]);
+
+function formatIoWarning(action: "chmod" | "close", error: unknown): string {
+  const code = typeof (error as NodeJS.ErrnoException)?.code === "string"
+    ? (error as NodeJS.ErrnoException).code
+    : "UNKNOWN";
+  return `[pwa-client-log] ${action} failed code=${code}`;
+}
+
+function chmodRotatedLogQuietly(rotatedPath: string, onWarn?: (line: string) => void): void {
+  try {
+    fs.chmodSync(rotatedPath, 0o600);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException)?.code;
+    if (typeof code === "string" && BENIGN_CHMOD_CODES.has(code)) return;
+    (onWarn ?? ((line: string) => console.warn(line)))(formatIoWarning("chmod", error));
+  }
+}
+
+function closeLogHandleQuietly(handle: number, onWarn?: (line: string) => void): void {
+  try {
+    fs.closeSync(handle);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException)?.code;
+    if (typeof code === "string" && BENIGN_CLOSE_CODES.has(code)) return;
+    (onWarn ?? ((line: string) => console.warn(line)))(formatIoWarning("close", error));
+  }
+}
+
 /** Appends one NDJSON line with symlink/hardlink checks, `0o600` permissions, and size rotation at `maxBytes`. */
-export function appendPwaClientLogRecord(filePath: string, maxBytes: number, record: SanitizedPwaClientLogRecord): void {
+export function appendPwaClientLogRecord(
+  filePath: string,
+  maxBytes: number,
+  record: SanitizedPwaClientLogRecord,
+  onWarn?: (line: string) => void,
+): void {
   const line = Buffer.from(`${JSON.stringify(record)}\n`, "utf8");
   fs.mkdirSync(dirname(filePath), { recursive: true, mode: 0o700 });
   const win = process.platform === "win32";
@@ -373,11 +408,7 @@ export function appendPwaClientLogRecord(filePath: string, maxBytes: number, rec
         // Absent rotated file is normal.
       }
       fs.renameSync(filePath, rotated);
-      if (!win) {
-        try {
-          fs.chmodSync(rotated, 0o600);
-        } catch {}
-      }
+      if (!win) chmodRotatedLogQuietly(rotated, onWarn);
     } catch (error) {
       if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error;
     }
@@ -404,15 +435,15 @@ export function appendPwaClientLogRecord(filePath: string, maxBytes: number, rec
     if (!win) fs.fchmodSync(handle, 0o600);
     fs.writeSync(handle, line, 0, line.length, win ? stats.size : null);
   } finally {
-    if (handle !== null) {
-      try {
-        fs.closeSync(handle);
-      } catch {}
-    }
+    if (handle !== null) closeLogHandleQuietly(handle, onWarn);
   }
 }
 
-export function readPwaClientLogTail(filePath: string, limit: number): SanitizedPwaClientLogRecord[] {
+export function readPwaClientLogTail(
+  filePath: string,
+  limit: number,
+  onWarn?: (line: string) => void,
+): SanitizedPwaClientLogRecord[] {
   const safeLimit = Math.max(1, Math.min(PWA_CLIENT_LOG_MAX_LIMIT, Math.floor(limit)));
   let handle: number | null = null;
   try {
@@ -446,11 +477,7 @@ export function readPwaClientLogTail(filePath: string, limit: number): Sanitized
   } catch {
     return [];
   } finally {
-    if (handle !== null) {
-      try {
-        fs.closeSync(handle);
-      } catch {}
-    }
+    if (handle !== null) closeLogHandleQuietly(handle, onWarn);
   }
 }
 
@@ -512,7 +539,7 @@ export function createPwaClientLogRoutes(deps: PwaClientLogRouteDeps): RouteHand
       }
       const rawLimit = Number(url.searchParams.get("limit") ?? PWA_CLIENT_LOG_DEFAULT_LIMIT);
       const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : PWA_CLIENT_LOG_DEFAULT_LIMIT;
-      const entries = readPwaClientLogTail(filePath, limit);
+      const entries = readPwaClientLogTail(filePath, limit, logSummary);
       return json(res, 200, { entries, logPath: filePath });
     }
 
@@ -555,7 +582,7 @@ export function createPwaClientLogRoutes(deps: PwaClientLogRouteDeps): RouteHand
     }
 
     try {
-      appendPwaClientLogRecord(filePath, maxFileBytes, record);
+      appendPwaClientLogRecord(filePath, maxFileBytes, record, logSummary);
     } catch {
       return json(res, 500, { error: "Failed to persist client log" });
     }
