@@ -262,7 +262,7 @@ export function Composer({
     if (window.matchMedia?.("(hover: none) and (pointer: coarse)").matches) return;
     const frame = requestAnimationFrame(() => {
       const input = inputRef.current;
-      if (!input || input.disabled || !composerTakesFocusOnOpen(document.activeElement, input)) return;
+      if (!input || input.disabled || document.activeElement === input || !composerTakesFocusOnOpen(document.activeElement, input)) return;
       input.focus();
       input.setSelectionRange(input.value.length, input.value.length);
     });
@@ -279,7 +279,7 @@ export function Composer({
     if (window.matchMedia?.("(hover: none) and (pointer: coarse)").matches) return;
     const frame = requestAnimationFrame(() => {
       const input = inputRef.current;
-      if (!input || input.disabled || !composerTakesFocusOnOpen(document.activeElement, input)) return;
+      if (!input || input.disabled || document.activeElement === input || !composerTakesFocusOnOpen(document.activeElement, input)) return;
       input.focus();
       input.setSelectionRange(input.value.length, input.value.length);
     });

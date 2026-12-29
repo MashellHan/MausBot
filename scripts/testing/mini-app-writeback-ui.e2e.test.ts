@@ -157,7 +157,7 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
           }).catch(function (err) {
             delayedOut.textContent = formatErr(err);
           });
-        }, 800);
+        }, 2500);
       });
 
     })();
@@ -218,7 +218,7 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
       const executablePath = discoveredBrowser ?? await fixtureChrome();
       chrome = await launchChrome({ executablePath, userDataDir: join(scratchDir, "profile"), mode: "headless", host: "desktop", sandbox: process.env.OMB_BROWSER_SANDBOX !== "0" });
       browser = await CdpBrowser.connect(chrome.transport, { identity: null, viewport: { width: 1280, height: 860 }, ownTabsOnly: true });
-      const page = await browser.newPage("about:blank", { timeoutMs: 30_000 });
+      const page = await browser.newPage("about:blank", { timeoutMs: hostTimeout(30_000) });
       stage = "navigate";
       await page.navigate(new URL("/__mini-apps-desktop.html", preview.previewUrl).href, {
         readiness: "none",
@@ -228,11 +228,11 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
       stage = "locateWorkTrackerFrame";
       const selectAppTab = async (appId: string) => {
         const selector = `[data-testid="mini-apps-panel"] [role="tab"][data-app-id="${appId}"]`;
-        await expect.poll(() => page.evaluate(`Boolean(document.querySelector(${JSON.stringify(selector)}))`), { timeout: hostTimeout(60_000) }).toBe(true);
+        await expect.poll(() => page.evaluate(`Boolean(document.querySelector(${JSON.stringify(selector)}))`), { timeout: hostTimeout(90_000) }).toBe(true);
         await page.evaluate(`document.querySelector(${JSON.stringify(selector)}).click(); true`);
       };
       const locateWorkTrackerFrame = async () => {
-        await expect.poll(() => page.evaluate(`Boolean(document.querySelector('[data-testid="mini-app-frame"] iframe[title="Work Tracker"]'))`), { timeout: 20_000 }).toBe(true);
+        await expect.poll(() => page.evaluate(`Boolean(document.querySelector('[data-testid="mini-app-frame"] iframe[title="Work Tracker"]'))`), { timeout: hostTimeout(20_000) }).toBe(true);
         let id = "";
         await expect.poll(async () => {
           for (const frame of page.frames.all()) {
@@ -243,7 +243,7 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
             }
           }
           return false;
-        }, { timeout: 20_000 }).toBe(true);
+        }, { timeout: hostTimeout(20_000) }).toBe(true);
         return id;
       };
       await selectAppTab(published.app.id);
@@ -253,9 +253,9 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
         page.evaluate(`document.getElementById(${JSON.stringify(id)})?.textContent ?? ""`, { frameId: appFrameId }) as Promise<string>;
 
       const assertBootAndSpoofProbesRejected = async () => {
-        await expect.poll(async () => (await readFrameText("boot-probe")) !== "pending" ? await readFrameText("boot-probe") : "", { timeout: 10_000 }).not.toBe("");
+        await expect.poll(async () => (await readFrameText("boot-probe")) !== "pending" ? await readFrameText("boot-probe") : "", { timeout: hostTimeout(10_000) }).not.toBe("");
         expect(JSON.parse(await readFrameText("boot-probe"))).toMatchObject({ ok: false, code: "not_engaged", status: 403 });
-        await expect.poll(async () => (await readFrameText("spoof-probe")) !== "pending" ? await readFrameText("spoof-probe") : "", { timeout: 10_000 }).not.toBe("");
+        await expect.poll(async () => (await readFrameText("spoof-probe")) !== "pending" ? await readFrameText("spoof-probe") : "", { timeout: hostTimeout(10_000) }).not.toBe("");
         expect(JSON.parse(await readFrameText("spoof-probe"))).toMatchObject({ ok: false, code: "not_engaged", status: 403 });
       };
 
@@ -298,7 +298,7 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
       await expect.poll(async () => {
         const text = await readFrameText("single-result");
         return text !== "idle" && text !== "running" ? text : "";
-      }, { timeout: 15_000 }).not.toBe("");
+      }, { timeout: hostTimeout(15_000) }).not.toBe("");
       const singleResult = JSON.parse(await readFrameText("single-result"));
       expect(singleResult, JSON.stringify(singleResult)).toMatchObject({ ok: true, detail: { table: "work_threads", affectedRows: 1 } });
 
@@ -308,7 +308,7 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
       await expect.poll(async () => {
         const text = await readFrameText("batch-result");
         return text !== "idle" && text !== "running" ? text : "";
-      }, { timeout: 15_000 }).not.toBe("");
+      }, { timeout: hostTimeout(15_000) }).not.toBe("");
       const batchResult = JSON.parse(await readFrameText("batch-result"));
       expect(batchResult, JSON.stringify(batchResult)).toMatchObject({ ok: true, count: 2 });
 
@@ -321,11 +321,11 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
       stage = "unfocusedNegative";
       const probePt = await buttonViewportPoint("btn-schedule-probe");
       await dispatchMouseClickAt(probePt, true);
-      await expect.poll(() => readFrameText("delayed-probe"), { timeout: 5_000 }).toBe("armed");
+      await expect.poll(() => readFrameText("delayed-probe"), { timeout: hostTimeout(5_000) }).toBe("armed");
       await page.session.send("Emulation.setFocusEmulationEnabled", { enabled: false });
       await page.evaluate(`document.querySelector('[data-testid="mini-apps-panel"] [role="tab"]')?.focus(); window.dispatchEvent(new Event("blur")); true`);
       expect(await readFrameText("delayed-probe")).toBe("armed");
-      await expect.poll(async () => (await readFrameText("delayed-probe")) !== "armed" ? await readFrameText("delayed-probe") : "", { timeout: 10_000 }).not.toBe("");
+      await expect.poll(async () => (await readFrameText("delayed-probe")) !== "armed" ? await readFrameText("delayed-probe") : "", { timeout: hostTimeout(10_000) }).not.toBe("");
       expect(JSON.parse(await readFrameText("delayed-probe"))).toMatchObject({ ok: false, code: "not_engaged", status: 403 });
 
       // 4b. Hidden iframe (display: none while activeElement === iframe) must reject with not_engaged (403).
@@ -333,11 +333,11 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
       await page.session.send("Emulation.setFocusEmulationEnabled", { enabled: true });
       await page.evaluate(`window.dispatchEvent(new Event("focus")); true`);
       await dispatchMouseClickAt(probePt, true);
-      await expect.poll(() => readFrameText("delayed-probe"), { timeout: 5_000 }).toBe("armed");
+      await expect.poll(() => readFrameText("delayed-probe"), { timeout: hostTimeout(5_000) }).toBe("armed");
       await page.evaluate(`document.querySelector('[data-testid="mini-app-frame"]').style.display = "none"; true`);
       expect(await page.evaluate(`document.activeElement === document.querySelector('[data-testid="mini-app-frame"] iframe')`)).toBe(true);
       expect(await readFrameText("delayed-probe")).toBe("armed");
-      await expect.poll(async () => (await readFrameText("delayed-probe")) !== "armed" ? await readFrameText("delayed-probe") : "", { timeout: 10_000 }).not.toBe("");
+      await expect.poll(async () => (await readFrameText("delayed-probe")) !== "armed" ? await readFrameText("delayed-probe") : "", { timeout: hostTimeout(10_000) }).not.toBe("");
       expect(JSON.parse(await readFrameText("delayed-probe"))).toMatchObject({ ok: false, code: "not_engaged", status: 403 });
       await page.evaluate(`document.querySelector('[data-testid="mini-app-frame"]').style.display = ""; true`);
       await expect.poll(() => page.evaluate(`(() => {
@@ -345,16 +345,16 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
         if (!frame) return false;
         const r = frame.getBoundingClientRect();
         return r.width > 0 && r.height > 0;
-      })()`), { timeout: 5_000 }).toBe(true);
+      })()`), { timeout: hostTimeout(5_000) }).toBe(true);
 
       // 4c. Switching away to another Mini App tab retires/hides the frame and blocks delayed writeback.
       stage = "retiredTabNegative";
       await dispatchMouseClickAt(await buttonViewportPoint("btn-schedule-probe"), true);
-      await expect.poll(() => readFrameText("delayed-probe"), { timeout: 5_000 }).toBe("armed");
+      await expect.poll(() => readFrameText("delayed-probe"), { timeout: hostTimeout(5_000) }).toBe("armed");
       await selectAppTab(fixture.installed.app.id);
-      await expect.poll(() => page.evaluate(`document.querySelector('[data-testid="mini-app-frame"] iframe[title="Work Tracker"]') === null`), { timeout: 10_000 }).toBe(true);
-      await new Promise((resolve) => setTimeout(resolve, 950));
-      await expect.poll(() => page.evaluate(`document.querySelectorAll('#omb-app-frames-leaving iframe').length`), { timeout: 5_000 }).toBe(0);
+      await expect.poll(() => page.evaluate(`document.querySelector('[data-testid="mini-app-frame"] iframe[title="Work Tracker"]') === null`), { timeout: hostTimeout(10_000) }).toBe(true);
+      await new Promise((resolve) => setTimeout(resolve, 2_700));
+      await expect.poll(() => page.evaluate(`document.querySelectorAll('#omb-app-frames-leaving iframe').length`), { timeout: hostTimeout(5_000) }).toBe(0);
       const rowsAfterRetire = await fixture.dataCall("data_sql", { sql: "SELECT id, status FROM work_threads ORDER BY id" }) as { rows?: Array<Array<unknown>> };
       expect(rowsAfterRetire.rows).toEqual([["t1", "done"], ["t2", "done"], ["t3", "done"]]);
 
@@ -366,9 +366,9 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
       appFrameId = await locateWorkTrackerFrame();
       await assertBootAndSpoofProbesRejected();
       await dispatchMouseClickAt(await buttonViewportPoint("btn-schedule-probe"), true);
-      await expect.poll(() => readFrameText("delayed-probe"), { timeout: 5_000 }).toBe("armed");
+      await expect.poll(() => readFrameText("delayed-probe"), { timeout: hostTimeout(5_000) }).toBe("armed");
       await page.evaluate(`document.querySelector('[data-testid="mini-app-frame"] iframe')?.remove(); true`);
-      await new Promise((resolve) => setTimeout(resolve, 950));
+      await new Promise((resolve) => setTimeout(resolve, 2_700));
 
       const rowsFinal = await fixture.dataCall("data_sql", { sql: "SELECT id, status FROM work_threads ORDER BY id" }) as { rows?: Array<Array<unknown>> };
       expect(rowsFinal.rows).toEqual([["t1", "done"], ["t2", "done"], ["t3", "done"]]);

@@ -11,6 +11,7 @@ import { t } from "@/lib/i18n";
 import { localizedTaskTitle } from "@/lib/task-title";
 import { COMPACT_BUBBLE } from "@/lib/compact-chip";
 import { formatTaskTokens, headlineTokens, usageDetail } from "@/lib/usage";
+import { useSelectOnceOnEdit } from "@/hooks/use-select-once-on-edit";
 import { nextRename } from "@/lib/rename";
 import { imeComposing } from "@/lib/send-key";
 import { FolderIcon, NewThreadButton } from "./BotProjects";
@@ -110,6 +111,7 @@ function ConversationTaskPicker({
   const [open, setOpen] = useState(false);
   const motion = useMenuMotion(open);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const renameInputRef = useSelectOnceOnEdit(renaming);
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
   const ref = useRef<HTMLDivElement>(null);
@@ -307,11 +309,11 @@ function ConversationTaskPicker({
                   <Check size={14} className={cn("shrink-0", active ? "text-accent" : "opacity-0")} />
                   {renaming === task.threadId ? (
                     <input
+                      ref={renameInputRef}
                       autoFocus
                       value={draft}
                       maxLength={80}
                       aria-label={t("task.renameAria")}
-                      onFocus={(e) => e.currentTarget.select()}
                       onChange={(e) => setDraft(e.target.value)}
                       onClick={(e) => e.stopPropagation()}
                       onMouseDown={(e) => e.stopPropagation()}
