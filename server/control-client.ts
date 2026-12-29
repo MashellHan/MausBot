@@ -25,6 +25,18 @@ export const CONTROL_HANDED_BACK =
 export const CONTROL_WAITED =
   "This computer is free now, but this call had to wait for it, so it was NOT performed. " +
   "Call again: the next call goes through at once. If you meant to click or type from an earlier screenshot, take a fresh one first — the screen may have changed while you waited.";
+/** The bridge's own answer for a call that sat behind the previous one: nothing says the computer was busy. */
+export const CONTROL_CALL_LATE =
+  "This call waited too long before it could run, so it was NOT performed. " +
+  "Call again. If you meant to click or type from an earlier screenshot, take a fresh one first — the screen may have changed while you waited.";
+/** The bridge's own answers for a call that was cancelled, or whose turn ended, before it had its result. */
+export const CONTROL_CALL_STOPPED =
+  "This call was stopped before it finished, so part of it may already have happened. " +
+  "Take a fresh screenshot to see where this computer stands before you do anything else on it.";
+export const CONTROL_CALL_STOPPED_BY_PERSON =
+  "A person took control of this computer, so this call was stopped before it finished and part of it may already have happened. " +
+  "If they still have it, your next call waits for them to hand it back. Take a fresh screenshot before you do anything else on it.";
+export const CONTROL_CALL_WITHDRAWN = "This call was cancelled before it ran, so it was NOT performed.";
 /** The bridge's own answer while the computer's helper is still starting again behind it. */
 export const CONTROL_RESTARTING =
   "Computer control is still starting again, so this call was NOT performed. " +
