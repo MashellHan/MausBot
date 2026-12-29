@@ -113,7 +113,7 @@ export function CallTargetButton({
   const { dispatch, flushBotPatches } = useStoreActions();
   const showThreads = useShowThreads();
   const { capabilities: desktop, ready: capabilitiesReady } = useDesktopCapabilities();
-  const capabilities = requireExplicitVoices ? speechCapabilities(desktop, config) : desktop;
+  const capabilities = requireExplicitVoices && desktop ? speechCapabilities(desktop, config) : desktop;
   const media = useLiveMedia();
   const liveThreadId = liveCapable ? threadId : undefined;
   const canLive = liveThreadId !== undefined;
@@ -135,7 +135,7 @@ export function CallTargetButton({
   const voiceReady =
     localVoice ||
     (configured && (requireExplicitVoices ? everyTargetHasVoice : Boolean(config?.tts?.ready || everyTargetHasVoice)));
-  const turnsCanRun = !capabilitiesReady || capabilities.dictation.available;
+  const turnsCanRun = !capabilitiesReady || Boolean(capabilities?.dictation?.available);
   const mode = effectiveCallMode(useCallMode(), { turnsCanRun, canLive });
   const liveMode = canLive && mode === "live";
   const turnsReady = capabilitiesReady && supported && voiceReady;

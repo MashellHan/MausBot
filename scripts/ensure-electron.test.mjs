@@ -108,14 +108,14 @@ describe("original Electron runtime recovery", () => {
       expect(prepareIndex).toBe(restoreIndex + 1);
       expect(saveIndex).toBe(prepareIndex + 1);
       expect(job.steps[restoreIndex]).toMatchObject({
-        uses: "actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830",
+        uses: "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
         "continue-on-error": true,
         with: { path: "${{ steps.electron-cache.outputs.path }}", key: "${{ steps.electron-cache.outputs.key }}" },
       });
       expect(job.steps[restoreIndex].if).toContain("steps.electron-cache.outputs.eligible == 'true'");
       expect(job.steps[prepareIndex].id).toBe("electron-cache-prepare");
       expect(job.steps[saveIndex]).toMatchObject({
-        uses: "actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830",
+        uses: "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
         "continue-on-error": true,
         with: { path: "${{ steps.electron-cache.outputs.path }}", key: "${{ steps.electron-cache.outputs.key }}" },
       });
