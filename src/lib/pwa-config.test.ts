@@ -757,7 +757,8 @@ describe("pwa pairing lifecycle, IndexedDB persistence, and authenticated fetch"
 
     first.resolve(new Response(new Blob(["stale"], { type: "image/png" }), { status: 200, headers: { "content-type": "image/png" } }));
     await expect(p1).rejects.toThrow("invalidated");
-    expect(revoked).toContain("blob:https://mausbot.mxhan.com/race-2");
+    expect(blobSeq).toBe(1);
+    expect(revoked).toEqual([]);
     expect(await resolveRemoteMediaUrl("/api/attachments/race.png", mediaFetch)).toBe(freshUrl);
 
     const third = deferred();
