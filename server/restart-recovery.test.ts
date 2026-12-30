@@ -2,7 +2,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CONFIG_PATCH_FIELDS, DATA_DIR, loadConfig, saveConfig } from "./config.ts";
 import { applicationDatabase, closeMessageDb, withApplicationWrite } from "./message-db.ts";
@@ -764,6 +764,123 @@ describe("RestartRecoveryStore lifecycle, dedup, limits, and expiry", () => {
       rmSync(tempDir, { recursive: true, force: true });
     }
   });
+
+  it("reverts un-dispatched staggered boot wakeups and clears pending timers on shutdown or close", async () => {
+    vi.useFakeTimers();
+    const tempDir = mkdtempSync(join(tmpdir(), "omb-rr-shutdown-"));
+    closeMessageDb();
+    rmSync(DATA_DIR, { recursive: true, force: true });
+    try {
+      let shuttingDown = false;
+      const dispatched: string[] = [];
+      const host = createRestartRecoveryHost({
+        dataDir: tempDir,
+        store: {
+          bot: (id) => ({ id, name: "Bot", cwd: join(tempDir, "ws") } as never),
+          botByThread: () => ({ id: "bot-1", name: "Bot" } as never),
+          taskByThread: (_botId, threadId) => ({ threadId } as never),
+          appendMessage: (_t, msg) => ({ id: "m1", at: 1, ...msg } as never),
+          patchTask: () => null,
+        },
+        coordinator: () => ({ active: () => [], continuesAfterRestart: () => false, inThread: () => [], all: () => [] }),
+        burstActiveThreadIds: () => new Set(),
+        config: () => ({ ...RESTART_RECOVERY_DEFAULTS }),
+        isShuttingDown: () => shuttingDown,
+        isThreadBlocked: () => false,
+        isThreadBusy: () => false,
+        canStartTurn: () => true,
+        startRecoveryTurn: async (_botId, threadId) => {
+          dispatched.push(threadId);
+        },
+        queueRecoveryTurn: () => {},
+      });
+
+      host.onSelfThreadOpened({ parentBotId: "bot-1", parentThreadId: "th-1", childThreadId: "c-1", summary: "first", state: "running" });
+      host.onSelfThreadOpened({ parentBotId: "bot-1", parentThreadId: "th-2", childThreadId: "c-2", summary: "second", state: "running" });
+      host.onSelfThreadOpened({ parentBotId: "bot-1", parentThreadId: "th-3", childThreadId: "c-3", summary: "third", state: "running" });
+
+      await host.reconcileOnBoot();
+      expect(dispatched).toEqual(["th-1"]);
+      expect(vi.getTimerCount()).toBe(2);
+      expect(host.store.getTask("self:c-1")).toMatchObject({ status: "recovered", recoveryAttempts: 1 });
+      expect(host.store.getTask("self:c-2")).toMatchObject({ status: "recovered", recoveryAttempts: 1 });
+      expect(host.store.getTask("self:c-3")).toMatchObject({ status: "recovered", recoveryAttempts: 1 });
+
+      host.close();
+      expect(vi.getTimerCount()).toBe(0);
+      expect(host.store.getTask("self:c-1")).toMatchObject({ status: "recovered", recoveryAttempts: 1 });
+      expect(host.store.getTask("self:c-2")).toMatchObject({ status: "interrupted", recoveryAttempts: 0 });
+      expect(host.store.getTask("self:c-3")).toMatchObject({ status: "interrupted", recoveryAttempts: 0 });
+
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(dispatched).toEqual(["th-1"]);
+
+      const host2 = createRestartRecoveryHost({
+        dataDir: tempDir,
+        store: {
+          bot: (id) => ({ id, name: "Bot", cwd: join(tempDir, "ws") } as never),
+          botByThread: () => ({ id: "bot-1", name: "Bot" } as never),
+          taskByThread: (_botId, threadId) => ({ threadId } as never),
+          appendMessage: (_t, msg) => ({ id: "m1", at: 1, ...msg } as never),
+          patchTask: () => null,
+        },
+        coordinator: () => ({ active: () => [], continuesAfterRestart: () => false, inThread: () => [], all: () => [] }),
+        burstActiveThreadIds: () => new Set(),
+        config: () => ({ ...RESTART_RECOVERY_DEFAULTS }),
+        isShuttingDown: () => shuttingDown,
+        isThreadBlocked: () => false,
+        isThreadBusy: () => false,
+        canStartTurn: () => true,
+        startRecoveryTurn: async (_botId, threadId) => {
+          dispatched.push(`h2:${threadId}`);
+          shuttingDown = true;
+        },
+        queueRecoveryTurn: () => {},
+      });
+
+      await host2.reconcileOnBoot();
+      expect(dispatched).toEqual(["th-1", "h2:th-1"]);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(host2.store.getTask("self:c-2")).toMatchObject({ status: "interrupted", recoveryAttempts: 0 });
+      expect(host2.store.getTask("self:c-3")).toMatchObject({ status: "interrupted", recoveryAttempts: 0 });
+
+      shuttingDown = false;
+      const host3 = createRestartRecoveryHost({
+        dataDir: tempDir,
+        store: {
+          bot: (id) => ({ id, name: "Bot", cwd: join(tempDir, "ws") } as never),
+          botByThread: () => ({ id: "bot-1", name: "Bot" } as never),
+          taskByThread: (_botId, threadId) => ({ threadId } as never),
+          appendMessage: (_t, msg) => ({ id: "m1", at: 1, ...msg } as never),
+          patchTask: () => null,
+        },
+        coordinator: () => ({ active: () => [], continuesAfterRestart: () => false, inThread: () => [], all: () => [] }),
+        burstActiveThreadIds: () => new Set(),
+        config: () => ({ ...RESTART_RECOVERY_DEFAULTS }),
+        isShuttingDown: () => shuttingDown,
+        isThreadBlocked: () => false,
+        isThreadBusy: () => false,
+        canStartTurn: () => true,
+        startRecoveryTurn: async (_botId, threadId) => {
+          dispatched.push(`h3:${threadId}`);
+        },
+        queueRecoveryTurn: () => {},
+      });
+
+      await host3.reconcileOnBoot();
+      expect(vi.getTimerCount()).toBe(2);
+      shuttingDown = true;
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(dispatched).toEqual(["th-1", "h2:th-1", "h3:th-1"]);
+      expect(host3.store.getTask("self:c-2")).toMatchObject({ status: "interrupted", recoveryAttempts: 0 });
+      expect(host3.store.getTask("self:c-3")).toMatchObject({ status: "interrupted", recoveryAttempts: 0 });
+    } finally {
+      vi.useRealTimers();
+      closeMessageDb();
+      rmSync(DATA_DIR, { recursive: true, force: true });
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("Runtime policy integration & restartNote meta", () => {
@@ -941,6 +1058,34 @@ describe("restart-recovery HTTP routes authorization & validation", () => {
     expect(dismissRes.status).toBe(200);
     expect(dismissRes.payload).toMatchObject({ ok: true, dismissed: true, taskId: "task-1" });
     expect(recoveryStore.getTask("task-1")?.status).toBe("dismissed");
+
+    recoveryStore.trackStart({
+      id: "task-recovered",
+      parentBotId: "b1",
+      parentThreadId: "th-1",
+      kind: "subagent",
+      taskSummary: "woken after boot",
+      workingDir: "/tmp/w",
+      now: 2_000,
+    });
+    recoveryStore.setThreadAutoRecover("th-1", true, 2_100);
+    const bootPlan = recoveryStore.planBootReconciliation({
+      config: { ...RESTART_RECOVERY_DEFAULTS },
+      ownedThreadIds: new Set(),
+      threadExists: () => true,
+      at: 3_000,
+    });
+    expect(bootPlan.wakeups).toHaveLength(1);
+    expect(recoveryStore.getTask("task-recovered")?.status).toBe("recovered");
+
+    const dismissRecoveredRes = await invoke("POST", "/api/restart-recovery/tasks/task-recovered/dismiss", ownerAuth);
+    expect(dismissRecoveredRes.status).toBe(200);
+    expect(dismissRecoveredRes.payload).toMatchObject({ ok: true, dismissed: true, taskId: "task-recovered" });
+    expect(recoveryStore.getTask("task-recovered")?.status).toBe("dismissed");
+
+    const dismissAgainRes = await invoke("POST", "/api/restart-recovery/tasks/task-recovered/dismiss", ownerAuth);
+    expect(dismissAgainRes.status).toBe(200);
+    expect(dismissAgainRes.payload).toMatchObject({ ok: true, dismissed: false, taskId: "task-recovered" });
 
     const badEncodingRes = await invoke("POST", "/api/restart-recovery/tasks/%E0%A4%A/dismiss", ownerAuth);
     expect(badEncodingRes.status).toBe(400);

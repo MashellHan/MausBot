@@ -429,7 +429,7 @@ export class RestartRecoveryStore {
       const res = db.prepare(`
         UPDATE background_tasks
         SET status = 'dismissed', updated_at = ?, completed_at = COALESCE(completed_at, ?)
-        WHERE id = ? AND status IN ('running', 'interrupted')
+        WHERE id = ? AND status IN ('running', 'interrupted', 'recovered')
       `).run(ts, ts, taskId);
       return Number(res.changes) > 0;
     });

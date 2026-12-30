@@ -14627,7 +14627,7 @@ const gracefulShutdown = createGracefulShutdown({
       // Settle synthetic test-capability stand-in roots before coordinator.close() sets closing=true, so restart recovery never reruns them.
       endStandInRoots();
       // Before any provider is torn down, so what the teardown fails stays cut for the next start.
-      coordinator.close(); botLink.close(); checkpointSeeds.stop(); checkpoints.stopCollections();
+      coordinator.close(); restartRecoveryHost.close(); botLink.close(); checkpointSeeds.stop(); checkpoints.stopCollections();
       noteTurnsCutByShutdown(); signInTrace?.stopping();
       if (workspaceAccessTimer) clearInterval(workspaceAccessTimer);
       // Invalidate turn bearers before any cleanup reaches an await: child MCP processes and the listener may outlive it.

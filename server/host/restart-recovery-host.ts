@@ -65,6 +65,7 @@ export interface RestartRecoveryHost {
   onStoreChange(change: StoreChange): void;
   runtimeRestartMeta(node: HandoffView, children: readonly HandoffView[]): RestartRecoveryMeta | undefined;
   reconcileOnBoot(): Promise<void>;
+  close(): void;
 }
 
 const RESCHEDULE_DELAY_MS = 2_000;
@@ -76,8 +77,9 @@ export function createRestartRecoveryHost(deps: RestartRecoveryHostDeps): Restar
     now: deps.now,
   });
   const log = deps.log ?? ((line: string) => console.warn(`restart-recovery: ${line}`));
-  const timers = new Set<ReturnType<typeof setTimeout>>();
+  const pendingWakeups = new Map<ReturnType<typeof setTimeout>, readonly BackgroundTaskRecord[]>();
   const asyncLaunchTasksByThread = new Map<string, { botId: string; taskIds: Set<string> }>();
+  let closed = false;
 
   function clearAsyncLaunches(threadId: string): void {
     asyncLaunchTasksByThread.delete(threadId);
@@ -144,7 +146,10 @@ export function createRestartRecoveryHost(deps: RestartRecoveryHostDeps): Restar
   }
 
   async function dispatchGroup(botId: string, threadId: string, tasks: readonly BackgroundTaskRecord[]): Promise<void> {
-    if (deps.isShuttingDown()) return;
+    if (closed || deps.isShuttingDown()) {
+      safeRevert(tasks);
+      return;
+    }
     const bot = deps.store.bot(botId);
     if (!bot || !deps.store.taskByThread(botId, threadId)) return;
     if (deps.isThreadBlocked(botId, threadId)) {
@@ -180,6 +185,10 @@ export function createRestartRecoveryHost(deps: RestartRecoveryHostDeps): Restar
       await deps.startRecoveryTurn(botId, threadId, prompt);
     } catch (error) {
       log(`wakeup failed for ${threadId}: ${String(error)}`);
+      if (closed || deps.isShuttingDown()) {
+        safeRevert(tasks);
+        return;
+      }
       try {
         deps.queueRecoveryTurn(botId, threadId, prompt);
       } catch (queueError) {
@@ -347,7 +356,7 @@ export function createRestartRecoveryHost(deps: RestartRecoveryHostDeps): Restar
     },
 
     async reconcileOnBoot() {
-      if (deps.isShuttingDown()) return;
+      if (closed || deps.isShuttingDown()) return;
       try {
         recoveryStore.pruneOldTasks();
         const cfg = deps.config();
@@ -359,7 +368,10 @@ export function createRestartRecoveryHost(deps: RestartRecoveryHostDeps): Restar
         });
 
         for (const notice of plan.notices) {
-          if (deps.isShuttingDown()) return;
+          if (closed || deps.isShuttingDown()) {
+            for (const remaining of plan.wakeups) safeRevert(remaining.tasks);
+            return;
+          }
           try {
             const text = buildRecoveryBlockedNotice(notice.tasks, notice.reason, conversationLanguage(notice.parentThreadId));
             postBlockedNotice(notice.parentBotId, notice.parentThreadId, text);
@@ -370,20 +382,25 @@ export function createRestartRecoveryHost(deps: RestartRecoveryHostDeps): Restar
 
         for (let i = 0; i < plan.wakeups.length; i += 1) {
           const group = plan.wakeups[i]!;
-          if (deps.isShuttingDown()) return;
+          if (closed || deps.isShuttingDown()) {
+            for (let j = i; j < plan.wakeups.length; j += 1) {
+              safeRevert(plan.wakeups[j]!.tasks);
+            }
+            return;
+          }
           if (i === 0) {
             await dispatchGroup(group.parentBotId, group.parentThreadId, group.tasks).catch((error) => {
               log(`dispatchGroup failed for ${group.parentThreadId}: ${String(error)}`);
             });
           } else {
             const timer = setTimeout(() => {
-              timers.delete(timer);
+              pendingWakeups.delete(timer);
               void dispatchGroup(group.parentBotId, group.parentThreadId, group.tasks).catch((error) => {
                 log(`scheduled dispatchGroup failed for ${group.parentThreadId}: ${String(error)}`);
               });
             }, i * RESCHEDULE_DELAY_MS);
             timer.unref?.();
-            timers.add(timer);
+            pendingWakeups.set(timer, group.tasks);
           }
         }
         if (plan.wakeups.length > 0 || plan.notices.length > 0 || plan.expiredCount > 0) {
@@ -391,6 +408,15 @@ export function createRestartRecoveryHost(deps: RestartRecoveryHostDeps): Restar
         }
       } catch (error) {
         log(`reconcileOnBoot failed: ${String(error)}`);
+      }
+    },
+
+    close() {
+      closed = true;
+      for (const [timer, tasks] of pendingWakeups) {
+        clearTimeout(timer);
+        pendingWakeups.delete(timer);
+        safeRevert(tasks);
       }
     },
   };
