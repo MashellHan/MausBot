@@ -424,14 +424,15 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
 
       const backgroundEnds = new Map<string, Promise<void>>(), endBackground = (threadId: string, session: AcpSession) => support.backgroundWork && !backgroundEnds.has(threadId) && session.child.exitCode === null
         && backgroundEnds.set(threadId, support.backgroundWork.end(session, (m, p, t) => session.host.request(null, m, p, t)).finally(() => backgroundEnds.delete(threadId)));
-      const closeSession = (threadId: string, why: string) => {
+      const closeSession = (threadId: string, why: string, expected?: AcpSession) => {
         const session = sessions.get(threadId);
-        if (!session || session.closing) return;
+        if (!session || session.closing || (expected && session !== expected)) return;
         session.closing = true;
         session.current?.onPostEndActivity?.();
         stopIdleClose(`${instanceId}\0${threadId}`, session.idleTimer);
         appendNative(threadId, { dir: "out", source: SOURCE, msg: { close: why } });
         sessions.delete(threadId);
+        if (why !== "idle" && why !== "recycle" && why !== "reset") sessionCommands.clear(threadId, session.current?.turnId, { session });
         const { host, sessionId } = session;
         if (!HEALTHY_CLOSE.has(why)) host.draining = true;
         session.acp.close();
@@ -452,13 +453,13 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
       // session/close or the end of its process stops it, and ending a shared process ends the other sessions' turns too.
       const endUncancelled = async (threadId: string, session: AcpSession): Promise<boolean> => {
         const { host } = session;
-        closeSession(threadId, "cancel-timeout");
+        closeSession(threadId, "cancel-timeout", session);
         if (host.links.size && await session.closeConfirmed) return true;
         for (const link of host.links) {
           const other = sessions.get(link.threadId);
           if (other?.host !== host) continue;
           const running = other.current;
-          closeSession(link.threadId, "cancel-timeout");
+          closeSession(link.threadId, "cancel-timeout", other);
           if (running) {
             emit({ ...base(link.threadId, running.turnId), type: "runtime.error", ...noticeFailure("chat.notice.acpRestarted", { provider: support.displayName }) });
             settle(link.threadId, other, false, "exit_before_result");
@@ -477,7 +478,10 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         host.recycle = setTimeout(() => {
           if (!hostBusy(host)) {
             host.draining = true;
-            for (const link of host.links) closeSession(link.threadId, "recycle");
+            for (const link of host.links) {
+              const other = sessions.get(link.threadId);
+              if (other?.host === host) closeSession(link.threadId, "recycle", other);
+            }
           }
           host.recycle = null;
         }, envOr("OMB_ACP_SHARED_RECYCLE_MS", 60_000));
@@ -487,7 +491,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         const session = sessions.get(threadId);
         if (!session) return;
         if (session.idleTimer) clearTimeout(session.idleTimer);
-        session.idleTimer = armIdleClose(`${instanceId}\0${threadId}`, engineIdleMs(threadId, sessionIdle), { threadId, policy: sessionIdle, close: () => closeSession(threadId, "idle"),
+        session.idleTimer = armIdleClose(`${instanceId}\0${threadId}`, engineIdleMs(threadId, sessionIdle), { threadId, policy: sessionIdle, close: () => closeSession(threadId, "idle", session),
           idle: () => sessions.get(threadId) === session && !session.closing && !session.current });
       };
     // Session allows the driver keeps when the agent offered no `allow_always`: exact operations per
@@ -979,7 +983,8 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
 
         if (turn.sessionReset) {
           closeSession(threadId, "reset");
-          sessionAllows.delete(threadId); sessionCommands.clear(threadId, turnId, { force: true });
+          sessionAllows.delete(threadId);
+          sessionCommands.clear(threadId, turnId, { force: true });
         }
         const pooled = sessions.get(threadId);
         let session: AcpSession;
@@ -993,9 +998,9 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             if (pooled.dead) {
               if (pooled.idleTimer) { stopIdleClose(`${instanceId}\0${threadId}`, pooled.idleTimer); pooled.idleTimer = null; }
               sessions.delete(threadId);
+              sessionCommands.clear(threadId, turnId, { session: pooled });
             }
-            else closeSession(threadId, "contract");
-            sessionCommands.clear(threadId, turnId);
+            else closeSession(threadId, "contract", pooled);
           }
           const joining = sharedHost(hostKey, threadId, cwd);
           const admittingAt = Date.now();
@@ -1112,10 +1117,10 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             }, 5_000);
             current.interruptTimer.unref?.();
           } else {
-            closeSession(threadId, "stop");
+            closeSession(threadId, "stop", session);
           }
         };
-        const owner = { stop: () => { state.stopped = true; stopAbort.abort(); current.onPostEndActivity?.(); closeSession(threadId, "stop"); }, interrupt, turnId, asks };
+        const owner = { stop: () => { state.stopped = true; stopAbort.abort(); current.onPostEndActivity?.(); closeSession(threadId, "stop", session); }, interrupt, turnId, asks };
         if (retry) retry.take(owner); else active.set(threadId, owner);
         if (retryOf === undefined) emit({ ...base(threadId, turnId), type: "turn.started" });
         session.current = current;
@@ -1123,13 +1128,13 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           acknowledge(); state.settled = true; session.current = null; current.stopQuietWatch?.(); settleAcpTurnObserver(current.observer, { ok: false, stopReason: "retry" });
           if (current.interruptTimer) clearTimeout(current.interruptTimer);
           const preparing = new AcpRetryPreparation(active, threadId, turnId,
-            () => { cancelReady?.(); if (sessions.get(threadId) === session) closeSession(threadId, "retry-preparation"); },
+            () => { cancelReady?.(); closeSession(threadId, "retry-preparation", session); },
             ({ message, setup, unsent, ...end }) => {
               const flags = { ...(setup ? { setup } : {}), ...(unsent ? { unsent } : {}) };
               if (message !== undefined) emit({ ...base(threadId, turnId), type: "runtime.error", message, ...flags });
               emit({ ...base(threadId, turnId), type: "turn.completed", ...end, ...flags, cost: null });
             });
-          if (close) closeSession(threadId, close);
+          if (close) closeSession(threadId, close, session);
           return preparing.run(async () => { await ready; preparing.check(); return sendTurn(next, preparing); });
         };
 
@@ -1141,7 +1146,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                 const stopped = await retireChild(threadId, child);
                 if (state.settled || session.closing) throw new Error("session closed");
                 if (!stopped) {
-                  closeSession(threadId, "replace-failed");
+                  closeSession(threadId, "replace-failed", session);
                   throw new Error(`${support.displayName} could not close its previous tool session. Try again.`);
                 }
               }
@@ -1238,7 +1243,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               if (loaded) break;
               if (cursor && liveSessionId === cursor) {
                 session.current = null;
-                closeSession(threadId, "reestablish");
+                closeSession(threadId, "reestablish", session);
                 try { if (state.settled || state.stopped) throw new Error("turn stopped"); const reArgs = launch.ephemeralArgs ? await raceAbort(launch.ephemeralArgs, stopAbort.signal) : []; if (state.settled || state.stopped) throw new Error("turn stopped"); session = launchSession(reArgs); } catch (error) { session.current = current; throw error; }
                 sessions.set(threadId, session);
                 session.current = current;
@@ -1478,7 +1483,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                 state.settled = true;
                 session.current = null; current.stopQuietWatch?.();
                 if (current.interruptTimer) clearTimeout(current.interruptTimer);
-                closeSession(threadId, "startup-recovery");
+                closeSession(threadId, "startup-recovery", session);
                 const stopped = session.host.links.size > 0 || await killCliTree(session.child).catch(() => false);
                 if (current.interruptTimer) clearTimeout(current.interruptTimer);
                 active.delete(threadId);
@@ -1502,13 +1507,13 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               });
               // Never replay an accepted prompt (it may have run tools); evict before listeners start the next turn.
               if ((e as any)?.acpSessionBroken === true && session.sessionId) brokenSessions.add(session.sessionId);
-              if (signIn.is(e)) closeSession(threadId, "sign-in-required"); else if (!loopStop && !needsAuth && !accountError && ((e as any)?.acpPromptStall === true || (e as any)?.acpUsageLimit === true || (e as any)?.acpSessionFailure === true
+              if (signIn.is(e)) closeSession(threadId, "sign-in-required", session); else if (!loopStop && !needsAuth && !accountError && ((e as any)?.acpPromptStall === true || (e as any)?.acpUsageLimit === true || (e as any)?.acpSessionFailure === true
                   || code === "upstream_outage") && session.child.exitCode === null && !session.closing) {
-                closeSession(threadId, (e as any)?.acpPromptStall === true ? "prompt-stall" : "rpc-failure");
+                closeSession(threadId, (e as any)?.acpPromptStall === true ? "prompt-stall" : "rpc-failure", session);
               } else if (approvalUnconfirmed && session.child.exitCode === null && !session.closing) {
-                closeSession(threadId, "approval-unconfirmed");
+                closeSession(threadId, "approval-unconfirmed", session);
               } else if (staleProcess && !state.promptSent && session.child.exitCode === null && !session.closing) {
-                closeSession(threadId, "stale-models");
+                closeSession(threadId, "stale-models", session);
               }
               settle(threadId, session, state.stopped, state.stopped ? "cancelled" : needsAuth ? "auth_required" : acpUsageLimit(e, message, code, LIMIT_WORDS) ? "quota" : "rpc_error");
             }
@@ -1613,6 +1618,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             const stoppingTurns = Array.from(active.values());
             for (const { stop } of stoppingTurns) stop();
             for (const threadId of Array.from(sessions.keys())) closeSession(threadId, "stopAll");
+            sessionCommands.clearAll();
             for (const [threadId, children] of retiring) {
               for (const child of children) void retireChild(threadId, child);
             }
@@ -1627,9 +1633,10 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           const disposingSessions = Array.from(sessions), stoppingTurns = Array.from(active.values());
           for (const { stop } of stoppingTurns) stop();
           for (const [threadId, session] of disposingSessions) {
-            closeSession(threadId, "dispose");
+            closeSession(threadId, "dispose", session);
             settle(threadId, session, false, "cancelled");
           }
+          sessionCommands.clearAll();
           await deviceSignIn?.dispose(); await browserSignIn?.dispose();
           listeners.clear(); clocks.clear();
           // Engines lead sessions of their own, so nothing stops them once this server exits.
