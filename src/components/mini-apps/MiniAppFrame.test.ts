@@ -630,6 +630,7 @@ describe("persistent Mini App frame", () => {
     const view = mount.iframe.contentWindow!;
     const posted = vi.spyOn(view, "postMessage");
     send(view, { mausMiniApp: 1, type: "query", id: "old", queryId: "summary", parameters: {} });
+    await Promise.resolve();
     expect(fixture.api).toHaveBeenCalledTimes(1);
     mount.update({ ...state, revision: 4, data: [{ datasetId: "dataset_demo", revision: 8 }] });
     expect(posted.mock.calls.some(([answer]) => (answer as { type?: string }).type === "data-changed")).toBe(true);
@@ -650,6 +651,7 @@ describe("persistent Mini App frame", () => {
     const view = mount.iframe.contentWindow!;
     const posted = vi.spyOn(view, "postMessage");
     send(view, { mausMiniApp: 1, type: "query", id: "pending", queryId: "summary", parameters: {} });
+    await Promise.resolve();
     mount.retire();
     expect(posted.mock.calls.find(([answer]) => (answer as { id?: string }).id === "pending")?.[0]).toMatchObject({ error: "This app was closed." });
     resolve(page);
@@ -831,6 +833,7 @@ describe("persistent Mini App frame", () => {
     const view = mount.iframe.contentWindow!;
     const posted = vi.spyOn(view, "postMessage");
     send(view, { mausMiniApp: 1, type: "query", id: "guarded", queryId: "summary", parameters: {} });
+    await Promise.resolve();
     vi.stubGlobal("ogb", undefined);
     resolve(page);
     await vi.waitFor(() => expect(posted.mock.calls.some(([answer]) => (answer as { id?: string }).id === "guarded")).toBe(true));
@@ -2092,6 +2095,108 @@ describe("persistent Mini App frame", () => {
       warnSpy.mockRestore();
       hasFocusSpy.mockRestore();
       visSpy.mockRestore();
+      mount.retire();
+    }
+  });
+
+  it("coalesces same-tick queries into one query-batch call, populates client cache, and serves full/partial hits for query-batch", async () => {
+    const { clearMiniAppClientCache } = await import("./mini-app-client-cache");
+    const storageKey = "omb-mini-app:batch-test";
+    clearMiniAppClientCache(storageKey);
+
+    const multiDoc: MiniAppDocument = {
+      ...document,
+      bindings: [
+        {
+          ...document.bindings[0]!,
+          queries: {
+            summary: document.bindings[0]!.queries.summary!,
+            detail: document.bindings[0]!.queries.summary!,
+            extra: document.bindings[0]!.queries.summary!,
+          },
+        },
+      ],
+    };
+    const p1: MiniAppQueryResult = { columns: [{ name: "amount", type: "decimal" }], rows: [["10.00"]], revision: 7 };
+    const p2: MiniAppQueryResult = { columns: [{ name: "amount", type: "decimal" }], rows: [["20.00"]], revision: 7 };
+    const p3: MiniAppQueryResult = { columns: [{ name: "amount", type: "decimal" }], rows: [["30.00"]], revision: 7 };
+
+    fixture.api.mockImplementation(async (path: string, init?: { body?: string }) => {
+      if (path === `/api/mini-apps/${app.id}/query-batch`) {
+        const body = JSON.parse(String(init?.body ?? "{}")) as { queries: Array<{ queryId: string }> };
+        return {
+          appId: app.id,
+          revision: 3,
+          results: body.queries.map((q) => ({
+            ok: true as const,
+            result: q.queryId === "summary" ? p1 : q.queryId === "detail" ? p2 : p3,
+          })),
+        };
+      }
+      throw new Error(`Unexpected path: ${path}`);
+    });
+
+    const mount = mountMiniAppFrame({ container, document: multiDoc, state, storageKey, onRevoked: vi.fn() });
+    const view = mount.iframe.contentWindow!;
+    const posted = vi.spyOn(view, "postMessage");
+    try {
+      // Two same-tick single queries coalesce into 1 POST /query-batch call.
+      send(view, { mausMiniApp: 1, type: "query", id: "q-1", queryId: "summary", parameters: {} });
+      send(view, { mausMiniApp: 1, type: "query", id: "q-2", queryId: "detail", parameters: {} });
+
+      await vi.waitFor(() => {
+        expect(posted).toHaveBeenCalledWith({ mausMiniApp: 1, type: "query-result", id: "q-1", result: p1 }, "*");
+        expect(posted).toHaveBeenCalledWith({ mausMiniApp: 1, type: "query-result", id: "q-2", result: p2 }, "*");
+      });
+      expect(fixture.api).toHaveBeenCalledTimes(1);
+      expect(fixture.api).toHaveBeenCalledWith(
+        `/api/mini-apps/${app.id}/query-batch`,
+        expect.objectContaining({ method: "POST" }),
+      );
+
+      // Re-reading a cached single query replies synchronously without any network call.
+      send(view, { mausMiniApp: 1, type: "query", id: "q-1-hit", queryId: "summary", parameters: {} });
+      expect(posted).toHaveBeenCalledWith({ mausMiniApp: 1, type: "query-result", id: "q-1-hit", result: p1 }, "*");
+      expect(fixture.api).toHaveBeenCalledTimes(1);
+
+      // Explicit query-batch with partial hit fetches only the missing query and returns results in original order.
+      send(view, {
+        mausMiniApp: 1,
+        type: "query-batch",
+        id: "qb-partial",
+        queries: [
+          { queryId: "summary", parameters: {} },
+          { queryId: "extra", parameters: {} },
+          { queryId: "detail", parameters: {} },
+        ],
+      });
+      await vi.waitFor(() => {
+        expect(posted).toHaveBeenCalledWith(
+          { mausMiniApp: 1, type: "query-batch-result", id: "qb-partial", result: [p1, p3, p2] },
+          "*",
+        );
+      });
+      expect(fixture.api).toHaveBeenCalledTimes(2);
+      const partialBody = JSON.parse(String(fixture.api.mock.calls[1]?.[1]?.body ?? "{}")) as { queries: Array<{ queryId: string }> };
+      expect(partialBody.queries.map((q) => q.queryId)).toEqual(["extra"]);
+
+      // Explicit query-batch with full cache hit performs zero network calls.
+      send(view, {
+        mausMiniApp: 1,
+        type: "query-batch",
+        id: "qb-full",
+        queries: [
+          { queryId: "extra", parameters: {} },
+          { queryId: "summary", parameters: {} },
+        ],
+      });
+      expect(posted).toHaveBeenCalledWith(
+        { mausMiniApp: 1, type: "query-batch-result", id: "qb-full", result: [p3, p1] },
+        "*",
+      );
+      expect(fixture.api).toHaveBeenCalledTimes(2);
+    } finally {
+      clearMiniAppClientCache(storageKey);
       mount.retire();
     }
   });

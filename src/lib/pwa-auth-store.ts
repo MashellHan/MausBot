@@ -1,4 +1,6 @@
 // Persistent IndexedDB/localStorage auth & DPoP key store helpers for Remote PWA.
+import { clearMiniAppClientCache } from "../components/mini-apps/mini-app-client-cache.ts";
+import { clearAllMiniAppPwaCache } from "../components/mini-apps/mini-app-pwa-idb.ts";
 import { OMB_PWA_DPOP_STORE } from "./pwa-dpop.ts";
 import type { PwaAuthRecord } from "./pwa-transport.ts";
 
@@ -702,6 +704,8 @@ async function clearStoresInDb(
 }
 
 export async function clearAllStoredPwaData(idbFactory?: IDBFactory): Promise<void> {
+  clearMiniAppClientCache();
+  await clearAllMiniAppPwaCache(idbFactory);
   await clearStoresInDb(openPwaAuthDb, [OMB_PWA_AUTH_STORE, OMB_PWA_DPOP_STORE], idbFactory);
   await clearStoresInDb(
     openPwaDb,

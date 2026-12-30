@@ -3,6 +3,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Check, ChevronDown, Loader2
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { usePageVisible } from "@/lib/page-visible";
+import { getPwaAuth } from "@/lib/pwa-transport";
 import { randomUuid } from "@/lib/random-uuid";
 import { api, ApiError, useStore } from "@/state/store";
 import type { MiniAppDocument, MiniAppState, MiniAppSummary } from "../../../shared/mini-apps";
@@ -11,7 +12,19 @@ import { HongguoView } from "./HongguoView";
 import { MiniAppDashboard } from "./MiniAppDashboard";
 import { MiniAppFrame } from "./MiniAppFrame";
 import { MiniAppIcon, iconKindForApp } from "./MiniAppIcon";
-import { MiniAppClientCache, clearMiniAppClientCache, miniAppClientCache } from "./mini-app-client-cache";
+import { createMiniAppBootstrapPrefetcher, fetchMiniAppBootstrap, miniAppStateChanged, type MiniAppKnownCache } from "./mini-app-bootstrap";
+import { clearMiniAppClientCache, miniAppClientCache } from "./mini-app-client-cache";
+import {
+  clearAllMiniAppPwaCache,
+  hydrateCachedMiniAppQueries,
+  invalidateCachedMiniAppInIdb,
+  readCachedMiniAppDocument,
+  readCachedMiniAppInventory,
+  readCachedMiniAppState,
+  writeCachedMiniAppDocument,
+  writeCachedMiniAppInventory,
+  writeCachedMiniAppState,
+} from "./mini-app-pwa-idb";
 import { miniAppDisplayName } from "./mini-app-display";
 import { applyMiniAppDataChanged, MINI_APP_FALLBACK_POLL_MS, useMiniAppLiveSync } from "./mini-app-live-sync";
 import { applyMiniAppOrder, reorderMiniAppByOffset, useMiniAppLongPressReorder, withMiniAppMove } from "./mini-app-reorder";
@@ -27,11 +40,9 @@ function createUpdateRequestKey(): string {
 
 type InventoryResponse = { apps: MiniAppSummary[] };
 
-function changedState(left: MiniAppState | null, right: MiniAppState): boolean {
-  return !left || left.appId !== right.appId || left.revision !== right.revision
-    || left.templateVersion !== right.templateVersion || left.status !== right.status
-    || left.data.length !== right.data.length
-    || right.data.some((entry, index) => entry.datasetId !== left.data[index]?.datasetId || entry.revision !== left.data[index]?.revision);
+function resolveInitialStorageKey(): string | null {
+  const envId = getPwaAuth()?.environmentId;
+  return typeof envId === "string" && envId ? `omb-mini-app:${envId}` : null;
 }
 
 function isHongguoApp(selected: MiniAppSummary | null, doc: MiniAppDocument | null): boolean {
@@ -65,12 +76,22 @@ export function PwaMiniAppsView() {
   const { state, dispatch } = useStore();
   const visible = usePageVisible();
   const canRunFrame = canRunMiniAppFrame();
-  const [apps, setApps] = useState<MiniAppSummary[] | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(() => state.requestedMiniAppId ?? null);
+  const initialStorageKey = useMemo(() => resolveInitialStorageKey(), []);
+  const initialSelectedId = state.requestedMiniAppId ?? null;
+  const initialCache = miniAppClientCache(initialStorageKey);
+  const initialCachedDoc = initialSelectedId ? initialCache.getLatestDocument(initialSelectedId)?.doc ?? null : null;
+  const initialCachedState = initialSelectedId ? initialCache.getState(initialSelectedId) : null;
+  const initialMatchedDoc = initialCachedDoc && initialCachedState
+    && initialCachedDoc.app.revision === initialCachedState.revision
+    && initialCachedDoc.app.templateVersion === initialCachedState.templateVersion
+    ? initialCachedDoc
+    : null;
+  const [apps, setApps] = useState<MiniAppSummary[] | null>(() => initialCache.getInventory());
+  const [selectedId, setSelectedId] = useState<string | null>(() => initialSelectedId);
   const [sortMode, setSortMode] = useState(false);
-  const [storageKey, setStorageKey] = useState<string | null>(null);
-  const [documentData, setDocumentData] = useState<MiniAppDocument | null>(null);
-  const [appState, setAppState] = useState<MiniAppState | null>(null);
+  const [storageKey, setStorageKey] = useState<string | null>(() => initialStorageKey);
+  const [documentData, setDocumentData] = useState<MiniAppDocument | null>(() => initialMatchedDoc);
+  const [appState, setAppState] = useState<MiniAppState | null>(() => (initialMatchedDoc ? initialCachedState : null));
   const [loading, setLoading] = useState(false);
   const [checking, setChecking] = useState(false);
   const [stale, setStale] = useState(false);
@@ -98,8 +119,10 @@ export function PwaMiniAppsView() {
   const updateCheckSeqRef = useRef(0);
   const updateApplySeqRef = useRef(0);
   const pwaExtensionRegistry = useMemo(() => createMiniAppExtensionRegistry(), []);
-  const docCacheRef = useRef<MiniAppClientCache | null>(null);
-  if (!docCacheRef.current) docCacheRef.current = new MiniAppClientCache();
+  const bootstrapPrefetcher = useMemo(() => createMiniAppBootstrapPrefetcher({
+    getStorageKey: () => storageKeyRef.current,
+    getCache: () => miniAppClientCache(storageKeyRef.current),
+  }), []);
 
   selectedRef.current = selectedId;
   visibleRef.current = visible;
@@ -112,10 +135,18 @@ export function PwaMiniAppsView() {
 
   useEffect(() => {
     mountedRef.current = true;
-    return () => { mountedRef.current = false; };
-  }, []);
+    return () => {
+      mountedRef.current = false;
+      bootstrapPrefetcher.dispose();
+    };
+  }, [bootstrapPrefetcher]);
 
   useEffect(() => {
+    const syncKey = resolveInitialStorageKey();
+    if (syncKey) {
+      if (syncKey !== storageKeyRef.current) setStorageKey(syncKey);
+      return;
+    }
     let active = true;
     void api<{ environmentId?: string }>("/.well-known/openmausbot/environment", { timeoutMs: 5_000 })
       .then((env) => {
@@ -125,6 +156,27 @@ export function PwaMiniAppsView() {
       })
       .catch(() => {});
     return () => { active = false; };
+  }, []);
+
+  const seedFromMemory = useCallback((id: string) => {
+    const cache = miniAppClientCache(storageKeyRef.current);
+    const cachedDoc = cache.getLatestDocument(id)?.doc ?? null;
+    const cachedState = cache.getState(id);
+    if (
+      cachedDoc && cachedState
+      && cachedDoc.app.revision === cachedState.revision
+      && cachedDoc.app.templateVersion === cachedState.templateVersion
+    ) {
+      documentRef.current = cachedDoc;
+      stateRef.current = cachedState;
+      setDocumentData(cachedDoc);
+      setAppState(cachedState);
+      return;
+    }
+    documentRef.current = null;
+    stateRef.current = null;
+    setDocumentData(null);
+    setAppState(null);
   }, []);
 
   useEffect(() => {
@@ -137,10 +189,7 @@ export function PwaMiniAppsView() {
       if (next !== selectedRef.current) {
         selectedRef.current = next;
         setSelectedId(next);
-        documentRef.current = null;
-        stateRef.current = null;
-        setDocumentData(null);
-        setAppState(null);
+        seedFromMemory(next);
         setError("");
         setStale(false);
       }
@@ -154,7 +203,7 @@ export function PwaMiniAppsView() {
       setError("");
       setStale(false);
     }
-  }, [state.requestedMiniAppId]);
+  }, [state.requestedMiniAppId, seedFromMemory]);
 
   useEffect(() => {
     if (!visible) return;
@@ -162,78 +211,140 @@ export function PwaMiniAppsView() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const controller = new AbortController();
 
+    const handleUnauthorized = () => {
+      clearMiniAppClientCache(storageKeyRef.current);
+      void clearAllMiniAppPwaCache().catch(() => undefined);
+      documentRef.current = null;
+      stateRef.current = null;
+      setDocumentData(null);
+      setAppState(null);
+      setError(t("computer.miniApps.accessEnded"));
+    };
+
+    const syncInventory = async (scopeKey: string | null, clientCache: ReturnType<typeof miniAppClientCache>) => {
+      const inventory = await api<InventoryResponse>("/api/mini-apps", {
+        background: true,
+        signal: controller.signal,
+        timeoutMs: 10_000,
+      });
+      if (!active || !Array.isArray(inventory.apps)) return null;
+      const activeApps = inventory.apps.filter((app) => app.status === "active");
+      appsRef.current = activeApps;
+      setApps(activeApps);
+      clientCache.setInventory(activeApps);
+      void writeCachedMiniAppInventory(scopeKey, activeApps).catch(() => undefined);
+      if (activeApps.length < 2) setSortMode(false);
+      return inventory.apps;
+    };
+
     const sync = async () => {
+      const scopeKey = storageKeyRef.current;
+      const clientCache = miniAppClientCache(scopeKey);
+      const target = selectedRef.current;
+
       setChecking(true);
-      if (!appsRef.current || (selectedRef.current && !documentRef.current)) setLoading(true);
+      if (!appsRef.current || (target && !documentRef.current)) setLoading(true);
+
+      // Hydrate inventory from IDB immediately on cold mount so the grid paints without waiting for network.
+      if (!appsRef.current && scopeKey) {
+        const idbApps = await readCachedMiniAppInventory(scopeKey).catch(() => null);
+        if (!active) return;
+        if (idbApps && !appsRef.current) {
+          appsRef.current = idbApps;
+          setApps(idbApps);
+          clientCache.setInventory(idbApps);
+        }
+      }
+
       try {
-        const inventory = await api<InventoryResponse>("/api/mini-apps", {
-          background: true,
-          signal: controller.signal,
-          timeoutMs: 10_000,
-        });
-        if (!active || !Array.isArray(inventory.apps)) return;
-        const activeApps = inventory.apps.filter((app) => app.status === "active");
-        appsRef.current = activeApps;
-        setApps(activeApps);
-        if (activeApps.length < 2) setSortMode(false);
-
-        const target = selectedRef.current;
         if (!target) {
-          setStale(false);
-          setError("");
-          return;
-        }
-        const listed = inventory.apps.find((app) => app.id === target);
-        if (!listed) {
-          selectedRef.current = null;
-          setSelectedId(null);
-          dispatch({ type: "showMiniApps", appId: null });
-          documentRef.current = null;
-          stateRef.current = null;
-          setDocumentData(null);
-          setAppState(null);
+          await syncInventory(scopeKey, clientCache);
+          if (!active) return;
           setStale(false);
           setError("");
           return;
         }
 
-        const currentDocument = documentRef.current;
-        const clientCache = docCacheRef.current!;
-        const cachedDoc = clientCache.getDocument(target, listed.revision, listed.templateVersion);
-        const needDocFetch = !cachedDoc && (
-          !currentDocument
-          || currentDocument.app.id !== target
-          || currentDocument.app.revision !== listed.revision
-          || currentDocument.app.templateVersion !== listed.templateVersion
-        );
-        const statePromise = api<MiniAppState>(`/api/mini-apps/${encodeURIComponent(target)}/state`, {
-          background: true,
+        // Hydrate document + state + parameterless initial queries from memory or IDB for instant SWR mount.
+        let known: MiniAppKnownCache | null = clientCache.getLatestDocument(target);
+        let cachedState: MiniAppState | null = clientCache.getState(target);
+        if ((!known || !cachedState) && scopeKey) {
+          const [idbDoc, idbState] = await Promise.all([
+            known ? Promise.resolve(null) : readCachedMiniAppDocument(scopeKey, target).catch(() => null),
+            cachedState ? Promise.resolve(null) : readCachedMiniAppState(scopeKey, target).catch(() => null),
+          ]);
+          if (!active || target !== selectedRef.current) return;
+          if (!known && idbDoc) {
+            known = { doc: idbDoc.doc, etag: idbDoc.etag };
+            clientCache.setDocument(idbDoc.doc, idbDoc.etag);
+          }
+          if (!cachedState && idbState) {
+            cachedState = idbState;
+            clientCache.setState(idbState);
+          }
+        }
+        if (
+          known && cachedState
+          && known.doc.app.revision === cachedState.revision
+          && known.doc.app.templateVersion === cachedState.templateVersion
+        ) {
+          if (scopeKey) {
+            await hydrateCachedMiniAppQueries(scopeKey, target, cachedState, clientCache).catch(() => 0);
+            if (!active || target !== selectedRef.current) return;
+          }
+          if (!documentRef.current || documentRef.current.app.id !== target) {
+            documentRef.current = known.doc;
+            stateRef.current = cachedState;
+            setDocumentData(known.doc);
+            setAppState(cachedState);
+            setLoading(false);
+          }
+        }
+
+        // Run bootstrap immediately without waiting for GET /api/mini-apps; refresh inventory in parallel for the switcher.
+        const inventoryPromise = syncInventory(scopeKey, clientCache)
+          .then((listedApps) => {
+            if (!active || !listedApps || target !== selectedRef.current) return;
+            if (!listedApps.some((app) => app.id === target)) {
+              selectedRef.current = null;
+              setSelectedId(null);
+              dispatch({ type: "showMiniApps", appId: null });
+              documentRef.current = null;
+              stateRef.current = null;
+              setDocumentData(null);
+              setAppState(null);
+              setStale(false);
+              setError("");
+            }
+          })
+          .catch((cause) => {
+            if (!active || controller.signal.aborted) return;
+            if (cause instanceof ApiError && (cause.status === 401 || cause.status === 403)) {
+              handleUnauthorized();
+            }
+          });
+
+        const bootstrap = await fetchMiniAppBootstrap({
+          appId: target,
+          known,
           signal: controller.signal,
           timeoutMs: 10_000,
         });
-        const docPromise = needDocFetch
-          ? api<MiniAppDocument>(`/api/mini-apps/${encodeURIComponent(target)}`, {
-              background: true,
-              signal: controller.signal,
-              timeoutMs: 10_000,
-            })
-          : null;
-        const [nextState, fetchedDoc] = await Promise.all([
-          statePromise,
-          docPromise ?? Promise.resolve<MiniAppDocument | null>(null),
-        ]);
         if (!active || target !== selectedRef.current) return;
 
-        if (changedState(stateRef.current, nextState) || !currentDocument || currentDocument.app.id !== target) {
-          let nextDocument = fetchedDoc
-            && fetchedDoc.app.revision === nextState.revision
-            && fetchedDoc.app.templateVersion === nextState.templateVersion
-            ? fetchedDoc
-            : cachedDoc
-              && cachedDoc.app.revision === nextState.revision
-              && cachedDoc.app.templateVersion === nextState.templateVersion
-              ? cachedDoc
-              : null;
+        const nextState = bootstrap.state;
+        const nextEtag = bootstrap.etag ?? known?.etag ?? null;
+        const currentDocument = documentRef.current;
+        if (miniAppStateChanged(stateRef.current, nextState) || !currentDocument || currentDocument.app.id !== target) {
+          let nextDocument = bootstrap.document
+            && bootstrap.document.app.revision === nextState.revision
+            && bootstrap.document.app.templateVersion === nextState.templateVersion
+            ? bootstrap.document
+            : bootstrap.notModified && known
+              && known.doc.app.revision === nextState.revision
+              && known.doc.app.templateVersion === nextState.templateVersion
+              ? known.doc
+              : clientCache.getDocument(target, nextState.revision, nextState.templateVersion);
           if (!nextDocument) {
             nextDocument = await api<MiniAppDocument>(`/api/mini-apps/${encodeURIComponent(target)}`, {
               background: true,
@@ -245,24 +356,40 @@ export function PwaMiniAppsView() {
           if (nextDocument.app.revision !== nextState.revision || nextDocument.app.templateVersion !== nextState.templateVersion) {
             throw new Error(t("computer.miniApps.changedDuringRead"));
           }
-          clientCache.setDocument(nextDocument);
+          clientCache.setDocument(nextDocument, nextEtag);
+          clientCache.setState(nextState);
+          if (scopeKey) {
+            await hydrateCachedMiniAppQueries(scopeKey, target, nextState, clientCache).catch(() => 0);
+            if (!active || target !== selectedRef.current) return;
+            void writeCachedMiniAppDocument(scopeKey, nextDocument, nextEtag).catch(() => undefined);
+            void writeCachedMiniAppState(scopeKey, nextState).catch(() => undefined);
+          }
           documentRef.current = nextDocument;
           setDocumentData(nextDocument);
           stateRef.current = nextState;
           setAppState(nextState);
+        } else if (scopeKey) {
+          clientCache.setState(nextState);
+          if (nextEtag) clientCache.setDocument(currentDocument, nextEtag);
+          void writeCachedMiniAppState(scopeKey, nextState).catch(() => undefined);
         }
         setStale(false);
         setError("");
+        await inventoryPromise;
       } catch (cause) {
         if (!active || controller.signal.aborted) return;
         if (cause instanceof ApiError && (cause.status === 401 || cause.status === 403)) {
-          docCacheRef.current?.clear();
-          clearMiniAppClientCache(storageKeyRef.current);
+          handleUnauthorized();
+        } else if (cause instanceof ApiError && cause.status === 404 && selectedRef.current) {
+          selectedRef.current = null;
+          setSelectedId(null);
+          dispatch({ type: "showMiniApps", appId: null });
           documentRef.current = null;
           stateRef.current = null;
           setDocumentData(null);
           setAppState(null);
-          setError(t("computer.miniApps.accessEnded"));
+          setStale(false);
+          setError("");
         } else {
           setStale(Boolean(selectedRef.current ? documentRef.current : appsRef.current));
           setError(cause instanceof Error && cause.message ? cause.message : t("computer.miniApps.loadFailed"));
@@ -292,6 +419,8 @@ export function PwaMiniAppsView() {
       if (!next) return;
       stateRef.current = next;
       setAppState(next);
+      miniAppClientCache(storageKeyRef.current).setState(next);
+      void writeCachedMiniAppState(storageKeyRef.current, next).catch(() => undefined);
     },
     onMissed: () => setRefreshKey((k) => k + 1),
   });
@@ -301,12 +430,10 @@ export function PwaMiniAppsView() {
     setReorderError("");
     setUpdateApplyError("");
     setUpdateNotice(null);
+    selectedRef.current = id;
     setSelectedId(id);
     dispatch({ type: "showMiniApps", appId: id });
-    documentRef.current = null;
-    stateRef.current = null;
-    setDocumentData(null);
-    setAppState(null);
+    seedFromMemory(id);
     setError("");
     setStale(false);
   };
@@ -314,6 +441,7 @@ export function PwaMiniAppsView() {
   const backToGrid = () => {
     setUpdateApplyError("");
     setUpdateNotice(null);
+    selectedRef.current = null;
     setSelectedId(null);
     dispatch({ type: "showMiniApps", appId: null });
     documentRef.current = null;
@@ -325,8 +453,8 @@ export function PwaMiniAppsView() {
   };
 
   const revoked = () => {
-    docCacheRef.current?.clear();
     clearMiniAppClientCache(storageKeyRef.current);
+    void clearAllMiniAppPwaCache().catch(() => undefined);
     documentRef.current = null;
     stateRef.current = null;
     setDocumentData(null);
@@ -346,8 +474,8 @@ export function PwaMiniAppsView() {
   const refresh = () => {
     const activeId = selectedRef.current;
     if (activeId) {
-      docCacheRef.current?.invalidateApp(activeId);
       miniAppClientCache(storageKeyRef.current).invalidateApp(activeId);
+      void invalidateCachedMiniAppInIdb(storageKeyRef.current, activeId).catch(() => undefined);
       setFrameEpoch((k) => k + 1);
     }
     setRefreshKey((k) => k + 1);
@@ -422,8 +550,8 @@ export function PwaMiniAppsView() {
         timeoutMs: 15_000,
       });
       if (!mountedRef.current || seq !== updateApplySeqRef.current) return;
-      docCacheRef.current?.invalidateApp(targetApp.id);
       miniAppClientCache(storageKeyRef.current).invalidateApp(targetApp.id);
+      void invalidateCachedMiniAppInIdb(storageKeyRef.current, targetApp.id).catch(() => undefined);
       setUpdateByApp((prev) => ({
         ...prev,
         [targetApp.id]: {
@@ -786,7 +914,8 @@ export function PwaMiniAppsView() {
                     data-pwa-mini-app-open={app.id}
                     draggable={false}
                     onDragStart={(event) => event.preventDefault()}
-                    onPointerDown={sortMode ? (event) => startPress(app.id, event) : undefined}
+                    onPointerEnter={sortMode ? undefined : () => bootstrapPrefetcher.warm(app.id)}
+                    onPointerDown={sortMode ? (event) => startPress(app.id, event) : () => bootstrapPrefetcher.warm(app.id)}
                     onClick={() => {
                       if (consumeSuppressedClick()) return;
                       if (!sortMode) openApp(app.id);

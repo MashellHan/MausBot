@@ -1,4 +1,4 @@
-import type { MiniAppDocument, MiniAppQueryResult } from "../../../shared/mini-apps";
+import type { MiniAppDocument, MiniAppQueryResult, MiniAppState, MiniAppSummary } from "../../../shared/mini-apps.ts";
 
 export const CLIENT_DOC_CACHE_MAX_ENTRIES = 12;
 export const CLIENT_QUERY_CACHE_MAX_BYTES = 16 * 1024 * 1024;
@@ -19,6 +19,9 @@ export class MiniAppClientCache {
   private readonly maxDocs: number;
   private readonly maxQueryBytes: number;
   private readonly docs = new Map<string, MiniAppDocument>();
+  private readonly docMetaByApp = new Map<string, { revision: number; templateVersion: number; etag: string | null }>();
+  private readonly statesByApp = new Map<string, MiniAppState>();
+  private inventoryCache: MiniAppSummary[] | null = null;
   private readonly queries = new Map<string, { appId: string; datasetId: string; dataRevision: number; bytes: number; result: MiniAppQueryResult }>();
   private queryBytes = 0;
 
@@ -40,7 +43,7 @@ export class MiniAppClientCache {
     return hit;
   }
 
-  setDocument(doc: MiniAppDocument): void {
+  setDocument(doc: MiniAppDocument, etag?: string | null): void {
     const key = this.docKey(doc.app.id, doc.app.revision, doc.app.templateVersion);
     this.docs.delete(key);
     while (this.docs.size >= this.maxDocs) {
@@ -49,12 +52,58 @@ export class MiniAppClientCache {
       this.docs.delete(oldest);
     }
     this.docs.set(key, doc);
+    const prev = this.docMetaByApp.get(doc.app.id);
+    const nextEtag = etag !== undefined
+      ? etag
+      : prev && prev.revision === doc.app.revision && prev.templateVersion === doc.app.templateVersion
+        ? prev.etag
+        : null;
+    this.docMetaByApp.set(doc.app.id, {
+      revision: doc.app.revision,
+      templateVersion: doc.app.templateVersion,
+      etag: nextEtag,
+    });
+  }
+
+  getLatestDocument(appId: string): { doc: MiniAppDocument; etag: string | null } | null {
+    const meta = this.docMetaByApp.get(appId);
+    if (meta) {
+      const hit = this.getDocument(appId, meta.revision, meta.templateVersion);
+      if (hit) return { doc: hit, etag: meta.etag };
+      this.docMetaByApp.delete(appId);
+    }
+    for (const [key, doc] of [...this.docs.entries()].reverse()) {
+      if (doc.app.id === appId) {
+        this.docs.delete(key);
+        this.docs.set(key, doc);
+        return { doc, etag: null };
+      }
+    }
+    return null;
+  }
+
+  getState(appId: string): MiniAppState | null {
+    return this.statesByApp.get(appId) ?? null;
+  }
+
+  setState(state: MiniAppState): void {
+    this.statesByApp.set(state.appId, state);
+  }
+
+  getInventory(): MiniAppSummary[] | null {
+    return this.inventoryCache;
+  }
+
+  setInventory(apps: MiniAppSummary[]): void {
+    this.inventoryCache = apps;
   }
 
   invalidateApp(appId: string): void {
     for (const key of this.docs.keys()) {
       if (key.startsWith(`${appId}:`)) this.docs.delete(key);
     }
+    this.docMetaByApp.delete(appId);
+    this.statesByApp.delete(appId);
     for (const [key, entry] of this.queries.entries()) {
       if (entry.appId === appId) this.deleteQuery(key);
     }
@@ -103,6 +152,9 @@ export class MiniAppClientCache {
 
   clear(): void {
     this.docs.clear();
+    this.docMetaByApp.clear();
+    this.statesByApp.clear();
+    this.inventoryCache = null;
     this.queries.clear();
     this.queryBytes = 0;
   }

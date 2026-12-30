@@ -172,7 +172,7 @@ describe("public/sw.js bounded asset cache & font protection", () => {
     const harness = createSwHarness(async () => makeBasicResponse("<html>fallback</html>", "text/html"));
     const shell = makeMockCache();
     await shell.put("/", makeBasicResponse("<html>old</html>", "text/html"));
-    harness.storeMap.set("omb-pwa-shell-v30", shell);
+    harness.storeMap.set("omb-pwa-shell-v31", shell);
 
     const res = await harness.dispatchFetch(new Request("https://mausbot.mxhan.com/assets/deleted-hash.js"));
     expect(res?.status).toBe(404);
@@ -192,20 +192,69 @@ describe("public/sw.js bounded asset cache & font protection", () => {
     expect(res?.status).toBe(0);
   });
 
-  it("bypasses /mini-app-frame and /mini-app-frame.html so navigation does not serve cached '/' SPA shell", async () => {
-    const harness = createSwHarness(async () => makeBasicResponse("<html>fallback</html>", "text/html"));
-    const shell = makeMockCache();
-    await shell.put("/", makeBasicResponse("<html>old</html>", "text/html"));
-    harness.storeMap.set("omb-pwa-shell-v30", shell);
+  it("serves /mini-app-frame(.html) from its own dedicated cache key with isolated CSP & X-Frame-Options and never falls back to cached '/' SPA shell", async () => {
+    const frameCsp =
+      "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; media-src data: blob:; connect-src 'none'; worker-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+    let fetchCalls = 0;
+    let offline = false;
+    const harness = createSwHarness(async (req) => {
+      fetchCalls += 1;
+      const url = typeof req === "string" ? req : req.url;
+      if (offline) throw new TypeError("offline");
+      if (url.endsWith("/mini-app-frame.html")) {
+        const res = new Response(`<!doctype html><html><body>frame-v${fetchCalls}</body></html>`, {
+          status: 200,
+          headers: {
+            "content-type": "text/html; charset=utf-8",
+            "content-security-policy": frameCsp,
+            "x-frame-options": "SAMEORIGIN",
+          },
+        });
+        Object.defineProperty(res, "type", { value: "basic" });
+        return res;
+      }
+      return makeBasicResponse("<html>spa-shell</html>", "text/html");
+    });
 
-    for (const url of [
-      "https://mausbot.mxhan.com/mini-app-frame",
-      "https://mausbot.mxhan.com/mini-app-frame?v=1",
-      "https://mausbot.mxhan.com/mini-app-frame.html",
-      "https://mausbot.mxhan.com/mini-app-frame.html?v=1",
-    ]) {
-      const response = await harness.dispatchFetch({ method: "GET", mode: "navigate", url } as Request);
-      expect(response, url).toBeNull();
-    }
+    const shell = makeMockCache();
+    await shell.put("/", makeBasicResponse("<html>spa-shell</html>", "text/html"));
+    harness.storeMap.set("omb-pwa-shell-v31", shell);
+
+    // Cold offline request for /mini-app-frame.html MUST NOT fall back to cached '/' SPA shell.
+    offline = true;
+    const coldOffline = await harness.dispatchFetch({
+      method: "GET",
+      mode: "navigate",
+      url: "https://mausbot.mxhan.com/mini-app-frame.html",
+    } as Request);
+    expect(coldOffline?.type).toBe("error");
+    expect(shell.entries.has("/mini-app-frame.html")).toBe(false);
+
+    // First online request fetches /mini-app-frame.html, caches under its dedicated key, and preserves CSP + X-Frame-Options.
+    offline = false;
+    const first = await harness.dispatchFetch({
+      method: "GET",
+      mode: "navigate",
+      url: "https://mausbot.mxhan.com/mini-app-frame.html?v=1",
+    } as Request);
+    expect(first?.status).toBe(200);
+    expect(first?.headers.get("content-security-policy")).toBe(frameCsp);
+    expect(first?.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+    expect(await first?.text()).toContain("frame-v2");
+    expect(shell.entries.has("/mini-app-frame.html")).toBe(true);
+
+    // Subsequent pretty-URL /mini-app-frame request hits dedicated cache immediately (SWR) with headers intact and refreshes in background.
+    const second = await harness.dispatchFetch({
+      method: "GET",
+      mode: "navigate",
+      url: "https://mausbot.mxhan.com/mini-app-frame?v=2",
+    } as Request);
+    expect(second?.status).toBe(200);
+    expect(second?.headers.get("content-security-policy")).toBe(frameCsp);
+    expect(second?.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+    expect(await second?.text()).toContain("frame-v2");
+    expect(await shell.entries.get("/mini-app-frame.html")?.clone().text()).toContain("frame-v3");
+    // '/' SPA shell remains untouched and separate.
+    expect(await shell.entries.get("/")?.clone().text()).toBe("<html>spa-shell</html>");
   });
 });
