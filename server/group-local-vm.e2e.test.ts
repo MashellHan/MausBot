@@ -12,7 +12,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { writeFileAtomic } from "./atomic.ts";
 import { cloudHomePrompt } from "./system-prompt.ts";
 import { availableTools, catalogProfileFromEnv } from "./drivers/agents-catalog.ts";
-import { CONTROL_BUSY, CONTROL_REFUSAL_PLAIN, CONTROL_TURN_ENDED, controlRefusal, createControlClient } from "./control-client.ts";
+import { CONTROL_BUSY, CONTROL_HANDED_BACK, CONTROL_REFUSAL_PLAIN, CONTROL_TURN_ENDED, controlRefusal, createControlClient } from "./control-client.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
@@ -21,6 +21,8 @@ import { THIS_COMPUTER_NOT_READY } from "../shared/your-computer.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const CALL_WAIT_MS = 3_000;
+/** The engine of turns that never look at a screen by themselves. */
+const NO_SCREEN = { instanceId: "claude_no_screen", model: "claude-sonnet-5" };
 let child: ChildProcess;
 let startServer: (computerWaitMaxMs?: number) => Promise<void>;
 let fixtureHome = "";
@@ -113,11 +115,13 @@ beforeAll(async () => {
   });
   await new Promise<void>(resolve => boatServer.listen(0, "127.0.0.1", resolve));
   const boatPort = (boatServer.address() as { port: number }).port;
-  writeFileSync(join(data, "config.json"), JSON.stringify({ instances: { claude: {
-    driver: "claudeAgent", config: { cli: join(ROOT, "server/testing/fake-claude-cli.ts") },
+  const environment = { FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_DUMP: dumpFile, FAKE_CLAUDE_SLOW_FINISH_GATE: finishFile };
+  const engine = { driver: "claudeAgent", config: { cli: join(ROOT, "server/testing/fake-claude-cli.ts") } };
+  writeFileSync(join(data, "config.json"), JSON.stringify({ instances: {
     // Its first computer call is what creates or wakes the Boat, as with a real model.
-    environment: { FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_DUMP: dumpFile, FAKE_CLAUDE_SLOW_FINISH_GATE: finishFile, FAKE_CLAUDE_USES_CLOUD_COMPUTER: "1" },
-  } } }));
+    claude: { ...engine, environment: { ...environment, FAKE_CLAUDE_USES_CLOUD_COMPUTER: "1" } },
+    [NO_SCREEN.instanceId]: { ...engine, environment },
+  } }));
   const port = await freePortBlock([0, 1]);
   base = `http://127.0.0.1:${port}`;
   startServer = async (computerWaitMaxMs) => {

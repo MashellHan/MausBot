@@ -86,7 +86,7 @@ export function createComputerCallGate<T extends { threadId: string; generation:
         } else if (!internalCapabilityIsActive(internalCapability)) {
           // A call from a turn that is over never reaches the screen.
           return { held: true, helpOpen, blockedReason: "This turn no longer has this computer, so this call was not performed." };
-        } else if (personHeld || computerGateAnswers?.personCame?.(owner, person, tookFrom)) {
+        } else if (personHeld || (computerGateAnswers?.personCame ? computerGateAnswers.personCame(owner, person, tookFrom) : person.lastTake() > tookFrom)) {
           return { held: true, helpOpen, blockedReason: CONTROL_HANDED_BACK };
         } else {
           const now = Date.now();

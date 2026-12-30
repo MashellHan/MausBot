@@ -8,10 +8,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { readBody, json } from "./harness/http.ts";
+import { json } from "./harness/http.ts";
 import { takesAsked } from "./host/computer-call-gate.ts";
-import { createComputerJournalRoutes } from "./routes/computer-journal.ts";
-import { createBurgerDesk } from "./skill-burger/desk.ts";
 import { CONTAINER, CUA_DRIVER_VERSION, CUA_EXECUTABLE, CUA_SOCKET } from "./container-computer.ts";
 import { omittedFromErrorNote } from "./mcp-error-result.ts";
 
@@ -77,7 +75,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", li
       control.close();
     }
   });
-  it("records each call once, in its own turn, when one hangs into the next turn", async () => {
+  it("counts each call once at the gate and starts a fresh child on each turn when an earlier call hangs", async () => {
     const bin = await mkdtemp(join(tmpdir(), "openmausbot-turns-"));
     temporary.push(bin);
     await writeFile(join(bin, "docker"), `#!/usr/bin/env node
@@ -86,7 +84,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   if (id != null && params?.name !== "hang") console.log(JSON.stringify({ jsonrpc: "2.0", id, result: { content: [] } }));
 });
 `, { mode: 0o700 });
-    const desk = createBurgerDesk({ enabled: () => true });
+    const firstChecks = new Map<string, number>();
     let checked = 0;
     let turn = { botId: "b", threadId: "t", generation: "g1", kind: "computer", turnStartedAt: Date.now() };
     const begin = async (generation: string) => {
@@ -96,46 +94,42 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     const app = createServer((req, res) => {
       const url = new URL(req.url ?? "/", "http://localhost");
       const capability = turn;
-      if (req.method === "POST") {
-        const route = createComputerJournalRoutes({ capability, desk, enabled: () => false, record: () => {}, readBody: () => readBody(req) });
-        void route({ req, res, url, path: url.pathname, method: "POST", json } as never);
-        return;
-      }
       checked++;
-      if (takesAsked(url.searchParams)[0] === undefined) desk.gateChecked(capability);
+      if (takesAsked(url.searchParams)[0] === undefined) {
+        firstChecks.set(capability.generation, (firstChecks.get(capability.generation) ?? 0) + 1);
+      }
       json(res, 200, { held: false, helpOpen: false, takeSequence: 0, turn: capability.turnStartedAt });
     });
     await new Promise<void>((settle) => app.listen(0, "127.0.0.1", settle));
     const { port } = app.address() as { port: number };
     const child = spawn(process.execPath, [fileURLToPath(new URL("./container-mcp.ts", import.meta.url)), "docker", CONTAINER, CUA_SOCKET], {
-      env: { ...process.env, OMB_EXTRA_PATH: bin, OMB_COMPUTER_JOURNAL: "desk", OMB_CONTROL_URL: `http://127.0.0.1:${port}/control`, OMB_CONTROL_TOKEN: "fixture" },
+      env: { ...process.env, OMB_EXTRA_PATH: bin, OMB_CONTROL_URL: `http://127.0.0.1:${port}/control`, OMB_CONTROL_TOKEN: "fixture" },
       stdio: ["pipe", "pipe", "ignore"],
     });
     try {
-      const answered = new Set<number>();
-      createInterface({ input: child.stdout }).on("line", (line) => answered.add(JSON.parse(line).id));
+      const answered = new Map<number, any>();
+      createInterface({ input: child.stdout }).on("line", (line) => {
+        const frame = JSON.parse(line);
+        if (frame.id != null) answered.set(frame.id, frame.result);
+      });
       const act = (id: number, name: string) => child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: {} } }) + "\n");
-      const finished = () => {
-        desk.settled("t", "ask", new Set([turn.generation]));
-        const kept = desk.snapshot("t")!;
-        return { complete: kept.complete, calls: kept.calls.map((call) => call.tool) };
-      };
       act(1, "look");
       await expect.poll(() => answered.has(1), { timeout: 15_000 }).toBe(true);
       act(2, "hang");
       await expect.poll(() => checked).toBe(2);
-      expect(finished()).toEqual({ complete: false, calls: ["look"] });
+      expect(firstChecks.get("g1")).toBe(2);
 
       await begin("g2");
       act(3, "press");
       act(4, "look");
       await expect.poll(() => [2, 3, 4].every((id) => answered.has(id)), { timeout: 15_000 }).toBe(true);
-      expect(finished()).toEqual({ complete: true, calls: ["press", "look"] });
+      expect(answered.get(2)?.isError).toBe(true);
+      expect(firstChecks.get("g2")).toBe(2);
 
       await begin("g3");
       act(5, "press");
       await expect.poll(() => answered.has(5), { timeout: 15_000 }).toBe(true);
-      expect(finished()).toEqual({ complete: true, calls: ["press"] });
+      expect(firstChecks.get("g3")).toBe(1);
     } finally {
       child.kill();
       app.close();
