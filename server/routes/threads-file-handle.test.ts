@@ -1,4 +1,4 @@
-import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -346,5 +346,110 @@ describe("POST /api/threads/:threadId/messages/:messageId/file", () => {
       text: `[summary](<${pathToFileURL(routineSummary).href}>)`,
     });
     expect((await callFile(ordinaryRoutineLink.id, routineSummary)).statusCode).toBe(403);
+  });
+
+  it("serves non-hidden shared knowledge-base files directly while blocking .kb, .obsidian, .env, symlinks, app data, and hosted workspaces", async () => {
+    const store = new Store(() => sonnet);
+    const erwa = store.createBot({ name: "Erwa" }, { seedMessages: false });
+    const other = store.createBot({ name: "Other" }, { seedMessages: false });
+    const parentRoot = join(DATA_DIR, "task-workspaces", erwa.id, erwa.threadId);
+    const otherWorkspace = join(DATA_DIR, "workspaces", other.id);
+    const kbRoot = join(DATA_DIR, "knowledge-base");
+    const topicDir = join(kbRoot, "AI动态与研究");
+    const kbMeta = join(kbRoot, ".kb");
+    const obsidian = join(kbRoot, ".obsidian");
+    mkdirSync(parentRoot, { recursive: true });
+    mkdirSync(otherWorkspace, { recursive: true });
+    mkdirSync(topicDir, { recursive: true });
+    mkdirSync(kbMeta, { recursive: true });
+    mkdirSync(obsidian, { recursive: true });
+
+    const kbDoc = join(topicDir, "2027-ai-kol-predictions-comparison.md");
+    const syncSql = join(kbMeta, "latest-sync.sql");
+    const obsCfg = join(obsidian, "app.json");
+    const kbEnv = join(kbRoot, ".env");
+    const appCfg = join(DATA_DIR, "config.json");
+    const botsFile = join(DATA_DIR, "bots.json");
+    const otherMemory = join(otherWorkspace, "MEMORY.md");
+    const escapeSymlink = join(topicDir, "escape.md");
+    writeFileSync(kbDoc, "# AI KOL Predictions\n");
+    writeFileSync(syncSql, "SELECT * FROM docs;\n");
+    writeFileSync(obsCfg, "{}\n");
+    writeFileSync(kbEnv, "API_KEY=secret\n");
+    writeFileSync(appCfg, '{"secret":true}\n');
+    writeFileSync(botsFile, "[]\n");
+    writeFileSync(otherMemory, "# private\n");
+    symlinkSync(appCfg, escapeSymlink);
+
+    const encodedPlain = kbDoc.replace("AI动态与研究", encodeURIComponent("AI动态与研究"));
+    const msg = store.appendMessage(erwa.threadId, {
+      role: "bot",
+      kind: "text",
+      text: [
+        `[doc-url](${pathToFileURL(kbDoc).href})`,
+        `[doc-plain](${encodedPlain})`,
+        `[sync](${pathToFileURL(syncSql).href})`,
+        `[obs](${pathToFileURL(obsCfg).href})`,
+        `[env](${pathToFileURL(kbEnv).href})`,
+        `[cfg](${pathToFileURL(appCfg).href})`,
+        `[bots](${pathToFileURL(botsFile).href})`,
+        `[other](${pathToFileURL(otherMemory).href})`,
+        `[escape](${pathToFileURL(escapeSymlink).href})`,
+      ].join(" "),
+    });
+
+    const callKbRoute = async (targetPath: string, opts: { hostedWorkspace?: boolean; sharedRoots?: readonly string[] } = {}) => {
+      const chunks: Buffer[] = [];
+      let statusCode = 0;
+      const res = Object.assign(new Writable({
+        write(chunk, _enc, cb) { chunks.push(Buffer.from(chunk)); cb(); },
+      }), {
+        writeHead(code: number) { statusCode = code; return res; },
+        setHeader() { return res; },
+      }) as unknown as ServerResponse;
+      const handle = createThreadRoutes({
+        store,
+        viewerFor: () => ({}),
+        visibleTo: () => ({ bot: () => true, group: () => true, thread: () => true }),
+        workspaceAccess: () => null,
+        desktopMutationToken: () => undefined,
+        companionMutationToken: () => undefined,
+        cliOwnerToken: () => undefined,
+        messageFileRootsForThread: () => [parentRoot],
+        hostedWorkspace: opts.hostedWorkspace ?? false,
+        ownerOutsideFileRefuse: [DATA_DIR],
+        sharedNonHiddenFileRoots: opts.sharedRoots ?? [kbRoot],
+      } as unknown as ThreadRouteDeps);
+      const path = `/api/threads/${erwa.threadId}/messages/${msg.id}/file`;
+      const req = Readable.from([Buffer.from(JSON.stringify({ path: targetPath }))]) as IncomingMessage;
+      req.headers = { "content-type": "application/json" };
+      req.method = "POST";
+      try {
+        await handle({ req, res, url: new URL(path, "http://127.0.0.1"), path, method: "POST", auth, json, readBody });
+      } catch (err) {
+        return {
+          statusCode: (err as { status?: number } | null)?.status ?? 500,
+          code: (err as { code?: string } | null)?.code,
+          body: err instanceof Error ? err.message : String(err),
+        };
+      }
+      return { statusCode, code: undefined, body: Buffer.concat(chunks).toString("utf8") };
+    };
+
+    for (const target of [kbDoc, pathToFileURL(kbDoc).href, encodedPlain]) {
+      const ok = await callKbRoute(target);
+      expect(ok.statusCode, target).toBe(200);
+      expect(ok.body, target).toBe("# AI KOL Predictions\n");
+    }
+
+    for (const blocked of [syncSql, obsCfg, kbEnv, appCfg, botsFile, otherMemory, escapeSymlink]) {
+      const res = await callKbRoute(blocked);
+      expect(res.statusCode, blocked).toBe(403);
+      expect(res.code, blocked).toBe("outside_workspace");
+    }
+
+    // Hosted workspaces and deployments without sharedNonHiddenFileRoots never expose local knowledge-base files.
+    expect((await callKbRoute(kbDoc, { hostedWorkspace: true })).statusCode).toBe(403);
+    expect((await callKbRoute(kbDoc, { sharedRoots: [] })).statusCode).toBe(403);
   });
 });

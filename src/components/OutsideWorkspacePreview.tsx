@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { FolderOpen } from "lucide-react";
 
-import { REVEALABLE_PATH, revealBridge, revealHostPath, revealProblemText } from "@/lib/reveal-host-path";
+import { canRevealHostPath, normalizeHostFilePath, REVEALABLE_PATH, revealBridge, revealHostPath, revealProblemText } from "@/lib/reveal-host-path";
 import { t } from "@/lib/i18n";
 import type { useLocalFileSave } from "./AttachmentPreview";
 
@@ -27,7 +27,7 @@ export function OutsideWorkspaceFile({
       {openOutsideLabel ?? t("attach.openOutsideFile")}
     </button>
   ) : null;
-  if (!reveal || !REVEALABLE_PATH.test(filePath)) {
+  if (!reveal || !canRevealHostPath(filePath)) {
     const pathCode = (
       <code title={t("attach.outsideWorkspacePath")} className="select-all whitespace-pre-wrap break-all text-ink">
         {filePath}
@@ -84,9 +84,18 @@ export const refusedAsOutsideWorkspace = (error: unknown): boolean => (error as 
 export const canOpenOutsideWorkspace = (error: unknown): boolean =>
   refusedAsOutsideWorkspace(error) && (error as { canOpenOutside?: unknown } | null)?.canOpenOutside === true;
 
-export function OutsideWorkspacePreview({ filePath, onOpenOutside }: { filePath: string; onOpenOutside?: () => void }) {
-  const absolute = REVEALABLE_PATH.test(filePath) || /^(?:\\\\|\/\/)/.test(filePath);
-  const revealable = Boolean(revealBridge()) && REVEALABLE_PATH.test(filePath);
+export function OutsideWorkspacePreview({
+  filePath,
+  displayPath,
+  onOpenOutside,
+}: {
+  filePath: string;
+  displayPath?: string;
+  onOpenOutside?: () => void;
+}) {
+  const resolvedPath = displayPath ?? normalizeHostFilePath(filePath);
+  const absolute = !resolvedPath.includes("\0") && (REVEALABLE_PATH.test(resolvedPath) || /^(?:\\\\|\/\/)/.test(resolvedPath));
+  const revealable = Boolean(revealBridge()) && canRevealHostPath(resolvedPath);
   return (
     <div className="p-8 text-center text-sm">
       <p role="alert" className="mb-3 text-ink-secondary">{t("attach.previewOutsideWorkspace")}</p>
@@ -98,8 +107,8 @@ export function OutsideWorkspacePreview({ filePath, onOpenOutside }: { filePath:
       {absolute && <>
         {!revealable && <p className="mb-1 text-[12px] text-ink-secondary">{t("attach.outsideWorkspacePath")}</p>}
         <div className="flex flex-col items-center gap-2 text-[12px]">
-          <OutsideWorkspaceFile filePath={filePath} standalone onOpenOutside={onOpenOutside} />
-          {revealable && <code className="select-all whitespace-pre-wrap break-all text-ink-secondary">{filePath}</code>}
+          <OutsideWorkspaceFile filePath={resolvedPath} standalone onOpenOutside={onOpenOutside} />
+          {revealable && <code className="select-all whitespace-pre-wrap break-all text-ink-secondary">{resolvedPath}</code>}
         </div>
       </>}
     </div>

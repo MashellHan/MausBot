@@ -9,6 +9,8 @@ import { tableDelimiter } from "./table-helpers";
 export interface MessageFilePreview {
   kind?: "markdown" | "table" | "changes";
   path: string;
+  /** Decoded host path for display and Finder reveal; server requests still use raw `path`. */
+  displayPath?: string;
   name: string;
   message: MessageAttachmentContext;
   /** For "changes": the person's file this one is an edit of, in the message that attached it. */

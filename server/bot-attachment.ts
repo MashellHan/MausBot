@@ -75,6 +75,8 @@ export interface SaveBotAttachmentInput {
   name?: string;
   /** Host directories the bot may read from (its working folder, workspace). */
   roots: readonly string[];
+  /** Shared read-only directories whose non-hidden, non-secret regular files the bot may attach. */
+  nonHiddenRoots?: readonly string[];
   guest?: { root: string; host: string };
   /** A file this turn saved outside the roots, at a place the person named: one copied file, never a folder or a link grant. */
   savedThisTurn?: { since: number; refuse: readonly string[] };
@@ -129,10 +131,10 @@ async function sha256Of(file: OpenedMessageFile): Promise<string> {
 /** Only the roots' outside_workspace refusal falls through, so a missing or oversized file in the folder says exactly that.
  * Opened at the store's limit, not the preview one: the copy streams, and a person may send the same size. A path the
  * roots do not hold is tried in the conversation's inbox before anything else. */
-async function openSource(path: string, roots: readonly string[], savedThisTurn: SaveBotAttachmentInput["savedThisTurn"], inbox: InboxRead | undefined, attached?: () => readonly ConversationAttachment[], anyReadable?: readonly string[], onOutsideRead?: () => void): Promise<OpenedMessageFile> {
+async function openSource(path: string, roots: readonly string[], nonHiddenRoots: readonly string[] | undefined, savedThisTurn: SaveBotAttachmentInput["savedThisTurn"], inbox: InboxRead | undefined, attached?: () => readonly ConversationAttachment[], anyReadable?: readonly string[], onOutsideRead?: () => void): Promise<OpenedMessageFile> {
   const href = sourceFileLink(path);
   try {
-    return await openMessageFile(href, roots, FILE_MAX_BYTES);
+    return await openMessageFile(href, roots, FILE_MAX_BYTES, nonHiddenRoots?.length ? { nonHiddenRoots } : undefined);
   } catch (error) {
     const status = (error as { status?: unknown } | null)?.status, outside = (error as { code?: unknown } | null)?.code === "outside_workspace";
     const received = inbox && (outside || status === 404) ? await openInboxFile(path, inbox, FILE_MAX_BYTES) : null;
@@ -198,7 +200,7 @@ async function openBotFile(input: Omit<SaveBotAttachmentInput, "name" | "byConte
   // A bot with a VM works in it: a relative path means its VM workspace first.
   const roots = input.guest ? [input.guest.host, ...input.roots] : input.roots;
   // A VM turn's tools never wrote to the host, so it gets roots only.
-  return openSource(guestHost ?? requested, roots, input.guest ? undefined : input.savedThisTurn, guestHost ? undefined : input.inbox, guestHost ? undefined : input.attached, input.guest ? undefined : input.anyReadable, input.onOutsideRead);
+  return openSource(guestHost ?? requested, roots, input.guest ? undefined : input.nonHiddenRoots, input.guest ? undefined : input.savedThisTurn, guestHost ? undefined : input.inbox, guestHost ? undefined : input.attached, input.guest ? undefined : input.anyReadable, input.onOutsideRead);
 }
 
 /** A bot's own file read whole, by the same rule as attach_file, for a tool that sends it on (an email attachment). */

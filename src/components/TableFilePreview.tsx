@@ -64,8 +64,8 @@ export async function readTableResponse(response: Response, signal: AbortSignal,
   return text + decode();
 }
 
-export function TableFileContent({ path, name, message, delimiter }: {
-  path: string; name: string; message: MessageAttachmentContext; delimiter: "," | "\t";
+export function TableFileContent({ path, displayPath, name, message, delimiter }: {
+  path: string; displayPath?: string; name: string; message: MessageAttachmentContext; delimiter: "," | "\t";
 }) {
   const fileKey = `${message.threadId}:${message.messageId}:${path}`;
   const [attempt, setAttempt] = useState(0);
@@ -105,7 +105,7 @@ export function TableFileContent({ path, name, message, delimiter }: {
     return () => { controller.abort(); worker?.terminate(); };
   }, [path, message.threadId, message.messageId, delimiter, attempt, allowOutside]);
   const data = useMemo(() => table && ({ columns: table.headers.map((text) => ({ text })), rows: table.rows.map((row) => row.map((text) => ({ text }))) }), [table]);
-  if (error === "outside") return <OutsideWorkspacePreview filePath={path} onOpenOutside={canOpenOutside ? () => setAllowOutsideFor(fileKey) : undefined} />;
+  if (error === "outside") return <OutsideWorkspacePreview filePath={path} displayPath={displayPath} onOpenOutside={canOpenOutside ? () => setAllowOutsideFor(fileKey) : undefined} />;
   if (error) return <div className="py-6 text-sm"><p role="alert" className="mb-3 text-ink-secondary">{t(error === "size" ? "table.tooLarge" : error === "columns" || error === "format" ? "table.invalid" : "table.loadFailed")}</p>{error === "load" && <button type="button" className="ui-button ui-button-sm" onClick={() => setAttempt(attempt + 1)}>{t("chat.retry")}</button>}</div>;
   if (!data) return <div role="status" className="flex items-center justify-center gap-2 p-12 text-sm text-ink-secondary"><LoaderCircle size={16} className="animate-spin" />{t("table.loading")}</div>;
   return <RichTable {...data} name={name} expanded />;

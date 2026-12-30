@@ -163,10 +163,10 @@ export function useHtmlPreview(path: string, name: string, message?: MessageAtta
             <button type="button" className="rounded-lg border border-hairline px-3 py-2 hover:bg-raised" onClick={() => { setOpen(false); launchBrowser(); }}>{t("chat.retry")}</button>
           </div>
           : kind === "html"
-            ? <HtmlFileContent key={key} path={path} name={name} message={message} />
+            ? <HtmlFileContent key={key} path={path} displayPath={hostPath} name={name} message={message} />
             : kind === "pdf"
-              ? <PdfFileContent key={key} path={path} name={name} message={message} />
-              : <MarkdownPreviewBoundary><Suspense fallback={<div role="status" className="flex items-center justify-center gap-2 p-12 text-sm text-ink-secondary"><LoaderCircle size={16} className="animate-spin" />{t("markdown.loading")}</div>}><MarkdownFileContent key={key} path={path} name={name} message={message} /></Suspense></MarkdownPreviewBoundary>}
+              ? <PdfFileContent key={key} path={path} displayPath={hostPath} name={name} message={message} />
+              : <MarkdownPreviewBoundary><Suspense fallback={<div role="status" className="flex items-center justify-center gap-2 p-12 text-sm text-ink-secondary"><LoaderCircle size={16} className="animate-spin" />{t("markdown.loading")}</div>}><MarkdownFileContent key={key} path={path} displayPath={hostPath} name={name} message={message} /></Suspense></MarkdownPreviewBoundary>}
       </TableDialog>
       : null,
   };
@@ -256,20 +256,20 @@ function usePreviewFile<T>(path: string, message: MessageAttachmentContext, read
 }
 
 /** What the preview shows instead of the file while it loads or after it failed; null once the file is there. */
-function previewStatus(file: ReturnType<typeof usePreviewFile<unknown>>, path: string, words: { refused: LocaleKey; failed: LocaleKey; size: LocaleKey; loading: LocaleKey }) {
+function previewStatus(file: ReturnType<typeof usePreviewFile<unknown>>, path: string, displayPath: string | undefined, words: { refused: LocaleKey; failed: LocaleKey; size: LocaleKey; loading: LocaleKey }) {
   const { error } = file;
-  if (error === "outside") return <OutsideWorkspacePreview filePath={path} onOpenOutside={file.canOpenOutside ? file.openOutside : undefined} />;
+  if (error === "outside") return <OutsideWorkspacePreview filePath={path} displayPath={displayPath} onOpenOutside={file.canOpenOutside ? file.openOutside : undefined} />;
   if (error) return <div className="p-8 text-center text-sm"><p role="alert" className="mb-3 text-ink-secondary">{typeof error === "object" ? t(words.refused, { reason: error.reason }) : t(error === "size" ? words.size : words.failed)}</p><button type="button" className="rounded-lg border border-hairline px-3 py-2 hover:bg-raised" onClick={file.retry}>{t("chat.retry")}</button></div>;
   if (file.value === null) return <div role="status" className="flex items-center justify-center gap-2 p-12 text-sm text-ink-secondary"><LoaderCircle size={16} className="animate-spin" />{t(words.loading)}</div>;
   return null;
 }
 
-function HtmlFileContent({ path, name, message }: { path: string; name: string; message: MessageAttachmentContext }) {
+function HtmlFileContent({ path, displayPath, name, message }: { path: string; displayPath?: string; name: string; message: MessageAttachmentContext }) {
   const file = usePreviewFile(path, message, readHtml);
   const [showSource, setShowSource] = useState(false);
   const [openFailed, setOpenFailed] = useState("");
   const save = useLocalFileSave(path, name, message);
-  const status = previewStatus(file, path, { refused: "html.refused", failed: "html.loadFailed", size: "html.tooLarge", loading: "html.loading" });
+  const status = previewStatus(file, path, displayPath, { refused: "html.refused", failed: "html.loadFailed", size: "html.tooLarge", loading: "html.loading" });
   const { value: source, allowOutside } = file;
   if (status || source === null) return status;
   return <div className="flex flex-col gap-2">
@@ -297,7 +297,7 @@ export function HtmlPreviewFrame({ source, name }: { source: string; name: strin
 export const PDF_PREVIEW_FRAME_NAME = "openmausbot-pdf-preview";
 
 /** Security: the PDF opens from a blob of this window only, typed as PDF, in the browser's own PDF viewer. */
-function PdfFileContent({ path, name, message }: { path: string; name: string; message: MessageAttachmentContext }) {
+function PdfFileContent({ path, displayPath, name, message }: { path: string; displayPath?: string; name: string; message: MessageAttachmentContext }) {
   const file = usePreviewFile(path, message, readPdf);
   const [url, setUrl] = useState<string | null>(null);
   const save = useLocalFileSave(path, name, message);
@@ -310,7 +310,7 @@ function PdfFileContent({ path, name, message }: { path: string; name: string; m
     setUrl(made);
     return () => URL.revokeObjectURL(made);
   }, [file.value]);
-  const status = previewStatus(file, path, { refused: "pdf.refused", failed: "pdf.loadFailed", size: "attach.fileTooLarge", loading: "markdown.loading" });
+  const status = previewStatus(file, path, displayPath, { refused: "pdf.refused", failed: "pdf.loadFailed", size: "attach.fileTooLarge", loading: "markdown.loading" });
   if (status || url === null) return status;
   return <div className="flex flex-col gap-2">
     <div className="flex items-center justify-end gap-1">

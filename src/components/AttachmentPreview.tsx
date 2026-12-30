@@ -23,6 +23,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { downloadRemoteUrl, isRelayMediaPath, isRemotePwaMode, remoteFetch } from "@/lib/pwa-config";
 import { useRemoteMediaUrl } from "@/lib/use-remote-media";
+import { normalizeHostFilePath } from "@/lib/reveal-host-path";
 import { serverErrorText } from "@/lib/server-error";
 import { chipNameAction, useFilePreview } from "./FilePreviewButton";
 import { SaveIconButton } from "./HtmlFilePreview";
@@ -694,10 +695,11 @@ export function AttachedFileChip({ file, message, linked = false, compact = fals
   className?: string; note?: string; // note: a quiet word after the name, such as the conversation it came from
   icon?: ReactNode; // in place of the file-type icon, such as a picture's thumbnail
 }) {
+  const hostPath = file.private ? file.path : normalizeHostFilePath(file.path);
   const save = useLocalFileSave(file.path, file.name, message);
-  const preview = useFilePreview(file.path, file.name, message);
+  const preview = useFilePreview(file.path, file.name, message, hostPath);
   const failed = save.state === "failed";
-  if (compact) return <CompactFileChip file={file} message={message} linked={linked} save={save} preview={preview} className={className} />;
+  if (compact) return <CompactFileChip file={file} hostPath={hostPath} message={message} linked={linked} save={save} preview={preview} className={className} />;
   if (!message || (!file.private && !linked)) {
     return (
       <div title={t("attach.legacyFile", { name: file.name })} className={cn("flex max-w-[280px] items-center gap-2 overflow-hidden rounded-lg border border-hairline/40 bg-inset/70 px-2.5 py-2 text-[12px] text-ink-secondary", className)}>
@@ -749,7 +751,7 @@ export function AttachedFileChip({ file, message, linked = false, compact = fals
           {failed && save.outsideWorkspace && (
             <div className="mt-1 flex flex-wrap items-center gap-x-1.5">
               <OutsideWorkspaceFile
-                filePath={file.path}
+                filePath={hostPath}
                 onOpenOutside={save.canOpenOutside ? () => void save.save({ allowOutsideWorkspace: true }) : undefined}
                 openOutsideLabel={t("attach.saveOutsideFile")}
               />
@@ -763,8 +765,9 @@ export function AttachedFileChip({ file, message, linked = false, compact = fals
 
 const FILE_CHIP = "inline-flex h-7 max-w-full sm:max-w-[16rem] items-center rounded-full bg-ink/[0.06] text-[13px] leading-none text-ink-secondary";
 
-function CompactFileChip({ file, message, linked, save, preview, className }: {
+function CompactFileChip({ file, hostPath, message, linked, save, preview, className }: {
   file: TranscriptFileAttachment;
+  hostPath: string;
   message?: MessageAttachmentContext;
   linked: boolean;
   save: ReturnType<typeof useLocalFileSave>;
@@ -814,7 +817,7 @@ function CompactFileChip({ file, message, linked, save, preview, className }: {
           {failed && save.outsideWorkspace && (
             <span className="ms-1.5 inline-flex flex-wrap items-center gap-x-1.5">
               <OutsideWorkspaceFile
-                filePath={file.path}
+                filePath={hostPath}
                 onOpenOutside={save.canOpenOutside ? () => void save.save({ allowOutsideWorkspace: true }) : undefined}
                 openOutsideLabel={t("attach.saveOutsideFile")}
               />

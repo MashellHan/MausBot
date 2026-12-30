@@ -23,13 +23,14 @@ export function useFilePreview(path: string, name: string, message?: MessageAtta
       if (isHtmlFile(name) || isHtmlFile(path) || ((isPdfFile(name) || isPdfFile(path)) && inline.opens)) { inline.show(event); return; }
       if (!message || !kind) return;
       trigger.current = event.currentTarget;
-      if (openPanel({ path, name, message }, event.currentTarget)) return;
+      const previewFile = { path, ...(hostPath ? { displayPath: hostPath } : {}), name, message };
+      if (openPanel(previewFile, event.currentTarget)) return;
       if (inline.opens) { inline.show(event); return; }
       setOpen(true);
     },
     dialog: inline.dialog ?? (open && message && kind
       ? <TableDialog title={name} returnFocus={trigger.current} onClose={() => setOpen(false)}>
-        <MessageFilePreview key={`${message.threadId}:${message.messageId}:${path}`} file={{ path, name, message }} />
+        <MessageFilePreview key={`${message.threadId}:${message.messageId}:${path}`} file={{ path, ...(hostPath ? { displayPath: hostPath } : {}), name, message }} />
       </TableDialog> : null),
   };
 }

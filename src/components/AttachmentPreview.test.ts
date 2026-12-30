@@ -233,6 +233,7 @@ describe("Show in folder for a file outside the workspace", () => {
     vi.stubGlobal("window", { ogb: { revealInFolder: vi.fn(), remoteClient: { active: true } } });
     try {
       expect(render("/Users/maus/_draft/ollama-gen.js")).toContain(">/Users/maus/_draft/ollama-gen.js</code>");
+      expect(render("/Users/foo/AI动态/100%25.md")).toContain(">/Users/foo/AI动态/100%25.md</code>");
     } finally {
       vi.unstubAllGlobals();
     }
