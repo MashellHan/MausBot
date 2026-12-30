@@ -944,13 +944,13 @@ describe("persistent Mini Apps", () => {
         await new Promise((resolve) => setTimeout(resolve, delayMs));
         inFlight -= 1;
         if (input.queryId === "oversized") {
-          return { columns: ["blob"], rows: [["x".repeat(1_050_000)]], revision: 4 };
+          return { columns: [{ name: "blob", type: "text" as const }], rows: [["x".repeat(1_050_000)]], revision: 4 };
         }
         if (input.queryId === "big") {
-          return { columns: ["blob"], rows: [["y".repeat(750_000)]], revision: 4 };
+          return { columns: [{ name: "blob", type: "text" as const }], rows: [["y".repeat(750_000)]], revision: 4 };
         }
         return {
-          columns: ["id"],
+          columns: [{ name: "id", type: "text" as const }],
           rows: [[`${input.queryId}:${input.parameters.tag ?? ""}`]],
           revision: input.binding.datasetId === datasetB ? 9 : 4,
         };
@@ -1012,14 +1012,15 @@ describe("persistent Mini Apps", () => {
     expect(peakInFlight).toBeGreaterThan(1);
     expect(peakInFlight).toBeLessThanOrEqual(4);
     expect(readOrder).not.toContain("q3");
+    const idCol = [{ name: "id", type: "text" as const }];
     expect(batch.results).toEqual([
-      { ok: true, result: { columns: ["id"], rows: [["q1:a"]], revision: 4 } },
-      { ok: true, result: { columns: ["id"], rows: [["q3:warm"]], revision: 4 } },
+      { ok: true, result: { columns: idCol, rows: [["q1:a"]], revision: 4 } },
+      { ok: true, result: { columns: idCol, rows: [["q3:warm"]], revision: 4 } },
       { ok: false, status: 400, error: "This query is not declared by the installed Mini App.", code: "undeclared_query" },
-      { ok: true, result: { columns: ["id"], rows: [["q2:b"]], revision: 4 } },
-      { ok: true, result: { columns: ["id"], rows: [["qb:c"]], revision: 9 } },
-      { ok: true, result: { columns: ["id"], rows: [["q4:d"]], revision: 4 } },
-      { ok: true, result: { columns: ["id"], rows: [["q5:e"]], revision: 4 } },
+      { ok: true, result: { columns: idCol, rows: [["q2:b"]], revision: 4 } },
+      { ok: true, result: { columns: idCol, rows: [["qb:c"]], revision: 9 } },
+      { ok: true, result: { columns: idCol, rows: [["q4:d"]], revision: 4 } },
+      { ok: true, result: { columns: idCol, rows: [["q5:e"]], revision: 4 } },
     ]);
 
     // Enforce 1MB per-item and 2MB total byte budgets in original index order.
