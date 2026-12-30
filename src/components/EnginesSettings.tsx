@@ -3,7 +3,7 @@ import { Check, Loader2 } from "lucide-react";
 
 import { api, useStore, type InstanceInfo } from "@/state/store";
 import { useShowInstances } from "@/state/use-show-instances";
-import { EngineCard, EngineSections, RefreshEngines, engineReady } from "./EngineLibrary";
+import { EngineCard, EngineRefreshModels, EngineSections, RefreshEngines, engineReady } from "./EngineLibrary";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -143,6 +143,7 @@ function EngineRow({ instance, bare = false }: { instance: InstanceInfo; bare?: 
       {instance.driverKind === "antigravityAgent" && <AntigravityRuntimeChoice instance={instance} />}
       {!engineReady(instance) && <EngineSetup instance={instance} intent={instance.access === "custom" && instance.driverKind !== "freehandAgent" && instance.driverKind !== "clineAgent" ? "inject" : "cloud"} description={instance.codexEndpoint ? t("agentEndpoints.codexHint") : undefined} unframed />}
       {engineReady(instance) && instance.driverKind === "freehandAgent" && <FreehandSetupPanel instance={instance} />}
+      <EngineRefreshModels instances={[instance]} />
       {engineReady(instance) && <ApiKeyEngineManage instance={instance} className="mt-3" />}
       {engineReady(instance) && instance.serverKind === "ollama" && <OllamaModels instance={instance} className="mt-3" />}
       {/* A server added by address (LM Studio, Ollama, a gateway) is removed here too, not only from API keys. */}

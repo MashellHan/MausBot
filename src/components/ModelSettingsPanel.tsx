@@ -1,10 +1,11 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Loader2, RefreshCw } from "lucide-react";
 import type { Bot, InstanceInfo } from "@/state/store";
 import { engineDisplayName, isCustomOnly } from "@/lib/engine-rail";
 import { agentTypeLabel, cleanModelOptionLabel } from "@/lib/model-display";
 import { modelName } from "@/lib/simple-model-menu";
 import { t } from "@/lib/i18n";
+import { engineReady } from "./EngineLibrary";
 import { needsCli, needsSignIn } from "./EngineSetup";
 import { Select } from "./Select";
 
@@ -50,15 +51,17 @@ function providerGroups(instances: readonly InstanceInfo[]): ProviderGroup[] {
   return groups;
 }
 
-export function ModelSettingsPanel({ bot, instances, disabled, attention, summary, busyReason, reasoningWhileBusy, onPick, onManage, children }: {
+export function ModelSettingsPanel({ bot, instances, disabled, refreshing = false, attention, summary, busyReason, reasoningWhileBusy, onPick, onRefreshModels, onManage, children }: {
   bot: Bot;
   instances: InstanceInfo[];
   disabled: boolean;
+  refreshing?: boolean;
   attention?: string;
   summary: string;
   busyReason?: string;
   reasoningWhileBusy: boolean;
   onPick: (instance: InstanceInfo, model: string, variant?: string) => void;
+  onRefreshModels?: (instance: InstanceInfo) => void;
   onManage?: () => void;
   children: ReactNode;
 }) {
@@ -113,6 +116,9 @@ export function ModelSettingsPanel({ bot, instances, disabled, attention, summar
       label: unique ? agentTypeName(instance.driverKind) : `${agentTypeName(instance.driverKind)} · ${account(instance)}${suffix}` };
   });
 
+  const refreshTarget = previewInstance ?? active ?? instances.find(engineReady);
+  const canRefresh = Boolean(onRefreshModels && refreshTarget);
+
   return <div data-model-settings className="space-y-3">
     <label className="flex items-center justify-between gap-3">
       <span className="text-[13px] text-ink-secondary">{t("model.source")}</span>
@@ -162,12 +168,25 @@ export function ModelSettingsPanel({ bot, instances, disabled, attention, summar
       </legend>}
       {children}
     </fieldset>
-    {onManage && <div className="flex justify-end pt-1">
-      <button type="button" onClick={onManage}
+    {(canRefresh || onManage) && <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 pt-1">
+      {canRefresh && refreshTarget && <button type="button" data-model-settings-refresh
+        disabled={disabled || refreshing}
+        onClick={() => onRefreshModels?.(refreshTarget)}
+        aria-label={refreshing
+          ? t("model.refreshing", { name: engineDisplayName(refreshTarget) })
+          : t("model.refresh", { name: engineDisplayName(refreshTarget) })}
+        title={t("model.refreshTitle")}
+        className="inline-flex cursor-pointer items-center gap-1 rounded-sm text-[12px] font-medium text-ink-secondary hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50">
+        {refreshing
+          ? <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+          : <RefreshCw size={12} aria-hidden="true" />}
+        {t("model.refreshTitle")}
+      </button>}
+      {onManage && <button type="button" onClick={onManage}
         className="text-accent underline underline-offset-4 hover:opacity-80 cursor-pointer inline-flex items-center gap-1 rounded-sm text-[12px] font-medium focus-visible:outline-2 focus-visible:outline-accent">
         {t("model.simple.manage")}
         <ArrowUpRight size={13} aria-hidden="true" />
-      </button>
+      </button>}
     </div>}
   </div>;
 }

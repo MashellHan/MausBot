@@ -1,13 +1,13 @@
-import { useContext, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { SettingsLook } from "./SettingsPrimitives";
 import { useUpdatedOnce } from "@/hooks/use-updated-once";
-import { ArrowUpRight, Check, ChevronDown, RefreshCw } from "lucide-react";
+import { ArrowUpRight, Check, ChevronDown, Loader2, RefreshCw } from "lucide-react";
 import { useStore, type InstanceInfo } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { InstanceProviderMark } from "./ProviderIcons";
-import { useStoreSelector } from "@/state/store-select";
-import { warnedInstanceIds } from "@/lib/engine-rail";
+import { useStoreActions, useStoreSelector } from "@/state/store-select";
+import { engineDisplayName, warnedInstanceIds } from "@/lib/engine-rail";
 import { cliUpdateStatus, useCliUpdate } from "./CliUpdates";
 import { keyOnlyEngine } from "../../shared/engine-sign-in";
 
@@ -116,6 +116,85 @@ export function EngineSections({ instances, renderEngine, isReady = engineReady 
     })}
     {instances.length === 0 && <p className="col-span-full py-4 text-[13px] text-ink-secondary">{t("engines.none")}</p>}
   </div>;
+}
+
+export function EngineRefreshModels({ instances }: { instances: readonly InstanceInfo[] }) {
+  const { refreshModels } = useStoreActions();
+  const targets = instances.filter((instance) =>
+    !instance.readOnly && !instance.trialCredit && instance.driverKind !== "freehandAgent" && engineReady(instance),
+  );
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshed, setRefreshed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  const genRef = useRef(0);
+  const targetKey = targets.map((instance) => instance.instanceId).join("\0");
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      genRef.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    genRef.current += 1;
+    setRefreshing(false);
+    setRefreshed(false);
+    setError(null);
+  }, [targetKey]);
+
+  if (targets.length === 0) return null;
+  const primary = targets[0]!;
+  const labelName = engineDisplayName(primary);
+  const run = async () => {
+    if (refreshing) return;
+    const gen = genRef.current;
+    setRefreshing(true);
+    setRefreshed(false);
+    setError(null);
+    try {
+      for (const instance of targets) {
+        await refreshModels(instance.instanceId, Boolean(instance.claudeEndpoint));
+        if (!mountedRef.current || gen !== genRef.current) return;
+      }
+      setRefreshed(true);
+    } catch (cause) {
+      if (!mountedRef.current || gen !== genRef.current) return;
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      if (mountedRef.current && gen === genRef.current) setRefreshing(false);
+    }
+  };
+
+  return (
+    <div data-engine-refresh-models={primary.instanceId} className="mt-3 space-y-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          disabled={refreshing}
+          onClick={() => void run()}
+          aria-label={refreshing
+            ? t("model.refreshing", { name: labelName })
+            : t("model.refresh", { name: labelName })}
+          title={t("model.refreshTitle")}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-raised px-2.5 py-1.5 text-[12px] font-medium text-ink-secondary hover:bg-raised-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-wait disabled:opacity-50"
+        >
+          {refreshing
+            ? <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+            : <RefreshCw size={12} aria-hidden="true" />}
+          {t("model.refreshTitle")}
+        </button>
+        {refreshed && !refreshing && (
+          <span role="status" className="inline-flex items-center gap-1 text-[12px] text-success">
+            <Check size={12} aria-hidden="true" />
+          </span>
+        )}
+      </div>
+      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
+    </div>
+  );
 }
 
 export function RefreshEngines() {
