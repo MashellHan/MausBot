@@ -87,24 +87,28 @@ describe("patchedGroups", () => {
   });
 
   it("strips thread-scoped fields on stale-thread frames without messages while applying room-level fields", () => {
+    const keptUsage: NonNullable<Group["usage"]> = { input: 10, output: 2, costUsd: null, turns: 1 };
+    const staleUsage: NonNullable<Group["usage"]> = { input: 999, output: 88, costUsd: null, turns: 9 };
+    const keptMemberContext: NonNullable<Group["memberContext"]> = { b1: { tokens: 5, window: 100 } };
+    const staleMemberContext: NonNullable<Group["memberContext"]> = { b2: { tokens: 88, window: 100 } };
     const existing = room("r1", {
       threadId: "t1", pinnedCwd: "/kept", pinnedMessageId: "pm1",
-      usage: { contextTokens: 10 } as Group["usage"],
-      memberContext: { b1: { contextTokens: 5 } } as Group["memberContext"],
+      usage: keptUsage,
+      memberContext: keptMemberContext,
       busyBotId: "b1", turnStartedAt: 111, section: "eng", unread: false,
       messages: [msg("m1")],
     });
     const next = patchedGroups([existing], {
       id: "r1", threadId: "t-other", name: "Updated", section: "ops", unread: true,
       pinnedCwd: "/stale", pinnedMessageId: "pm-stale",
-      usage: { contextTokens: 999 } as Group["usage"],
-      memberContext: { b2: { contextTokens: 88 } } as Group["memberContext"],
+      usage: staleUsage,
+      memberContext: staleMemberContext,
       busyBotId: "b2", turnStartedAt: 999,
     });
     expect(next[0]).toMatchObject({
       threadId: "t1", name: "Updated", section: "ops", unread: true,
       pinnedCwd: "/kept", pinnedMessageId: "pm1",
-      usage: { contextTokens: 10 }, memberContext: { b1: { contextTokens: 5 } },
+      usage: keptUsage, memberContext: keptMemberContext,
       busyBotId: "b1", turnStartedAt: 111,
     });
     expect(next[0]!.messages.map((m) => m.id)).toEqual(["m1"]);
