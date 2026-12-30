@@ -8,6 +8,7 @@ export interface CompactableTask {
   pinned?: boolean;
   busy?: boolean;
   unread?: boolean;
+  waitingForTeammates?: boolean;
   activity?: string;
   updatedAt?: number;
   createdAt?: number;
@@ -23,9 +24,11 @@ function isActiveTask(task: CompactableTask, bot: Pick<CompactableBot, "threadId
   return (
     task.threadId === bot.threadId ||
     task.busy === true ||
+    task.waitingForTeammates === true ||
     task.activity === "working" ||
     task.activity === "waiting-on-you" ||
-    task.activity === "running"
+    task.activity === "running" ||
+    task.activity === "parked.computer"
   );
 }
 
@@ -36,9 +39,11 @@ function isRetainedPriorityTask(task: CompactableTask, bot: Pick<CompactableBot,
     task.pinned === true ||
     task.busy === true ||
     task.unread === true ||
+    task.waitingForTeammates === true ||
     task.activity === "working" ||
     task.activity === "waiting-on-you" ||
-    task.activity === "running"
+    task.activity === "running" ||
+    task.activity === "parked.computer"
   );
 }
 
