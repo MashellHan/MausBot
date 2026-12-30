@@ -6,7 +6,7 @@ import { pipeline } from "node:stream/promises";
 import { z } from "zod";
 import { allowsTool } from "../../shared/tool-scope.ts";
 import { createReportTemplate } from "../../shared/report-mini-app-template.ts";
-import type { MiniAppDataset, MiniAppSources, MiniAppUpdateCheckResult } from "../../shared/mini-apps.ts";
+import type { MiniAppBootstrapResponse, MiniAppDataset, MiniAppSources, MiniAppUpdateCheckResult } from "../../shared/mini-apps.ts";
 import type { DataEngine } from "../data/types.ts";
 import { DataFailure } from "../data/types.ts";
 import { quoteIdentifier } from "../data/sql-identifiers.ts";
@@ -49,13 +49,18 @@ import { PASS, type RouteHandler } from "./table.ts";
 
 const ROOT = "/api/mini-apps";
 const REPORT_SOURCE = `${ROOT}/report-source`;
-const APP_PATH = /^\/api\/mini-apps\/([0-9a-f-]{36})(?:\/(state|query|query-batch|dashboard|publish|grants|rollback|archive|update|auto-update|publish-release|agent-md|kv|action|vault|signpost))?$/;
+const APP_PATH = /^\/api\/mini-apps\/([0-9a-f-]{36})(?:\/(bootstrap|state|query|query-batch|dashboard|publish|grants|rollback|archive|update|auto-update|publish-release|agent-md|kv|action|vault|signpost))?$/;
 const HONGGUO_ACTION = /^\/api\/mini-apps\/([0-9a-f-]{36})\/hongguo\/(catalog|series|playback|history|preferences)$/;
 const HONGGUO_MEDIA = /^\/api\/mini-apps\/([0-9a-f-]{36})\/hongguo\/media\/([A-Za-z0-9_-]{1,256})$/;
 const HONGGUO_COVER = /^\/api\/mini-apps\/([0-9a-f-]{36})\/hongguo\/cover$/;
 const GITHUB_ACTIVITY_MEDIA = /^\/api\/mini-apps\/([0-9a-f-]{36})\/github-activity\/media$/;
 const SOURCE = z.object({ botId: z.string().regex(/^[\w-]{1,128}$/) }).strict();
 const ORDER_BODY = z.object({ appIds: z.array(z.string().min(1).max(128)).max(256) }).strict();
+const BOOTSTRAP_BODY = z.object({
+  knownEtag: z.string().min(1).max(256).optional(),
+  knownRevision: z.number().int().min(1).optional(),
+  knownTemplateVersion: z.number().int().min(1).optional(),
+}).strict();
 const INTERNAL_ID = z.object({ app_id: z.uuid() }).strict();
 const CONNECT = z.object({}).strict();
 const SOURCE_PAGE = /^\/api\/mini-apps\/sources\/([0-9a-f-]{36})\/page$/;
@@ -553,6 +558,24 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
         return json(res, 200, result);
       }
       if (method !== "POST") throw appFailure(405, "Method not allowed.");
+      if (action === "bootstrap") {
+        const parsed = BOOTSTRAP_BODY.safeParse((await readBody(req, 4096)) ?? {});
+        if (!parsed.success) throw appFailure(400, "Invalid Mini App bootstrap request.");
+        const { knownEtag, knownRevision, knownTemplateVersion } = parsed.data;
+        const state = await deps.apps.state(actor, id);
+        const meta = typeof deps.apps.documentMeta === "function" ? deps.apps.documentMeta(actor, id) : null;
+        const etag = meta?.etag ?? null;
+        const notModified = knownEtag !== undefined
+          ? Boolean(etag && matchesIfNoneMatch(knownEtag, etag))
+          : knownRevision !== undefined && knownTemplateVersion !== undefined
+            && knownRevision === state.revision && knownTemplateVersion === state.templateVersion;
+        res.setHeader("cache-control", "private, no-cache");
+        if (etag) res.setHeader("etag", etag);
+        const payload: MiniAppBootstrapResponse = notModified
+          ? { state, document: null, notModified: true, etag }
+          : { state, document: deps.apps.document(actor, id), notModified: false, etag };
+        return json(res, 200, payload);
+      }
       if (action === "dashboard") return json(res, 200, await deps.apps.dashboardRead(actor, id, await readBody(req, 4096)));
       if (action === "query" || action === "query-batch" || action === "action") {
         const body: unknown = await readBody(req, action === "query-batch" ? 64 * 1024 : 20_000);

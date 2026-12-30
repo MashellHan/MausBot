@@ -61,6 +61,7 @@ describe("isBridgeRouteAllowed", () => {
     expect(isBridgeRouteAllowed("GET", "/api/threads/t-1/messages/m-2/app/download")).toBe(true);
     expect(isBridgeRouteAllowed("HEAD", "/api/theme-assets/dark-1/logo.png")).toBe(true);
     expect(isBridgeRouteAllowed("GET", `/api/mini-apps/${miniAppId}/state`)).toBe(true);
+    expect(isBridgeRouteAllowed("POST", `/api/mini-apps/${miniAppId}/bootstrap`)).toBe(true);
     expect(isBridgeRouteAllowed("POST", `/api/mini-apps/${miniAppId}/query-batch`)).toBe(true);
     expect(isBridgeRouteAllowed("PUT", `/api/mini-apps/${miniAppId}/kv`)).toBe(true);
     expect(isBridgeRouteAllowed("GET", `/api/mini-apps/${miniAppId}/hongguo/media/ep_01-hd`)).toBe(true);
@@ -77,6 +78,7 @@ describe("isBridgeRouteAllowed", () => {
     expect(isBridgeRouteAllowed("GET", "/api/diagnostics/pwa-client-log")).toBe(false);
     expect(isBridgeRouteAllowed("GET", "/api/bots/bot-1/data/cards/not_numeric/image")).toBe(false);
     expect(isBridgeRouteAllowed("GET", "/api/mini-apps/not-a-uuid/state")).toBe(false);
+    expect(isBridgeRouteAllowed("GET", `/api/mini-apps/${miniAppId}/bootstrap`)).toBe(false);
     expect(isBridgeRouteAllowed("GET", `/api/mini-apps/${miniAppId}/hongguo/media/${"a".repeat(257)}`)).toBe(false);
     expect(isBridgeRouteAllowed("GET", "/api/themes/UPPERCASE")).toBe(false);
   });

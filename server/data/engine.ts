@@ -18,7 +18,7 @@ import { DataCursorCodec } from "./cursor.ts";
 import { instanceSlots, InstanceBudget, type BudgetHolder } from "./instance-budget.ts";
 import { closeKnownDatabases, copyDataSnapshots, listExistingBotSources, listOwnerDatasets, promoteDataStore, recoverPromotions } from "./managed-stores.ts";
 import { validateDataBindings } from "./named-query.ts";
-import { executeNamedRead, listSourceTables, readNamedPage, readSourceTable, verifyBaseTable, type NamedConnection } from "./named-reader.ts";
+import { BaseTableMetadataCache, executeNamedRead, listSourceTables, readNamedPage, readSourceTable, verifyBaseTable, type NamedConnection } from "./named-reader.ts";
 import { executeBoundTableMutation, type BoundTableMutation } from "./bound-writes.ts";
 import { commitBusinessCreate, ensureRevision, readRevision } from "./revision.ts";
 import { quoteIdentifier } from "./sql-identifiers.ts";
@@ -123,6 +123,7 @@ class BotDb implements BotDatabase, BudgetHolder {
   private inFlight = 0;
   lastUsed = 0;
   private readonly statsCache = new Map<string, DataColumnStats>();
+  private readonly baseTableCache = new BaseTableMetadataCache();
   private statsRevision = 0;
   private readonly storeLane = new DataStoreLane();
   private folderPath: string;
@@ -245,7 +246,7 @@ class BotDb implements BotDatabase, BudgetHolder {
     const started = performance.now();
     const result = await conn.run(sql, values);
     if (result.statementType !== open.binding.StatementType.SELECT && result.statementType !== open.binding.StatementType.EXPLAIN) {
-      this.statsCache.clear();
+      this.statsCache.clear(); this.baseTableCache.clear();
       this.statsRevision++;
     }
     const rows: Cell[][] = [];
@@ -301,7 +302,7 @@ class BotDb implements BotDatabase, BudgetHolder {
 
   namedRead(input: MiniAppNamedRead, offset: number): Promise<{ page: MiniAppNamedPage; hasMore: boolean }> {
     return this.statement("panel", "Named Data read", { timeoutMs: DATA_LIMITS.sqlTimeoutMs, readOnly: true }, async (open, conn) =>
-      executeNamedRead(this.namedConnection(open, conn), input, offset));
+      executeNamedRead(this.namedConnection(open, conn), input, offset, this.baseTableCache));
   }
 
   listSourceTables(): Promise<MiniAppSourceTable[]> {
@@ -321,7 +322,7 @@ class BotDb implements BotDatabase, BudgetHolder {
         read: (sql, maxRows, values) => this.read(open, conn, sql, maxRows, values),
         run: (sql, values) => conn.run(sql, values),
       }, mutation);
-      this.statsCache.clear();
+      this.statsCache.clear(); this.baseTableCache.clear();
       this.statsRevision++;
       this.engine.changed(this, outcome.revision);
       return outcome;
@@ -647,7 +648,7 @@ FROM ${from} AS omb_source, omb_range WHERE ${finite} GROUP BY bin ORDER BY bin`
       return waited;
     }
     this.state = null;
-    this.statsCache.clear();
+    this.statsCache.clear(); this.baseTableCache.clear();
     const closing = (async (): Promise<DataShut> => {
       let open: Open;
       try { open = await pending; } catch { return CLOSED; }
