@@ -62,6 +62,44 @@ describe("createCallWatch", () => {
     expect(asked).toEqual(["1", "2"]);
     expect(stopped).toEqual([]);
   });
+
+  it("survives synchronous throws and rejections in ask, unrefs its timer, and stops cleanly", async () => {
+    const asked: string[] = [];
+    const stopped: unknown[] = [];
+    const unref = vi.fn();
+    const realSetTimeout = globalThis.setTimeout;
+    const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout").mockImplementation(((...args: Parameters<typeof setTimeout>) => {
+      const handle = realSetTimeout(...args);
+      handle.unref = unref;
+      return handle;
+    }) as typeof setTimeout);
+    try {
+      let step = 0;
+      const watch = createCallWatch({
+        ask: (key) => {
+          asked.push(key);
+          step += 1;
+          if (step === 1) throw new Error("sync boom");
+          if (step === 2) return Promise.reject(new Error("async boom"));
+          return Promise.resolve("on");
+        },
+        stop: (...how) => { stopped.push(how); },
+      });
+      watch("1");
+      expect(unref).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(3 * WATCH_EVERY_MS);
+      expect(asked).toEqual(["1", "1", "1"]);
+      expect(stopped).toEqual([]);
+      expect(unref).toHaveBeenCalledTimes(4);
+      watch(undefined);
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(WATCH_SILENT_MS + WATCH_EVERY_MS);
+      expect(asked).toEqual(["1", "1", "1"]);
+      expect(stopped).toEqual([]);
+    } finally {
+      setTimeoutSpy.mockRestore();
+    }
+  });
 });
 
 describe("createStandingClient", () => {

@@ -64,11 +64,23 @@ export function createCallTurns(options: {
     const call = running = waiting.shift();
     if (!call) return;
     if (!options.mayStillAct) return put(call);
-    void options.mayStillAct(call.key, call.owner).then((may) => {
-      if (running !== call) return;
-      if (may) put(call);
-      else next();
-    });
+    let check: Promise<boolean>;
+    try {
+      check = Promise.resolve(options.mayStillAct(call.key, call.owner));
+    } catch {
+      check = Promise.resolve(false);
+    }
+    void check.then(
+      (may) => {
+        if (running !== call) return;
+        if (may) put(call);
+        else next();
+      },
+      () => {
+        if (running !== call) return;
+        next();
+      },
+    );
   };
   return {
     send(line: string, owner?: string): void {
