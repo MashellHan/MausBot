@@ -13,6 +13,7 @@ import type { AcpTurnSteering, SteerTextBoundary } from "./steer.ts";
 import { isOwnScreenToolName } from "../../mcp-tool-images.ts";
 import type { ToolCallDetails } from "./tool-call-details.ts";
 import type { AcpToolTracker } from "./tool-items.ts";
+import type { AcpTurnObserver } from "./turn-observer.ts";
 
 export type AcpAskFinish = (
   behavior: string,
@@ -70,6 +71,7 @@ export interface AcpTurn {
   thoughtStream?: ThoughtTagStreamParser;
   receiveModelVariants: (result: any) => void;
   steering?: AcpTurnSteering;
+  observer?: AcpTurnObserver;
 }
 
 export interface AcpSession {
@@ -113,6 +115,34 @@ export function trackRunningTool(current: AcpTurn, update: { toolCallId?: unknow
   const status = update.status ?? defaultStatus;
   if (status === "completed" || status === "failed") current.runningTools.delete(update.toolCallId);
   else if (status === "pending" || status === "in_progress") current.runningTools.add(update.toolCallId);
+}
+
+const isToolSessionUpdate = (update: Record<string, any> | null | undefined): update is Record<string, any> =>
+  update?.sessionUpdate === "tool_call" || update?.sessionUpdate === "tool_call_update";
+
+/** Keeps `runningTools` and parent tool-end accounting accurate when `updateFilter` or `turnObserver`
+ * hides or rewrites a `tool_call`/`tool_call_update` before it reaches the parent feed switch. */
+export function trackSuppressedToolUpdate(
+  current: AcpTurn,
+  raw: Record<string, any>,
+  filtered: Record<string, any> | null,
+  observed: Record<string, any> | null,
+  trackFilteredTools: boolean,
+): void {
+  if (!isToolSessionUpdate(raw)) return;
+  if (!isToolSessionUpdate(filtered)) {
+    if (!trackFilteredTools) return;
+    if (raw.sessionUpdate === "tool_call") current.flushAssistantText();
+    trackRunningTool(current, raw, raw.sessionUpdate === "tool_call" ? "pending" : undefined);
+    if (raw.status === "completed" && (typeof raw.toolCallId !== "string" || !raw.toolCallId || !current.endedToolIds.has(raw.toolCallId))) {
+      if (typeof raw.toolCallId === "string" && raw.toolCallId) current.endedToolIds.add(raw.toolCallId);
+      trackToolEndShown(current.state);
+    }
+    return;
+  }
+  if (!isToolSessionUpdate(observed)) {
+    trackRunningTool(current, filtered, filtered.sessionUpdate === "tool_call" ? "pending" : undefined);
+  }
 }
 
 /** Adds a text chunk to the unsent reply. A chunk `read` names a failed model call is held back instead, so no flush
