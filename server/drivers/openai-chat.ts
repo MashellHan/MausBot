@@ -640,7 +640,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
               // The hold survives a reply another request may answer, so a credential is never shown in halves.
               willRequest = anotherRequestFollows(completion, { unreadable, cut: willContinue,
                 corrective: toolFailed && !denials.length && correctiveRounds < Math.max(turn.toolErrorCorrectiveRounds ?? 0, options.localModel ? LOCAL_CORRECTIVE_ROUNDS : 0),
-                nudge: Boolean(options.nudgeAnnouncedAction) && tools.definitions.length > 0 && announcesAction(completion.text) && nudges < MAX_ANNOUNCEMENT_NUDGES && callsAtNudge !== seenCalls.size, asides: turnEntry.asides.length > 0 });
+                nudge: tools.definitions.length > 0 && shouldNudge(options.nudgeAnnouncedAction, completion.text, turn.recalled) && nudges < MAX_ANNOUNCEMENT_NUDGES && callsAtNudge !== seenCalls.size, asides: turnEntry.asides.length > 0 });
               delta("", "assistant_text", !willRequest); delta("", "reasoning_text", !willRequest);
               carried = willRequest ? maskSecrets(prefix + completion.text, false).held : ""; carriedReasoning = willRequest ? maskSecrets(carriedReasoning + completion.reasoning, false).held : "";
               break;
