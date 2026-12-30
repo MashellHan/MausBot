@@ -35,13 +35,12 @@ import {
   closeNames,
   drainLanes,
   duckdbDirectory,
+  filterCondition,
   formatEpoch,
   formatNumber,
-  likePattern,
   loadBinding,
   loadExtensions,
   missingTableName,
-  quoteLiteral,
   toCount,
   type Binding,
   type Cell,
@@ -64,7 +63,7 @@ import {
   type DataSnapshotManifest,
 } from "./types.ts";
 
-export { CLOSE_DRAIN_MS, CONFIRM_INSTALLED_MS, Lane, bindingFilesFound, closeNames, drainLanes, duckdbDirectory, levenshtein, likePattern, loadExtensions, nativeRequire } from "./engine-helpers.ts";
+export { CLOSE_DRAIN_MS, CONFIRM_INSTALLED_MS, Lane, bindingFilesFound, closeNames, drainLanes, duckdbDirectory, filterCondition, levenshtein, likePattern, loadExtensions, nativeRequire } from "./engine-helpers.ts";
 
 type DataShut = { closed: true } | { closed: false; why: DataHeld["why"]; detail?: string };
 const CLOSED: DataShut = { closed: true };
@@ -571,9 +570,7 @@ FROM ${from} AS omb_source, omb_range WHERE ${finite} GROUP BY bin ORDER BY bin`
     const filterColumns = options.filterColumn === undefined ? columns : columns.filter((column) => column.name === options.filterColumn);
     if (options.filterColumn !== undefined && !filterColumns.length) throw new DataFailure({ code: "invalid_input", message: `Cannot filter by "${options.filterColumn}": not a column of ${this.displayName(entry)}.`, candidates: closeNames(options.filterColumn, columns.map((column) => column.name)) });
     const filter = options.filter?.trim();
-    const where = filter
-      ? ` WHERE ${filterColumns.map((column) => `CAST(${quoteIdentifier(column.name)} AS VARCHAR) ILIKE ${quoteLiteral(likePattern(filter))} ESCAPE '\\'`).join(" OR ")}`
-      : "";
+    const where = filter ? ` WHERE ${filterCondition(filterColumns, filter)}` : "";
 
     // With preserve_insertion_order off a scan's order is not fixed: rowid keeps a table's pages stable. Views have no rowid.
     const tiebreak = entry.type === "VIEW" ? [] : ["rowid"];
