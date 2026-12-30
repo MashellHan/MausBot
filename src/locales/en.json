@@ -3917,6 +3917,8 @@
   "composer.command.skillTag": "skill",
   "composer.commands.aria": "Composer commands",
   "composer.commands.title": "Commands",
+  "composer.commands.skills": "Skills",
+  "composer.commands.ai": "AI commands",
   "composer.dictation.disabled": "Turn on Dictation in System Settings → Keyboard, then try again.",
   "composer.dictation.failed": "Dictation couldn't start. Try again.",
   "composer.dictation.hint": "Dictate",
