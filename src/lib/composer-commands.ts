@@ -5,7 +5,7 @@ import { t } from "./i18n";
 /** A command that acts on the conversation itself instead of sending a message. */
 export type ComposerThreadCommand = "archive" | "delete" | "compact" | "context" | "new";
 
-export type ComposerSlashCommandId = "goal" | "schedule" | "learn" | "setup" | "swarm" | "fork" | "chat" | "btw" | "refine" | ComposerThreadCommand;
+export type ComposerSlashCommandId = "goal" | "schedule" | "learn" | "setup" | "swarm" | "chat" | "btw" | "refine" | ComposerThreadCommand;
 
 export type ComposerSlashCommand =
   | { kind: "command"; id: ComposerSlashCommandId; label: `/${ComposerSlashCommandId}`; description: string; aliases?: readonly string[] }
@@ -50,7 +50,6 @@ export interface AssembleComposerSlashInput {
   isDm: boolean;
   supportsAgents: boolean;
   canLearn?: boolean;
-  canFork: boolean;
   canSide: boolean;
   canRefine: boolean;
   threadCommands: readonly ComposerSlashCommand[];
@@ -102,7 +101,6 @@ export function assembleComposerSlashCommands(input: AssembleComposerSlashInput)
       { kind: "command", id: "setup", label: "/setup", description: t("composer.command.setupDesc") },
       { kind: "command", id: "swarm", label: "/swarm", description: t("composer.command.burstDesc") },
     );
-    if (input.canFork) builtIns.push({ kind: "command", id: "fork", label: "/fork", description: t("composer.command.forkDesc") });
     if (input.canSide) builtIns.push({
       kind: "command",
       id: "btw",

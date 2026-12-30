@@ -328,7 +328,7 @@ export function Composer({
       : [];
     return assembleComposerSlashCommands({
       query: slash.query, atStart: slash.start === 0, inGroup: Boolean(group), isDm: Boolean(group?.dm),
-      supportsAgents: supportsAgents(state.instances, bot), canLearn, canFork: false, canSide: side.available, canRefine,
+      supportsAgents: supportsAgents(state.instances, bot), canLearn, canSide: side.available, canRefine,
       threadCommands, skills: slashSkills, sessionCommands,
     });
   }, [slash, dismissedSlashAt, group, bot, canLearn, threadCommandAvailable, state.instances, locale, slashSkills, sessionCommands, side.available, canRefine]);
