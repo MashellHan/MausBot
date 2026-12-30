@@ -86,14 +86,16 @@ import { skillAuthoringEnabled, skillReviewEnabled, supportsAgents } from "@/lib
 import { departmentChoices, mentionChoicesForQuery, mentionQueryAt, teamDepartmentChoices } from "@/lib/mentions"; import { mentionPicksFor, restoreMentionPicks } from "@/lib/mention-picks";
 import { serializeThreadRefs } from "@/lib/thread-refs";
 import {
+  assembleComposerSlashCommands,
   composerSlashTrigger,
   goalTextFromComposer,
+  initialSlashCommandIndex,
   builtInCommandText, scheduleTextFromComposer, sideQuestionFromComposer,
   replaceComposerSlashTrigger,
   type ComposerSlashCommand,
 } from "@/lib/composer-commands";
-import { composerSlashCandidates, useComposerThreadCommand } from "./use-composer-thread-command";
-import { useSlashSkills } from "@/lib/use-slash-skills";
+import { useComposerThreadCommand } from "./use-composer-thread-command";
+import { useSlashSkills } from "@/lib/use-slash-skills"; import { useSessionCommands } from "@/state/session-commands";
 import { randomUuid } from "@/lib/random-uuid"; import { botSupportsImagesInComposer, isComposerLocked, isPwaOfflineDraftBlocked, prepareComposerSendPayload } from "@/lib/pwa-composer";
 import { isRemotePwaMode } from "@/lib/pwa-transport";
 import { RoomMessageSchedule } from "./RoomMessageSchedule";
@@ -233,7 +235,7 @@ export function Composer({
   const shellRef = useRef<HTMLDivElement>(null); const composerFocus = useComposerFocusHandlers(threadId);
   const tall = useTallPill(shellRef, simpleDock);
   const multiline = simpleDock && (tall || text.includes("\n"));
-  const [highlight, setHighlight] = useState(0);
+  const [manualHighlight, setManualHighlight] = useState<{ token: string; key: string } | null>(null);
   const [dismissedAt, setDismissedAt] = useState<number | null>(null);
   const [dismissedSlashAt, setDismissedSlashAt] = useState<number | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -306,18 +308,30 @@ export function Composer({
 
   const slash = composerSlashTrigger(text, caret);
   const locale = activeLocale();
-  const slashSkills = useSlashSkills((group ? members ?? [] : bot ? [bot] : []).map((member) => member.id), threadId, Boolean(slash) && slash?.start !== dismissedSlashAt);
+  const botInstanceId = !group ? bot?.modelSelection.instanceId : undefined;
+  const slashSkills = useSlashSkills((group ? members ?? [] : bot ? [bot] : []).map((member) => member.id), threadId, Boolean(slash) && slash?.start !== dismissedSlashAt, botInstanceId);
+  const sessionCommands = useSessionCommands(!group ? threadId : undefined, botInstanceId);
   const clearSlashCommandText = () => { stopDictation(); editText(""); picks.clear(); setCaret(0); };
   const { threadCommandAvailable, threadCommand, contextMenu, runThreadCommand } = useComposerThreadCommand({
     bot, group, composerTask, threadId, text, busy, dispatch, onClearText: clearSlashCommandText,
   });
   const canLearn = skillAuthoringEnabled(state.config) &&
     (group ? (members ?? []).some((member) => supportsAgents(state.instances, member)) : supportsAgents(state.instances, bot));
-  const canAgentCommands = !group && supportsAgents(state.instances, bot);
   const canRefine = !group && skillReviewEnabled(state.config);
-  const commandCandidates = useMemo(() => composerSlashCandidates({
-    slash, dismissedSlashAt, group, canLearn, canAgentCommands, canRefine, sideAvailable: side.available, threadCommandAvailable, slashSkills,
-  }), [slash, dismissedSlashAt, group, canLearn, canAgentCommands, canRefine, side.available, threadCommandAvailable, locale, slashSkills]);
+  const commandCandidates = useMemo(() => {
+    if (!slash || slash.start === dismissedSlashAt) return [];
+    const threadCommands: ComposerSlashCommand[] = threadCommandAvailable
+      ? [
+          { kind: "command", id: "compact", label: "/compact", description: t("contextMenu.compact") },
+          { kind: "command", id: "context", label: "/context", description: t("contextMenu.title") },
+        ]
+      : [];
+    return assembleComposerSlashCommands({
+      query: slash.query, atStart: slash.start === 0, inGroup: Boolean(group), isDm: Boolean(group?.dm),
+      supportsAgents: supportsAgents(state.instances, bot), canLearn, canFork: false, canSide: side.available, canRefine,
+      threadCommands, skills: slashSkills, sessionCommands,
+    });
+  }, [slash, dismissedSlashAt, group, bot, canLearn, threadCommandAvailable, state.instances, locale, slashSkills, sessionCommands, side.available, canRefine]);
   const commandPickerOpen = commandCandidates.length > 0;
 
   const mention = mentionQueryAt(text, caret); const teammates = useTeammates(); const viewer = useViewerEmail(); const appChoices = useMentionApps(bot, Boolean(bot && !group && !/^(?:cloud|s[0-9a-f]{8}):(?=.)/.test(bot.id)), text, bots, teammates.people);
@@ -336,15 +350,23 @@ export function Composer({
   const commandMotion = useMenuMotion(commandPickerOpen);
   const mentionMotion = useMenuMotion(mentionPickerOpen || unmatched !== null);
 
-  useEffect(
-    () => setHighlight(0),
-    [mention?.start, mention?.query, slash?.start, slash?.query],
-  );
-
-  useEffect(() => {
-    if (!commandPickerOpen) return;
-    setHighlight((current) => Math.min(current, commandCandidates.length - 1));
-  }, [commandCandidates.length, commandPickerOpen]);
+  const pickerToken = commandPickerOpen ? `slash:${slash?.start ?? -1}:${slash?.query ?? ""}` : mentionPickerOpen ? `mention:${mention?.start ?? -1}:${mention?.query ?? ""}` : "";
+  const activeKeys = commandPickerOpen ? commandCandidates.map((command) => `${command.kind}:${command.id}`) : candidates.map((choice) => choice.id);
+  const defaultHighlight = commandPickerOpen ? initialSlashCommandIndex(commandCandidates, slash?.query ?? "") : 0;
+  const manualIndex = manualHighlight?.token === pickerToken ? activeKeys.indexOf(manualHighlight.key) : -1;
+  const highlight = activeKeys.length > 0 ? (manualIndex >= 0 ? manualIndex : Math.min(defaultHighlight, activeKeys.length - 1)) : 0;
+  const moveHighlight = (index: number) => {
+    const key = activeKeys[index];
+    if (key !== undefined) setManualHighlight({ token: pickerToken, key });
+  };
+  const stepHighlight = (delta: number, count: number) => setManualHighlight((current) => {
+    if (count <= 0) return null;
+    const currentIndex = current?.token === pickerToken ? activeKeys.indexOf(current.key) : -1;
+    const base = currentIndex >= 0 ? currentIndex : Math.min(defaultHighlight, count - 1);
+    const key = activeKeys[(base + delta + count) % count];
+    return key !== undefined ? { token: pickerToken, key } : null;
+  });
+  useEffect(() => setManualHighlight(null), [pickerToken]);
 
   useEffect(() => {
     if (!commandPickerOpen) return;
@@ -377,7 +399,7 @@ export function Composer({
   const pickCommand = (command: ComposerSlashCommand | undefined) => {
     if (!slash || !command) return;
     const spaceAfter = /^\s/.test(text.slice(slash.end)) ? "" : " ";
-    const replacement = command.kind === "skill" ? `${command.label}${spaceAfter}`
+    const replacement = command.kind === "skill" || command.kind === "session" ? `${command.label}${spaceAfter}`
       : builtInCommandText(command.id);
     const next = replaceComposerSlashTrigger(text, slash, replacement);
     editText(next.text);
@@ -668,8 +690,9 @@ export function Composer({
           </div>
         ))}
         <SlashCommandMenu listRef={commandListRef} motion={commandMotion} commands={commandCandidates} highlight={highlight}
-          onPick={pickCommand} onHighlight={setHighlight} />
-        <MentionMenu listRef={mentionListRef} motion={mentionMotion} choices={candidates} highlight={highlight} unmatched={unmatched} onPick={pickMention} onHighlight={setHighlight} />
+          sessionLabel={state.instances.find((instance) => instance.instanceId === botInstanceId)?.displayName}
+          onPick={pickCommand} onHighlight={moveHighlight} />
+        <MentionMenu listRef={mentionListRef} motion={mentionMotion} choices={candidates} highlight={highlight} unmatched={unmatched} onPick={pickMention} onHighlight={moveHighlight} />
         {approval && (
           <div className={cn("mb-2 overflow-hidden rounded-[18px]", ELEVATED_CARD)}>
             <PendingApprovalPanel
@@ -785,15 +808,12 @@ export function Composer({
             if (commandPickerOpen && !submitsSide && !submitsThreadCommand) {
               if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                 e.preventDefault();
-                const delta = e.key === "ArrowDown" ? 1 : -1;
-                setHighlight((current) =>
-                  (current + delta + commandCandidates.length) % commandCandidates.length,
-                );
+                stepHighlight(e.key === "ArrowDown" ? 1 : -1, commandCandidates.length);
                 return;
               }
               if (e.key === "Enter" || e.key === "Tab") {
                 e.preventDefault();
-                pickCommand(commandCandidates[highlight]);
+                pickCommand(commandCandidates[highlight] ?? commandCandidates[0]);
                 return;
               }
               if (e.key === "Escape") {
@@ -805,8 +825,7 @@ export function Composer({
             if (mentionPickerOpen) {
               if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                 e.preventDefault();
-                const delta = e.key === "ArrowDown" ? 1 : -1;
-                setHighlight((h) => (h + delta + candidates.length) % candidates.length);
+                stepHighlight(e.key === "ArrowDown" ? 1 : -1, candidates.length);
                 return;
               }
               if (e.key === "Enter" || e.key === "Tab") {

@@ -198,7 +198,7 @@ import {
 } from "./config.ts";
 import { installSessionConfigHandoff, type UtilityParentPort } from "./session-config-handoff.ts";
 import { serveStatic } from "./static-files.ts";
-import { startUpkeep } from "./host/start-upkeep.ts";
+import { startUpkeep } from "./host/start-upkeep.ts"; import { createSessionCommands } from "./host/session-commands.ts";
 import { ComputerControl } from "./computer-control.ts"; import { createSharedVmControl } from "./host/shared-vm-control.ts";
 import { resetPathCache, sealedFixture } from "./env-path.ts";
 import { registerEnginesBinDir } from "./engine-install.ts"; import { keepsLoadedEngine } from "./engine-entry.ts"; import { engineUpdatesFor } from "./engine-updates-host.ts"; import { cliUpdatesFor } from "./cli-updates.ts";
@@ -3632,7 +3632,7 @@ const oneOnOneGoals = createOneOnOneGoals({
   node: (id) => coordinator.node(id),
   store, cards: goalCards, turns: goalTurns, canStart: (botId, threadId) => canAdmitDirectTurn(botId, threadId) && !threadsAwaitingTeammates().has(threadId), startTurn, isUnattended,
 }); const checkWork = createCheckWork({ bot: (botId) => store.bot(botId) ?? undefined, messages: (threadId) => store.activePath(threadId), post: (threadId, line) => void store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name: line.ref ? line.name : `notice: ${line.name}`, ok: line.ok, input: line.input, output: line.output }, ...(line.round ? { checkRound: line.round } : {}), ...(line.changes !== undefined ? { checkChanges: line.changes } : {}), ...(line.ref ? { threadRef: { ...line.ref, title: serverLine(threadLanguage(threadId), "server.checkWork.title") } } : {}) }), line: (threadId, key, params) => serverLine(threadLanguage(threadId), key, params), now: Date.now, timer: (run, ms) => { const timer = setTimeout(run, ms); timer.unref?.(); return () => clearTimeout(timer); }, log: (line) => console.warn(line), saved: checkWorkFile(join(DATA_DIR, "check-work.json")), turn: { ownChat: directChatOf, internal: isInternalTurn, unattended: isUnattended, routine: (threadId) => Boolean(routines?.runForThread(threadId)), awaitingTeammates: (threadId) => coordinator.awaitingTeammateThreads().has(threadId), stopped: (threadId, turnId) => personStops.stopped(threadId, turnId), guest: cloudGuestDriven, outside: startedOutside, asking: (threadId) => coordinator.awaitingAnswer(threadId) || Boolean(openPersonCard(threadId)) }, changed: (botId, threadId) => { const bot = store.bot(botId); if (bot) botFrames.send(bot, [threadId]); }, interrupt: (botId, threadId) => interruptDirectThread(botId, threadId, "Check before done ended"), closeCheck: (place, ran) => { if (!ran) store.deleteTask(place.botId, place.threadId); else store.setTaskClosedBy(place.botId, place.threadId, { botId: place.botId, name: store.bot(place.botId)?.name ?? "", at: Date.now() }); }, openCheck: async (worker, checker, from) => { const on = store.bot(checker?.id ?? worker.id), own = store.bot(worker.id), language = threadLanguage(from); if (!on || !own) return { error: serverLine(language, "server.checkWork.checkerRemoved") }; const selection = checker ? on.modelSelection : otherProviderSelection(selectableInstances<SelectableInstance>(await registry.describe({ reuse: { ms: ENGINE_LIST_REUSE_MS, maxAgeMs: SUGGESTION_MAX_AGE_MS, changed: () => broadcast({ kind: "config", ...configStatus() }) } })), own.modelSelection, selectionContext) ?? own.modelSelection; const opener = openerFrom(from); const task = store.createTask(on.id, serverLine(language, "server.checkWork.title"), false, undefined, { botId: own.id, name: own.name, at: Date.now() }, undefined, checker ? undefined : selection, undefined, (created) => threadStarters.set(created.threadId, opener)); if (!task) return { error: serverLine(language, "server.checkWork.couldNotStart", { checker: on.name, reason: "no thread" }) }; return { botId: on.id, threadId: task.threadId, model: registry.get(selection.instanceId)?.models.options.find((option) => option.id === selection.model)?.label ?? selection.model }; }, run: (botId, threadId, text, kind, settled) => startTurn(botId, text, { threadId, commsDepth: 1, onSettled: settled, ...(kind === "fix" ? { cardContinuation: true, requestMessageId: directRequestOwners.get(threadId)?.messageId } : {}) }), exists: (place) => Boolean(store.taskByThread(place.botId, place.threadId)), done: (botId, threadId, text, restarted) => { const bot = store.bot(botId); if (!bot || !store.taskByThread(botId, threadId)) return; store.patchTask(botId, threadId, { unread: true }, { turnEnd: true }); if (doneNotice.atTurnEnd({ botId, threadId, review: true, ok: true, routine: false }) === "notify" || restarted) notify(buildNotification("done", bot, threadId, text, { avatarUrl: bot.avatarUrl })); } }); store.onChange((change) => { if (change.type === "bot" || change.type === "bot.deleted") checkWork.botChanged(change.botId); });
-bus.subscribe((event: RuntimeEvent) => { if (event.type === "session.model-variants") sessionTurnModels.set(event.threadId, { instanceId: event.providerInstanceId, turnId: event.turnId, model: event.model }); });
+const sessionCommands = createSessionCommands(); bus.subscribe((event: RuntimeEvent) => { if (event.type === "session.model-variants") sessionTurnModels.set(event.threadId, { instanceId: event.providerInstanceId, turnId: event.turnId, model: event.model }); if (!shouldIgnoreProviderEvent(event)) sessionCommands.observe(event); });
 bus.subscribe((event: RuntimeEvent) => { if (event.type === "turn.completed" && event.ok && event.turnId && !shouldIgnoreProviderEvent(event)) checkWork.answered(store.botByThread(event.threadId)?.id, event.threadId, event.turnId); });
 
 function groupIsWorking(group: GroupRecord): boolean {
@@ -9153,14 +9153,14 @@ async function deleteBotWithLifecycle(botId: string, revalidate: () => void = ()
           await interruptAllDirectThreads(bot.id);
           for (const task of store.tasks(bot.id)) {
             purgeTurnAttachmentsForThread(task.threadId);
-            clearTurnDigestState(task.threadId);
+            clearTurnDigestState(task.threadId); sessionCommands.clear(task.threadId);
             settleDirectFollowup(directTurnGenerationByThread.get(task.threadId), { ok: false, text: "The bot was deleted while it was working" });
             directTurnGenerationByThread.delete(task.threadId);
             directTurnBots.delete(task.threadId);
           }
           stopScreenPoller(bot.id);
           activeVpsThreads.delete(bot.id);
-          lastReply.delete(bot.threadId);
+          lastReply.delete(bot.threadId); sessionCommands.clear(bot.threadId);
           cancelPeerApprovalsFor(bot.id);
           localVmIdles.get(target.key)?.cancel();
           localVmIdles.delete(target.key);
@@ -12310,7 +12310,7 @@ ROUTES.push(createBotLifecycleRoutes({
   groupTurnsForBot, cancelGroupTurnOperations, runningTurnInstance, closeOpenApprovals, deleteBotWithLifecycle, deleteRefusal: (auth, botId) => memberDeleteRefusal(auth, store.bot(botId), Boolean(CLOUD_TEAM)),
 }));
 const quickActions = createQuickActions({ dataDir: DATA_DIR, store, writer: (botId) => sideJobs.text("quick-actions", botId), log: (line) => console.log(line), facts: (botId) => { const bot = store.bots.find((one) => one.id === botId); return bot && !bot.movedTo ? quickActionFacts(bot, { skills: listBotSkills(bot), apps: bot.composio === false ? [] : Object.keys(bot.connectorScopes?.apps ?? {}).map(appLabel), tasks: store.tasks(bot.id), shared: sharedMembership(), languageCode: personLanguages.forLine() ?? Intl.DateTimeFormat().resolvedOptions().locale }) : null; } }); ROUTES.push(createQuickActionsRoutes({ exists: (botId) => Boolean(store.bot(botId)), read: quickActions.read }));
-const skillsRoutes = createBotSkillsRoutes({ store, cfg, listBotSkills, readBotSkillFile, toggleWorkspaceSkill, stagedSkillListing, team: Boolean(CLOUD_TEAM) }); ROUTES.push(createWorkspaceSkillsRoutes({ store, cfg, team: Boolean(CLOUD_TEAM), localAvailable: !CLOUD_HOME && !HOSTED_WORKSPACE, cloudHome: Boolean(CLOUD_HOME), teamComputers: () => teamComputers.list() }), createSkillsForAllBotsRoutes({ store, host: allBotsSkills }), skillsRoutes);
+const skillsRoutes = createBotSkillsRoutes({ store, cfg, listBotSkills, readBotSkillFile, toggleWorkspaceSkill, stagedSkillListing, sessionCommands: (botId, threadId, instanceId) => { const resolved = instanceId || botForThread(botId, threadId)?.modelSelection.instanceId; return resolved ? { instanceId: resolved, commands: sessionCommands.get(threadId, resolved) } : null; }, team: Boolean(CLOUD_TEAM) }); ROUTES.push(createWorkspaceSkillsRoutes({ store, cfg, team: Boolean(CLOUD_TEAM), localAvailable: !CLOUD_HOME && !HOSTED_WORKSPACE, cloudHome: Boolean(CLOUD_HOME), teamComputers: () => teamComputers.list() }), createSkillsForAllBotsRoutes({ store, host: allBotsSkills }), skillsRoutes);
 ROUTES.push(createEmailRoutes({ service: emailService }), createICloudCalendarRoutes({ service: iCloudCalendarService }), createBotComputerRoutes({
   cfg: () => cfg, bot: (id) => store.bot(id), projectBotForTask: (botId, threadId) => store.projectBotForTask(botId, threadId),
   computerPreviewBot, computerPreviewSurface, inheritedTeamComputer, teamComputerOwner, botComputerControlKey,
@@ -12488,7 +12488,7 @@ const taskRoutes = createTaskRoutes({
   store, sideConversations,
   mayEditFolders: (auth, id) => (auth.kind !== "session" || sessions.isLive(auth.session.id)) &&
     (ownerOrAdmin(auth) || (Boolean(CLOUD_TEAM) && levelOf(auth, id) === "edit")),
-  threadRead: teamMessages.seen, modelSwitched,
+  threadRead: teamMessages.seen, modelSwitched, clearSessionCommands: sessionCommands.clear,
   cloudHome: Boolean(CLOUD_HOME),
   desktopManaged: DESKTOP_MANAGED,
   hostedWorkspace: HOSTED_WORKSPACE,
