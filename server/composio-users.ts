@@ -4,6 +4,7 @@
 // https://docs.composio.dev/docs/authentication/session-cant-find-account
 import type { AppConfig } from "./config.ts";
 import { saveConfig } from "./config.ts";
+import { connectionsOwnerChanged } from "./composio.ts";
 import {
   canonicalToolkitSlug,
   forgetProjectAuthConfigs,
@@ -205,5 +206,6 @@ export async function switchUser(cfg: AppConfig, userId: string): Promise<UsersS
   rememberPreviousUser(apiKey, current);
   saveConfig({ composio: { userId: prepared.userId, sessionId: prepared.sessionId } });
   cfg.composio = { ...cfg.composio, userId: prepared.userId, sessionId: prepared.sessionId };
+  connectionsOwnerChanged(cfg);
   return stateOf(discovery, cfg, apiKey, unaligned);
 }
