@@ -7,6 +7,7 @@ import { intlLocale, t } from "@/lib/i18n";
 import { localizedEngineCliReason } from "@/lib/engine-cli-reason";
 import { engineDisplayName } from "@/lib/engine-name";
 import { copyText } from "@/lib/copy-text";
+import { safeHttpUrl } from "@/lib/app-links";
 import { DEVICE_SIGN_IN_COPY, DeviceSignIn, deviceSignInProvider } from "./DeviceSignIn";
 import { EngineBrowserSignIn } from "./EngineBrowserSignIn";
 import { ClaudeSignIn } from "./ClaudeSignIn";
@@ -375,8 +376,10 @@ function ManagedEngineSetup({ instance, signInOnly }: { instance: InstanceInfo; 
   });
 
   const openLink = async (link: string) => {
-    if (window.ogb?.openExternal) await window.ogb.openExternal(link);
-    else window.open(link, "_blank", "noopener,noreferrer");
+    const safe = safeHttpUrl(link);
+    if (!safe) return;
+    if (window.ogb?.openExternal) await window.ogb.openExternal(safe);
+    else window.open(safe, "_blank", "noopener,noreferrer");
   };
 
   const signIn = () => run("signin", async () => {
