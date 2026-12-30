@@ -1,6 +1,6 @@
 // Import first: it reads a Cloud home's secrets off the launcher's pipe before any module can start a process.
 import { BOOT_CLOUD_SECRETS } from "./cloud-secrets-boot.ts";
-import { createComputerCallGate } from "./host/computer-call-gate.ts";
+import { createComputerCallGate, fromEarlierTurn, takesAsked } from "./host/computer-call-gate.ts";
 import { startFailureText } from "./start-failure-text.ts";
 import { releaseGmailDrafts, reserveGmailDrafts } from "./gmail-draft-policy.ts"; import { createDraftGuard, createEmailDraftRoutes, draftIdsIn, showDraftAnswer } from "./email-draft-card.ts"; import { createDraftBlockRoutes } from "./draft-block.ts"; import { createDraftConnection } from "./host/email-draft-host.ts";
 import { createGmailDrafts } from "./host/gmail-drafts.ts"; import { endParkedRoot } from "./host/computer-park.ts";
@@ -541,7 +541,7 @@ import { resolveTrustedTurnBrowserRoutingHints, type TrustedTurnBrowserRoutingHi
 import { CUA_DRIVER_VERSION, autoLocalVmAttachable, type ContainerComputerStatus } from "./container-computer.ts";
 import { startStoppedPodmanMachine } from "./podman-machine.ts";
 import { keepTransient, withinBudget, type AutoVmClaimSlot, type AutoVmClaimTable } from "./auto-vm-claims.ts";
-import { CONTROL_ACT_WITHIN_MS, CONTROL_WAIT_MS, controlRefusal } from "./control-client.ts";
+import { CONTROL_ACT_WITHIN_MS, CONTROL_WAIT_MS, controlRefusal, TURN_ENDED } from "./control-client.ts";
 import { computerFreeAfterText, computerParkedText, computerStoppedWaitingText, computerWaitingText, type ComputerHolder } from "./computer-wait.ts";
 import { browserIsThePlace, chosenPin, cloudPlaceRefusal, computerSelectionPrompt, computerSkippedNote, computerToolsRefusal, handoffUsesOwnCloud, isHandedWork, failedOnHostPath, openBrowserBeside, ownCloudStateWithin, parseSurface, pinSource, PlaceUnavailableError, placeUnavailable, resolveSurface, surfaceLabel, surfaceOfComputerKind, surfacePrompt, thisComputerSwitch, type ComputerWant, type PinnedSharedComputerTarget, type PlaceSource, type Surface } from "./surface.ts"; import { chatComputer, runCloudComputerOwner, runComputerPin, type RunCloudComputerDeps } from "./routine-computer.ts"; import type { RoutineComputer } from "../packages/phone-protocol/src/routines.ts";
 import { cloudRefusal, type PlaceRow } from "../shared/place-view.ts";
@@ -1664,7 +1664,7 @@ type InternalCapability = {
   openedRoomThreads?: number;
   openedThreads: number;
   orphanExpiresAt: number;
-  localVmTarget?: LocalVmTarget;
+  localVmTarget?: LocalVmTarget; vmContainer?: string; // the desktop an engine's own bridge reaches: another one gets another bearer
   teamComputerId?: string;
   /** Set only by the harness at attach; null: mounted, and the first call creates or wakes the Boat. */
   boxId?: string | null;
@@ -2552,9 +2552,9 @@ function controlIntegration(
   botId: string,
   threadId: string,
   generation: string,
-  machine: "this computer" | { localVmTarget?: LocalVmTarget; boxId?: string | null } = {},
+  machine: "this computer" | { localVmTarget?: LocalVmTarget; vmContainer?: string; boxId?: string | null } = {},
 ) {
-  const { localVmTarget, boxId } = machine === "this computer" ? {} : machine;
+  const { localVmTarget, vmContainer = localVmTarget?.containerName, boxId } = machine === "this computer" ? {} : machine;
   return {
     url: `http://127.0.0.1:${PORT}/api/internal/computer-control?botId=${encodeURIComponent(botId)}`,
     token: mintInternalCapability({
@@ -2563,13 +2563,13 @@ function controlIntegration(
       generation,
       depth: 0,
       kind: "computer",
-      ...(localVmTarget ? { localVmTarget } : {}),
+      ...(localVmTarget ? { localVmTarget } : {}), ...(vmContainer ? { vmContainer } : {}),
       ...(boxId !== undefined ? { boxId } : {}),
       ...(teamComputerTurns.get(threadId) ? { teamComputerId: teamComputerTurns.get(threadId)!.computerId } : {}),
       skillAuthoring: false,
       createdBots: 0,
       openedThreads: 0,
-    }, { perTurn: machine !== "this computer" && boxId === undefined }), // a cloud computer's tools are served here per call: nothing in the engine goes stale with the machine
+    }, { perTurn: machine !== "this computer" && boxId === undefined && !vmContainer }), // a cloud computer's tools are served here per call, and the Local VM's bridge opens a new connection each turn: nothing in the engine goes stale with the machine
   };
 }
 
@@ -8073,12 +8073,12 @@ async function beginTurn(
         }
         try {
           if (lazyRuntime) {
+            const scheduledAuto = !strict && opts?.automationSource === "schedule";
             integrations.localComputer = containerComputerMcp(
               lazyRuntime,
-              controlIntegration(bot.id, threadId, dispatchClaimId),
+              controlIntegration(bot.id, threadId, dispatchClaimId, scheduledAuto ? {} : { vmContainer: localVmTarget.containerName }),
               localVmTarget,
             );
-            const scheduledAuto = !strict && opts?.automationSource === "schedule";
             if (scheduledAuto) integrations.localComputer.env.OMB_VM_DISCOVERY = CUA_DRIVER_VERSION;
             const slot: AutoVmClaimSlot = {
               owner: resourceOwner,
@@ -8107,7 +8107,7 @@ async function beginTurn(
           const claimed = await claimAutoLocalVm(threadId);
           integrations.localComputer = containerComputerMcp(
             claimed.runtime,
-            controlIntegration(bot.id, threadId, dispatchClaimId),
+            controlIntegration(bot.id, threadId, dispatchClaimId, { vmContainer: claimed.target.containerName }),
             claimed.target,
           );
           autoVmClaims.set(threadId, {
@@ -14427,7 +14427,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         const botId = url.searchParams.get("botId") ?? "";
         const bot = store.bot(botId);
         if (!bot) return json(res, 404, { error: "no such bot" });
-        if (method === "GET") { savedSteps.gateChecked(internalCapability);
+        if (method === "GET") { if (fromEarlierTurn(url.searchParams.get("arrived"), internalCapability)) return json(res, 200, TURN_ENDED); const takes = takesAsked(url.searchParams); savedSteps.gateChecked(internalCapability, takes[0] !== undefined);
           const hostClaim = autoVmClaims.get(internalCapability.threadId);
           const isHostComputerTurn = turnComputerResources.get(internalCapability.threadId)?.resource === "computer:host" ||
             (hostClaim?.owner.generation === internalCapability.generation && hostClaim.label === "this computer");
@@ -14447,7 +14447,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           if (routingRefusal) return json(res, 200, { held: true, helpOpen: false, blockedReason: routingRefusal });
           const abort = new AbortController();
           res.once("close", () => { if (!res.writableEnded) abort.abort(); });
-          return json(res, 200, await computerCallGate(internalCapability, abort.signal, yourComputerCallFrom(url.searchParams)));
+          return json(res, 200, await computerCallGate(internalCapability, abort.signal, yourComputerCallFrom(url.searchParams), ...takes));
         }
         return json(res, 405, { error: "method not allowed" });
       }
