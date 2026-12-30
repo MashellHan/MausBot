@@ -102,7 +102,7 @@ export function QuestionCard({
   const questions = useMemo(() => (card ? cardQuestions(card) : []), [card]);
   const [drafts, setDrafts] = useState<Record<number, Draft>>({});
   const [active, setActive] = useState(0);
-  const [sent, setSent] = useState<{ answer: string; label?: string } | null>(null);
+  const [sent, setSent] = useState<{ kind: "answer" | "deny"; answer?: string; label?: string } | null>(null);
   const [failed, setFailed] = useState(false);
 
   if (!card?.requestId || !questions.length) return null;
@@ -126,16 +126,32 @@ export function QuestionCard({
   const update = (index: number, next: Partial<Draft>) =>
     setDrafts((previous) => ({ ...previous, [index]: { ...(previous[index] ?? EMPTY), ...next } }));
 
+  const nextUnanswered = (draftMap: Record<number, Draft>) => {
+    const required = questions.findIndex(
+      (question, index) => index !== currentIndex && !question.optional && !answersOf(draftMap[index] ?? EMPTY).length,
+    );
+    if (required >= 0) return required;
+    return questions.findIndex((_, index) => index !== currentIndex && !answersOf(draftMap[index] ?? EMPTY).length);
+  };
+
   function send(final: Record<number, Draft>, label?: string) {
     if (sending || !card?.requestId) return;
     const answers = questions.map((_, index) => answersOf(final[index] ?? EMPTY));
-    if (questions.some((question, index) => !question.optional && !answers[index]!.length)) return;
+    if (!answers.some((entry) => entry.length > 0) || questions.some((question, index) => !question.optional && !answers[index]!.length)) return;
     const message = card.questionRequest ? formatQuestionAnswers(questions, answers) : cardAnswerFor(card, answers[0]![0]!);
     if (!message) return;
     setFailed(false);
-    setSent({ answer: message, ...(label ? { label } : {}) });
+    setSent({ kind: "answer", answer: message, ...(label ? { label } : {}) });
     returnFocusToComposer();
     dispatch({ type: "decideRequest", threadId, requestId: card.requestId, behavior: "answer", message, onError: () => setFailed(true) });
+  }
+
+  function decline() {
+    if (sending || !card?.requestId) return;
+    setFailed(false);
+    setSent({ kind: "deny" });
+    returnFocusToComposer();
+    dispatch({ type: "decideRequest", threadId, requestId: card.requestId, behavior: "deny", onError: () => setFailed(true) });
   }
 
   const choose = (label: string) => {
@@ -150,31 +166,38 @@ export function QuestionCard({
       send(next, label);
       return;
     }
-    const open = questions.findIndex((_, index) => index !== currentIndex && !answersOf(next[index] ?? EMPTY).length);
+    const open = nextUnanswered(next);
     if (open >= 0) setActive(open);
   };
 
   const typed = (text: string) => {
+    if (sending) return;
     const next = { ...drafts, [currentIndex]: { picked: multi ? draft.picked : [], custom: text } };
     setDrafts(next);
-    if (questions.every((question, index) => question.optional || answersOf(next[index] ?? EMPTY).length > 0)) send(next);
+    if (questions.every((question, index) => question.optional || answersOf(next[index] ?? EMPTY).length > 0)) {
+      send(next);
+      return;
+    }
+    const open = nextUnanswered(next);
+    if (open >= 0) setActive(open);
   };
 
   const header = asker
     ? <AskHeader asker={asker} line={t("ask.header.asks", { name: asker.name })} origin={origin} />
     : undefined;
   const needsSubmit = !oneTap || multi || questions.length > 1;
+  const showFooterSubmit = needsSubmit && (questions.length > 1 || current.options.length > 0);
 
   return (
     <AskCard
       ariaLabel={t("question.aria.card")}
       header={header}
-      onDismiss={card.questionRequest?.declinable && !sending ? () => dispatch({ type: "decideRequest", threadId, requestId: card.requestId!, behavior: "deny", onError: () => setFailed(true) }) : undefined}
+      onDismiss={card.questionRequest?.declinable && !sending ? decline : undefined}
       dismissLabel={card.questionRequest?.declinable ? t("question.decline") : undefined}
       title={title ?? (asker ? t("question.card.named", { name: asker.name }) : t("question.card.title"))}
       subtitle={subtitle}
       meta={!single ? t("question.progress", { answered: answered.filter(Boolean).length, count: questions.length }) : undefined}
-      footer={needsSubmit && current.options.length > 0 ? (
+      footer={showFooterSubmit ? (
         <button type="button" onClick={() => send(drafts)} disabled={!complete || sending} {...askPrimary(asker?.color)}>
           {multi && single ? t("question.done") : questions.length > 1 ? t("question.submitAll") : t("question.submit")}
         </button>
@@ -208,7 +231,7 @@ export function QuestionCard({
             multi={multi}
             picked={draft.picked}
             sending={sending && oneTap ? sent?.label ?? null : null}
-            disabled={sending && !oneTap}
+            disabled={sending && (!oneTap || sent?.kind === "deny")}
             quiet={typedPast}
             onPick={choose}
           />

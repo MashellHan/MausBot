@@ -177,4 +177,85 @@ describe("QuestionCard answered in one step", () => {
     mount(card([name]));
     expect(host.querySelector('button[aria-label="Decline"]')).toBeNull();
   });
+
+  it("keeps Submit answers visible and enabled on an optional open-text tab in a multi-question form", () => {
+    const note: AskQuestion = { question: "Any extra note?", header: "Note", options: [], optional: true };
+    mount(card([plan, note]));
+    act(() => choice("Pro").click());
+    expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("Note");
+    const submit = button("Submit answers") as HTMLButtonElement | undefined;
+    expect(submit).toBeDefined();
+    expect(submit!.disabled).toBe(false);
+    act(() => submit!.click());
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(dispatch.mock.calls[0]![0].message).toContain("Q: Which plan should the workspace use?\nA: Pro");
+    expect(dispatch.mock.calls[0]![0].message).not.toContain("Any extra note?");
+  });
+
+  it("advances to the next unanswered tab on Enter in a multi-question open-text form, then submits all answers", () => {
+    const owner: AskQuestion = { question: "Who owns the repository?", header: "Owner", options: [] };
+    mount(card([{ ...name, header: "Repo" }, owner]));
+    const firstField = host.querySelector("textarea")!;
+    type(firstField, "omb-preview");
+    press(firstField, { key: "Enter" });
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("Owner");
+    const secondField = host.querySelector("textarea")!;
+    type(secondField, "platform");
+    press(secondField, { key: "Enter" });
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(dispatch.mock.calls[0]![0].message).toContain("Q: What should the repository be called?\nA: omb-preview");
+    expect(dispatch.mock.calls[0]![0].message).toContain("Q: Who owns the repository?\nA: platform");
+  });
+
+  it("keeps picked multi-select options and advances when Enter is pressed in Something else on an unfinished multi-question card", () => {
+    mount(card([{ ...checks, header: "Checks" }, { ...name, header: "Repo" }]));
+    act(() => choice("Lint").click());
+    const firstField = host.querySelector("textarea")!;
+    type(firstField, "Typecheck");
+    press(firstField, { key: "Enter" });
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("Repo");
+    const secondField = host.querySelector("textarea")!;
+    type(secondField, "omb-preview");
+    press(secondField, { key: "Enter" });
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(dispatch.mock.calls[0]![0].message).toContain("Q: Which checks?\nA: Lint, Typecheck");
+    expect(dispatch.mock.calls[0]![0].message).toContain("Q: What should the repository be called?\nA: omb-preview");
+  });
+
+  it("disables Submit answers on an all-optional elicitation form until at least one field is answered", () => {
+    const optionalPlan: AskQuestion = { ...plan, optional: true };
+    const optionalName: AskQuestion = { ...name, header: "Repo", optional: true };
+    mount(card([optionalPlan, optionalName]));
+    const submit = button("Submit answers") as HTMLButtonElement | undefined;
+    expect(submit).toBeDefined();
+    expect(submit!.disabled).toBe(true);
+    act(() => submit!.click());
+    expect(dispatch).not.toHaveBeenCalled();
+    act(() => choice("Free").click());
+    expect((button("Submit answers") as HTMLButtonElement).disabled).toBe(false);
+    act(() => button("Submit answers")!.click());
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(dispatch.mock.calls[0]![0].message).toContain("A: Free");
+    expect(dispatch.mock.calls[0]![0].message).not.toContain("What should the repository be called?");
+  });
+
+  it("guards Decline against duplicate clicks while in flight and recovers on error", () => {
+    mount(card([plan, { ...name, optional: true }], { questionRequest: { version: 1, questions: [plan, { ...name, optional: true }], declinable: true } }));
+    const declineButton = host.querySelector<HTMLButtonElement>('button[aria-label="Decline"]')!;
+    act(() => declineButton.click());
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(dispatch.mock.calls[0]![0]).toMatchObject({ type: "decideRequest", behavior: "deny" });
+    expect(host.querySelector('button[aria-label="Decline"]')).toBeNull();
+    expect(choice("Pro").disabled).toBe(true);
+    act(() => dispatch.mock.calls[0]![0].onError());
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe("Couldn't send your answer. Try again.");
+    const retryDecline = host.querySelector<HTMLButtonElement>('button[aria-label="Decline"]');
+    expect(retryDecline).not.toBeNull();
+    act(() => retryDecline!.click());
+    expect(dispatch).toHaveBeenCalledTimes(2);
+    expect(dispatch.mock.calls[1]![0]).toMatchObject({ type: "decideRequest", behavior: "deny" });
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
 });
