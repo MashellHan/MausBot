@@ -9149,5 +9149,10 @@
   "sidebar.unreadFilter.rooms": "대화방",
   "activity.tool.team.handoff": "인계",
   "server.teammates.stopped": "{bot}: 중지됨",
-  "mcp.unreachableFor": "주소에 연결할 수 없어 {bots}에서는 꺼져 있어요. 메시지를 보낼 때마다 다시 시도해요."
+  "mcp.unreachableFor": "주소에 연결할 수 없어 {bots}에서는 꺼져 있어요. 메시지를 보낼 때마다 다시 시도해요.",
+  "model.resetScope": "이 스레드와 새 스레드의 모델과 추론 수준을 초기화합니다.",
+  "model.resetThreadScope": "이 스레드의 모델과 추론 수준을 초기화합니다.",
+  "automations.run.postedElsewhere": "다른 채팅에 게시됨",
+  "composer.commands.skills": "스킬",
+  "composer.commands.ai": "AI 명령"
 }

@@ -12921,5 +12921,10 @@
   "sidebar.unreadFilter.rooms": "ルーム",
   "activity.tool.team.handoff": "引き継ぎ",
   "server.teammates.stopped": "{bot}：停止しました",
-  "mcp.unreachableFor": "アドレスに到達できないため、{bots} ではオフになっています。メッセージごとに再試行されます。"
+  "mcp.unreachableFor": "アドレスに到達できないため、{bots} ではオフになっています。メッセージごとに再試行されます。",
+  "model.resetScope": "このスレッドと新しいスレッドのモデルと推論レベルをリセットします。",
+  "model.resetThreadScope": "このスレッドのモデルと推論レベルをリセットします。",
+  "automations.run.postedElsewhere": "別のチャットに投稿済み",
+  "composer.commands.skills": "スキル",
+  "composer.commands.ai": "AI コマンド"
 }

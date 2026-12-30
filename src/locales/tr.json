@@ -12869,5 +12869,10 @@
   "sidebar.unreadFilter.rooms": "Odalar",
   "activity.tool.team.handoff": "Devir",
   "server.teammates.stopped": "{bot}: durduruldu",
-  "mcp.unreachableFor": "{bots} için kapalı, çünkü adresine ulaşılamıyor. Her mesajda yeniden denenir."
+  "mcp.unreachableFor": "{bots} için kapalı, çünkü adresine ulaşılamıyor. Her mesajda yeniden denenir.",
+  "model.resetScope": "Bu sohbet ve yeni sohbetler için modeli ve akıl yürütme düzeyini sıfırla.",
+  "model.resetThreadScope": "Bu sohbet için modeli ve akıl yürütme düzeyini sıfırla.",
+  "automations.run.postedElsewhere": "Başka bir sohbette paylaşıldı",
+  "composer.commands.skills": "Beceriler",
+  "composer.commands.ai": "AI komutları"
 }

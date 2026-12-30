@@ -12979,5 +12979,10 @@
   "sidebar.unreadFilter.rooms": "聊天室",
   "activity.tool.team.handoff": "交接",
   "server.teammates.stopped": "{bot}：已停止",
-  "mcp.unreachableFor": "已為 {bots} 關閉，因為無法連線到它的位址。每次傳送訊息時都會重新嘗試。"
+  "mcp.unreachableFor": "已為 {bots} 關閉，因為無法連線到它的位址。每次傳送訊息時都會重新嘗試。",
+  "model.resetScope": "重設目前對話和新對話的模型及推理強度。",
+  "model.resetThreadScope": "重設目前對話的模型及推理強度。",
+  "automations.run.postedElsewhere": "已發送到其他對話",
+  "composer.commands.skills": "技能",
+  "composer.commands.ai": "AI 指令"
 }

@@ -5610,5 +5610,10 @@
   "automations.wakeBattery": "(від батареї — лише поки боти працюють)",
   "activity.tool.team.handoff": "Передача",
   "server.teammates.stopped": "{bot}: зупинено",
-  "mcp.unreachableFor": "Вимкнено для: {bots}, бо його адреса недоступна. Повторна спроба відбувається з кожним повідомленням."
+  "mcp.unreachableFor": "Вимкнено для: {bots}, бо його адреса недоступна. Повторна спроба відбувається з кожним повідомленням.",
+  "model.resetScope": "Скинути модель і рівень міркування для цієї та нових розмов.",
+  "model.resetThreadScope": "Скинути модель і рівень міркування для цієї розмови.",
+  "automations.run.postedElsewhere": "Опубліковано в іншому чаті",
+  "composer.commands.skills": "Навички",
+  "composer.commands.ai": "Команди ШІ"
 }

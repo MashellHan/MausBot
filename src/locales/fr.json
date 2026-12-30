@@ -5332,5 +5332,10 @@
   "automations.wakeBattery": "(sur batterie, uniquement pendant que les bots travaillent)",
   "activity.tool.team.handoff": "Passation",
   "server.teammates.stopped": "{bot} : arrêté",
-  "mcp.unreachableFor": "Désactivé pour {bots}, car son adresse est inaccessible. Une nouvelle tentative est effectuée à chaque message."
+  "mcp.unreachableFor": "Désactivé pour {bots}, car son adresse est inaccessible. Une nouvelle tentative est effectuée à chaque message.",
+  "model.resetScope": "Réinitialiser le modèle et l’effort de raisonnement pour ce fil et les nouveaux.",
+  "model.resetThreadScope": "Réinitialiser le modèle et l’effort de raisonnement pour ce fil.",
+  "automations.run.postedElsewhere": "Publié dans une autre discussion",
+  "composer.commands.skills": "Skills",
+  "composer.commands.ai": "Commandes IA"
 }

@@ -7927,5 +7927,10 @@
   "sidebar.unreadFilter.rooms": "Salas",
   "activity.tool.team.handoff": "Traspaso",
   "server.teammates.stopped": "{bot}: detenido",
-  "mcp.unreachableFor": "Apagado para {bots}, porque no se puede alcanzar su dirección. Se vuelve a intentar con cada mensaje."
+  "mcp.unreachableFor": "Apagado para {bots}, porque no se puede alcanzar su dirección. Se vuelve a intentar con cada mensaje.",
+  "model.resetScope": "Restablece el modelo y el esfuerzo de razonamiento para este hilo y los nuevos.",
+  "model.resetThreadScope": "Restablece el modelo y el esfuerzo de razonamiento para este hilo.",
+  "automations.run.postedElsewhere": "Publicado en otro chat",
+  "composer.commands.skills": "Habilidades",
+  "composer.commands.ai": "Comandos de IA"
 }

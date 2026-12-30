@@ -8673,5 +8673,10 @@
   "sidebar.unreadFilter.rooms": "Комнаты",
   "activity.tool.team.handoff": "Передача",
   "server.teammates.stopped": "{bot}: остановлено",
-  "mcp.unreachableFor": "Выключен для: {bots}, потому что его адрес недоступен. Проверка повторяется с каждым сообщением."
+  "mcp.unreachableFor": "Выключен для: {bots}, потому что его адрес недоступен. Проверка повторяется с каждым сообщением.",
+  "model.resetScope": "Сбросить модель и уровень рассуждений для этой и новых бесед.",
+  "model.resetThreadScope": "Сбросить модель и уровень рассуждений для этой беседы.",
+  "automations.run.postedElsewhere": "Опубликовано в другом чате",
+  "composer.commands.skills": "Навыки",
+  "composer.commands.ai": "Команды ИИ"
 }

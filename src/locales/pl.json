@@ -8619,5 +8619,10 @@
   "sidebar.unreadFilter.rooms": "Pokoje",
   "activity.tool.team.handoff": "Przekazanie",
   "server.teammates.stopped": "{bot}: zatrzymano",
-  "mcp.unreachableFor": "Wyłączony dla: {bots}, bo nie można połączyć się z jego adresem. Ponowna próba następuje przy każdej wiadomości."
+  "mcp.unreachableFor": "Wyłączony dla: {bots}, bo nie można połączyć się z jego adresem. Ponowna próba następuje przy każdej wiadomości.",
+  "model.resetScope": "Przywróć domyślny model i poziom rozumowania dla tego i nowych wątków.",
+  "model.resetThreadScope": "Przywróć domyślny model i poziom rozumowania dla tego wątku.",
+  "automations.run.postedElsewhere": "Opublikowano na innym czacie",
+  "composer.commands.skills": "Umiejętności",
+  "composer.commands.ai": "Polecenia AI"
 }
