@@ -49,16 +49,25 @@ export function createCallWatch(options: {
     const mine = ++watched;
     if (key === undefined) return;
     let heardAt = Date.now();
+    const arm = () => {
+      timer = setTimeout(look, WATCH_EVERY_MS);
+      timer.unref?.();
+    };
     const look = async () => {
-      const standing = await options.ask(key);
+      let standing: CallStanding | null;
+      try {
+        standing = await options.ask(key);
+      } catch {
+        standing = null;
+      }
       if (watched !== mine) return;
       if (standing !== null) heardAt = Date.now();
       if (standing === "on" || (standing === null && Date.now() - heardAt < WATCH_SILENT_MS)) {
-        timer = setTimeout(look, WATCH_EVERY_MS);
+        arm();
         return;
       }
       options.stop(key, standing);
     };
-    timer = setTimeout(look, WATCH_EVERY_MS);
+    arm();
   };
 }

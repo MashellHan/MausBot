@@ -253,6 +253,7 @@ describe.each([true, false])("a call that waits behind another (the driver stops
     call(5, "later");
     await vi.waitFor(() => expect(answers(5)).toHaveLength(1), 10_000);
     expect(acted()).not.toContain("begin waits");
+    expect(app.journal).not.toContain("waits");
   }, 30_000);
 
   it("is never sent when the answer about it takes more than five seconds", async () => {
@@ -266,6 +267,7 @@ describe.each([true, false])("a call that waits behind another (the driver stops
     letGo();
     await answered(3, CONTROL_CALL_LATE);
     expect(acted()).toEqual(["begin long", "end long"]);
+    expect(app.journal).toEqual(["long"]);
   }, 30_000);
 
   it("acts however long the first one took, and is checked again without counting as a new call", async () => {

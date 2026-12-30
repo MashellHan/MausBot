@@ -695,6 +695,7 @@ export function runMcpBridge(options: BridgeOptions): void {
     if (refusal === null) return true;
     if (key === owner) {
       waitingOnChild.delete(key);
+      tap?.leaveOut(call.id);
       answerStopped(call.id, "tools/call", call.meta, refusal);
     } else {
       children.take(JSON.stringify({ jsonrpc: "2.0", id: JSON.parse(key), result: failed(refusal) }));

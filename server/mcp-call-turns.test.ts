@@ -126,6 +126,42 @@ describe("createCallTurns", () => {
     }
   });
 
+  it.each([
+    ["rejects", () => Promise.reject(new Error("gate failed"))],
+    ["throws synchronously", () => { throw new Error("gate threw"); }],
+  ])("fails closed and advances the queue when mayStillAct %s", async (_label, fail) => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => { unhandled.push(reason); };
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      const asked: string[] = [];
+      let shouldFail = true;
+      const { written, turns } = connection({
+        mayStillAct: (callKey) => {
+          asked.push(callKey);
+          if (shouldFail) {
+            shouldFail = false;
+            return fail();
+          }
+          return Promise.resolve(true);
+        },
+      });
+      turns.send(call(1));
+      turns.send(call(2));
+      turns.send(call(3));
+      turns.answered(key(1));
+      await settle();
+      expect(asked).toEqual([key(2), key(3)]);
+      expect(written).toEqual([call(1), call(3)]);
+      expect(turns.running()).toBe(key(3));
+      turns.answered(key(3));
+      expect(turns.running()).toBeUndefined();
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
+  });
+
   it("says which call runs, and when none does", () => {
     const running: (string | undefined)[] = [];
     const { turns } = connection({ onRunning: (now) => { running.push(now); } });
