@@ -742,7 +742,7 @@
   "botAccess.asked": "Poproszono: {name}",
   "botAccess.browser.allow": "Daj temu botowi wbudowaną przeglądarkę",
   "botAccess.browser.disabled": "Pozostaw wbudowaną przeglądarkę niedostępną dla tego bota.",
-  "botAccess.browser.enabled": "Ten bot ma własną przeglądarkę z własnymi danymi logowania.",
+  "botAccess.browser.enabled": "Ten bot ma własną przeglądarkę z własnymi danymi logowania. Bot może ponownie otworzyć przeglądarkę po jej zamknięciu. Aby temu zapobiec, zatrzymaj trwającą turę bota, jeśli jest aktywna, a następnie wyłącz tę opcję.",
   "botAccess.browser.modelUnsupported": "Bieżący model tego bota nie może korzystać z wbudowanej przeglądarki.",
   "botAccess.browser.off": "Opcja Działa na jest ustawiona na Wyłączone, więc ten bot nie ma przeglądarki. Wybierz inne miejsce w panelu Ekran, aby przydzielić mu przeglądarkę.",
   "botAccess.browser.offShort": "Ustawienie Działa na ma wartość Wyłączone, więc ten bot nie ma przeglądarki",

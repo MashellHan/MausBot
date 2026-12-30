@@ -1,4 +1,4 @@
-import { draftSummary, foldPoint } from "../compaction-summary.ts";
+import { draftSummary, foldPoint, type ActiveSubtaskSummary } from "../compaction-summary.ts";
 import { compactBudget, contextWindowFor, lastContextReading, shouldCompact } from "../context-budget.ts";
 import { MAX_SUMMARY_BYTES, selectReplay } from "../context-rebuild.ts";
 import type { ModelCatalog } from "../contracts.ts";
@@ -78,6 +78,8 @@ export interface ConversationCompactionDeps {
   idleFraction: number;
   /** Told true when a summary of a conversation someone is waiting on starts, and false once it is written, failed or stopped. */
   summarizing?(threadId: string, active: boolean): void;
+  /** In-flight delegated subtasks still waiting to report back into this thread, preserved across pre-turn folds. */
+  activeSubtasks?(threadId: string): readonly ActiveSubtaskSummary[];
 }
 
 export function createConversationCompaction(deps: ConversationCompactionDeps) {
@@ -143,7 +145,11 @@ export function createConversationCompaction(deps: ConversationCompactionDeps) {
       if (engine !== "skipped") return;
       if (seededFloor && manual) store.patchTask(bot.id, threadId, { contextFloor: floor });
       if (!idle && deps.summarizing) { shown = true; deps.summarizing(threadId, true); }
-      const summary = await draftSummary(fold.folded, { signal: controller.signal, threadId, generateText: deps.generateText(bot.id, instance) });
+      const subtasks = deps.activeSubtasks?.(threadId);
+      const summary = await draftSummary(fold.folded, {
+        signal: controller.signal, threadId, generateText: deps.generateText(bot.id, instance),
+        ...(subtasks?.length ? { activeSubtasks: subtasks } : {}),
+      });
       if (!idle && !deps.claimIsCurrent(bot.id, generation, threadId)) throw deps.cancelled("context summarization stopped");
       controller.signal.throwIfAborted();
       if (prefix !== JSON.stringify(sinceFreshStart(store.activePath(threadId)).slice(0, messages.length))) {
