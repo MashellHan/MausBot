@@ -6,6 +6,7 @@ import {
   Download,
   ExternalLink,
   Eye,
+  FolderOpen,
   ImageOff,
   LoaderCircle,
   Maximize2,
@@ -23,7 +24,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { downloadRemoteUrl, isRelayMediaPath, isRemotePwaMode, remoteFetch } from "@/lib/pwa-config";
 import { useRemoteMediaUrl } from "@/lib/use-remote-media";
-import { normalizeHostFilePath } from "@/lib/reveal-host-path";
+import { canRevealHostPath, normalizeHostFilePath, revealBridge, revealHostPath, revealProblemText } from "@/lib/reveal-host-path";
 import { serverErrorText } from "@/lib/server-error";
 import { chipNameAction, useFilePreview } from "./FilePreviewButton";
 import { SaveIconButton } from "./HtmlFilePreview";
@@ -687,6 +688,28 @@ export function MarkdownImagePreview({
   );
 }
 
+function useLocalHostReveal(filePath: string) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  useEffect(() => {
+    setBusy(false);
+    setProblem("");
+  }, [filePath]);
+  const reveal = async () => {
+    if (busy) return;
+    setBusy(true);
+    setProblem("");
+    try {
+      const result = await revealHostPath(filePath);
+      const text = revealProblemText(result);
+      if (text) setProblem(text);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, problem, reveal };
+}
+
 export function AttachedFileChip({ file, message, linked = false, compact = false, className, note, icon }: {
   file: TranscriptFileAttachment;
   message?: MessageAttachmentContext;
@@ -695,11 +718,46 @@ export function AttachedFileChip({ file, message, linked = false, compact = fals
   className?: string; note?: string; // note: a quiet word after the name, such as the conversation it came from
   icon?: ReactNode; // in place of the file-type icon, such as a picture's thumbnail
 }) {
-  const hostPath = file.private ? file.path : normalizeHostFilePath(file.path);
+  // Linked markdown hrefs may be percent-encoded or file:// URLs; in-place <attached-file> tags store raw host paths.
+  const hostPath = linked && !file.private ? normalizeHostFilePath(file.path) : file.path;
+  const localRevealable = Boolean(message && !file.private && !linked && revealBridge() && canRevealHostPath(hostPath));
+  const localReveal = useLocalHostReveal(hostPath);
   const save = useLocalFileSave(file.path, file.name, message);
   const preview = useFilePreview(file.path, file.name, message, hostPath);
   const failed = save.state === "failed";
-  if (compact) return <CompactFileChip file={file} hostPath={hostPath} message={message} linked={linked} save={save} preview={preview} className={className} />;
+  if (compact) return <CompactFileChip file={file} hostPath={hostPath} message={message} linked={linked} localRevealable={localRevealable} localReveal={localReveal} save={save} preview={preview} className={className} />;
+  if (localRevealable) {
+    const label = `${t("attach.showInFolder")}: ${file.name}`;
+    return (
+      <div
+        title={hostPath}
+        className={cn("max-w-full sm:max-w-[280px] overflow-hidden rounded-lg border border-hairline/40 bg-inset/70 text-[12px] text-ink-secondary", className)}
+      >
+        <div className="flex items-center">
+          <button
+            type="button"
+            disabled={localReveal.busy}
+            aria-label={label}
+            title={hostPath}
+            onClick={() => void localReveal.reveal()}
+            className="flex min-h-10 min-w-0 flex-1 items-center gap-2 px-2.5 py-2 text-left transition-colors hover:bg-raised/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 disabled:cursor-wait disabled:hover:bg-transparent"
+          >
+            {icon ?? <FileTypeIcon name={file.name} size={14} />}
+            <span className="min-w-0 flex-1 truncate text-ink">{file.name}</span>
+            {note && <span className="min-w-0 max-w-[45%] shrink truncate text-[11px] text-ink-tertiary">{note}</span>}
+            {localReveal.busy
+              ? <LoaderCircle size={13} className="shrink-0 animate-spin" aria-hidden="true" />
+              : <FolderOpen size={13} className="shrink-0" aria-hidden="true" />}
+          </button>
+        </div>
+        {localReveal.problem && (
+          <div role="alert" className="border-t border-hairline/30 px-2.5 py-1.5 text-[11px] text-danger">
+            {localReveal.problem}
+          </div>
+        )}
+      </div>
+    );
+  }
   if (!message || (!file.private && !linked)) {
     return (
       <div title={t("attach.legacyFile", { name: file.name })} className={cn("flex max-w-[280px] items-center gap-2 overflow-hidden rounded-lg border border-hairline/40 bg-inset/70 px-2.5 py-2 text-[12px] text-ink-secondary", className)}>
@@ -765,17 +823,45 @@ export function AttachedFileChip({ file, message, linked = false, compact = fals
 
 const FILE_CHIP = "inline-flex h-7 max-w-full sm:max-w-[16rem] items-center rounded-full bg-ink/[0.06] text-[13px] leading-none text-ink-secondary";
 
-function CompactFileChip({ file, hostPath, message, linked, save, preview, className }: {
+function CompactFileChip({ file, hostPath, message, linked, localRevealable, localReveal, save, preview, className }: {
   file: TranscriptFileAttachment;
   hostPath: string;
   message?: MessageAttachmentContext;
   linked: boolean;
+  localRevealable: boolean;
+  localReveal: ReturnType<typeof useLocalHostReveal>;
   save: ReturnType<typeof useLocalFileSave>;
   preview: ReturnType<typeof useFilePreview>;
   className?: string;
 }) {
   const failed = save.state === "failed";
   const name = <span dir="auto" className="min-w-0 truncate text-ink [unicode-bidi:isolate]">{file.name}</span>;
+  if (localRevealable) {
+    const label = `${t("attach.showInFolder")}: ${file.name}`;
+    return (
+      <span className="inline-flex max-w-full flex-col items-start gap-1">
+        <span title={hostPath} className={cn(FILE_CHIP, "file-chip", className)}>
+          <button
+            type="button"
+            disabled={localReveal.busy}
+            aria-label={label}
+            title={hostPath}
+            onClick={() => void localReveal.reveal()}
+            className="inline-flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-full ps-2.5 pe-2 transition-colors hover:bg-ink/[0.06] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-wait"
+          >
+            <FileTypeIcon name={file.name} size={14} />
+            {name}
+            {localReveal.busy
+              ? <LoaderCircle size={13} className="shrink-0 animate-spin" aria-hidden="true" />
+              : <FolderOpen size={13} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />}
+          </button>
+        </span>
+        {localReveal.problem && (
+          <span role="alert" className="px-2.5 text-[12px] text-danger">{localReveal.problem}</span>
+        )}
+      </span>
+    );
+  }
   if (!message || (!file.private && !linked)) {
     return (
       <span title={t("attach.legacyFile", { name: file.name })} className={cn(FILE_CHIP, "gap-1.5 px-2.5", className)}>

@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 import {
+  AttachedFileChip,
   AttachedFileChips,
   AttachedImageGallery,
   AttachmentPreviewDialog,
@@ -726,6 +727,143 @@ describe("AttachmentThumbnail remote PWA robustness", () => {
       vi.useRealTimers();
       vi.unstubAllGlobals();
       vi.restoreAllMocks();
+    }
+  });
+});
+
+describe("in-place local host path attachment chips", () => {
+  const message = { threadId: "thread-local", messageId: "msg-local" };
+
+  it("reveals an in-place desktop folder or file without showing Unavailable, and preserves literal %25/#/?/CJK characters", async () => {
+    const revealInFolder = vi.fn(async () => "shown" as const);
+    const fetchMock = vi.fn();
+    vi.stubGlobal("window", { ogb: { revealInFolder, remoteClient: { active: false } } });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const folderPath = "/Users/mengxionghan/Desktop/ski-guide/ski-20261229";
+    const trickyPath = "/Users/mengxionghan/Desktop/滑雪指南/100%25#v2?draft.mp4";
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => {
+        root.render(createElement("div", null,
+          createElement(AttachedFileChip, {
+            file: { path: folderPath, name: "ski-20261229" },
+            message,
+          }),
+          createElement(AttachedFileChip, {
+            file: { path: trickyPath, name: "100%25#v2?draft.mp4" },
+            message,
+            compact: true,
+          }),
+        ));
+      });
+
+      expect(host.textContent).not.toContain("Unavailable");
+      expect(host.innerHTML).not.toContain("unavailable legacy attachment");
+      const buttons = [...host.querySelectorAll("button")];
+      expect(buttons).toHaveLength(2);
+      expect(buttons[0]?.getAttribute("title")).toBe(folderPath);
+      expect(buttons[1]?.getAttribute("title")).toBe(trickyPath);
+
+      await act(async () => { buttons[0]!.click(); });
+      await act(async () => { buttons[1]!.click(); });
+
+      expect(revealInFolder).toHaveBeenNthCalledWith(1, folderPath);
+      expect(revealInFolder).toHaveBeenNthCalledWith(2, trickyPath);
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => { root.unmount(); });
+      host.remove();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("shows truthful inline feedback when revealing an in-place attachment returns missing or failed", async () => {
+    const revealInFolder = vi.fn()
+      .mockResolvedValueOnce("missing")
+      .mockResolvedValueOnce("failed");
+    vi.stubGlobal("window", { ogb: { revealInFolder, remoteClient: { active: false } } });
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => {
+        root.render(createElement("div", null,
+          createElement(AttachedFileChip, {
+            file: { path: "/Users/maus/Desktop/gone-folder", name: "gone-folder" },
+            message,
+          }),
+          createElement(AttachedFileChip, {
+            file: { path: "/Users/maus/Desktop/broken-folder", name: "broken-folder" },
+            message,
+            compact: true,
+          }),
+        ));
+      });
+
+      const buttons = [...host.querySelectorAll("button")];
+      await act(async () => { buttons[0]!.click(); });
+      await act(async () => { buttons[1]!.click(); });
+
+      const alerts = [...host.querySelectorAll('[role="alert"]')].map((el) => el.textContent);
+      expect(alerts).toEqual([
+        "That file is no longer there",
+        "Couldn't show that file in its folder. It may have been moved or deleted.",
+      ]);
+    } finally {
+      await act(async () => { root.unmount(); });
+      host.remove();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps in-place local paths inert on remote clients, without a desktop bridge, without message context, or for unsafe paths", () => {
+    const file = { path: "/Users/mengxionghan/Desktop/ski-guide/ski-20261229", name: "ski-20261229" };
+
+    // Remote client must never expose a local reveal button.
+    vi.stubGlobal("window", { ogb: { revealInFolder: vi.fn(), remoteClient: { active: true } } });
+    try {
+      const remoteCard = renderToStaticMarkup(createElement(AttachedFileChip, { file, message }));
+      const remoteCompact = renderToStaticMarkup(createElement(AttachedFileChip, { file, message, compact: true }));
+      expect(remoteCard).toContain("Unavailable");
+      expect(remoteCard).not.toContain("type=\"button\"");
+      expect(remoteCompact).toContain("Unavailable");
+      expect(remoteCompact).not.toContain("type=\"button\"");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    // Browser / PWA without window.ogb.revealInFolder must stay inert.
+    vi.stubGlobal("window", {});
+    try {
+      const browserHtml = renderToStaticMarkup(createElement(AttachedFileChip, { file, message }));
+      expect(browserHtml).toContain("Unavailable");
+      expect(browserHtml).not.toContain("type=\"button\"");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    // Local desktop bridge still refuses missing message context and relative / UNC / NUL paths.
+    vi.stubGlobal("window", { ogb: { revealInFolder: vi.fn(), remoteClient: { active: false } } });
+    try {
+      const noMessage = renderToStaticMarkup(createElement(AttachedFileChip, { file }));
+      expect(noMessage).toContain("Unavailable");
+      expect(noMessage).not.toContain("type=\"button\"");
+
+      for (const badPath of ["relative/ski-20261229", "//server/share/ski-20261229", "\\\\server\\share\\ski", "/Users/maus/bad\0path"]) {
+        const html = renderToStaticMarkup(createElement(AttachedFileChip, {
+          file: { path: badPath, name: "ski-20261229" },
+          message,
+        }));
+        expect(html).toContain("Unavailable");
+        expect(html).not.toContain("type=\"button\"");
+      }
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });
