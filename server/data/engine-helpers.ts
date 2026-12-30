@@ -3,7 +3,8 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import type * as DuckDB from "@duckdb/node-api";
 import { DATA_LIMITS } from "../../shared/data-surface.ts";
-import { DataFailure, type DataExtension } from "./types.ts";
+import { DataFailure, type DataColumn, type DataExtension } from "./types.ts";
+import { quoteIdentifier } from "./sql-identifiers.ts";
 
 export type Binding = typeof DuckDB;
 export type Cell = string | number | boolean | null;
@@ -16,6 +17,18 @@ export const TEMPORAL_TYPE = /^(?:DATE|TIMESTAMP)/;
 
 export function likePattern(filter: string): string {
   return `%${filter.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+}
+
+/** Characters DuckDB never writes in a number, date or time: those can be "1e+20", "nan", "-infinity" or "0044-03-15 (BC)". */
+const NEVER_IN_NUMBERS = /[dghj-mo-su-xz%_/\\'"@#&]/i;
+
+/** True for the rows where one of `columns`, written as text, holds `filter` in any case. */
+export function filterCondition(columns: readonly DataColumn[], filter: string): string {
+  const possible = NEVER_IN_NUMBERS.test(filter)
+    ? columns.filter(({ type }) => type.endsWith("]") || !(NUMERIC_TYPE.test(type) || TEMPORAL_TYPE.test(type)))
+    : columns;
+  const wanted = quoteLiteral(filter);
+  return possible.map(({ name }) => `contains(lower(CAST(${quoteIdentifier(name)} AS VARCHAR)), lower(${wanted}))`).join(" OR ") || "false";
 }
 
 export function levenshtein(a: string, b: string): number {
