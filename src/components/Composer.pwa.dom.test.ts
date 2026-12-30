@@ -645,12 +645,12 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
     Object.defineProperty(fileInput, "files", { value: [file], configurable: true });
     flushSync(() => { fileInput.dispatchEvent(new Event("change", { bubbles: true })); });
   };
-  // Collapse real upload-retry backoff timers (>=200ms) during DOM fallback tests while keeping short polling/paint timers intact.
+  // Collapse real upload-retry backoff timers (200ms..5s) during DOM fallback tests while keeping short polling/paint timers and long upload deadlines (>=60s) intact.
   const accelerateRetryTimers = () => {
     const nativeSetTimeout = globalThis.setTimeout.bind(globalThis);
     return vi.spyOn(globalThis, "setTimeout").mockImplementation(
       ((handler: TimerHandler, timeout?: number, ...args: unknown[]) =>
-        nativeSetTimeout(handler, typeof timeout === "number" && timeout >= 200 ? 0 : timeout, ...args)) as typeof setTimeout,
+        nativeSetTimeout(handler, typeof timeout === "number" && timeout >= 200 && timeout <= 5_000 ? 0 : timeout, ...args)) as typeof setTimeout,
     );
   };
 
