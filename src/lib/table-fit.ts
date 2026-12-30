@@ -154,21 +154,23 @@ export function horizontalOverflow({
   if (!Number.isFinite(scrollWidth) || !Number.isFinite(viewportWidth) || viewportWidth <= 0) {
     return { left: false, right: false };
   }
+  const tolerance = Number.isFinite(epsilon) && epsilon >= 0 ? epsilon : 1;
   const maxScroll = scrollWidth - viewportWidth;
-  if (maxScroll <= epsilon) return { left: false, right: false };
+  if (maxScroll <= tolerance) return { left: false, right: false };
+  const offset = Number.isFinite(scrollLeft) ? scrollLeft : 0;
   if (direction === "rtl") {
     // Modern browsers use negative scrollLeft in RTL (0 at the right edge down to -maxScroll at the left edge);
     // positive scrollLeft covers implementations that report offset from the physical left edge.
-    const offsetFromRight = scrollLeft <= 0 ? Math.min(maxScroll, Math.max(0, -scrollLeft)) : Math.min(maxScroll, Math.max(0, maxScroll - scrollLeft));
+    const offsetFromRight = offset <= 0 ? Math.min(maxScroll, Math.max(0, -offset)) : Math.min(maxScroll, Math.max(0, maxScroll - offset));
     return {
-      left: maxScroll - offsetFromRight > epsilon,
-      right: offsetFromRight > epsilon,
+      left: maxScroll - offsetFromRight > tolerance,
+      right: offsetFromRight > tolerance,
     };
   }
-  const clamped = Math.min(maxScroll, Math.max(0, scrollLeft));
+  const clamped = Math.min(maxScroll, Math.max(0, offset));
   return {
-    left: clamped > epsilon,
-    right: maxScroll - clamped > epsilon,
+    left: clamped > tolerance,
+    right: maxScroll - clamped > tolerance,
   };
 }
 
