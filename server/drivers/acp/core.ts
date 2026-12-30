@@ -32,7 +32,7 @@ import { formatQuietLimit, lastSeenPhrase, LIMIT_WORDS, promptIdleTimeoutMs, typ
 import { acpMissingSession, transientEntityNotFoundBackoff } from "./rpc-error.ts"; import { busyOf } from "../../harness/probe-hold.ts"; import { sessionNewRetried } from "./busy-start.ts";import { readSessionReport } from "./session-reports.ts";
 import { extractPlanInput, isPlanToolName, normalizeTurnPlan } from "../../turn-plan.ts";
 import { promptTokenUsage } from "./prompt-usage.ts";
-import { advertisedCommands, deliverAcpImageSteer, SteerTextBoundary, turnSteering, type AcpSteerSupport } from "./steer.ts";
+import { deliverAcpImageSteer, SteerTextBoundary, turnSteering, type AcpSteerSupport } from "./steer.ts"; import { createAcpSessionCommandsTracker } from "./session-commands.ts";
 import { pickSessionModel, receiveConfigOptionUpdate, SessionModelControls, type AcpModelSelection } from "./session-model-controls.ts";
 import { currentModeUpdateId, readSessionModes, withSessionMode, type AcpSessionModes } from "./session-modes.ts";
 import { probeAcpVersion } from "./version-probe.ts"; import { engineHomes } from "../../engine-homes/engine-homes.ts"; import { apiKeyAccount } from "./api-key-account.ts";
@@ -505,14 +505,14 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
       };
 
       const nativeLogMessage = (msg: any): unknown => acpNativeLogMessage(msg, support.sanitizeToolPayload === true);
-      const base = (threadId: string, turnId: string) => ({
+      const base = (threadId: string, turnId?: string) => ({
         eventId: newEventId(),
         provider: DRIVER_KIND,
         threadId,
-        turnId,
+        ...(turnId !== undefined ? { turnId } : {}),
         createdAt: new Date().toISOString(),
       });
-
+      const sessionCommands = createAcpSessionCommandsTracker((threadId, commands, turnId) => emit({ ...base(threadId, turnId), type: "session.commands", commands }));
       const startQuietWatch = (threadId: string, session: AcpSession, current: AcpTurn) => startAcpQuietWatch({ support, session, current, stuckAfterMs: ACP_STUCK_AFTER_MS,
         notice: (message, text) => emit({ ...base(threadId, current.turnId), type: "runtime.notice", message, text }) });
 
@@ -538,7 +538,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           armIdle(threadId);
           recycleWhenIdle(session.host);
         } else if (session.dead && sessions.get(threadId) === session) {
-          sessions.delete(threadId);
+          sessions.delete(threadId); sessionCommands.clear(threadId, current.turnId);
         }
       };
 
@@ -720,7 +720,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           if (msg.method !== "session/update") return;
           const p = msg.params ?? {};
           if (p._meta?.isReplay === true) return;
-          session.commands = advertisedCommands(p.update) ?? session.commands;
+          if (sessionCommands.receive(threadId, session, p.sessionId, p.update, session.current?.turnId)) return;
           const updatedModeId = currentModeUpdateId(p.update); if (updatedModeId && (!p.sessionId || p.sessionId === session.sessionId)) { session.modeVersion += 1; session.appliedConfig.clear(); session.sessionConfigResult = { ...withSessionMode(session.sessionConfigResult, updatedModeId), notifiedModeId: updatedModeId }; return; }
           const current = session.current;
           if (p.update?.sessionUpdate === "config_option_update" && (support.modelVariants || (!current && support.selectModel))) {
@@ -876,7 +876,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             } else if (sessions.get(threadId) === session) {
               // The identity check keeps an old child's exit from unlinking its replacement.
               if (session.idleTimer) { stopIdleClose(`${instanceId}\0${threadId}`, session.idleTimer); session.idleTimer = null; }
-              sessions.delete(threadId);
+              sessions.delete(threadId); sessionCommands.clear(threadId);
             }
           },
         };
@@ -979,7 +979,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
 
         if (turn.sessionReset) {
           closeSession(threadId, "reset");
-          sessionAllows.delete(threadId);
+          sessionAllows.delete(threadId); sessionCommands.clear(threadId, turnId, { force: true });
         }
         const pooled = sessions.get(threadId);
         let session: AcpSession;
@@ -995,6 +995,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               sessions.delete(threadId);
             }
             else closeSession(threadId, "contract");
+            sessionCommands.clear(threadId, turnId);
           }
           const joining = sharedHost(hostKey, threadId, cwd);
           const admittingAt = Date.now();
@@ -1245,7 +1246,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                 init = session.initResult;
                 continue;
               }
-              sessionAllows.delete(threadId);
+              sessionAllows.delete(threadId); sessionCommands.clear(threadId, turnId, { session });
               if (cursor) {
                 if (toolCallLoopContinued(turn) || !turn.recoveryText?.trim()) throw new Error(toolCallLoopContinued(turn) ? `${support.displayName} session could not be resumed, so the stopped turn was not continued` : `${support.displayName} session could not be resumed and the turn carries no recovery text to rebuild from`);
                 const recovery = recoveryPromptFor({

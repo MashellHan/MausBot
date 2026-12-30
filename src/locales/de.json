@@ -244,6 +244,7 @@
   "botAccess.askAdmins": "Einen Admin fragen, ob du chatten darfst",
   "botAccess.asked": "{name} gefragt",
   "botAccess.browser.off": "„Arbeitet auf“ steht auf Aus, deshalb hat dieser Bot keinen Browser. Wähle im Bildschirm-Panel einen anderen Ort, um ihm einen zu geben.",
+  "botAccess.browser.enabled": "Dieser Bot hat einen eigenen Browser mit eigenen Anmeldungen. Er kann ihn nach dem Schließen wieder öffnen. Um das zu verhindern, stoppe zuerst eine laufende Antwort des Bots und schalte dann diesen Schalter aus.",
   "botAccess.browser.windowsUnavailable": "Auf diesem Windows-Rechner noch nicht verfügbar: installiere den Browser mit `openmausbot browser install`.",
   "botAccess.cloud.serverPick": "Server für diesen Bot wählen",
   "botAccess.cloud.serverPickDefault": "Standardserver ({alias})",

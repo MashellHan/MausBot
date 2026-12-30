@@ -25,6 +25,10 @@ export const CONTROL_HANDED_BACK =
 export const CONTROL_WAITED =
   "This computer is free now, but this call had to wait for it, so it was NOT performed. " +
   "Call again: the next call goes through at once. If you meant to click or type from an earlier screenshot, take a fresh one first — the screen may have changed while you waited.";
+/** The bridge's own answer while the computer's helper is still starting again behind it. */
+export const CONTROL_RESTARTING =
+  "Computer control is still starting again, so this call was NOT performed. " +
+  "Try again in a few seconds. If you meant to click or type from an earlier screenshot, take a fresh one first — the screen may have changed while you waited.";
 export const CONTROL_BUSY =
   "Another thread is using this computer. This call was not performed. This turn gets the computer as soon as it is free: " +
   `to keep waiting, take a screenshot (each computer call waits up to ${WAIT_WORDS}) instead of ending your turn.`;
@@ -38,6 +42,8 @@ export const CONTROL_TURN_ENDED =
 
 export interface ControlState {
   takeSequence?: number;
+  /** Differs from one turn to the next. */
+  turn?: number;
   startupMs?: number;
   held: boolean;
   helpOpen: boolean;
@@ -54,7 +60,7 @@ export interface ControlClient {
 
 const DISENGAGED: ControlState = { held: false, helpOpen: false };
 const UNCONFIRMED: ControlState = { held: true, helpOpen: false, blockedReason: CONTROL_UNCONFIRMED };
-const TURN_ENDED: ControlState = { held: true, helpOpen: false, blockedReason: CONTROL_TURN_ENDED };
+export const TURN_ENDED: ControlState = { held: true, helpOpen: false, blockedReason: CONTROL_TURN_ENDED };
 
 export function controlRefusal(state: Pick<ControlState, "reason" | "blockedReason">): string {
   return state.blockedReason ?? (state.reason === "person" ? CONTROL_REFUSAL_PLAIN : CONTROL_UNCONFIRMED);
@@ -95,6 +101,7 @@ export function createControlClient(options?: {
       // Too large, cut off or not JSON reads as no answer: the check fails closed.
       const body = await readBoundedJson(res, MAX_CONTROL_RESPONSE_BYTES).catch(() => null) as {
         takeSequence?: unknown;
+        turn?: unknown;
         startupMs?: unknown;
         held?: unknown;
         helpOpen?: unknown;
@@ -105,6 +112,7 @@ export function createControlClient(options?: {
       return {
         held: body.held,
         ...(typeof body.takeSequence === "number" && Number.isSafeInteger(body.takeSequence) ? { takeSequence: body.takeSequence } : {}),
+        ...(typeof body.turn === "number" ? { turn: body.turn } : {}),
         ...(typeof body.startupMs === "number" && Number.isSafeInteger(body.startupMs) && body.startupMs > 0 && body.startupMs <= CONTROL_WAIT_MS ? { startupMs: body.startupMs } : {}),
         helpOpen: body.helpOpen,
         ...(body.reason === "person" ? { reason: "person" as const } : {}),

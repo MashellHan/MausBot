@@ -1080,6 +1080,7 @@ function playAgySwarmTurn(sessionId: string) {
 }
 
 let buf = "";
+process.stdin.setEncoding("utf8");
 process.stdin.on("data", (c) => {
   buf += c;
   let nl;
@@ -1113,6 +1114,20 @@ function heldByHoldFile(msg: any): boolean {
 function advertiseHermesCommands(sessionId: string) {
   out({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update: { sessionUpdate: "available_commands_update",
     availableCommands: (process.env.FAKE_ACP_HERMES_COMMANDS ?? "help,steer,queue").split(",").map((name) => ({ name, description: name })) } } });
+}
+
+function advertiseAvailableCommands(sessionId: string) {
+  const raw = process.env.FAKE_ACP_AVAILABLE_COMMANDS;
+  if (raw !== undefined) {
+    try {
+      const availableCommands = JSON.parse(raw);
+      if (Array.isArray(availableCommands)) {
+        out({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update: { sessionUpdate: "available_commands_update", availableCommands } } });
+      }
+    } catch { /* invalid test JSON */ }
+    return;
+  }
+  if (mode === "hermes-steer") advertiseHermesCommands(sessionId);
 }
 
 let gatedTurn: { run: string; steers: string[]; pending: unknown[]; lateSteers: unknown[] } | null = null;
@@ -1400,7 +1415,7 @@ function handle(msg: any) {
         ...(mdls ? { models: mdls } : {}),
         ...(sm ? { modes: sm } : {}),
       }, "session/new", liveSession);
-      if (mode === "hermes-steer") advertiseHermesCommands(liveSession);
+      advertiseAvailableCommands(liveSession);
       // Like kiro-cli: session/new answers with its cached models, and the rest arrive in an update once its catalog loads.
       const lateModels = listedModels(process.env.FAKE_ACP_LATE_MODELS ?? "");
       if (lateModels.length) {
@@ -1479,10 +1494,18 @@ function handle(msg: any) {
       }
       if (process.env.FAKE_ACP_LOAD_UNANSWERED === "1") break;
       resultAndConfigUpdates(msg.id, { ...(opts ? { configOptions: opts } : {}), ...(mdls ? { models: mdls } : {}), ...(sm ? { modes: sm } : {}) }, "session/load", msg.params.sessionId);
-      if (mode === "hermes-steer") advertiseHermesCommands(msg.params.sessionId);
+      advertiseAvailableCommands(msg.params.sessionId);
       break;
     }
     case "session/resume": {
+      if (process.env.FAKE_ACP_LOAD_ERROR) {
+        out({ jsonrpc: "2.0", id: msg.id, error: JSON.parse(process.env.FAKE_ACP_LOAD_ERROR) });
+        break;
+      }
+      if (process.env.FAKE_ACP_LOAD_NULL) {
+        result(msg.id, null);
+        break;
+      }
       if (rejectLiveLoadFile && existsSync(rejectLiveLoadFile) && liveSession === msg.params?.sessionId) {
         out({
           jsonrpc: "2.0",
@@ -1499,6 +1522,7 @@ function handle(msg: any) {
       const sm = sessionModesPayload();
       liveSession = typeof msg.params?.sessionId === "string" ? msg.params.sessionId : liveSession;
       result(msg.id, { ...(opts ? { configOptions: opts } : {}), ...(mdls ? { models: mdls } : {}), ...(sm ? { modes: sm } : {}) });
+      if (liveSession) advertiseAvailableCommands(liveSession);
       break;
     }
     // droid sets model/autonomy here, not via argv. Recorded beside FAKE_ACP_DUMP; last writer wins.

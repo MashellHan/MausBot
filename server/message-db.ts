@@ -8,13 +8,14 @@ import { peerProvenanceAuthor, type WorkOrigin } from "./peer-provenance.ts";
 import type { ResolvedSender, SteerQueueReason } from "../shared/wire.ts";
 import type { Message } from "./store.ts";
 import type { UsageTrigger } from "./usage-ledger.ts";
-import { deleteMemoryFileRows, ensureMemoryIndex, listIndexedMemoryFiles, queryMemoryEntries, queryMemoryFiles, upsertMemoryFile, type MemoryEntryHit, type MemoryEntryRecord, type MemoryFileStat, type MemoryHit } from "./message-db-memory-index.ts";
+import { deleteMemoryFileRows, ensureMemoryIndex, listIndexedMemoryFiles, queryMemoryEntries, upsertMemoryFile, type MemoryEntryHit, type MemoryEntryRecord, type MemoryFileStat, type MemoryHit } from "./message-db-memory-index.ts";
 import { createAttachmentNameIndex, STORED_UPLOAD_NAME } from "./message-db-attachment-names.ts";
 import { cjkTokenParts, ensureSearchIndex, ftsPhrase, hasCjk, withoutSearchMarks } from "./cjk-search.ts";
 import { attentionSelect } from "./message-db-attention.ts";
+import { memoryEntryHits, memoryHits, memoryRows, PEER_NOTE_HEAD_CHARS, rangeClause, recallRows, SNIPPET_TOKENS, type RecallRange, type RecallRow } from "./message-db-recall.ts";
 import { MessageSearchWorker } from "./message-search-worker.ts"; import { messageRow, messageWritten, UPDATE_MESSAGE, UPSERT_MESSAGE } from "./message-writes.ts";
 import { searchMessagesInDatabase, type SearchHit } from "./message-search-query.ts";
-import { GOAL_MESSAGE_INDEXES_SQL } from "./message-db-goals.ts"; import { listingThreadsIsCheaper, MATCHES_IN_THREADS } from "./message-recall-scope.ts";
+import { GOAL_MESSAGE_INDEXES_SQL } from "./message-db-goals.ts";
 import type { Notification, NotificationLogEntry } from "../shared/notification.ts";
 export type { SearchHit } from "./message-search-query.ts";
 export { workingGoalRunMessages } from "./message-db-goals.ts";
@@ -40,6 +41,7 @@ let statements = new Map<string, StatementSync>();
 /** SQLite keeps writing to a database file deleted under it without an error, so the file is looked for again this often. */
 const FILE_RECHECK_MS = 1_000;
 let searchWorker: MessageSearchWorker | null = null;
+let recallWorker: MessageSearchWorker | null = null;
 let closingSearch: Promise<void> = Promise.resolve();
 
 function open(): DatabaseSync {
@@ -713,6 +715,27 @@ export function searchMessagesAsync(query: string, limit = 40, threadId?: string
   return searchWorker.search(query, limit, threadId);
 }
 
+export async function lookupRecall(
+  query: string,
+  threadIds: readonly string[],
+  memoryIds: readonly string[],
+  messageLimit: number,
+  memoryLimit: number,
+  entryOptions?: { today?: string; upcomingDays?: number; includeHistorical?: boolean; historicalLimit?: number },
+) {
+  const match = ftsQuery(query, "any");
+  if (!match || (!threadIds.length && !memoryIds.length)) return { messages: [], memory: [], memoryEntries: [], historicalEntries: [] };
+  db();
+  recallWorker ??= new MessageSearchWorker(DB_FILE());
+  const rows = await recallWorker.recall({ match, threadIds, memoryIds, messageLimit, memoryLimit, ...entryOptions });
+  return {
+    messages: messageHits(rows.messages),
+    memory: rows.memory.map(memoryHits),
+    memoryEntries: rows.memoryEntries.map(memoryEntryHits),
+    historicalEntries: rows.historicalEntries.map(memoryEntryHits),
+  };
+}
+
 export interface RecallHit {
   threadId: string;
   messageId: string;
@@ -727,8 +750,6 @@ export interface RecallHit {
 function peerAuthor(peerName: string | null, text: string): string | null {
   return peerName ?? peerProvenanceAuthor(text);
 }
-
-const PEER_NOTE_HEAD_CHARS = 160;
 
 const STOP_WORDS = new Set(
   "a an and are as at be by did do for from had has have how i in is it its of on or that the this to was we were what when where which who why with you your".split(" "),
@@ -786,8 +807,6 @@ export function recallWords(text: string): { words: string[]; bigrams: string[] 
 /** Words first, then the CJK bigrams, each list capped on its own so a long Chinese message cannot crowd out the words. */
 export const recallTerms = (query: string): string[] => ((parts) => [...parts.words.slice(0, 16), ...parts.bigrams.slice(0, 24)])(recallWords(query));
 
-const SNIPPET_TOKENS = 48;
-
 export function readMessageText(
   threadId: string,
   messageId: string,
@@ -812,52 +831,15 @@ export function readMessageText(
   };
 }
 
-export interface RecallRange {
-  since?: number;
-  until?: number;
-}
-
-function rangeClause(range: RecallRange | undefined, column: string): { sql: string; params: number[] } {
-  const parts: string[] = [];
-  const params: number[] = [];
-  if (range?.since !== undefined) {
-    parts.push(`${column} >= ?`);
-    params.push(range.since);
-  }
-  if (range?.until !== undefined) {
-    parts.push(`${column} <= ?`);
-    params.push(range.until);
-  }
-  return { sql: parts.map((part) => ` AND ${part}`).join(""), params };
-}
+export type { RecallRange };
 
 export function recallMessages(query: string, threadIds: readonly string[], limit = 12, range?: RecallRange, mode: SearchMode = "all"): RecallHit[] {
   const match = ftsQuery(query, mode);
   if (!match || !threadIds.length) return [];
-  const placeholders = threadIds.map(() => "?").join(", ");
-  const window = rangeClause(range, "m.at");
-  const threadsJson = JSON.stringify(threadIds);
-  const listed = listingThreadsIsCheaper(prepared, match, threadsJson);
-  const rows = db()
-    .prepare(
-      "SELECT m.thread_id, m.id, m.at, m.role, m.kind, json_extract(m.json, '$.from.name') AS from_name, " +
-        `json_extract(m.json, '$.peerAsk.name') AS peer_name, substr(m.text, 1, ${PEER_NOTE_HEAD_CHARS}) AS head, ` +
-        `snippet(messages_fts, 0, '[', ']', '…', ${SNIPPET_TOKENS}) AS snippet ` +
-        "FROM messages_fts CROSS JOIN messages m ON m.rowid = messages_fts.rowid " +
-        `WHERE messages_fts MATCH ?${listed ? MATCHES_IN_THREADS : ""} AND m.kind IN ('text', 'digest') AND m.thread_id IN (${placeholders})${window.sql} ` +
-        "ORDER BY (m.kind = 'digest'), bm25(messages_fts), m.at DESC LIMIT ?",
-    )
-    .all(match, ...(listed ? [threadsJson] : []), ...threadIds, ...window.params, limit) as Array<{
-    thread_id: string;
-    id: string;
-    at: number;
-    role: string;
-    kind: string;
-    from_name: string | null;
-    peer_name: string | null;
-    head: string;
-    snippet: string;
-  }>;
+  return messageHits(recallRows(prepared, match, threadIds, rangeClause(range, "at"), limit));
+}
+
+function messageHits(rows: RecallRow[]): RecallHit[] {
   return rows.map((row) => {
     const peer = peerAuthor(row.peer_name, row.head);
     return {
@@ -960,7 +942,8 @@ export function indexedMemoryFiles(botId: string): MemoryFileStat[] {
 
 export function recallMemory(query: string, botId: string, limit = 12, mode: SearchMode = "all"): MemoryHit[] {
   const match = ftsQuery(query, mode);
-  return match ? queryMemoryFiles(db(), match, botId, SNIPPET_TOKENS, limit, mode === "any") : [];
+  if (!match) return [];
+  return memoryHits(memoryRows(prepared, match, botId, limit, mode));
 }
 
 export function recallMemoryEntries(
@@ -980,9 +963,9 @@ export function recallMemoryEntries(
 
 /** Await before maintenance replaces the database or shutdown releases its lease. */
 export async function closeMessageSearch(): Promise<void> {
-  const worker = searchWorker;
-  searchWorker = null;
-  if (worker) closingSearch = Promise.all([closingSearch, worker.close()]).then(() => {});
+  const search = searchWorker, recall = recallWorker;
+  searchWorker = recallWorker = null;
+  if (search || recall) closingSearch = Promise.all([closingSearch, search?.close(), recall?.close()]).then(() => {});
   await closingSearch;
 }
 

@@ -286,6 +286,15 @@ describe("choosing a model with the keyboard", () => {
 });
 
 describe("the full picker's search and the rows around it", () => {
+  it.each([false, null])("limits the reset hint to this thread without confirmed admin access (%s)", async (allowed) => {
+    fixture.advanced = true;
+    fixture.owner = allowed;
+    fixture.instances = [claude(numbered(14))];
+    render(ownModelThread("model-1", "model-0"));
+    await openWith("click");
+    expect(document.querySelector("[data-follow-bot-model]")?.textContent).toContain("Reset the model and effort for this thread.");
+  });
+
   it("goes from the search to its first result and back, and up to the row above it, so Enter picks what was searched", async () => {
     fixture.advanced = true;
     fixture.instances = [claude(numbered(14))];
@@ -300,6 +309,7 @@ describe("the full picker's search and the rows around it", () => {
     expect(focused()).toBe(search);
     press("ArrowUp", search);
     expect(focused()?.hasAttribute("data-follow-bot-model")).toBe(true);
+    expect(focused()?.textContent).toContain("Reset the model and effort for this thread and new threads.");
     press("ArrowDown");
     expect(focused()).toBe(search);
     press("ArrowDown", search);

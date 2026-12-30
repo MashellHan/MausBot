@@ -131,8 +131,8 @@ it("compacts durably, keeps corrections and starts a fresh native session withou
   await f.idle();
   const after = await f.messages();
   const record = after.at(-1);
-  expect(after.slice(0, before.length)).toEqual(before.map(message =>
-    message.id === previousRequest.id ? { ...message, requestPending: true } : message));
+  expect(after.slice(0, before.length)).toEqual(before);
+  expect(after.find(message => message.id === previousRequest.id)?.requestPending).toBe(false);
   expect(record.kind).toBe("compaction");
   expect(record.compaction.summary).toContain("CORRECTION");
   expect(Buffer.byteLength(record.compaction.summary)).toBeLessThanOrEqual(6_000);
@@ -196,8 +196,8 @@ it("Stop cancels a stalled summary without writing a late record or starting an 
   await f.cli("interrupt", "--bot", f.bot.id, "--task", f.thread);
   await f.idle();
   expect((await f.messages()).filter(m => m.kind === "compaction")).toHaveLength(0);
-  expect((await f.messages()).slice(0, before.length)).toEqual(before.map(message =>
-    message.id === previousRequest.id ? { ...message, requestPending: true } : message));
+  expect((await f.messages()).slice(0, before.length)).toEqual(before);
+  expect((await f.messages()).find(message => message.id === previousRequest.id)?.requestPending).toBe(false);
   expect(f.turns()).toHaveLength(count);
   await f.send("Continue without a summary");
   expect(f.turns()).toHaveLength(count + 1);
@@ -521,4 +521,70 @@ it("leaves the first turn of another engine after a Codex compaction to replay t
   expect(prompt).toContain("FIFTH asked of Claude");
   expect(prompt).not.toContain("Earlier conversation summary");
   expect(await f.folds()).toHaveLength(0);
+}), 90_000);
+
+it("rejects manual /compact with 409 while teammate work is active and leaves the in-flight handoff intact", () => fixture(async f => {
+  const teammate = (await f.cli("new-bot", "--name", "Teammate worker")).bot;
+  await f.api(`/api/bots/${f.bot.id}`, { peers: [teammate.id] }, "PATCH");
+  const planPath = join(f.session.info.dataDir, "room-plan.json");
+  const gate = join(f.session.info.dataDir, "teammate.gate");
+  const ready = join(f.session.info.dataDir, "teammate.ready");
+  writeFileSync(planPath, JSON.stringify({
+    [f.bot.id]: {
+      script: [
+        {
+          key: "DELEGATE",
+          match: ["DELEGATE_HOLD"],
+          steps: [{ tool: "coordinate_bots", arguments: { bot_ids: [teammate.id], message: "HOLD_WORK" } }],
+          reply: "Handed off to teammate.",
+        },
+        {
+          key: "WRAP_UP",
+          match: ["TEAMMATE_DONE"],
+          reply: "Received teammate result cleanly.",
+        },
+      ],
+    },
+    [teammate.id]: {
+      script: [
+        {
+          key: "HOLD",
+          match: ["HOLD_WORK"],
+          readyFile: ready,
+          gateFile: gate,
+          reply: "TEAMMATE_DONE: all checks green.",
+        },
+      ],
+    },
+  }));
+
+  await f.cli("send", "--bot", f.bot.id, "--task", f.thread, "--text", "DELEGATE_HOLD run teammate task");
+  await expect.poll(() => existsSync(ready), { timeout: 20_000 }).toBe(true);
+  await expect.poll(async () => {
+    const bots = (await f.api("/api/bots?messages=0")).bots as any[];
+    const parent = bots.find((b: any) => b.id === f.bot.id)?.tasks.find((t: any) => t.threadId === f.thread);
+    return parent ? { busy: parent.busy, waiting: parent.waitingForTeammates } : null;
+  }, { timeout: 20_000 }).toEqual({ busy: false, waiting: true });
+
+  const res = await fetch(`${f.session.info.url}/api/bots/${f.bot.id}/compact`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: f.session.info.url },
+    body: JSON.stringify({ threadId: f.thread }),
+  });
+  expect(res.status).toBe(409);
+  const body = await res.json() as { code?: string; error?: string };
+  expect(body.code).toBe("thread_busy");
+  expect(body.error).toMatch(/teammate|background work/i);
+
+  // Releasing the teammate lets the original request complete cleanly with no broken ownership.
+  writeFileSync(gate, "open");
+  await expect.poll(async () => {
+    const msgs = await f.messages();
+    return msgs.some((m: any) => m.role === "bot" && typeof m.text === "string" && m.text.includes("Received teammate result cleanly."));
+  }, { timeout: 20_000 }).toBe(true);
+  await expect.poll(async () => {
+    const msgs = await f.messages();
+    const userMsg = msgs.find((m: any) => m.role === "user" && typeof m.text === "string" && m.text.includes("DELEGATE_HOLD"));
+    return userMsg?.requestPending;
+  }, { timeout: 15_000 }).toBe(false);
 }), 90_000);
