@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "e676209b4ceb12cb3c91fc754ea53e5ef89378b1",
-  "lastSyncedUpstreamTag": "v0.1.224-210-ge676209b4c",
-  "lastSyncedAt": "2026-12-29",
+  "lastSyncedUpstreamSha": "6e2d3007095c7a46b51ff75f464e630357959550",
+  "lastSyncedUpstreamTag": "v0.1.225-265-g6e2d300709",
+  "lastSyncedAt": "2026-12-30",
   "lastSyncPrs": [
     "#2073",
     "#2074",
@@ -436,7 +436,20 @@
     "#3307",
     "#3309",
     "#3310",
-    "#3312"
+    "#3312",
+    "#3338",
+    "#3341",
+    "#3342",
+    "#3344",
+    "#3345",
+    "#3346",
+    "#3347",
+    "#3349",
+    "#3350",
+    "#3351",
+    "#3352",
+    "#3353",
+    "#3354"
   ],
   "explicitDispositions": [
     {
@@ -12347,6 +12360,619 @@
         "#3309"
       ],
       "reason": "Batch 29 (P01): install skills from a large repository with one listing in #3309."
+    },
+    {
+      "upstreamPrs": [
+        "#11079"
+      ],
+      "upstreamSha": "eaf4a09913",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3338"
+      ],
+      "reason": "Batch 30 P03: backup export skips fsync on throwaway copy."
+    },
+    {
+      "upstreamPrs": [
+        "#9156"
+      ],
+      "upstreamSha": "b5c19981c6",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Major inline reply-pages UI/rendering redesign (#9156, 70F); deferred pending product review."
+    },
+    {
+      "upstreamPrs": [
+        "#11067"
+      ],
+      "upstreamSha": "f6141dc14f",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3338"
+      ],
+      "reason": "Batch 30 P03: skills download all files from one bounded queue."
+    },
+    {
+      "upstreamPrs": [
+        "#11081"
+      ],
+      "upstreamSha": "3bd827a73e",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3338"
+      ],
+      "reason": "Batch 30 P03: template library downloads team files 16 at once."
+    },
+    {
+      "upstreamPrs": [
+        "#11083"
+      ],
+      "upstreamSha": "6176b31bcc",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3338"
+      ],
+      "reason": "Batch 30 P03: data view filters numeric/temporal columns without stringifying."
+    },
+    {
+      "upstreamPrs": [
+        "#11082"
+      ],
+      "upstreamSha": "643dcae0bc",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3349",
+        "#3354"
+      ],
+      "reason": "Batch 30 P12/P13: automation postedElsewhere status and 16-locale sync (skipped absent canvas-steps)."
+    },
+    {
+      "upstreamPrs": [
+        "#11084"
+      ],
+      "upstreamSha": "9987353444",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3346"
+      ],
+      "reason": "Batch 30 P04: bound composer image uploads and reject mismatched receipts."
+    },
+    {
+      "upstreamPrs": [
+        "#8306"
+      ],
+      "upstreamSha": "accd5686b9",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Major MCP-server-side bot access UI/architecture redesign (#8306, 103F); deferred pending product review."
+    },
+    {
+      "upstreamPrs": [
+        "#9340"
+      ],
+      "upstreamSha": "19f45b1a5c",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Chat Context handoff divider row UI feature (#9340); deferred to keep Batch 30 within <=16 PR budget."
+    },
+    {
+      "upstreamPrs": [
+        "#11085"
+      ],
+      "upstreamSha": "7f885e5b23",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3338"
+      ],
+      "reason": "Batch 30 P03: restore batches fsync after copying files."
+    },
+    {
+      "upstreamPrs": [
+        "#11028"
+      ],
+      "upstreamSha": "caf0409eba",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Depends on absent upstream #7055 /api/bots/:id/memory/thread/:threadId route and server/thread-notes.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#11032"
+      ],
+      "upstreamSha": "3dfe0fc669",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3341"
+      ],
+      "reason": "Batch 30 P01: require Can edit for shared bot look profile updates."
+    },
+    {
+      "upstreamPrs": [
+        "#11025"
+      ],
+      "upstreamSha": "1e7844e565",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3341"
+      ],
+      "reason": "Batch 30 P01: treat IPv4-mapped IPv6 hosts as IPv4 loopback/private."
+    },
+    {
+      "upstreamPrs": [
+        "#11031"
+      ],
+      "upstreamSha": "9d2538165a",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3341"
+      ],
+      "reason": "Batch 30 P01: cover Windows app token stores and shell history in outside-file guard."
+    },
+    {
+      "upstreamPrs": [
+        "#11030"
+      ],
+      "upstreamSha": "98b772d728",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3341"
+      ],
+      "reason": "Batch 30 P01: rate-limit remaining two OTP-send routes per recipient (mapped to infra/cloudflare/control-plane)."
+    },
+    {
+      "upstreamPrs": [
+        "#11091"
+      ],
+      "upstreamSha": "c8fc63632b",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3338"
+      ],
+      "reason": "Batch 30 P03: deleting a bot or room removes chats in one SQLite transaction."
+    },
+    {
+      "upstreamPrs": [
+        "#11026"
+      ],
+      "upstreamSha": "00eed132f6",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3341"
+      ],
+      "reason": "Batch 30 P01: open engine sign-in links only when plain http or https."
+    },
+    {
+      "upstreamPrs": [
+        "#11049"
+      ],
+      "upstreamSha": "5b1412c98e",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Upstream docs-site Next.js 16.5.3 bump (apps/docs/package.json absent on fork)."
+    },
+    {
+      "upstreamPrs": [
+        "#11105"
+      ],
+      "upstreamSha": "5cd2767892",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Upstream 0.1.226 release/Homebrew/announcements merge bundle (#11105, skipped per Batch 30 dispatch)."
+    },
+    {
+      "upstreamPrs": [
+        "#11099"
+      ],
+      "upstreamSha": "12f6c87f9c",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3344"
+      ],
+      "reason": "Batch 30 P02: test stand-ins decode UTF-8 characters split across chunks."
+    },
+    {
+      "upstreamPrs": [
+        "#11100"
+      ],
+      "upstreamSha": "44f6215618",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3344"
+      ],
+      "reason": "Batch 30 P02: clear stale finish file before starting test engine."
+    },
+    {
+      "upstreamPrs": [
+        "#11095"
+      ],
+      "upstreamSha": "f107994a14",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3342"
+      ],
+      "reason": "Batch 30 P08: re-query computer holder after helper restart."
+    },
+    {
+      "upstreamPrs": [
+        "#11106"
+      ],
+      "upstreamSha": "2ccc6d83d3",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3342"
+      ],
+      "reason": "Batch 30 P08: take VPS desktop preview in one trip instead of three."
+    },
+    {
+      "upstreamPrs": [
+        "#11108"
+      ],
+      "upstreamSha": "ea15d9ae3c",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Depends on skipped #11105 0.1.226 Team Cloud sharing/webhook-makers bundle (storedVisibility, webhook-barred)."
+    },
+    {
+      "upstreamPrs": [
+        "#11110"
+      ],
+      "upstreamSha": "b2f3b99695",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3342"
+      ],
+      "reason": "Batch 30 P08: refuse computer calls sent in an earlier turn."
+    },
+    {
+      "upstreamPrs": [
+        "#11116"
+      ],
+      "upstreamSha": "83b7a859c7",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3344"
+      ],
+      "reason": "Batch 30 P02: Claude bots skip 30s wait for unreachable MCP servers."
+    },
+    {
+      "upstreamPrs": [
+        "#11117"
+      ],
+      "upstreamSha": "0acc719b90",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Modifies absent server/host/engine-session-sweep.ts (Windows log rotation id helper)."
+    },
+    {
+      "upstreamPrs": [
+        "#11096"
+      ],
+      "upstreamSha": "92fd8412f7",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3342"
+      ],
+      "reason": "Batch 30 P08: keep AI engine of a chat with a Local VM between messages."
+    },
+    {
+      "upstreamPrs": [
+        "#11121"
+      ],
+      "upstreamSha": "d2ed2d526d",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3346"
+      ],
+      "reason": "Batch 30 P04: keep desktop window usable when a team takes too long to open."
+    },
+    {
+      "upstreamPrs": [
+        "#11123"
+      ],
+      "upstreamSha": "a6c3172557",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Upstream 0.1.227 release version bump (#11123)."
+    },
+    {
+      "upstreamPrs": [
+        "#11103"
+      ],
+      "upstreamSha": "3a0706eeb5",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Ask bot in chat to move with confirmation card (#11103); explicitly deferred per Batch 30 dispatch."
+    },
+    {
+      "upstreamPrs": [
+        "#11125"
+      ],
+      "upstreamSha": "1d3ba58110",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3346"
+      ],
+      "reason": "Batch 30 P04: keep app responsive while Files scans a large folder."
+    },
+    {
+      "upstreamPrs": [
+        "#11134"
+      ],
+      "upstreamSha": "c5d7d8d55e",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Upstream 0.1.227 Homebrew Cask & in-app release list update (#11134)."
+    },
+    {
+      "upstreamPrs": [
+        "#11126"
+      ],
+      "upstreamSha": "f1594a7891",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Cua driver 0.79.3 bump (#11126); explicitly deferred per Batch 30 dispatch for Local VM/VPS compatibility (pure JS mcp-call-turns helper extracted for #11141)."
+    },
+    {
+      "upstreamPrs": [
+        "#11102"
+      ],
+      "upstreamSha": "936984323c",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Bot Git project cross-device migration (#11102); explicitly deferred per Batch 30 dispatch."
+    },
+    {
+      "upstreamPrs": [
+        "#11113"
+      ],
+      "upstreamSha": "ec19d65df4",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3344"
+      ],
+      "reason": "Batch 30 P02: retry overloaded OpenAI Responses streams and read nested errors."
+    },
+    {
+      "upstreamPrs": [
+        "#11112"
+      ],
+      "upstreamSha": "3e7e5fb43d",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3344"
+      ],
+      "reason": "Batch 30 P02: prevent Claude not-your-usage-limit errors from holding account."
+    },
+    {
+      "upstreamPrs": [
+        "#11115"
+      ],
+      "upstreamSha": "a611f70e79",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3344"
+      ],
+      "reason": "Batch 30 P02: retry chat completion rate limits before first token."
+    },
+    {
+      "upstreamPrs": [
+        "#11114"
+      ],
+      "upstreamSha": "e8e6b86cb6",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3346"
+      ],
+      "reason": "Batch 30 P04: sanitize Windows device names with superscript digits in downloads."
+    },
+    {
+      "upstreamPrs": [
+        "#11135"
+      ],
+      "upstreamSha": "cc2dcd1c49",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3346"
+      ],
+      "reason": "Batch 30 P04: upload CAD drawings as files retaining extensions in private storage."
+    },
+    {
+      "upstreamPrs": [
+        "#11136"
+      ],
+      "upstreamSha": "dc23ad3c8b",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3346"
+      ],
+      "reason": "Batch 30 P04: warn in host-doctor when systemd can stop server on child OOM."
+    },
+    {
+      "upstreamPrs": [
+        "#11133"
+      ],
+      "upstreamSha": "269c948f45",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3350"
+      ],
+      "reason": "Batch 30 P11: show bots how to link a named chat on the same computer."
+    },
+    {
+      "upstreamPrs": [
+        "#11098"
+      ],
+      "upstreamSha": "6c35eb7519",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3338"
+      ],
+      "reason": "Batch 30 P03: keep all-bots skill copies in place during library migration."
+    },
+    {
+      "upstreamPrs": [
+        "#11137"
+      ],
+      "upstreamSha": "b10be6c11c",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3350"
+      ],
+      "reason": "Batch 30 P11: scope built-in browser guidance to turns that mount it."
+    },
+    {
+      "upstreamPrs": [
+        "#11140"
+      ],
+      "upstreamSha": "d31d81d5a3",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3350"
+      ],
+      "reason": "Batch 30 P11: prefer native widgets for structured reports in phone chats."
+    },
+    {
+      "upstreamPrs": [
+        "#11077"
+      ],
+      "upstreamSha": "d61d6bf5b2",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3349",
+        "#3354"
+      ],
+      "reason": "Batch 30 P12/P13: explain which threads reset when returning to bot model and 16-locale sync."
+    },
+    {
+      "upstreamPrs": [
+        "#11078"
+      ],
+      "upstreamSha": "44294ca857",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3349"
+      ],
+      "reason": "Batch 30 P12: explain how to prevent a bot from reopening its browser across all 16 maintained locales."
+    },
+    {
+      "upstreamPrs": [
+        "#11138"
+      ],
+      "upstreamSha": "de697a4440",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3345"
+      ],
+      "reason": "Batch 30 P10: move automatic recall FTS searches off server main thread (with message-db-recall.ts extraction)."
+    },
+    {
+      "upstreamPrs": [
+        "#11119"
+      ],
+      "upstreamSha": "88a5ff1648",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3347"
+      ],
+      "reason": "Batch 30 P05: accept symlinked skill root in Antigravity staging."
+    },
+    {
+      "upstreamPrs": [
+        "#11076"
+      ],
+      "upstreamSha": "e67d391b2c",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3347"
+      ],
+      "reason": "Batch 30 P05: drop incomplete ACP stdout frames lacking trailing newline."
+    },
+    {
+      "upstreamPrs": [
+        "#11130"
+      ],
+      "upstreamSha": "34a854bb94",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3347"
+      ],
+      "reason": "Batch 30 P05: project live ACP subagents and swarm launches into SubagentActivity."
+    },
+    {
+      "upstreamPrs": [
+        "#11131"
+      ],
+      "upstreamSha": "8ad83e12e1",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3351",
+        "#3354"
+      ],
+      "reason": "Batch 30 P06/P13: expose ACP available_commands_update in SlashCommandMenu with collision handling and 16-locale sync."
+    },
+    {
+      "upstreamPrs": [
+        "#11090"
+      ],
+      "upstreamSha": "c94c63a4ce",
+      "decision": "DEFERRED_PREREQ_GAP",
+      "forkPrs": [],
+      "reason": "Both target files server/terminal/markdown.{ts,test.ts} are absent on fork."
+    },
+    {
+      "upstreamPrs": [
+        "#11141"
+      ],
+      "upstreamSha": "22143dcce5",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3353"
+      ],
+      "reason": "Batch 30 P09: Stop terminates what a bot is doing on its computer (extracted pure JS mcp-call-turns prereq without Cua 0.79.3 bump)."
+    },
+    {
+      "upstreamPrs": [
+        "#11129"
+      ],
+      "upstreamSha": "ad5cbb4c7c",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3352"
+      ],
+      "reason": "Batch 30 P07: wire Antigravity ACP elicitation/create (ask_question) into QuestionCard."
+    },
+    {
+      "upstreamPrs": [
+        "#11143"
+      ],
+      "upstreamSha": "15486a87dd",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3346"
+      ],
+      "reason": "Batch 30 P04: Files sends folder list only when list hash differs."
+    },
+    {
+      "upstreamPrs": [
+        "#11149"
+      ],
+      "upstreamSha": "be1f4133dd",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3350"
+      ],
+      "reason": "Batch 30 P11: keep bounded Grok research and two-bot batch handoffs moving."
+    },
+    {
+      "upstreamPrs": [
+        "#11148"
+      ],
+      "upstreamSha": "6e2d300709",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3341"
+      ],
+      "reason": "Batch 30 P01: verify memory writes against saved revision (memory-store & workspace; thread-notes absent on fork)."
     }
   ],
   "historicalGapBackfill": {
