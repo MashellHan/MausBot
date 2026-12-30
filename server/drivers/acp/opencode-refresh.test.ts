@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { typedOpenCodeModel, typedOpenCodeModelId } from "../../../shared/opencode-model-id.ts";
 import { DATA_DIR } from "../../config.ts";
-import { readStartupModelCache } from "../../startup-model-catalog.ts";
+import { resetPathCacheForTests } from "../../env-path.ts";
+import { readStartupModelCache, readStartupModelCacheEntry } from "../../startup-model-catalog.ts";
 import { removeTempDir } from "../../testing/cleanup.ts";
 import { recordEvents, type EventRecorder } from "../../testing/events.ts";
 import type { ModelCatalog, ProviderInstance } from "../../contracts.ts";
@@ -115,6 +116,104 @@ describe("OpenCode Refresh", () => {
       expect(ids(instance.models)).toEqual(["fixture/context"]);
       expect(readStartupModelCache(instance.instanceId)).toEqual(instance.models);
     } finally { vi.unstubAllEnvs(); }
+  });
+
+  it("keeps the startup catalog and persisted cache when augmentedPath updates mid-probe", async () => {
+    const originalPath = process.env.PATH;
+    const originalSealed = process.env.OMB_TEST_SEALED_PATH;
+    const { env, scratch } = home("raven/gpt-6.2-sol", "raven/gpt-6.2-sol");
+    delete env.PATH;
+    delete env.Path;
+    const configDir = join(scratch, "opencode");
+    mkdirSync(configDir, { recursive: true });
+    writeFileSync(join(configDir, "opencode.json"), JSON.stringify({
+      provider: {
+        raven: {
+          name: "Raven (Local)",
+          options: { baseURL: "http://127.0.0.1:7024/v1" },
+          models: {
+            "gpt-6.2-sol": {
+              limit: { context: 1_000_000 },
+              variants: { high: {}, xhigh: {} },
+            },
+          },
+        },
+      },
+    }));
+    const extraDir = join(scratch, "login-shell-bin");
+    mkdirSync(extraDir, { recursive: true });
+    let entered!: () => void;
+    let release!: () => void;
+    const started = new Promise<void>((resolve) => { entered = resolve; });
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const gatedProbe: OpenCodeCatalogLoader = async (loaderEnv, cli, options) => {
+      entered();
+      await gate;
+      return probe(loaderEnv, cli, options);
+    };
+    process.env.OMB_TEST_SEALED_PATH = "1";
+    process.env.PATH = dirname(process.execPath);
+    resetPathCacheForTests();
+    try {
+      const driver = createOpenCodeDriver(gatedProbe, { everyMs: Infinity, liveLists: [], now: () => 1_000 });
+      const creating = driver.create({
+        instanceId: "catalog-path-race",
+        displayName: "OpenCode",
+        enabled: true,
+        config: { cli: FAKE_CLI, fullAuto: false, workspace: scratch },
+        environment: Object.fromEntries(Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined)),
+      });
+      await started;
+      process.env.PATH = `${dirname(process.execPath)}${delimiter}${extraDir}`;
+      resetPathCacheForTests();
+      release();
+      const instance = await creating;
+      live.push({ instance, recorder: recordEvents(instance.adapter) });
+      await instance.startupModelRefresh;
+      await instance.snapshot();
+      expect(instance.modelsUnconfirmed).toBe(false);
+      expect(ids(instance.models)).toEqual(["raven/gpt-6.2-sol"]);
+      expect(instance.models.options[0]).toMatchObject({
+        id: "raven/gpt-6.2-sol",
+        contextWindow: 200_000,
+        providerRoute: { label: "Raven (Local)", connectionGroup: expect.stringMatching(/^loopback:[a-f0-9]+$/) },
+        variants: [{ id: "high", label: "High" }, { id: "xhigh", label: "Xhigh" }],
+      });
+      const cached = readStartupModelCacheEntry(instance.instanceId);
+      expect(cached?.catalog).toEqual(instance.models);
+      expect(cached?.checkedAt).toBeGreaterThan(0);
+    } finally {
+      release();
+      process.env.PATH = originalPath;
+      if (originalSealed === undefined) delete process.env.OMB_TEST_SEALED_PATH;
+      else process.env.OMB_TEST_SEALED_PATH = originalSealed;
+      resetPathCacheForTests();
+    }
+  });
+
+  it("recovers an unconfirmed empty catalog on prepareModelList even when opencode.json was not edited", async () => {
+    const { env, scratch } = home("raven/gpt-6.2-sol", "raven/gpt-6.2-sol");
+    const configDir = join(scratch, "opencode");
+    mkdirSync(configDir, { recursive: true });
+    writeFileSync(join(configDir, "opencode.json"), JSON.stringify({ provider: {} }));
+    let calls = 0;
+    let clock = 10_000;
+    const loader: OpenCodeCatalogLoader = async () => {
+      calls += 1;
+      return calls === 1
+        ? { default: "", options: [] }
+        : { default: "raven/gpt-6.2-sol", options: [{ id: "raven/gpt-6.2-sol", label: "Raven · GPT 6.2 Sol" }] };
+    };
+    const { instance } = await start("catalog-empty-recovery", env, loader, { everyMs: Infinity, liveLists: [], now: () => clock });
+    expect(instance.models.options).toEqual([]);
+    expect(instance.modelsUnconfirmed).toBe(true);
+    await instance.prepareModelList!();
+    expect(ids(instance.models)).toEqual(["raven/gpt-6.2-sol"]);
+    expect(instance.modelsUnconfirmed).toBe(false);
+    expect(calls).toBe(2);
+    clock += 61_000;
+    await instance.prepareModelList!();
+    expect(calls).toBe(2);
   });
 
   it("keeps B's models and saved default when B fails after A refreshed the same CLI", async () => {

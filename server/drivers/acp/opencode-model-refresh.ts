@@ -259,14 +259,16 @@ export function keepOpenCodeModelsFresh(instance: ProviderInstance, instanceId: 
   const refreshIfEdited = async (allowFollowUp = true, priorReadThrough?: number): Promise<void> => {
     if (disposed) return;
     const edited = mtime();
-    if (!Number.isFinite(edited)) return;
+    const emptyUnconfirmed = instance.models.options.length === 0 && !catalogConfirmed(instance);
+    if (!Number.isFinite(edited) && !emptyUnconfirmed) return;
     const running = inflight;
     if (running) return followUpIfEdited(running, allowFollowUp);
-    if (coveredConfigMtime !== null && edited === coveredConfigMtime) return;
+    if (!emptyUnconfirmed && coveredConfigMtime !== null && edited === coveredConfigMtime) return;
     includeSavedReadTime();
     // A save dated on the read's own stamp can still be newer than the mtime that read began with.
     const changedSinceRead = priorReadThrough !== undefined && edited > priorReadThrough;
-    if (catalogCoveredThrough !== null && edited <= catalogCoveredThrough && !changedSinceRead && !(startupPending && edited > startupCoverage)) return;
+    const needsEmptyRecovery = emptyUnconfirmed && savedCheckedAt() === null;
+    if (!needsEmptyRecovery && catalogCoveredThrough !== null && edited <= catalogCoveredThrough && !changedSinceRead && !(startupPending && edited > startupCoverage)) return;
     if (startupPending) {
       const readThrough = priorReadThrough ?? startupCoverage;
       await startupPending;
@@ -294,10 +296,11 @@ export function keepOpenCodeModelsFresh(instance: ProviderInstance, instanceId: 
       const seenNow = mtime();
       const started = inflight;
       if (started) return followUpIfEdited(started, allowFollowUp);
-      if (coveredConfigMtime !== null && seenNow === coveredConfigMtime) return;
+      const stillEmptyUnconfirmed = instance.models.options.length === 0 && !catalogConfirmed(instance) && savedCheckedAt() === null;
+      if (!stillEmptyUnconfirmed && coveredConfigMtime !== null && seenNow === coveredConfigMtime) return;
       // A save dated on this read's own stamp can still be newer than the mtime the wait began with.
       const changedSinceStartup = startupReadThrough < seenNow;
-      if (catalogCoveredThrough !== null && !(seenNow > catalogCoveredThrough) && !changedSinceStartup) return;
+      if (!stillEmptyUnconfirmed && catalogCoveredThrough !== null && !(seenNow > catalogCoveredThrough) && !changedSinceStartup) return;
       if (!catalogConfirmed(instance)) retryAt = now() + CONFIG_REFRESH_RETRY_MS;
       if (now() < retryAt) return;
       if (changedSinceStartup && allowFollowUp) return refreshIfEdited(false, startupReadThrough);

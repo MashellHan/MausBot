@@ -139,10 +139,12 @@ function discoveryContext(env: OpenCodeEnv, cli: string, allowEnv: readonly stri
   // OpenCode configs can reference arbitrary {env:NAME} values, including credentials.
   const entries = Object.keys(env).filter((name) => {
     // Claude Agent SDK 0.3.321 sets these process-wide on first use, even while other engines are starting.
-    if (instanceId !== undefined && (name === "CLAUDE_AGENT_SDK_VERSION" || name === "NoDefaultCurrentDirectoryInExePath") && !allowEnv.includes(name)) return false;
+    // augmentedPath() enriches PATH asynchronously from the login shell; track the resolved CLI binary stamp instead.
+    if (instanceId !== undefined && (name === "CLAUDE_AGENT_SDK_VERSION" || name === "NoDefaultCurrentDirectoryInExePath" || name === "PATH" || name === "Path") && !allowEnv.includes(name)) return false;
     return env[name] !== undefined;
   }).sort().map((name) => [name, env[name]]);
-  const identity = [instanceId, cli, opencodeConfigDir(env), storedAuthPaths(env), openCodeLoginsFingerprint(env), entries, [...new Set(allowEnv)].sort()];
+  const cliStamp = instanceId === undefined ? undefined : cliBinaryStamp(cli, env);
+  const identity = [instanceId, cli, cliStamp?.strong ? cliStamp.key : "", opencodeConfigDir(env), storedAuthPaths(env), openCodeLoginsFingerprint(env), entries, [...new Set(allowEnv)].sort()];
   const key = createHash("sha256").update(JSON.stringify(identity)).digest("hex");
   const owner = instanceId === undefined ? key : `instance:${instanceId}`;
   const existing = discoveryContexts.get(owner);
