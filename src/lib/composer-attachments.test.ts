@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   appendPastedText,
@@ -13,10 +13,10 @@ import {
   dataTransferHasFiles,
   documentMime,
   FILE_MAX_BYTES,
-  IMAGE_MAX_BYTES,
   fileAttachment,
   fileAttachmentFromFile,
   handoffAttachmentImagePreview,
+  IMAGE_MAX_BYTES,
   imageAttachmentFromFile,
   intakeFiles,
   instanceTakesImages,
@@ -427,6 +427,7 @@ describe("isImageFile", () => {
     expect(isImageFile({ type: "image/jpg", name: "photo.jpg", size: 10 })).toBe(true);
     expect(isImageFile({ type: "image/x-png", name: "shot.png", size: 10 })).toBe(true);
 
+    const uuidSpy = vi.spyOn(crypto, "randomUUID").mockReturnValue("11111111-1111-4111-8111-111111111111");
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
       path: "/private/attachments/11111111-1111-4111-8111-111111111111.jpg",
       mime: "image/jpeg",
@@ -442,6 +443,7 @@ describe("isImageFile", () => {
       expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get("content-type")).toBe("image/jpeg");
     } finally {
       fetchMock.mockRestore();
+      uuidSpy.mockRestore();
     }
   });
 
@@ -528,11 +530,14 @@ describe("remote PWA oversized & HEIC image uploads", () => {
   it("does not reject oversized raw camera photos or HEIC in intakeFiles before uploadDraftImage compresses them", async () => {
     enableRemotePwa();
     mockBrowserCompression();
-    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({
-      path: "/private/attachments/compressed.webp",
-      mime: "image/webp",
-      bytes: 1024,
-    }), { status: 201, headers: { "content-type": "application/json" } }));
+    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
+      const uploadId = new URL(String(url), "http://localhost").searchParams.get("uploadId") ?? "compressed";
+      return new Response(JSON.stringify({
+        path: `/private/attachments/${uploadId}.webp`,
+        mime: "image/webp",
+        bytes: 1024,
+      }), { status: 201, headers: { "content-type": "application/json" } });
+    });
     vi.stubGlobal("fetch", fetchMock);
     const draftId = "bot:test:oversized-pwa";
     restoreComposerDraft(draftId, { text: "", attachments: [] });
@@ -791,11 +796,11 @@ describe("private document intake", () => {
   /** A file that reports a size without holding the bytes in the test. */
   const sized = (name: string, type: string, size: number) => Object.defineProperty(new File([new Uint8Array(3)], name, { type }), "size", { value: size });
 
-  it("rejects oversized audio before uploading", async () => {
+  it.each([["large.opus", "audio/opus"], ["large.DWG", ""]])("rejects oversized %s before uploading", async (name, type) => {
     const fetch = vi.spyOn(globalThis, "fetch");
     try {
-      await expect(fileAttachmentFromFile(sized("large.opus", "audio/opus", FILE_MAX_BYTES + 1))).rejects.toMatchObject({
-        status: 413, problem: { kind: "too-large", name: "large.opus", limitMb: 100 },
+      await expect(fileAttachmentFromFile(sized(name, type, FILE_MAX_BYTES + 1))).rejects.toMatchObject({
+        status: 413, problem: { kind: "too-large", name, limitMb: 100 },
       });
       expect(fetch).not.toHaveBeenCalled();
     } finally {
@@ -820,6 +825,27 @@ describe("private document intake", () => {
     expect(documentMime({ name: "notes.bin", type: "text/markdown; charset=utf-8" })).toBe("text/markdown");
     expect(documentMime({ name: "REPORT.PDF", type: "" })).toBe("application/pdf");
     expect(documentMime({ name: "archive.zip", type: "application/zip" })).toBeNull();
+  });
+
+  it.each([
+    ["DWG", "image/vnd.dwg"],
+    ["skp", ""],
+    ["DXF", "text/plain"],
+    ["rvt", "application/octet-stream"],
+    ["3DM", ""],
+  ])("uploads .%s drawings as files before trying a local path", async (ext, type) => {
+    const name = `plan.${ext}`;
+    const path = `/private/attachments/1.${ext.toLowerCase()}`;
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ path, name, bytes: 3 }));
+    try {
+      const file = new File(["cad"], name, { type });
+      await expect(fileAttachmentFromFile(file)).resolves.toMatchObject({ kind: "file", path, name });
+      expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/^\/api\/files\?/), expect.objectContaining({
+        headers: { "content-type": `application/x-${ext.toLowerCase()}` }, body: file,
+      }));
+    } finally {
+      fetch.mockRestore();
+    }
   });
 
   it("uploads archives as plain files, typed by their filename", async () => {
@@ -888,6 +914,57 @@ describe("private document intake", () => {
 });
 
 describe("private image intake", () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  beforeEach(() => {
+    vi.spyOn(crypto, "randomUUID").mockReturnValue(id);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it.each(["headers", "body", "error body"])("bounds a stalled upload waiting for %s without a second send", async (phase) => {
+    vi.useFakeTimers();
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      if (phase === "headers") return new Promise<Response>(() => {});
+      return new Response(new ReadableStream(), { status: phase === "body" ? 201 : 413 });
+    });
+    const file = new File(["abc"], "image.png", { type: "image/png" });
+    const outcome = vi.fn();
+    void imageAttachmentFromFile(file).catch(outcome);
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(outcome).toHaveBeenCalledWith(expect.objectContaining({ name: "TimeoutError" }));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("gives a big picture the time a slow line needs for it", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>(() => {}));
+    const outcome = vi.fn();
+    void imageAttachmentFromFile(new File([new Uint8Array(IMAGE_MAX_BYTES)], "big.png", { type: "image/png" })).catch(outcome);
+    await vi.advanceTimersByTimeAsync(6 * 60_000);
+    expect(outcome).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(outcome).toHaveBeenCalledWith(expect.objectContaining({ name: "TimeoutError" }));
+  });
+
+  it.each([
+    { path: "/att/22222222-2222-4222-8222-222222222222.png", bytes: 3, mime: "image/png" },
+    { path: `/att/${id}.png`, bytes: 2, mime: "image/png" },
+    { path: `/att/${id}.jpg`, bytes: 3, mime: "image/jpeg" },
+  ])("rejects a receipt for a different upload %j", async (receipt) => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(receipt));
+    await expect(imageAttachmentFromFile(new File(["abc"], "x.png", { type: "image/png" }))).rejects.toThrow("invalid image metadata");
+  });
+
+  it("accepts a Windows path for the requested image", async () => {
+    const path = `C:\\data\\attachments\\${id}.png`;
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ path, bytes: 3, mime: "image/png" }));
+    await expect(imageAttachmentFromFile(new File(["abc"], "x.png", { type: "image/png" }))).resolves.toMatchObject({ path });
+  });
+
   it("creates local pixels immediately and keeps their identity through upload", async () => {
     const createObjectURL = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:instant-preview");
     const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
@@ -1113,6 +1190,7 @@ describe("imageAttachmentFromFile retry backoff", () => {
   it("retries up to 3 attempts with backoff on 408/503 keeping the same uploadId, and stops immediately on AbortSignal", async () => {
     vi.useFakeTimers();
     vi.spyOn(Math, "random").mockReturnValue(0.5);
+    vi.spyOn(crypto, "randomUUID").mockReturnValue("22222222-2222-4222-8222-222222222222");
     const urls: string[] = [];
     let attempt = 0;
     const fetchMock = vi.fn(async (url: string) => {

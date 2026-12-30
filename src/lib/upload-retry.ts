@@ -51,8 +51,8 @@ export async function uploadWithRetry<T>(url: string, init: RequestInit): Promis
     try {
       response = await remoteFetch(url, init);
     } catch (error) {
-      const aborted = typeof error === "object" && error !== null && "name" in error && error.name === "AbortError";
-      if (aborted || attempt === UPLOAD_ATTEMPTS - 1) throw error;
+      const aborted = typeof error === "object" && error !== null && "name" in error && (error.name === "AbortError" || error.name === "TimeoutError");
+      if (aborted || init.signal?.aborted || attempt === UPLOAD_ATTEMPTS - 1) throw error;
       await sleepWithAbort(uploadRetryDelayMs(attempt), init.signal);
       continue;
     }

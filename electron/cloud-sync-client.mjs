@@ -4,7 +4,7 @@ import { closeSync, createWriteStream, openSync, readSync, statSync } from "node
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { BACKGROUND_HEADERS, CloudAsleepError, asleepAnswer } from "./cloud-power.mjs";
-import { CHUNK_BYTES, MIN_CHUNK_BYTES } from "./cloud-sync-rules.mjs";
+import { CHUNK_BYTES, MIN_CHUNK_BYTES, listHash } from "./cloud-sync-rules.mjs";
 
 // Slowest connection a transfer is given time for, in bytes per millisecond (32 KB/s).
 const SLOWEST = 32;
@@ -81,7 +81,13 @@ export function createSyncClient({ origin, fetch: fetchImpl, power = null, chunk
     roomTogether: () => room,
     register: (input) => json("POST", "/api/sync/folders", { body: input }).then((result) => result.folder),
     unregister: (folderId, keepCloudCopy) => json("DELETE", `/api/sync/folders/${id(folderId)}?keepCloudCopy=${keepCloudCopy ? 1 : 0}`),
-    files: (folderId) => json("GET", `/api/sync/folders/${id(folderId)}/files`).then((result) => result.files),
+    /** `recorded`: the files this computer knows both sides held. A Cloud that holds exactly those now says only so, and
+     * they come back without the size it gives of a file to download: none of them is one. */
+    async files(folderId, recorded = new Map()) {
+      const mine = [...recorded].map(([path, { sha256 }]) => ({ path, sha256 }));
+      const answer = await json("GET", `/api/sync/folders/${id(folderId)}/files${mine.length ? `?same=${listHash(mine)}` : ""}`);
+      return answer.same === true && mine.length ? mine : answer.files;
+    },
     changes: (cursor, waitMs, signal) => json("GET", `/api/sync/changes?cursor=${cursor}&waitMs=${waitMs}`, { signal, timeoutMs: waitMs + 15_000 }),
     ops: (folderId, ops) => json("POST", `/api/sync/folders/${id(folderId)}/ops`, { body: { ops } }).then((result) => result.results),
     trash: () => json("GET", "/api/sync/trash").then((result) => result.entries),
