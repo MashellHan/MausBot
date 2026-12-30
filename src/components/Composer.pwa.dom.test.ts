@@ -643,10 +643,19 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
     Object.defineProperty(fileInput, "files", { value: [file], configurable: true });
     flushSync(() => { fileInput.dispatchEvent(new Event("change", { bubbles: true })); });
   };
+  // Collapse real upload-retry backoff timers (>=200ms) during DOM fallback tests while keeping short polling/paint timers intact.
+  const accelerateRetryTimers = () => {
+    const nativeSetTimeout = globalThis.setTimeout.bind(globalThis);
+    return vi.spyOn(globalThis, "setTimeout").mockImplementation(
+      ((handler: TimerHandler, timeout?: number, ...args: unknown[]) =>
+        nativeSetTimeout(handler, typeof timeout === "number" && timeout >= 200 ? 0 : timeout, ...args)) as typeof setTimeout,
+    );
+  };
 
   it("falls back to queued compressed outbox attachment on online 5xx without losing draft text", async () => {
     fixture.connected = true;
     fixture.cachedHydrated = false;
+    accelerateRetryTimers();
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:https://mausbot.mxhan.com/fallback-503");
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     fetchSpy.mockImplementation(async (input) =>
@@ -663,7 +672,7 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
       const calls = fetchSpy.mock.calls.filter(([url]) => String(url).includes("/api/attachments?uploadId="));
       expect(calls).toHaveLength(UPLOAD_ATTEMPTS);
       expect(container.querySelector("[data-composer-image-uploading]")).toBeNull();
-    }, { timeout: 5_000 });
+    }, { timeout: 10_000 });
 
     const uploadUrls = fetchSpy.mock.calls
       .filter(([url]) => String(url).includes("/api/attachments?uploadId="))
@@ -674,7 +683,7 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
     expect(container.querySelector('img[src="blob:https://mausbot.mxhan.com/fallback-503"]')).not.toBeNull();
 
     const sendButton = container.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.send.message")}"]`)!;
-    await vi.waitFor(() => expect(sendButton.disabled).toBe(false));
+    await vi.waitFor(() => expect(sendButton.disabled).toBe(false), { timeout: 10_000 });
     flushSync(() => sendButton.click());
     expect(fixture.dispatch).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -706,12 +715,12 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
     await vi.waitFor(() => {
       expect(container.querySelector('[data-composer-attachments="compact"]')).toBeNull();
       expect(container.textContent).toContain("Unsupported image format");
-    });
+    }, { timeout: 10_000 });
 
     expect(revokeSpy).toHaveBeenCalledWith("blob:https://mausbot.mxhan.com/err-415");
     expect(textarea.value).toBe("Draft survives 415");
     const sendButton = container.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.send.message")}"]`)!;
-    await vi.waitFor(() => expect(sendButton.disabled).toBe(false));
+    await vi.waitFor(() => expect(sendButton.disabled).toBe(false), { timeout: 10_000 });
     flushSync(() => sendButton.click());
     expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "send", botId: "accounting", text: "Draft survives 415" }));
     expect(fixture.dispatch.mock.calls[0]![0]).not.toHaveProperty("outboxAttachments");
@@ -777,6 +786,7 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
   it("drops a 5xx-fallback queued outbox attachment when removed before sending", async () => {
     fixture.connected = true;
     fixture.cachedHydrated = false;
+    accelerateRetryTimers();
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:https://mausbot.mxhan.com/fallback-remove");
     const revokeSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     fetchSpy.mockImplementation(async (input) =>
@@ -790,9 +800,11 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
     pickTestFile("receipt.png");
 
     await vi.waitFor(() => {
+      const calls = fetchSpy.mock.calls.filter(([url]) => String(url).includes("/api/attachments?uploadId="));
+      expect(calls).toHaveLength(UPLOAD_ATTEMPTS);
       expect(container.querySelector("[data-composer-image-uploading]")).toBeNull();
       expect(container.querySelector('img[src="blob:https://mausbot.mxhan.com/fallback-remove"]')).not.toBeNull();
-    }, { timeout: 5_000 });
+    }, { timeout: 10_000 });
 
     const removeBtn = container.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.chip.removeFile")}"]`)!;
     flushSync(() => removeBtn.click());
@@ -800,6 +812,7 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
     expect(container.querySelector('[data-composer-attachments="compact"]')).toBeNull();
 
     const sendButton = container.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.send.message")}"]`)!;
+    await vi.waitFor(() => expect(sendButton.disabled).toBe(false), { timeout: 10_000 });
     flushSync(() => sendButton.click());
     expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "send", botId: "accounting", text: "Text without fallback image" }));
     expect(fixture.dispatch.mock.calls[0]![0]).not.toHaveProperty("outboxAttachments");
