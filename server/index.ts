@@ -1,6 +1,6 @@
 // Import first: it reads a Cloud home's secrets off the launcher's pipe before any module can start a process.
 import { BOOT_CLOUD_SECRETS } from "./cloud-secrets-boot.ts";
-import { createComputerCallGate, fromEarlierTurn, takesAsked } from "./host/computer-call-gate.ts";
+import { createCallStanding, createComputerCallGate, createControlAnswer } from "./host/computer-call-gate.ts";
 import { startFailureText } from "./start-failure-text.ts";
 import { releaseGmailDrafts, reserveGmailDrafts } from "./gmail-draft-policy.ts"; import { createDraftGuard, createEmailDraftRoutes, draftIdsIn, showDraftAnswer } from "./email-draft-card.ts"; import { createDraftBlockRoutes } from "./draft-block.ts"; import { createDraftConnection } from "./host/email-draft-host.ts";
 import { createGmailDrafts } from "./host/gmail-drafts.ts"; import { endParkedRoot } from "./host/computer-park.ts";
@@ -22,7 +22,7 @@ import { compactionReading, knownContextWindow } from "./context-budget.ts";
 import { accountCompactWindow } from "./drivers/claude-account-window.ts";
 import { RoomContextTracker, roomCompactTokens, roomResetNote } from "./room-context.ts";
 import { createRoomTranscript, GROUP_CONTEXT_MESSAGES } from "./host/room-transcript.ts"; import { roomPostThread, titlePostThread } from "./host/room-post-thread.ts"; import { createRoomPlanStore } from "./room-plan-store.ts"; import { createInternalRoomPlanRoutes } from "./routes/room-plan.ts";
-import { createRoomSessions } from "./host/room-sessions.ts"; import { createRoomSetupEngines, createRoomSpeakers, type RoomSpeaker } from "./host/room-speaker.ts"; import { createSubagentMessages } from "./host/subagent-messages.ts";
+import { createRoomSessions } from "./host/room-sessions.ts"; import { canDispatchRoomSpeaker, createRoomSetupEngines, createRoomSpeakers, type RoomSpeaker } from "./host/room-speaker.ts"; import { createSubagentMessages } from "./host/subagent-messages.ts";
 import { LentComputers, provenRequestPerson, SharedComputers, sharedComputerOperation } from "./shared-computers.ts"; import { lentScreenResult } from "./lent-screen-guidance.ts"; import { DeviceLinks } from "./device-links.ts"; import { createLentMcp, isLentMcpPath } from "./lent-mcp.ts";
 import { cloudHomeLendingRefusal, cloudHomeOwnTurnRefusal, createCloudRoutineAuthors, ownerOnlyConversation } from "./cloud-lending.ts"; import { createOwnHome, oneOwner, selfHostedPersonName } from "./own-home.ts"; import { isMultiPersonWorkspace, speakerViewer, workspaceReactor, type Requester } from "./workspace-people.ts"; import { createPlacesElsewhere } from "./places-elsewhere.ts"; import { createPlacesElsewhereRoutes } from "./routes/places-elsewhere.ts"; import { PeerProxyRegistry } from "./peer-proxy.ts"; import { createPeerProxyRoutes } from "./routes/peer-proxy.ts"; import { assertRoomFolder } from "./room-folder.ts"; import { cloudConnectedAppsBrokerUrl, startCloudHomeConnectedApps, stopCloudHomeConnectedApps } from "./cloud-connected-apps.ts"; import { createTeamConnectionsHost } from "./host/team-connections-host.ts"; import { createCloudLendingTurns } from "./host/cloud-lending-turns.ts"; import { createTeamConnectionRoutes } from "./routes/team-connections.ts"; import { createSettingsApps } from "./routes/settings-own-apps.ts";
 
@@ -132,7 +132,7 @@ import { appSandboxRule, connectorCallFromFrame, connectorRefusalText, connector
 import { signInCardText } from "./connector-card-text.ts";
 import { BOT_HELD_CODE, BOT_PAUSED_CODE } from "../shared/bot-limit.ts"; import { createBotHolds } from "./host/bot-holds.ts"; import { createBotHoldRoutes } from "./routes/bot-holds.ts"; import { createExtensionLogin } from "./routes/extension-login.ts"; import { extensionOrigins } from "../shared/mausbot-protocol.ts"; import { createStarterAwake } from "./host/starter-awake.ts"; import { useCloudTurnCap } from "./host/cloud-turn-cap.ts"; import { heldKind } from "./perf/turn-record.ts"; import { createStarterCaps } from "./host/starter-caps.ts"; import { createStarterRoutineWake, workInFlight, type StarterRoutineWake } from "./host/starter-routine-wake.ts"; import { createStarterAwakeRoutes } from "./routes/starter-awake.ts"; import { chiefOfStaffPrompt, chiefOfStaffSystemPrompt } from "./chief-of-staff.ts"; import { coordinateMessageMax, coordinateTooLong, reportBackTooLong } from "./too-long.ts"; import { chiefAbsentFrom, createChiefRooms } from "./host/chief-rooms.ts"; import { chiefLevel, readTeamRolesWith } from "./chief-level.ts"; import { defaultBotRefusal, ensureDefaultBot } from "./default-bot.ts";
 import { contextLookup, contextRequestLine, type ContextRequest } from "./context-command.ts";
-import { buildRecall, recallRooms, recallThreadIds, withRecalled } from "./recall.ts";
+import { scopedRecall, recallRooms, recallThreadIds, withRecalled } from "./recall.ts";
 import { hostTimeZone, takesTurnClock, turnClockLine, withTurnClock } from "./turn-clock.ts";
 import { createMemoryUpkeep, dreamConversations, upkeepEnabled } from "./memory-upkeep.ts";
 import { createCacheKeepWarm, keepWarmBusy, type KeepWarmStatus, type KeepWarmTarget } from "./cache-keepwarm.ts";
@@ -198,7 +198,7 @@ import {
 } from "./config.ts";
 import { installSessionConfigHandoff, type UtilityParentPort } from "./session-config-handoff.ts";
 import { serveStatic } from "./static-files.ts";
-import { startUpkeep } from "./host/start-upkeep.ts";
+import { startUpkeep } from "./host/start-upkeep.ts"; import { createSessionCommands } from "./host/session-commands.ts";
 import { ComputerControl } from "./computer-control.ts"; import { createSharedVmControl } from "./host/shared-vm-control.ts";
 import { resetPathCache, sealedFixture } from "./env-path.ts";
 import { registerEnginesBinDir } from "./engine-install.ts"; import { keepsLoadedEngine } from "./engine-entry.ts"; import { engineUpdatesFor } from "./engine-updates-host.ts"; import { cliUpdatesFor } from "./cli-updates.ts";
@@ -347,6 +347,7 @@ import { autoRoomDefault, lastAddressedBot, roomTurnMembers, roomWidgetAuthor } 
 import { liveHistoryFrom, LiveSessionError, type LiveBot, type LiveHistoryMessage } from "./live-call.ts";
 import { localLiveCodex } from "./live-codex.ts"; import { LiveCallController, LiveCallSignedOutError } from "./live-call-controller.ts"; import { liveSessionWiring } from "./live-session-wiring.ts";
 import { liveCallSettings, liveSettingsFor, liveSettingsForClient, saveLiveSettings } from "./live-settings.ts"; import { azureLiveCallRefusal, liveScopeRefusal } from "./live-access.ts";
+import { BATCH_NOTE, roomBatchHandoff, wantsBatches } from "./research-batches.ts";
 import { recordLiveCall, spokenLineFields, titleLiveCall } from "./live-call-record.ts"; import { finalTurnBlock, noteGroupTurn, roomRoundPasses, roomTurnsPerMember, turnsPerMemberPatch, turnsSince } from "./room-round-turns.ts";
 import { narrateTool, toUtterances } from "./tts/speech-text.ts";
 import { createTtsRoutes } from "./routes/tts.ts";
@@ -447,7 +448,7 @@ import { shellTimeoutHookResult } from "./shell-timeout-hint.ts";
 import { spillToolResult } from "./tool-result-spill.ts";
 import { gatedLocalComputer } from "./local-computer.ts";
 import { desktopComputer, hostComputerUnavailableNote, localSelectableReason, thisComputerNotReadyError, thisComputerSelectRefusal } from "./desktop-computer.ts";
-import { askToUseYourComputer, cancelYourComputerAsks, claimWithYourComputerConsent, dismissStaleYourComputerCards, yourComputerCallFrom, type YourComputerBus } from "./your-computer-consent.ts";
+import { askToUseYourComputer, cancelYourComputerAsks, claimWithYourComputerConsent, dismissStaleYourComputerCards, type YourComputerBus } from "./your-computer-consent.ts";
 import { createComputerAsksHost } from "./host/computer-asks-host.ts";
 import { discoverExistingPerBotLocalVms, localVmInventoryEntry } from "./local-vm-inventory.ts";
 import { createLocalVmUpdater, LOCAL_VM_UPDATING_PROBLEM, recoverLocalVms, VPS_OUTDATED_HINT, vpsDesktopOutdated, withoutHostWhileUpdating } from "./desktop-updates.ts";
@@ -541,7 +542,7 @@ import { resolveTrustedTurnBrowserRoutingHints, type TrustedTurnBrowserRoutingHi
 import { CUA_DRIVER_VERSION, autoLocalVmAttachable, type ContainerComputerStatus } from "./container-computer.ts";
 import { startStoppedPodmanMachine } from "./podman-machine.ts";
 import { keepTransient, withinBudget, type AutoVmClaimSlot, type AutoVmClaimTable } from "./auto-vm-claims.ts";
-import { CONTROL_ACT_WITHIN_MS, CONTROL_WAIT_MS, controlRefusal, TURN_ENDED } from "./control-client.ts";
+import { CONTROL_ACT_WITHIN_MS, CONTROL_WAIT_MS, controlRefusal } from "./control-client.ts";
 import { computerFreeAfterText, computerParkedText, computerStoppedWaitingText, computerWaitingText, type ComputerHolder } from "./computer-wait.ts";
 import { browserIsThePlace, chosenPin, cloudPlaceRefusal, computerSelectionPrompt, computerSkippedNote, computerToolsRefusal, handoffUsesOwnCloud, isHandedWork, failedOnHostPath, openBrowserBeside, ownCloudStateWithin, parseSurface, pinSource, PlaceUnavailableError, placeUnavailable, resolveSurface, surfaceLabel, surfaceOfComputerKind, surfacePrompt, thisComputerSwitch, type ComputerWant, type PinnedSharedComputerTarget, type PlaceSource, type Surface } from "./surface.ts"; import { chatComputer, runCloudComputerOwner, runComputerPin, type RunCloudComputerDeps } from "./routine-computer.ts"; import type { RoutineComputer } from "../packages/phone-protocol/src/routines.ts";
 import { cloudRefusal, type PlaceRow } from "../shared/place-view.ts";
@@ -1225,26 +1226,22 @@ function recallThreads(from: BotRecord, capability: Parameters<typeof cloudLendi
 /** Other conversations only for a 1:1 turn the person started: another bot, a webhook or a room must not pull a private chat into its reply. */
 const externalContext = CLOUD_HOME || CLOUD_TEAM ? undefined : contextLookup(process.env.OMB_CONTEXT_COMMANDS);
 
-function autoRecallPrompt(bot: BotRecord, threadId: string, message: string, opts: { conversations: boolean; userName: PersonName }): string {
-  if (bot.memoryEnabled === false || !autoRecallEnabled(cfg)) return "";
-  const roomByThread = opts.conversations ? recallRooms(store.groups, bot, roomFeedsBot) : new Map<string, GroupRecord>();
-  const threadIds = opts.conversations
-    ? recallThreadIds(bot, roomByThread).filter((id) => id !== threadId && threadReadableFrom(threadId)(id) && outsideLineage.mayReach(id, threadId))
-    : [];
+async function autoRecallPrompt(bot: BotRecord, threadId: string, message: string, opts: { conversations: boolean; userName: PersonName }): Promise<string> {
   try {
-    const recalled = buildRecall({
-      botId: bot.id, memoryIds: teamHost.memoryIds(bot.id, threadId),
-      message,
-      threadIds,
-      label: (id) => {
-        const room = roomByThread.get(id);
-        if (room) return `room ${JSON.stringify(room.name)}`;
+    const recalled = await scopedRecall(message, () => {
+      const current = store.bot(bot.id);
+      if (!current || current.memoryEnabled === false || !autoRecallEnabled(cfg)) return null;
+      const rooms = opts.conversations ? recallRooms(store.groups, current, roomFeedsBot) : new Map<string, GroupRecord>();
+      return { bot: current, rooms, memoryIds: teamHost.memoryIds(bot.id, threadId) };
+    }, opts.conversations,
+      id => id !== threadId && threadReadableFrom(threadId)(id) && outsideLineage.mayReach(id, threadId),
+      id => {
         const task = store.taskByThread(bot.id, id);
         if (task) return `chat ${JSON.stringify(task.title)}`;
         return id === bot.threadId ? "your main chat" : "an earlier chat";
       },
-      author: (hit) => (hit.role === "user" ? hit.peer ?? personOf(opts.userName, typeof opts.userName === "string" ? {} : store.messagesFor(hit.threadId).find((line) => line.id === hit.messageId) ?? {}) : hit.from ?? bot.name),
-    });
+      (hit) => (hit.role === "user" ? hit.peer ?? personOf(opts.userName, typeof opts.userName === "string" ? {} : store.messagesFor(hit.threadId).find((line) => line.id === hit.messageId) ?? {}) : hit.from ?? bot.name),
+    );
     if (recalled) console.log(`auto-recall: ${bot.name} (${bot.id}) got ${recalled.notes} note and ${recalled.conversations} conversation passage(s) in ${threadId}`);
     return recalled?.text ?? "";
   } catch (err) {
@@ -3587,6 +3584,7 @@ const publicBot = (bot: NonNullable<ReturnType<typeof store.bot>>) => {
 const publicBotQueuedMessages = () => queuedSteerSnapshot((botId, threadId) => Boolean(store.taskByThread(botId, threadId)), waitWords.queued, runOwners.shownSender);
 
 type GroupTurnOperation = {
+  batches?: ReturnType<typeof roomBatchHandoff>;
   contextRequest?: ContextRequest;
   id: string;
   threadId: string;
@@ -3634,7 +3632,7 @@ const oneOnOneGoals = createOneOnOneGoals({
   node: (id) => coordinator.node(id),
   store, cards: goalCards, turns: goalTurns, canStart: (botId, threadId) => canAdmitDirectTurn(botId, threadId) && !threadsAwaitingTeammates().has(threadId), startTurn, isUnattended,
 }); const checkWork = createCheckWork({ bot: (botId) => store.bot(botId) ?? undefined, messages: (threadId) => store.activePath(threadId), post: (threadId, line) => void store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name: line.ref ? line.name : `notice: ${line.name}`, ok: line.ok, input: line.input, output: line.output }, ...(line.round ? { checkRound: line.round } : {}), ...(line.changes !== undefined ? { checkChanges: line.changes } : {}), ...(line.ref ? { threadRef: { ...line.ref, title: serverLine(threadLanguage(threadId), "server.checkWork.title") } } : {}) }), line: (threadId, key, params) => serverLine(threadLanguage(threadId), key, params), now: Date.now, timer: (run, ms) => { const timer = setTimeout(run, ms); timer.unref?.(); return () => clearTimeout(timer); }, log: (line) => console.warn(line), saved: checkWorkFile(join(DATA_DIR, "check-work.json")), turn: { ownChat: directChatOf, internal: isInternalTurn, unattended: isUnattended, routine: (threadId) => Boolean(routines?.runForThread(threadId)), awaitingTeammates: (threadId) => coordinator.awaitingTeammateThreads().has(threadId), stopped: (threadId, turnId) => personStops.stopped(threadId, turnId), guest: cloudGuestDriven, outside: startedOutside, asking: (threadId) => coordinator.awaitingAnswer(threadId) || Boolean(openPersonCard(threadId)) }, changed: (botId, threadId) => { const bot = store.bot(botId); if (bot) botFrames.send(bot, [threadId]); }, interrupt: (botId, threadId) => interruptDirectThread(botId, threadId, "Check before done ended"), closeCheck: (place, ran) => { if (!ran) store.deleteTask(place.botId, place.threadId); else store.setTaskClosedBy(place.botId, place.threadId, { botId: place.botId, name: store.bot(place.botId)?.name ?? "", at: Date.now() }); }, openCheck: async (worker, checker, from) => { const on = store.bot(checker?.id ?? worker.id), own = store.bot(worker.id), language = threadLanguage(from); if (!on || !own) return { error: serverLine(language, "server.checkWork.checkerRemoved") }; const selection = checker ? on.modelSelection : otherProviderSelection(selectableInstances<SelectableInstance>(await registry.describe({ reuse: { ms: ENGINE_LIST_REUSE_MS, maxAgeMs: SUGGESTION_MAX_AGE_MS, changed: () => broadcast({ kind: "config", ...configStatus() }) } })), own.modelSelection, selectionContext) ?? own.modelSelection; const opener = openerFrom(from); const task = store.createTask(on.id, serverLine(language, "server.checkWork.title"), false, undefined, { botId: own.id, name: own.name, at: Date.now() }, undefined, checker ? undefined : selection, undefined, (created) => threadStarters.set(created.threadId, opener)); if (!task) return { error: serverLine(language, "server.checkWork.couldNotStart", { checker: on.name, reason: "no thread" }) }; return { botId: on.id, threadId: task.threadId, model: registry.get(selection.instanceId)?.models.options.find((option) => option.id === selection.model)?.label ?? selection.model }; }, run: (botId, threadId, text, kind, settled) => startTurn(botId, text, { threadId, commsDepth: 1, onSettled: settled, ...(kind === "fix" ? { cardContinuation: true, requestMessageId: directRequestOwners.get(threadId)?.messageId } : {}) }), exists: (place) => Boolean(store.taskByThread(place.botId, place.threadId)), done: (botId, threadId, text, restarted) => { const bot = store.bot(botId); if (!bot || !store.taskByThread(botId, threadId)) return; store.patchTask(botId, threadId, { unread: true }, { turnEnd: true }); if (doneNotice.atTurnEnd({ botId, threadId, review: true, ok: true, routine: false }) === "notify" || restarted) notify(buildNotification("done", bot, threadId, text, { avatarUrl: bot.avatarUrl })); } }); store.onChange((change) => { if (change.type === "bot" || change.type === "bot.deleted") checkWork.botChanged(change.botId); });
-bus.subscribe((event: RuntimeEvent) => { if (event.type === "session.model-variants") sessionTurnModels.set(event.threadId, { instanceId: event.providerInstanceId, turnId: event.turnId, model: event.model }); });
+const sessionCommands = createSessionCommands(); bus.subscribe((event: RuntimeEvent) => { if (event.type === "session.model-variants") sessionTurnModels.set(event.threadId, { instanceId: event.providerInstanceId, turnId: event.turnId, model: event.model }); if (!shouldIgnoreProviderEvent(event)) sessionCommands.observe(event); });
 bus.subscribe((event: RuntimeEvent) => { if (event.type === "turn.completed" && event.ok && event.turnId && !shouldIgnoreProviderEvent(event)) checkWork.answered(store.botByThread(event.threadId)?.id, event.threadId, event.turnId); });
 
 function groupIsWorking(group: GroupRecord): boolean {
@@ -5702,7 +5700,7 @@ function botComputerControlKey(bot: BotRecord): string {
   return computer ? teamComputerOwner(computer.id) : bot.id;
 }
 
-const computerCallGate = createComputerCallGate<InternalCapability>({ autoVmClaims, sharedVm, turnComputerResources, claimTurnResource, internalCapabilityIsActive, COMPUTER_CALL_WAIT_MS, COMPUTER_CALL_ACT_WITHIN_MS, COMPUTER_CALL_POLL_MS, COMPUTER_WAIT_MAX_MS });
+const computerCallGate = createComputerCallGate<InternalCapability>({ autoVmClaims, sharedVm, turnComputerResources, claimTurnResource, internalCapabilityIsActive, COMPUTER_CALL_WAIT_MS, COMPUTER_CALL_ACT_WITHIN_MS, COMPUTER_CALL_POLL_MS, COMPUTER_WAIT_MAX_MS }); const callStanding = createCallStanding<InternalCapability>({ sharedVm, internalCapabilityIsActive }); const controlAnswer = createControlAnswer({ gate: computerCallGate, standing: callStanding, counted: (turn, again) => savedSteps.gateChecked(turn, again) });
 
 function teamComputerInUse(computer: TeamComputerRecord, boatOnly = false): boolean {
   computer = teamComputers.get(computer.id) ?? computer;
@@ -8285,8 +8283,7 @@ async function beginTurn(
           ? peerRosterPrompt(sectionPeers, bot)
           : { rules: "", roster: "" }; const coordinationPrompt = teamPrompt.rules + (integrations.agents ? personalReach.prompt(bot, threadId, sectionPeers) : "");
       const credentialPrompt = integrations.agents ? CREDENTIAL_PROMPT + botLogins.secretsPrompt(bot.id, vaultReaders.turn(threadId)) + THREADS_PROMPT + WIDGET_PROMPT : "";
-      const routinePrompt = integrations.agents ? TRIGGER_PROMPT : "";
-      const profilePrompt = integrations.agents ? PROFILE_PROMPT : "";
+      const routinePrompt = integrations.agents ? TRIGGER_PROMPT : "", profilePrompt = integrations.agents ? PROFILE_PROMPT : "";
       const recallPrompt = integrations.agents && bot.memoryEnabled !== false ? SESSION_SEARCH_SYSTEM_PROMPT : "";
       const learnPrompt = skillAuthoring ? profilePrompt ? LEARN_RULES_PROMPT : LEARN_PROMPT : "";
       const browserBot = store.bot(bot.id);
@@ -8357,6 +8354,7 @@ async function beginTurn(
       applyAgentsBridge(threadId, integrations, cfg, bot, turnEngine(instance, providerConfigs(), registry.lastSnapshot(instance.instanceId), cwd));
       const confined = proactive.fence.confines(threadId), apiFenced = botApiThread(threadId); if (confined || apiFenced) for (const key of Object.keys(integrations) as Array<keyof typeof integrations>) if (!(apiFenced ? BOT_API_TOOLS : READ_AND_DRAFT_TOOLS).has(key)) delete integrations[key];
       const selectionRulesStable = Boolean(integrations.agents) && bot.computer !== "off" && !inheritedTeamComputer(bot), memoryOpts = { managedWrites: Boolean(integrations.agents), fileTools: worksInWorkspace && !apiFenced, enabled: bot.memoryEnabled !== false, writesRefused: notesRefused };
+      const promptTools = integrations.agents ? availableTools(catalogProfileFromEnv(integrations.agents.env)) : [];
       const agentInstructions = liveBot?.agentInstructions;
       const turnBot = liveBot ?? bot;
       const pinnedSharedComputer = integrations.agents && (botLending() || (Boolean(turnBot.sharedComputerId) && !CLOUD_TEAM))
@@ -8383,7 +8381,7 @@ async function beginTurn(
         { id: "data", label: "Data", text: integrations.data ? dataPrompt(bot.id, threadId, providerText) : "" },
         { id: "email", label: "Email", text: instance.adapter.capabilities.emailMcp === true ? emailHost.prompt(liveBot ?? bot) : "" }, { id: "icloudcalendar", label: "iCloud Calendar", text: instance.adapter.capabilities.emailMcp === true && !confined && !apiFenced && !guestConfined && !linkLimited ? iCloudCalendarHost.prompt(liveBot ?? bot) : "" }, { id: "meetings", label: "Meetings", text: meetingsUnavailablePrompt({ agentsTools: Boolean(integrations.agents), cloudComputer: boat.boatConfigured(cfg) }) }, toolsOffPart(liveBot ?? bot), engineImages.part(instance, { model, toolScope, toolsOff: (liveBot ?? bot).toolsOff }, Boolean(integrations.agents)),
         ...phones.promptParts(liveBot ?? bot, {
-          mounted: Boolean(integrations.device), offered: instance.adapter.capabilities.deviceMcp === true, turn: { botId: bot.id, threadId, generation: dispatchClaimId },
+          mounted: Boolean(integrations.device), widgets: promptTools.some(tool => tool.name === "show_widget"), offered: instance.adapter.capabilities.deviceMcp === true, turn: { botId: bot.id, threadId, generation: dispatchClaimId },
           place: phones.place(threadId, !(commsDepth > 0 || opts?.automationSource !== undefined || opts?.unattended || opts?.peerAsk || opts?.coordination)),
         }),
         { id: "coordination", label: "Team and who is speaking", text: PROVENANCE_PROMPT + (coordinationPrompt && !apiFenced ? ` ${coordinationPrompt}` : "") }, teamRosterPart(coordinationPrompt && !apiFenced ? teamPrompt.roster : ""),
@@ -8392,7 +8390,7 @@ async function beginTurn(
         { id: "outstanding", label: "Outstanding teammate work", text: teammatePrompts.outstanding(threadId) },
         { id: "teammate-questions", label: "Teammates' questions to the person", text: teammatePrompts.questions(liveBot ?? bot, threadId) },
         { id: "credential", label: "Credentials", text: credentialPrompt }, { id: "just-do-it", label: "Full access", text: approvalModeForTurn(bot, commsDepth > 0, threadId) === "full" && !isUnattended(bot.id, threadId) && !linkLimited && coordinationNode?.origin?.kind !== "outside" ? JUST_DO_IT_PROMPT : "" },
-        { id: "recall", label: "Recall", text: recallPrompt }, { id: "tool-cues", label: "When to use tools", text: integrations.agents ? toolCues(availableTools(catalogProfileFromEnv(integrations.agents.env))) : "" },
+        { id: "recall", label: "Recall", text: recallPrompt }, { id: "tool-cues", label: "When to use tools", text: toolCues(promptTools) },
         { id: "routine", label: "Routines", text: routinePrompt },
         { id: "active-routines", label: "Active automations", text: integrations.agents && !confined && (!CLOUD_HOME || cloudOwnerOnlyThread(threadId)) ? activeRoutinesContext({
           botId: bot.id, routines: routines?.listRoutines() ?? [], appTriggers: appTriggers.manager.list(), webhooks: webhooks.list(),
@@ -8424,7 +8422,7 @@ async function beginTurn(
       const recallConversations = commsDepth === 0 && !coordinationNode && !opts?.automationSource && !opts?.unattended && !apiFenced;
       // A person's edited message reruns the turn with editedMessageId set, so personLine is false there; the lookup still belongs to that person's own message.
       const lookupPersonLine = personLine || Boolean(opts?.editedMessageId && !opts?.coordination && !opts?.cardContinuation && !opts?.automationSource && !opts?.compactOnly && !opts?.computerSelectionContinuation && !commsDepth && !opts?.peerAsk && !userMessage.peerAsk && !userMessage.automated);
-      const recalled = [autoRecallPrompt(bot, threadId, resolvedImages.text, { conversations: recallConversations, userName: userNameFor(threadId) }),
+      const recalled = [await autoRecallPrompt(bot, threadId, resolvedImages.text, { conversations: recallConversations, userName: userNameFor(threadId) }),
         externalContext && recallConversations && lookupPersonLine && requestOrigin.kind === "user" && !confined && !guestConfined && !linkLimited && directTurnClaimIsCurrent(bot.id, dispatchClaimId, threadId)
           ? await externalContext(bot.id, resolvedImages.text) : ""].filter(Boolean).join("\n\n");
       if (!directTurnClaimIsCurrent(bot.id, dispatchClaimId, threadId)) {
@@ -8437,6 +8435,7 @@ async function beginTurn(
       if (strictResume && !(opts?.cardContinuation && continuingRoutine) && dispatchedConfig !== plannedConfig) dispatchContext = decideContext(dispatchedConfig);
       // Before sendTurn: an adapter may emit the whole turn before it resolves.
       handoffs.dispatching(threadId, dispatchClaimId, dispatchContext.handoff);
+      const guidance = recallConversations && lookupPersonLine && requestOrigin.kind === "user" && !confined && !guestConfined && !linkLimited && wantsBatches(userMessage.text ?? "") ? [BATCH_NOTE, recalled].filter(Boolean).join("\n\n") : recalled;
       const clock = takesTurnClock(userTurnText) ? turnClockLine(Date.now(), hostTimeZone()) + nearLimitNote(limitClock.limit(instanceId), engineName(instanceId), hostTimeZone()) : "";
       const shareNote = skillsHost.shareNote(bot, threadId, Boolean(privateWorkspace)), opensNoFiles = !worksInWorkspace || guestConfined;
       const startupRecovery = (opts?.automaticRecoveryIndex ?? 0) < startupBackups(liveBot ?? bot, cfg.automaticRecovery).length; const posted = unreadThreadPosts(store.activePath(threadId)); // post_to_thread messages left here since its last run
@@ -8447,8 +8446,8 @@ async function beginTurn(
         threadId,
         botId: bot.id,
         startupRecovery,
-        text: withTurnClock(clock, withRecalled(recalled, (posted?.text ?? "") + attachmentsForBox(withAttachmentContents(dispatchContext.turnText, opensNoFiles), cwd, { botId: bot.id, threadId }) + shareNote.text + devsReports.note(threadId, Boolean(integrations.agents)) + settingNudges.note(threadId, { tools: Boolean(integrations.agents) && personLine && !opts?.unattended, owner: phones.turnOwner({ botId: bot.id, threadId, generation: dispatchClaimId }) !== null && !cloudGuestDriven(threadId), model: `${instanceId}/${model}` }))),
-        ...(recalled ? { recalled } : {}),
+        text: withTurnClock(clock, withRecalled(guidance, (posted?.text ?? "") + attachmentsForBox(withAttachmentContents(dispatchContext.turnText, opensNoFiles), cwd, { botId: bot.id, threadId }) + shareNote.text + devsReports.note(threadId, Boolean(integrations.agents)) + settingNudges.note(threadId, { tools: Boolean(integrations.agents) && personLine && !opts?.unattended, owner: phones.turnOwner({ botId: bot.id, threadId, generation: dispatchClaimId }) !== null && !cloudGuestDriven(threadId), model: `${instanceId}/${model}` }))),
+        ...(guidance ? { recalled: guidance } : {}),
         images: dispatchContext.images, videos: dispatchContext.videos,
         approvalMode: approvalModeForTurn(bot, commsDepth > 0, threadId),
         approvalModeNow: () => liveApprovalMode(bot, threadId, commsDepth > 0),
@@ -8460,7 +8459,7 @@ async function beginTurn(
         ...(contextWindowTokens !== undefined ? { contextWindowTokens } : {}),
         resumeCursor: dispatchContext.resumeCursor,
         sessionReset: dispatchContext.sessionReset,
-        ...(dispatchContext.recoveryText !== undefined ? { recoveryText: withTurnClock(clock, (posted?.text ?? "") + attachmentsForBox(withAttachmentContents(dispatchContext.recoveryText, opensNoFiles), cwd, { botId: bot.id, threadId }) + shareNote.text) } : {}),
+        ...(dispatchContext.recoveryText !== undefined ? { recoveryText: withTurnClock(clock, withRecalled(guidance, (posted?.text ?? "") + attachmentsForBox(withAttachmentContents(dispatchContext.recoveryText, opensNoFiles), cwd, { botId: bot.id, threadId }) + shareNote.text)) } : {}),
         transcript,
         system: prompt.text,
         systemStable: prompt.stable, systemStableLayout: prompt.stableLayout,
@@ -9170,14 +9169,14 @@ async function deleteBotWithLifecycle(botId: string, revalidate: () => void = ()
           await interruptAllDirectThreads(bot.id);
           for (const task of store.tasks(bot.id)) {
             purgeTurnAttachmentsForThread(task.threadId);
-            clearTurnDigestState(task.threadId);
+            clearTurnDigestState(task.threadId); sessionCommands.clear(task.threadId);
             settleDirectFollowup(directTurnGenerationByThread.get(task.threadId), { ok: false, text: "The bot was deleted while it was working" });
             directTurnGenerationByThread.delete(task.threadId);
             directTurnBots.delete(task.threadId);
           }
           stopScreenPoller(bot.id);
           activeVpsThreads.delete(bot.id);
-          lastReply.delete(bot.threadId);
+          lastReply.delete(bot.threadId); sessionCommands.clear(bot.threadId);
           cancelPeerApprovalsFor(bot.id);
           localVmIdles.get(target.key)?.cancel();
           localVmIdles.delete(target.key);
@@ -10165,7 +10164,7 @@ async function runClaimedGroupMemberTurn(
   const resolvedCoordinationImages = extractContinuationImages(coordinationReminder, usesNativeImageInput), liveRosterBlock = !orchestration?.liveRoster || orchestration.resumed ? "" : `\n\n${orchestration.liveRoster}`;
   const { images: turnImages, videos: turnVideos } = usesNativeImageInput ? await turnMedia([...burstLines, resolvedLatestImages, resolvedContinuationImages, resolvedCoordinationImages], instance.adapter.capabilities) : { images: [], videos: [] };
   const heldReplay = heldReplayFor(group.id, threadId, bot.id, userName, roomContext);
-  const roomTail = `\n\n(Reply to the conversation above as ${bot.name}.)${learnBlock}${heldReplay.block}${resolvedContinuationImages.text ? `\n\n${resolvedContinuationImages.text}` : ""}${resolvedCoordinationImages.text}${liveRosterBlock}${finalTurnBlock(spoken)}`;
+  const roomTail = `\n\n(Reply to the conversation above as ${bot.name}.)${learnBlock}${heldReplay.block}${resolvedContinuationImages.text ? `\n\n${resolvedContinuationImages.text}` : ""}${resolvedCoordinationImages.text}${liveRosterBlock}${operation?.batches?.note ?? ""}${finalTurnBlock(spoken)}`;
   const text = roomContext + roomTail;
 
   const worksInWorkspace = supportsWorkspaceFiles(instance.driverKind);
@@ -10241,15 +10240,17 @@ async function runClaimedGroupMemberTurn(
     !roomGuestConfined && !roomLinkLimited && !isCancelled?.() ? contextRequestLine(contextRequest, store.activePath(threadId)) : undefined;
   const roomLookup = externalContext && roomRequest && workOrigin(roomRequest).kind === "user"
     ? await externalContext(bot.id, roomRequest.text ?? "", group.id, contextRequest?.signal) : "";
-  const heldBeforeDispatch = roomHeld(store.group(group.id), bot.id);
+  // A private chat reaches a room only through the explicit, disclosed session_search, never automatically.
+  const roomRecalled = cardContinuation ? "" : [await autoRecallPrompt(bot, threadId, resolvedLatestImages.text, { conversations: false, userName }), roomLookup].filter(Boolean).join("\n\n");
+  const dispatchGroup = store.group(group.id), heldBeforeDispatch = roomHeld(dispatchGroup, bot.id);
   if (
     heldBeforeDispatch ||
     isCancelled?.() ||
     // This thread's own speaker: another thread's member claiming meanwhile moves the room-wide busyBotId, never this turn.
-    groupSpeakers.get(execThreadId) !== roomSpeaker ||
+    !canDispatchRoomSpeaker(dispatchGroup, roomSpeaker, groupSpeakers.get(execThreadId)) ||
     !store.roomActivities.of(bot.id, execThreadId).busy
   ) {
-    groupSpeakers.delete(execThreadId);
+    if (groupSpeakers.get(execThreadId) === roomSpeaker) groupSpeakers.delete(execThreadId);
     const remaining = activeGroupSpeaker(group.id);
     markGroupThreadUnreadAfterTurn(store, group.id, threadId, remaining?.botId ?? null);
     if (store.roomActivities.of(bot.id, execThreadId).busy) {
@@ -10366,8 +10367,6 @@ async function runClaimedGroupMemberTurn(
       turnMountedMcp.record(execThreadId, Object.keys(integrations.custom ?? {}));
       runningTurnEngines.set(execThreadId, instance);
       const roomSelection = roomTakeover ? turnSelection : readyBot.modelSelection; roomLimits.dispatched(execThreadId, roomSelection);
-      // A private chat reaches a room only through the explicit, disclosed session_search, never automatically.
-      const roomRecalled = cardContinuation ? "" : [autoRecallPrompt(bot, threadId, resolvedLatestImages.text, { conversations: false, userName }), roomLookup].filter(Boolean).join("\n\n");
       const turnApprovalMode = roomTurnApprovalMode(readyBot, threadId, orchestration);
       if (!done) releaseTurnLevel = roomTurnLevels.dispatched(execThreadId, readyBot.id, turnApprovalMode);
       const { reset: roomReset, displaced } = roomMemberContexts.dispatch(threadId, readyBot.id, instance.instanceId, cfg.context, Boolean(integrations.agents) && !group.dm);
@@ -10544,22 +10543,8 @@ async function runClaimedGroupMemberTurn(
     summaryReasks.add(reaskKey);
     try {
       return await runGroupMemberTurn(
-        groupId,
-        threadId,
-        bot.id,
-        hop,
-        spoken,
-        ROOM_SUMMARY_REASK,
-        onDispatchError,
-        isCancelled,
-        onProviderHandshakeStarted,
-        onProviderHandshakeSettled,
-        skillAuthoringClaim,
-        undefined,
-        operation,
-        0,
-        execThreadIdOverride,
-        deferredFollowups,
+        groupId, threadId, bot.id, hop, spoken, ROOM_SUMMARY_REASK, onDispatchError, isCancelled,
+        onProviderHandshakeStarted, onProviderHandshakeSettled, skillAuthoringClaim, undefined, operation, 0, execThreadIdOverride, deferredFollowups, triggerReply,
       );
     } finally {
       summaryReasks.delete(reaskKey);
@@ -10600,7 +10585,14 @@ async function runClaimedGroupMemberTurn(
     }
     // A bot that spoke earlier answers a mention by its own name (not @everyone) again, unless it took a turn since this reply.
     const spokeBeforeReply = new Set(spoken), answeredSince = turnsSince(spoken), named = new Set(mentionedBots(replyText, members).map((member) => member.id));
-    const responders = roomResponders(replyText, members, { kind: "mentions" }), withdrawSkills = roomSkills.hands ? handRoomSkills(skillAuthoringClaim, responders.map((next) => next.id)) : undefined;
+    const responders = roomResponders(replyText, members, { kind: "mentions" });
+    const peer = members.length === 1 ? members[0] : undefined;
+    if (peer && !responders.length && turnCompletedOk && outcome === "settled" && !heldMidTurn && !cardContinuation &&
+        roomReply === replyText && latestUser?.id === operation?.roomSourceId && operation?.batches?.next(replyText, peer.id, spoken)) {
+      named.add(peer.id);
+      responders.push(peer);
+    }
+    const withdrawSkills = roomSkills.hands ? handRoomSkills(skillAuthoringClaim, responders.map((next) => next.id)) : undefined;
     try { for (const next of responders) {
       if (isCancelled?.()) return false;
       if (!roomRepliesLeft(operation ?? spoken)) break;
@@ -10613,16 +10605,8 @@ async function runClaimedGroupMemberTurn(
       if (!reserveRoomReply(operation ?? spoken)) { roomMemberLock.release(next.id, threadId); break; }
       if (providerTurnId) usageTrace.expect(threadId, { parent: { threadId, turnId: providerTurnId } });
       if (!(await runGroupMemberTurn(
-        groupId, threadId, next.id, hop + 1,
-        spoken,
-        undefined,
-        onDispatchError,
-        isCancelled,
-        onProviderHandshakeStarted,
-        onProviderHandshakeSettled,
-        skillAuthoringClaim,
-        undefined,
-        operation, 0, undefined, undefined, { botId, turnId: providerTurnId },
+        groupId, threadId, next.id, hop + 1, spoken, undefined, onDispatchError, isCancelled,
+        onProviderHandshakeStarted, onProviderHandshakeSettled, skillAuthoringClaim, undefined, operation, 0, undefined, undefined, { botId, turnId: providerTurnId },
       ))) {
         return false;
       }
@@ -11013,8 +10997,11 @@ function startGroupTurn(
         for (const responder of round) operation.botIds.add(responder.id);
         titleBot = round[0];
       }
+      if (!group.dm && !CLOUD_TEAM && operation.personStarted && message.origin === "client" && !message.fromApp && group.memberIds.length === 2 && round.every(m => !m.home)) {
+        operation.batches = roomBatchHandoff(text, round.map(m => m.id), group.turnsPerMember);
+      }
       const turns = roomTurnsPerMember(store.group(groupId));
-      const runParallelRound = shouldRunParallelRoomRound({ dm: group.dm, responderCount: round.length, turnsPerMember: turns, parallelEnabled: parallelRoomJobsEnabled(cfg), hasSpendBudget: Boolean(spendState(cfg, DATA_DIR)), hasPointedPick: Boolean(operation.pick) });
+      const runParallelRound = shouldRunParallelRoomRound({ dm: group.dm, responderCount: round.length, turnsPerMember: turns, parallelEnabled: parallelRoomJobsEnabled(cfg), hasSpendBudget: Boolean(spendState(cfg, DATA_DIR)), hasPointedPick: Boolean(operation.pick), hasBatchHandoff: Boolean(operation.batches) });
       const skillAuthoringClaim = { claimed: false };
       if (runParallelRound) {
         await runParallelRoomRound({
@@ -12327,7 +12314,7 @@ ROUTES.push(createBotLifecycleRoutes({
   groupTurnsForBot, cancelGroupTurnOperations, runningTurnInstance, closeOpenApprovals, deleteBotWithLifecycle, deleteRefusal: (auth, botId) => memberDeleteRefusal(auth, store.bot(botId), Boolean(CLOUD_TEAM)),
 }));
 const quickActions = createQuickActions({ dataDir: DATA_DIR, store, writer: (botId) => sideJobs.text("quick-actions", botId), log: (line) => console.log(line), facts: (botId) => { const bot = store.bots.find((one) => one.id === botId); return bot && !bot.movedTo ? quickActionFacts(bot, { skills: listBotSkills(bot), apps: bot.composio === false ? [] : Object.keys(bot.connectorScopes?.apps ?? {}).map(appLabel), tasks: store.tasks(bot.id), shared: sharedMembership(), languageCode: personLanguages.forLine() ?? Intl.DateTimeFormat().resolvedOptions().locale }) : null; } }); ROUTES.push(createQuickActionsRoutes({ exists: (botId) => Boolean(store.bot(botId)), read: quickActions.read }));
-const skillsRoutes = createBotSkillsRoutes({ store, cfg, listBotSkills, readBotSkillFile, toggleWorkspaceSkill, stagedSkillListing, team: Boolean(CLOUD_TEAM) }); ROUTES.push(createWorkspaceSkillsRoutes({ store, cfg, team: Boolean(CLOUD_TEAM), localAvailable: !CLOUD_HOME && !HOSTED_WORKSPACE, cloudHome: Boolean(CLOUD_HOME), teamComputers: () => teamComputers.list() }), createSkillsForAllBotsRoutes({ store, host: allBotsSkills }), skillsRoutes);
+const skillsRoutes = createBotSkillsRoutes({ store, cfg, listBotSkills, readBotSkillFile, toggleWorkspaceSkill, stagedSkillListing, sessionCommands: (botId, threadId, instanceId) => { const resolved = instanceId || botForThread(botId, threadId)?.modelSelection.instanceId; return resolved ? { instanceId: resolved, commands: sessionCommands.get(threadId, resolved) } : null; }, team: Boolean(CLOUD_TEAM) }); ROUTES.push(createWorkspaceSkillsRoutes({ store, cfg, team: Boolean(CLOUD_TEAM), localAvailable: !CLOUD_HOME && !HOSTED_WORKSPACE, cloudHome: Boolean(CLOUD_HOME), teamComputers: () => teamComputers.list() }), createSkillsForAllBotsRoutes({ store, host: allBotsSkills }), skillsRoutes);
 ROUTES.push(createEmailRoutes({ service: emailService }), createICloudCalendarRoutes({ service: iCloudCalendarService }), createBotComputerRoutes({
   cfg: () => cfg, bot: (id) => store.bot(id), projectBotForTask: (botId, threadId) => store.projectBotForTask(botId, threadId),
   computerPreviewBot, computerPreviewSurface, inheritedTeamComputer, teamComputerOwner, botComputerControlKey,
@@ -12505,7 +12492,7 @@ const taskRoutes = createTaskRoutes({
   store, sideConversations,
   mayEditFolders: (auth, id) => (auth.kind !== "session" || sessions.isLive(auth.session.id)) &&
     (ownerOrAdmin(auth) || (Boolean(CLOUD_TEAM) && levelOf(auth, id) === "edit")),
-  threadRead: teamMessages.seen, modelSwitched,
+  threadRead: teamMessages.seen, modelSwitched, clearSessionCommands: sessionCommands.clear,
   cloudHome: Boolean(CLOUD_HOME),
   desktopManaged: DESKTOP_MANAGED,
   hostedWorkspace: HOSTED_WORKSPACE,
@@ -13150,7 +13137,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         const abort = new AbortController();
         res.once("close", () => { if (!res.writableEnded) abort.abort(); });
         // A boxed turn's VPS computer is served from the host's own proxy (vps-computer-rpc.ts); no Boat is named. Only a turn that mounted it reaches it.
-        if (internalCapability.boxId === undefined) return autoVmClaims.get(internalCapability.threadId)?.owner.generation !== internalCapability.generation || !autoVmClaims.get(internalCapability.threadId)?.vps ? json(res, 403, { error: "this turn has no cloud computer" }) : await vpsComputerTurn({ body, res, json, botId: internalCapability.botId, assertActive: requireActiveInternalCapability, takeSequence: () => 0, gate: (since) => computerCallGate(internalCapability, callSignal, undefined, since), signal: callSignal });
+        if (internalCapability.boxId === undefined) return autoVmClaims.get(internalCapability.threadId)?.owner.generation !== internalCapability.generation || !autoVmClaims.get(internalCapability.threadId)?.vps ? json(res, 403, { error: "this turn has no cloud computer" }) : await vpsComputerTurn({ body, res, json, botId: internalCapability.botId, assertActive: requireActiveInternalCapability, takeSequence: () => sharedVm.takeSequence(), gate: (since) => computerCallGate(internalCapability, callSignal, undefined, since), personCame: (since) => callStanding(internalCapability, { arrived: null, since }) === "person", signal: callSignal });
         return json(res, 200, { result: await cloudComputerRpc(body, {
           cfg, signal: abort.signal, folder: () => messageFileRootsForThread(internalCapability.botId, internalCapability.threadId)[0],
           boxId: () => internalCapability.boxId ?? claimedBoatId(internalCapability),
@@ -14444,27 +14431,29 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         const botId = url.searchParams.get("botId") ?? "";
         const bot = store.bot(botId);
         if (!bot) return json(res, 404, { error: "no such bot" });
-        if (method === "GET") { if (fromEarlierTurn(url.searchParams.get("arrived"), internalCapability)) return json(res, 200, TURN_ENDED); const takes = takesAsked(url.searchParams); savedSteps.gateChecked(internalCapability, takes[0] !== undefined);
-          const hostClaim = autoVmClaims.get(internalCapability.threadId);
-          const isHostComputerTurn = turnComputerResources.get(internalCapability.threadId)?.resource === "computer:host" ||
-            (hostClaim?.owner.generation === internalCapability.generation && hostClaim.label === "this computer");
-          const turnRoutingHints = turnBrowserRoutingHints.get(`${publicRoomThreadId(internalCapability.threadId)}:${internalCapability.generation}`);
-          const routingSession = currentBrowserSession(bot.id, bot.browserProfile, teamHost.browserAudience(internalCapability.threadId));
-          const decodedTargets = decodeTargetUrlsQueryDetailed(url.searchParams);
-          const routingRefusal = isHostComputerTurn ? localComputerRoutingRefusal({
-            targetUrls: decodedTargets.urls,
-            targetUrlsTruncated: decodedTargets.truncated,
-            targetUrl: url.searchParams.get("targetUrl"), site: url.searchParams.get("site"), routing: cfg.browserRouting,
-            computerOff: bot.computer === "off", browserEnabled: builtInBrowserEnabled(cfg) && bot.browser !== false,
-            browserMounted: builtInBrowserEnabled(cfg) && bot.browser !== false && bot.computer !== "off",
-            builtInBusy: Boolean(routingSession && browserRuntime.working(routingSession)),
-            requiresLogin: turnRoutingHints?.requiresLogin,
-            explicitOverride: turnRoutingHints?.explicitOverride,
-          }) : null;
-          if (routingRefusal) return json(res, 200, { held: true, helpOpen: false, blockedReason: routingRefusal });
+        if (method === "GET") {
+          if (!url.searchParams.has("running")) {
+            const hostClaim = autoVmClaims.get(internalCapability.threadId);
+            const isHostComputerTurn = turnComputerResources.get(internalCapability.threadId)?.resource === "computer:host" ||
+              (hostClaim?.owner.generation === internalCapability.generation && hostClaim.label === "this computer");
+            const turnRoutingHints = turnBrowserRoutingHints.get(`${publicRoomThreadId(internalCapability.threadId)}:${internalCapability.generation}`);
+            const routingSession = currentBrowserSession(bot.id, bot.browserProfile, teamHost.browserAudience(internalCapability.threadId));
+            const decodedTargets = decodeTargetUrlsQueryDetailed(url.searchParams);
+            const routingRefusal = isHostComputerTurn ? localComputerRoutingRefusal({
+              targetUrls: decodedTargets.urls,
+              targetUrlsTruncated: decodedTargets.truncated,
+              targetUrl: url.searchParams.get("targetUrl"), site: url.searchParams.get("site"), routing: cfg.browserRouting,
+              computerOff: bot.computer === "off", browserEnabled: builtInBrowserEnabled(cfg) && bot.browser !== false,
+              browserMounted: builtInBrowserEnabled(cfg) && bot.browser !== false && bot.computer !== "off",
+              builtInBusy: Boolean(routingSession && browserRuntime.working(routingSession)),
+              requiresLogin: turnRoutingHints?.requiresLogin,
+              explicitOverride: turnRoutingHints?.explicitOverride,
+            }) : null;
+            if (routingRefusal) return json(res, 200, { held: true, helpOpen: false, blockedReason: routingRefusal });
+          }
           const abort = new AbortController();
           res.once("close", () => { if (!res.writableEnded) abort.abort(); });
-          return json(res, 200, await computerCallGate(internalCapability, abort.signal, yourComputerCallFrom(url.searchParams), ...takes));
+          return json(res, 200, await controlAnswer(internalCapability, url.searchParams, abort.signal));
         }
         return json(res, 405, { error: "method not allowed" });
       }

@@ -125,7 +125,7 @@ export interface ParallelRoundRunnerDeps {
   }) => Promise<boolean>;
 }
 
-/** Parallel room rounds run concurrently unless a monthly spend cap or a multi-page pointed pick requires ordered per-member execution. */
+/** Parallel room rounds run concurrently unless a monthly spend cap, a multi-page pointed pick, or a two-bot batch handoff requires ordered per-member execution. */
 export function shouldRunParallelRoomRound(options: {
   dm?: boolean;
   responderCount: number;
@@ -133,9 +133,10 @@ export function shouldRunParallelRoomRound(options: {
   parallelEnabled: boolean;
   hasSpendBudget: boolean;
   hasPointedPick: boolean;
+  hasBatchHandoff?: boolean;
 }): boolean {
   return !options.dm && options.responderCount > 1 && options.turnsPerMember === 1
-    && options.parallelEnabled && !options.hasSpendBudget && !options.hasPointedPick;
+    && options.parallelEnabled && !options.hasSpendBudget && !options.hasPointedPick && !options.hasBatchHandoff;
 }
 
 /** Runs a single-pass multi-responder room round concurrently, then dispatches deferred follow-up @mentions. */
