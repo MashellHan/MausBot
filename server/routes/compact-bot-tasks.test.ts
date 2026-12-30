@@ -29,6 +29,10 @@ describe("compactBotTasks", () => {
       { threadId: "working-routine", routineRunId: "run-working", activity: "working", createdAt: 7, updatedAt: 7 },
       { threadId: "waiting-routine", routineRunId: "run-waiting", activity: "waiting-on-you", createdAt: 8, updatedAt: 8 },
       { threadId: "running-routine", routineRunId: "run-running", activity: "running", createdAt: 9, updatedAt: 9 },
+      { threadId: "teammate-routine", routineRunId: "run-teammate", waitingForTeammates: true, createdAt: 10, updatedAt: 10 },
+      { threadId: "parked-routine", routineRunId: "run-parked", activity: "parked.computer", createdAt: 11, updatedAt: 11 },
+      { threadId: "teammate-old-task", waitingForTeammates: true, createdAt: 12, updatedAt: 12 },
+      { threadId: "parked-old-task", activity: "parked.computer", createdAt: 13, updatedAt: 13 },
       ...makeTasks(1_550, true),
       ...makeTasks(40, false),
     ];
@@ -51,6 +55,10 @@ describe("compactBotTasks", () => {
       "working-routine",
       "waiting-routine",
       "running-routine",
+      "teammate-routine",
+      "parked-routine",
+      "teammate-old-task",
+      "parked-old-task",
     ]) {
       expect(ids.has(required)).toBe(true);
     }

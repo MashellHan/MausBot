@@ -2331,7 +2331,9 @@ function requestedTaskBot(botId: string, rawThreadId: unknown): BotRecord {
 
 async function interruptDirectThread(botId: string, threadId: string, cause?: string, keepSkillBatches = false): Promise<void> {
   if (store.taskByThread(botId, threadId)?.activity === "parked.computer") store.setTaskActivity(botId, threadId, "idle");
-  const requestOwner = directRequestOwners.get(threadId);
+  const compactingOnly = compactionControllers.has(threadId) && directTurnDispatchClaims.get(threadId)?.id === compactionControllers.get(threadId)?.generation
+    && directRequestOwners.get(threadId)?.generation !== compactionControllers.get(threadId)?.generation;
+  const requestOwner = compactingOnly ? undefined : directRequestOwners.get(threadId);
   if (requestOwner) {
     requestOwner.stopped = true;
     const receiptId = requestOwner.reportAnchor?.messageId ?? requestOwner.messageId; if (receiptId) store.patchMessage(threadId, receiptId, { requestCancelled: true });
@@ -7038,6 +7040,7 @@ const compactConversation = createConversationCompaction({
   generateText: (botId, instance) => sideJobs.text("compaction", botId, { instance: instance as NonNullable<ReturnType<typeof registry.get>> })?.generateText,
   claimIsCurrent: (botId, generation, threadId) => directTurnClaimIsCurrent(botId, generation, threadId),
   controllers: compactionControllers, cancelled: (reason) => new DirectTurnSetupCancelled(reason), idleFraction: HARNESS_IDLE_FRACTION,
+  activeSubtasks: (threadId) => coordinator.outstandingFor(threadId).map((node) => ({ id: node.id, teammate: store.bot(node.botId)?.name ?? node.botId, status: node.status, brief: node.text })),
 });
 
 const handoffs = createSessionHandoffs(store);
@@ -7547,12 +7550,15 @@ async function beginTurn(
   if (botAtThreadCapacity(botId, threadId, Boolean(opts?.coordination || opts?.peerAsk || opts?.commsDepth || opts?.cardContinuation || opts?.computerSelectionContinuation))) {
     throw Object.assign(new Error(botThreadLimitText(cfg, botThreadsHost(cloudPlanTier.starter()), store.bot(botId))), { status: 409, code: "thread_limit" });
   }
+  const task = store.taskByThread(bot.id, threadId);
+  if (!task) throw Object.assign(new Error("no such task"), { status: 404 });
+  if (opts?.compactOnly && (task.activity === "parked.computer" || coordinator.activeDirect(threadId) || coordinator.awaitingTeammateThreads().has(threadId) || coordinator.outstandingFor(threadId).length > 0)) {
+    throw Object.assign(new Error("teammate or background work is still active on this conversation — wait for it to finish"), { status: 409, code: "thread_busy" });
+  }
   // Revoke what a previous turn left behind before minting this turn's integrations.
   revokeEarlierTurnCapabilities(threadId);
   if (opts?.automationSource === "webhook" || opts?.unattended) markUnattended(bot.id, threadId);
   else if (opts?.automationSource === undefined && !opts?.commsDepth && !opts?.cardContinuation) clearUnattended(threadId);
-  const task = store.taskByThread(bot.id, threadId);
-  if (!task) throw Object.assign(new Error("no such task"), { status: 404 });
   const resolvedImages = extractTurnImages(text), imageRoute = chooseImageRoute(bot, opts?.automaticRecoveryAttempted ? { modelSelection: bot.modelSelection } : task, resolvedImages.images.length, imageRouteTurnHost, approvalModeFor(bot)), turnSelection = imageRoute.selection;
   const plan = turnSurfacePlan(bot, opts?.runOn, threadId), instance = registry.get(turnSelection.instanceId), onTurnEngine = { ...bot, modelSelection: turnSelection };
   if (!instance) {
@@ -7659,14 +7665,7 @@ async function beginTurn(
   directTurnGenerationByThread.set(threadId, dispatchClaimId);
   let requestMessageId = opts?.cardContinuation ? opts.requestMessageId : userMessage.id;
   const previousRequest = directRequestOwners.get(threadId);
-  // Close the previous request first, or it reads unsettled forever.
-  if (previousRequest && previousRequest.messageId !== requestMessageId) {
-    settleTrackedRequest(threadId, new Set([userMessage.id, ...(opts?.excludeMessageIds ?? [])])); savedSteps.requestEnded(threadId, previousRequest.generations);
-  }
-  const requestGenerations = requestMessageId && previousRequest?.messageId === requestMessageId
-    ? previousRequest.generations : new Set<string>();
-  if (requestGenerations.size >= 500) { requestGenerations.clear(); requestMessageId = undefined; }
-  requestGenerations.add(dispatchClaimId);
+  const compactOnly = opts?.compactOnly === true;
   // A continuation keeps its request's origin and never re-reads a stored line, which cannot say a routine or webhook wrote it.
   const continuation = Boolean(opts?.cardContinuation || opts?.computerSelectionContinuation);
   const continued = continuedOrigin(previousRequest, requestMessageId, opts?.cardContinuation);
@@ -7677,20 +7676,31 @@ async function beginTurn(
     : opts?.cardContinuation
       ? (requestOrigin.kind === "user" ? requestOrigin.request : undefined)
       : resolvedImages.text;
-  directRequestOwners.set(threadId, { generation: dispatchClaimId, dispatchedSelection: turnSelection, messageId: requestMessageId, reportAnchor: opts?.reportAnchor,
-    gmailDrafts: opts?.coordination ? gmailDrafts.forNode(opts.coordination.id) :
-      continuation && previousRequest && !previousRequest.stopped && (!requestMessageId || previousRequest.messageId === requestMessageId)
-        ? previousRequest.gmailDrafts ?? new Set<string>() : new Set<string>(),
-    generations: requestGenerations, turnId: null, ...(opts?.automationSource ? { automation: opts.automationSource } : {}), automationRunId: waitTurnRunId(opts, previousRequest, requestMessageId), origin: requestOrigin, ...(personLine || (continued && previousRequest?.personLine) ? { personLine: true as const } : {}),
-    kind: directTurnKind({ ...opts, peerAsk: opts?.peerAsk ?? userMessage.peerAsk }) });
+  if (!compactOnly) {
+    // Close the previous request first, or it reads unsettled forever.
+    if (previousRequest && previousRequest.messageId !== requestMessageId) {
+      settleTrackedRequest(threadId, new Set([userMessage.id, ...(opts?.excludeMessageIds ?? [])])); savedSteps.requestEnded(threadId, previousRequest.generations);
+    }
+    const requestGenerations = requestMessageId && previousRequest?.messageId === requestMessageId
+      ? previousRequest.generations : new Set<string>();
+    if (requestGenerations.size >= 500) { requestGenerations.clear(); requestMessageId = undefined; }
+    requestGenerations.add(dispatchClaimId);
+    directRequestOwners.set(threadId, { generation: dispatchClaimId, dispatchedSelection: turnSelection, messageId: requestMessageId, reportAnchor: opts?.reportAnchor,
+      gmailDrafts: opts?.coordination ? gmailDrafts.forNode(opts.coordination.id) :
+        continuation && previousRequest && !previousRequest.stopped && (!requestMessageId || previousRequest.messageId === requestMessageId)
+          ? previousRequest.gmailDrafts ?? new Set<string>() : new Set<string>(),
+      generations: requestGenerations, turnId: null, ...(opts?.automationSource ? { automation: opts.automationSource } : {}), automationRunId: waitTurnRunId(opts, previousRequest, requestMessageId), origin: requestOrigin, ...(personLine || (continued && previousRequest?.personLine) ? { personLine: true as const } : {}),
+      kind: directTurnKind({ ...opts, peerAsk: opts?.peerAsk ?? userMessage.peerAsk }) });
+    // An unknown control-plane wake must never acquire authority by guessing the latest user as its origin.
+    const pendingSource = opts?.reportAnchor?.messageId ?? requestMessageId ?? store.activePath(threadId).findLast(message => message.role === "user")?.id;
+    if (pendingSource) store.patchMessage(threadId, pendingSource, { requestPending: true });
+    peerLimitResend.track({ generation: dispatchClaimId, botId: bot.id, threadId, text, opts: opts ?? {}, userMessage, latestUser: recoveryUserMessageId });
+  }
   const notesRefused = CLOUD_PERSONAL && cloudHomeOwnTurnRefusal(cloudLendingTurn({ botId, threadId, generation: dispatchClaimId })) !== null;
   if (notesRefused) noteForeignTurn(botId, threadId, dispatchClaimId);
-  // An unknown control-plane wake must never acquire authority by guessing the latest user as its origin.
-  const pendingSource = opts?.reportAnchor?.messageId ?? requestMessageId ?? store.activePath(threadId).findLast(message => message.role === "user")?.id;
-  if (pendingSource) store.patchMessage(threadId, pendingSource, { requestPending: true });
   const settleOutcome = opts?.coordination?.settle ?? opts?.onSettled;
   if (settleOutcome) directCoordinationSettlers.set(dispatchClaimId, { nodeId: opts?.coordination?.id ?? dispatchClaimId, botApi: opts?.automationSource === "api" && task?.botApi === true && !opts.coordination, settle: settleOutcome });
-  directFollowupSettlers.set(dispatchClaimId, { threadId, settle: opts?.onTurnSettled }); peerLimitResend.track({ generation: dispatchClaimId, botId: bot.id, threadId, text, opts: opts ?? {}, userMessage, latestUser: recoveryUserMessageId });
+  directFollowupSettlers.set(dispatchClaimId, { threadId, settle: opts?.onTurnSettled });
   directTurnDispatchClaims.set(threadId, { id: dispatchClaimId, botId, threadId, phase: "setup", instanceId: instance.instanceId }); liveTurns.dispatchStarted(threadId);
   directTurnBots.set(threadId, bot);
   beginInternalCapabilityGeneration(threadId, dispatchClaimId);
@@ -7752,13 +7762,15 @@ async function beginTurn(
       setup.lap("compact");
       if (!directTurnClaimIsCurrent(bot.id, dispatchClaimId, threadId)) throw new DirectTurnSetupCancelled("turn stopped during context setup");
       if (opts?.compactOnly) {
-        clearDirectTurnDispatch(threadId, dispatchClaimId);
+        if (directTurnDispatchClaims.get(threadId)?.id === dispatchClaimId) directTurnDispatchClaims.delete(threadId);
         revokeInternalCapabilityGeneration(threadId, dispatchClaimId);
         settleDirectFollowup(dispatchClaimId);
         releaseTurnResources(resourceOwner);
         store.setTaskActivity(bot.id, threadId, "idle");
         watchdog.settle(threadId);
         directTurnBots.delete(threadId);
+        scheduleFailoverRestore(0);
+        checkBacks.botChanged();
         drainQueuedSends();
         return;
       }
@@ -8526,7 +8538,12 @@ async function beginTurn(
       handoffs.abandon(threadId, dispatchClaimId);
       if (computerSelectionTurns.get(threadId)?.generation === dispatchClaimId) computerSelectionTurns.delete(threadId);
       clearCancelledProviderHandshake(threadId, `direct:${dispatchClaimId}`);
-      clearDirectTurnDispatch(threadId, dispatchClaimId);
+      if (compactOnly) {
+        if (directTurnDispatchClaims.get(threadId)?.id === dispatchClaimId) directTurnDispatchClaims.delete(threadId);
+        scheduleFailoverRestore(0); checkBacks.botChanged();
+      } else {
+        clearDirectTurnDispatch(threadId, dispatchClaimId);
+      }
       forgetTurnCheckpoint(threadId, dispatchClaimId);
       revokeInternalCapabilityGeneration(threadId, dispatchClaimId);
       const ownsLatestGeneration = directTurnGenerationByThread.get(threadId) === dispatchClaimId;
@@ -14462,7 +14479,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
   } catch (e) {
     const status = (e as any)?.status ?? 500;
     const candidateCode = (e as { code?: unknown })?.code;
-    const code = typeof candidateCode === "string" && ["guarded_busy", "guarded_branch", "guarded_permissions", "guarded_request_changed", "guarded_request_untracked", "outside_workspace", "file_too_large", "no_ai", BOT_PAUSED_CODE, BOT_HELD_CODE].includes(candidateCode)
+    const code = typeof candidateCode === "string" && ["guarded_busy", "guarded_branch", "guarded_permissions", "guarded_request_changed", "guarded_request_untracked", "outside_workspace", "file_too_large", "no_ai", "thread_busy", BOT_PAUSED_CODE, BOT_HELD_CODE].includes(candidateCode)
       ? candidateCode : undefined;
     return json(res, status, { error: redactSecretsInText(e instanceof Error ? e.message : String(e)), ...(code ? { code } : {}), ...userErrorFields(e), ...cloudLimitFields(e) });
   } finally {
