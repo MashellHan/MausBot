@@ -975,6 +975,7 @@
   "automations.run.done": "Done",
   "automations.run.failed": "It didn't finish",
   "automations.run.nothingNew": "Nothing new",
+  "automations.run.postedElsewhere": "Posted in another chat",
   "automations.run.partial": "Partly done: {reason}",
   "automations.run.stopped": "Stopped",
   "automations.run.stoppedBecause": "Stopped: {reason}",
