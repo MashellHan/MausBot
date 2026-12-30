@@ -914,4 +914,136 @@ describe("persistent Mini Apps", () => {
     expect(() => apps.document(owner, id)).toThrowError(expect.objectContaining({ status: 500, code: "corrupt_bindings" }));
     await expect(apps.state(owner, id)).rejects.toMatchObject({ status: 500, code: "corrupt_bindings" });
   });
+
+  it("executes queryBatch with one pre-batch revision lookup, bounded concurrency, original order, and byte/revision guards", async () => {
+    const datasetB = "22222222-2222-4222-8222-222222222222";
+    let inFlight = 0;
+    let peakInFlight = 0;
+    let revisionLookups = 0;
+    const readOrder: string[] = [];
+
+    const data: MiniApps["data"] = {
+      validateBinding: vi.fn(async () => undefined),
+      listDatasets: vi.fn(async () => [
+        { datasetId: DATASET, storeId: "store-a", revision: 4 },
+        { datasetId: datasetB, storeId: "store-b", revision: 9 },
+      ]),
+      datasetRevisions: vi.fn(async (_ownerId, wanted) => {
+        revisionLookups += 1;
+        return [
+          { datasetId: DATASET, storeId: "store-a", revision: 4 },
+          { datasetId: datasetB, storeId: "store-b", revision: 9 },
+        ].filter((entry) => wanted.has(entry.datasetId));
+      }),
+      readNamed: vi.fn(async (input) => {
+        inFlight += 1;
+        peakInFlight = Math.max(peakInFlight, inFlight);
+        readOrder.push(input.queryId);
+        // Slower delay on earlier items proves results still return in request order.
+        const delayMs = input.queryId === "q1" ? 40 : input.queryId === "q2" ? 25 : 5;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        inFlight -= 1;
+        if (input.queryId === "oversized") {
+          return { columns: [{ name: "blob", type: "text" as const }], rows: [["x".repeat(1_050_000)]], revision: 4 };
+        }
+        if (input.queryId === "big") {
+          return { columns: [{ name: "blob", type: "text" as const }], rows: [["y".repeat(750_000)]], revision: 4 };
+        }
+        return {
+          columns: [{ name: "id", type: "text" as const }],
+          rows: [[`${input.queryId}:${input.parameters.tag ?? ""}`]],
+          revision: input.binding.datasetId === datasetB ? 9 : 4,
+        };
+      }),
+    };
+    const docs = new AppDocs(join(DATA_DIR, "app-docs"));
+    const publishers = new Set(["publisher", "other"]);
+    const apps = new MiniApps({ docs, data, validPublisher: (id) => publishers.has(id) });
+    const bindingA: MiniAppDataBinding = {
+      id: "bind_a",
+      datasetId: DATASET,
+      source: { schema: "main", table: "ledger" },
+      fields: { id: { column: "id", sourceType: "VARCHAR", as: "text" } },
+      queries: {
+        q1: { kind: "rows", columns: ["id"], parameters: { tag: { type: "text" } }, filters: [], orderBy: [], pageSize: 10 },
+        q2: { kind: "rows", columns: ["id"], parameters: { tag: { type: "text" } }, filters: [], orderBy: [], pageSize: 10 },
+        q3: { kind: "rows", columns: ["id"], parameters: { tag: { type: "text" } }, filters: [], orderBy: [], pageSize: 10 },
+        q4: { kind: "rows", columns: ["id"], parameters: { tag: { type: "text" } }, filters: [], orderBy: [], pageSize: 10 },
+        q5: { kind: "rows", columns: ["id"], parameters: { tag: { type: "text" } }, filters: [], orderBy: [], pageSize: 10 },
+        oversized: { kind: "rows", columns: ["id"], parameters: {}, filters: [], orderBy: [], pageSize: 10 },
+        big: { kind: "rows", columns: ["id"], parameters: { tag: { type: "text" } }, filters: [], orderBy: [], pageSize: 10 },
+      },
+    };
+    const bindingB: MiniAppDataBinding = {
+      id: "bind_b",
+      datasetId: datasetB,
+      source: { schema: "main", table: "notes" },
+      fields: { id: { column: "id", sourceType: "VARCHAR", as: "text" } },
+      queries: {
+        qb: { kind: "rows", columns: ["id"], parameters: { tag: { type: "text" } }, filters: [], orderBy: [], pageSize: 10 },
+      },
+    };
+    const created = await apps.publish(owner, publication({
+      requestKey: "batch-perf-test",
+      slug: "batch-perf-test",
+      bindings: [bindingA, bindingB],
+    }));
+
+    // Warm one entry so batch mixes cache hit + concurrent misses + undeclared query.
+    await apps.query(owner, created.app.id, { queryId: "q3", parameters: { tag: "warm" }, expectedRevision: 1 });
+    revisionLookups = 0;
+    readOrder.length = 0;
+    peakInFlight = 0;
+
+    const batch = await apps.queryBatch(owner, created.app.id, {
+      expectedRevision: 1,
+      queries: [
+        { queryId: "q1", parameters: { tag: "a" } },
+        { queryId: "q3", parameters: { tag: "warm" } },
+        { queryId: "missing_query", parameters: {} },
+        { queryId: "q2", parameters: { tag: "b" } },
+        { queryId: "qb", parameters: { tag: "c" } },
+        { queryId: "q4", parameters: { tag: "d" } },
+        { queryId: "q5", parameters: { tag: "e" } },
+      ],
+    });
+
+    expect(revisionLookups).toBe(1);
+    expect(peakInFlight).toBeGreaterThan(1);
+    expect(peakInFlight).toBeLessThanOrEqual(4);
+    expect(readOrder).not.toContain("q3");
+    const idCol = [{ name: "id", type: "text" as const }];
+    expect(batch.results).toEqual([
+      { ok: true, result: { columns: idCol, rows: [["q1:a"]], revision: 4 } },
+      { ok: true, result: { columns: idCol, rows: [["q3:warm"]], revision: 4 } },
+      { ok: false, status: 400, error: "This query is not declared by the installed Mini App.", code: "undeclared_query" },
+      { ok: true, result: { columns: idCol, rows: [["q2:b"]], revision: 4 } },
+      { ok: true, result: { columns: idCol, rows: [["qb:c"]], revision: 9 } },
+      { ok: true, result: { columns: idCol, rows: [["q4:d"]], revision: 4 } },
+      { ok: true, result: { columns: idCol, rows: [["q5:e"]], revision: 4 } },
+    ]);
+
+    // Enforce 1MB per-item and 2MB total byte budgets in original index order.
+    const budgeted = await apps.queryBatch(owner, created.app.id, {
+      expectedRevision: 1,
+      queries: [
+        { queryId: "oversized", parameters: {} },
+        { queryId: "big", parameters: { tag: "1" } },
+        { queryId: "big", parameters: { tag: "2" } },
+        { queryId: "big", parameters: { tag: "3" } },
+      ],
+    });
+    expect(budgeted.results.map((entry) => (entry.ok ? "ok" : `${entry.status}:${entry.code}`))).toEqual([
+      "413:output_too_large",
+      "ok",
+      "ok",
+      "413:output_too_large",
+    ]);
+
+    // Reject stale expectedRevision.
+    await expect(apps.queryBatch(owner, created.app.id, {
+      expectedRevision: 99,
+      queries: [{ queryId: "q1", parameters: { tag: "stale" } }],
+    })).rejects.toMatchObject({ status: 409, code: "revision_conflict" });
+  });
 });

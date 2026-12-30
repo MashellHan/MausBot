@@ -6,6 +6,7 @@ import * as DuckDB from "@duckdb/node-api";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { MiniAppDataBinding } from "../../shared/mini-app-data.ts";
+import { BaseTableMetadataCache, executeNamedRead, verifyBaseTable, type NamedConnection } from "./named-reader.ts";
 import { createDataEngine } from "./engine.ts";
 import { DataCatalog, type DataCatalogAccess } from "./catalog.ts";
 import { DataSheetStore } from "./sheet.ts";
@@ -342,5 +343,106 @@ describe("promoted Mini App Data", () => {
     expect(await writer.readSourceTable("main", "missing_table")).toBeNull();
     expect(await writer.readSourceTable("omb_results", "q_1")).toBeNull();
     expect(await writer.readSourceTable("omb_data_internal", "revision")).toBeNull();
+  });
+
+  it("caches verified base table metadata per (datasetId, revision, schema, table) and invalidates on revision or schema change", async () => {
+    const cache = new BaseTableMetadataCache(8);
+    let infoSchemaReads = 0;
+    let currentRevision = 1;
+    let tableType = "BASE TABLE";
+    let amountType = "VARCHAR";
+
+    const connection: NamedConnection = {
+      run: async () => undefined,
+      read: async (sql) => {
+        if (sql.includes("omb_data_internal.revision")) {
+          return { columns: [{ name: "revision", type: "BIGINT" }], rows: [[currentRevision]], rowCount: 1, truncated: false, elapsedMs: 0 };
+        }
+        if (sql.includes("information_schema.tables")) {
+          infoSchemaReads += 1;
+          return { columns: [{ name: "table_type", type: "VARCHAR" }], rows: [[tableType]], rowCount: 1, truncated: false, elapsedMs: 0 };
+        }
+        if (sql.includes("information_schema.columns")) {
+          infoSchemaReads += 1;
+          return {
+            columns: [{ name: "column_name", type: "VARCHAR" }, { name: "data_type", type: "VARCHAR" }],
+            rows: [["day_text", "VARCHAR"], ["amount_text", amountType], ["category_text", "VARCHAR"]],
+            rowCount: 3,
+            truncated: false,
+            elapsedMs: 0,
+          };
+        }
+        return {
+          columns: [{ name: "day", type: "VARCHAR" }, { name: "amount", type: "VARCHAR" }, { name: "category", type: "VARCHAR" }],
+          rows: [["2025-01-02", "-0.10", "Food"]],
+          rowCount: 1,
+          truncated: false,
+          elapsedMs: 0,
+        };
+      },
+    };
+
+    const datasetId = "66666666-6666-4666-8666-666666666666";
+    const dataBinding = binding(datasetId);
+
+    // First read queries information_schema (2 calls) and populates the cache.
+    const first = await executeNamedRead(connection, {
+      ownerId: "owner", binding: dataBinding, queryId: "rows", parameters: {}, scope: "s",
+    }, 0, cache);
+    expect(first.page.revision).toBe(1);
+    expect(infoSchemaReads).toBe(2);
+    expect(cache.size).toBe(1);
+
+    // Second read at the same revision reuses cached base table columns without touching information_schema.
+    const second = await executeNamedRead(connection, {
+      ownerId: "owner", binding: dataBinding, queryId: "rows", parameters: {}, scope: "s",
+    }, 0, cache);
+    expect(second.page.revision).toBe(1);
+    expect(infoSchemaReads).toBe(2);
+
+    // A binding requesting a mismatched column type still fails closed even on a cache hit.
+    await expect(verifyBaseTable(
+      connection,
+      { ...dataBinding, fields: { ...dataBinding.fields, amount: { column: "amount_text", sourceType: "DOUBLE", as: "decimal", scale: 2 } } },
+      { cache, datasetId, revision: 1 },
+    )).rejects.toMatchObject({ error: { code: "spec_invalid" } });
+    expect(infoSchemaReads).toBe(2);
+
+    // Advancing the dataset revision forces fresh verification and catches column type changes.
+    currentRevision = 2;
+    amountType = "DOUBLE";
+    await expect(executeNamedRead(connection, {
+      ownerId: "owner", binding: dataBinding, queryId: "rows", parameters: {}, scope: "s",
+    }, 0, cache)).rejects.toMatchObject({ error: { code: "spec_invalid" } });
+    expect(infoSchemaReads).toBe(4);
+    expect(cache.get(datasetId, 2, "main", "synthetic_ledger")).toBeUndefined();
+
+    // Failed VIEW verification is never cached.
+    currentRevision = 3;
+    tableType = "VIEW";
+    amountType = "VARCHAR";
+    await expect(executeNamedRead(connection, {
+      ownerId: "owner", binding: dataBinding, queryId: "rows", parameters: {}, scope: "s",
+    }, 0, cache)).rejects.toMatchObject({ error: { code: "spec_invalid" } });
+    expect(cache.get(datasetId, 3, "main", "synthetic_ledger")).toBeUndefined();
+  });
+
+  it("re-verifies real DuckDB base tables after schema mutation and rejects replaced views", async () => {
+    const { engine } = fixture();
+    const writer = await engine.forBot("writer");
+    await writer.run(firstRows, { connection: "bot", businessMutation: true });
+    const promoted = await engine.promoteForBot("writer", "owner");
+    const dataBinding = binding(promoted.datasetId);
+
+    const r1 = await engine.readNamed({ ownerId: "owner", binding: dataBinding, queryId: "quality", parameters: {}, scope: "cache-e2e" });
+    const r2 = await engine.readNamed({ ownerId: "owner", binding: dataBinding, queryId: "outflow", parameters: {}, scope: "cache-e2e" });
+    expect(r1.revision).toBe(1);
+    expect(r2.revision).toBe(1);
+
+    // Dropping the base table and replacing it with a VIEW must be rejected immediately.
+    await writer.run("DROP TABLE synthetic_ledger", { connection: "bot" });
+    await writer.run("CREATE VIEW synthetic_ledger AS SELECT '2025-01-02' AS day_text, '-0.10' AS amount_text, 'Food' AS category_text", { connection: "bot" });
+    await expect(engine.readNamed({ ownerId: "owner", binding: dataBinding, queryId: "quality", parameters: {}, scope: "cache-e2e" }))
+      .rejects.toMatchObject({ error: { code: "spec_invalid" } });
   });
 });

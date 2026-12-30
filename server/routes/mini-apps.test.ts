@@ -9,6 +9,7 @@ import type { RequestAuth } from "../request-auth.ts";
 import { HongguoCovers } from "../hongguo/cover.ts";
 import { appFailure } from "../mini-apps/validation.ts";
 import { createMiniAppRoutes, createMiniAppsInternalRoutes } from "./mini-apps.ts";
+import { PASS } from "./table.ts";
 import { PWA_BRIDGE_SUBPROTOCOL, startPwaBridge } from "../pwa-bridge.ts";
 import { savePwaBridgeConfig } from "../pwa-bridge-config.ts";
 import { ensureMiniApps, MINI_APPS_OWNER } from "../mini-apps/registry.ts";
@@ -682,7 +683,7 @@ describe("paired PWA bridge access on Mini App routes", () => {
             return text ? JSON.parse(text) : undefined;
           },
         });
-        if (!handled) {
+        if (handled === PASS) {
           res.writeHead(404, { "content-type": "application/json" });
           res.end(JSON.stringify({ error: "not found" }));
         }
@@ -737,6 +738,10 @@ describe("paired PWA bridge access on Mini App routes", () => {
       const kvGet = await sendViaBridge("GET", `/api/mini-apps/${id}/kv`);
       expect(kvGet.status).toBe(200);
       expect(kvGet.json?.entries).toEqual({ theme: "compact" });
+      const bootstrapRes = await sendViaBridge("POST", `/api/mini-apps/${id}/bootstrap`, {});
+      expect(bootstrapRes.status).toBe(200);
+      expect(bootstrapRes.json).toEqual(expect.objectContaining({ notModified: false }));
+
       const kvDel = await sendViaBridge("DELETE", `/api/mini-apps/${id}/kv`, { keys: ["theme"], expectedRevision: 1 });
       expect(kvDel.status).toBe(200);
 
@@ -1278,5 +1283,140 @@ describe("paired PWA bridge access on Mini App routes", () => {
       db.prepare("DELETE FROM mini_apps WHERE id = ?").run(id);
       await removeTempDir(cliDir);
     }
+  });
+
+  it("handles POST /api/mini-apps/:id/bootstrap with ETag/revision validators, headers, and viewer auth", async () => {
+    const id = "44444444-4444-4444-8444-444444444444";
+    const etag = `W/"${id}:3:2:0123456789abcdef"`;
+    const statePayload = {
+      appId: id,
+      revision: 3,
+      templateVersion: 2,
+      status: "active" as const,
+      data: [{ datasetId: "55555555-5555-4555-8555-555555555555", revision: 7 }],
+    };
+    const documentPayload = {
+      app: { id, slug: "demo", title: "Demo", description: "", status: "active", revision: 3, templateVersion: 2, publisherBotIds: [], createdAt: 1, updatedAt: 1 },
+      html: "<p>hello</p>",
+      bindings: [],
+      versions: [{ version: 2, createdAt: 1, title: "Demo" }],
+    };
+    const state = vi.fn(async () => statePayload);
+    const documentMeta = vi.fn(() => ({ app: documentPayload.app, docId: "0123456789abcdef", etag }));
+    const document = vi.fn(() => documentPayload);
+    const route = createMiniAppRoutes({
+      localEnabled: () => true,
+      apps: { state, documentMeta, document } as never,
+    } as unknown as Parameters<typeof createMiniAppRoutes>[0]);
+
+    const call = async (method: string, auth: RequestAuth, body?: unknown, remoteAddress = "127.0.0.1") => {
+      let status = 200;
+      let payload: Record<string, unknown> | undefined;
+      const headers = new Map<string, string>();
+      const req = {
+        headers: auth.kind === "session" ? { "x-omb-pwa-bridge": "1" } : {},
+        socket: { remoteAddress },
+      } as unknown as IncomingMessage;
+      const res = {
+        setHeader(name: string, value: string) { headers.set(name.toLowerCase(), value); },
+      } as unknown as ServerResponse;
+      const path = `/api/mini-apps/${id}/bootstrap`;
+      await route({
+        req,
+        res,
+        url: new URL(`http://127.0.0.1${path}`),
+        path,
+        method,
+        auth,
+        json: (_r, code, data) => { status = code; payload = data as Record<string, unknown>; },
+        readBody: async () => body,
+      });
+      return { status, body: payload, headers };
+    };
+
+    const ownerAuth: RequestAuth = { kind: "loopback", scopes: ["admin"] };
+    const pwaAuth: RequestAuth = {
+      kind: "session",
+      via: "bearer",
+      scopes: ["client"],
+      session: {
+        id: "pwa-bs",
+        tokenHash: "0".repeat(64),
+        label: "PWA",
+        pwa: true,
+        scopes: ["client"],
+        createdAt: 1,
+        lastSeenAt: 1,
+        expiresAt: Date.now() + 60_000,
+      },
+    };
+    const unauthorizedAuth: RequestAuth = {
+      kind: "session",
+      via: "bearer",
+      scopes: ["admin"],
+      session: {
+        id: "other",
+        tokenHash: "1".repeat(64),
+        label: "Other",
+        scopes: ["admin"],
+        createdAt: 1,
+        lastSeenAt: 1,
+        expiresAt: Date.now() + 60_000,
+      },
+    };
+
+    // Unauthorized caller is refused 403; direct non-bridge PWA session is also refused 403; GET is refused 405; malformed body is 400.
+    expect((await call("POST", unauthorizedAuth, {})).status).toBe(403);
+    expect((await call("POST", pwaAuth, {})).status).toBe(403);
+    expect((await call("GET", ownerAuth)).status).toBe(405);
+    expect((await call("POST", ownerAuth, { extra: true })).status).toBe(400);
+    expect((await call("POST", ownerAuth, { knownRevision: 0 })).status).toBe(400);
+    expect(state).not.toHaveBeenCalled();
+
+    // Cold open returns state + full document + etag.
+    const cold = await call("POST", ownerAuth, {});
+    expect(cold.status).toBe(200);
+    expect(cold.headers.get("cache-control")).toBe("private, no-cache");
+    expect(cold.headers.get("etag")).toBe(etag);
+    expect(cold.body).toEqual({ state: statePayload, document: documentPayload, notModified: false, etag });
+    expect(document).toHaveBeenCalledTimes(1);
+
+    // Matching knownEtag returns document: null, notModified: true without reading document.
+    const hitEtag = await call("POST", ownerAuth, { knownEtag: etag });
+    expect(hitEtag.status).toBe(200);
+    expect(hitEtag.headers.get("etag")).toBe(etag);
+    expect(hitEtag.body).toEqual({ state: statePayload, document: null, notModified: true, etag });
+    expect(document).toHaveBeenCalledTimes(1);
+
+    // Mismatched knownEtag forces full document even if knownRevision & knownTemplateVersion match.
+    const missEtag = await call("POST", ownerAuth, {
+      knownEtag: `W/"${id}:3:2:ffffffffffffffff"`,
+      knownRevision: 3,
+      knownTemplateVersion: 2,
+    });
+    expect(missEtag.status).toBe(200);
+    expect(missEtag.body).toEqual({ state: statePayload, document: documentPayload, notModified: false, etag });
+    expect(document).toHaveBeenCalledTimes(2);
+
+    // Matching knownRevision + knownTemplateVersion (without knownEtag) hits cache.
+    const hitRev = await call("POST", ownerAuth, { knownRevision: 3, knownTemplateVersion: 2 });
+    expect(hitRev.status).toBe(200);
+    expect(hitRev.body).toEqual({ state: statePayload, document: null, notModified: true, etag });
+    expect(document).toHaveBeenCalledTimes(2);
+
+    // Changed revision or missing templateVersion misses cache and returns full document.
+    const missRev = await call("POST", ownerAuth, { knownRevision: 2, knownTemplateVersion: 2 });
+    expect(missRev.status).toBe(200);
+    expect(missRev.body).toEqual({ state: statePayload, document: documentPayload, notModified: false, etag });
+    expect(document).toHaveBeenCalledTimes(3);
+
+    const partialRev = await call("POST", ownerAuth, { knownRevision: 3 });
+    expect(partialRev.status).toBe(200);
+    expect(partialRev.body?.notModified).toBe(false);
+    expect(document).toHaveBeenCalledTimes(4);
+
+    // Missing app propagates 404.
+    state.mockRejectedValueOnce(appFailure(404, "Mini App not found."));
+    expect((await call("POST", ownerAuth, {})).status).toBe(404);
   });
 });

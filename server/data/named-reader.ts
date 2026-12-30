@@ -9,6 +9,62 @@ export interface NamedConnection {
   run(sql: string): Promise<unknown>;
 }
 
+const DEFAULT_BASE_TABLE_CACHE_MAX_ENTRIES = 256;
+
+export class BaseTableMetadataCache {
+  private readonly entries = new Map<string, ReadonlyMap<string, string>>();
+  private readonly maxEntries: number;
+
+  constructor(maxEntries = DEFAULT_BASE_TABLE_CACHE_MAX_ENTRIES) {
+    this.maxEntries = Math.max(1, maxEntries);
+  }
+
+  private key(datasetId: string, revision: number, schema: string, table: string): string {
+    return `${datasetId}\0${revision}\0${schema}\0${table}`;
+  }
+
+  get(datasetId: string, revision: number, schema: string, table: string): ReadonlyMap<string, string> | undefined {
+    const k = this.key(datasetId, revision, schema, table);
+    const existing = this.entries.get(k);
+    if (!existing) return undefined;
+    this.entries.delete(k);
+    this.entries.set(k, existing);
+    return existing;
+  }
+
+  set(datasetId: string, revision: number, schema: string, table: string, columns: ReadonlyMap<string, string>): void {
+    const k = this.key(datasetId, revision, schema, table);
+    this.entries.delete(k);
+    while (this.entries.size >= this.maxEntries) {
+      const oldest = this.entries.keys().next().value;
+      if (oldest === undefined) break;
+      this.entries.delete(oldest);
+    }
+    this.entries.set(k, columns);
+  }
+
+  invalidateDataset(datasetId: string): void {
+    const prefix = `${datasetId}\0`;
+    for (const key of this.entries.keys()) {
+      if (key.startsWith(prefix)) this.entries.delete(key);
+    }
+  }
+
+  clear(): void {
+    this.entries.clear();
+  }
+
+  get size(): number {
+    return this.entries.size;
+  }
+}
+
+export interface BaseTableCacheScope {
+  cache: BaseTableMetadataCache;
+  datasetId: string;
+  revision: number;
+}
+
 export async function readNamedPage(
   input: MiniAppNamedRead, cursors: DataCursorCodec,
   readAt: (offset: number) => Promise<{ page: MiniAppNamedPage; hasMore: boolean }>,
@@ -28,7 +84,24 @@ export async function readNamedPage(
   return hasMore ? { ...page, nextCursor: cursors.next(input, page.revision, nextOffset) } : page;
 }
 
-export async function verifyBaseTable(connection: NamedConnection, binding: MiniAppDataBinding): Promise<void> {
+function assertBindingColumnsMatch(binding: MiniAppDataBinding, actual: ReadonlyMap<string, string>): void {
+  for (const { column, sourceType } of sourceColumns(binding)) {
+    if (actual.get(column) !== sourceType.toUpperCase()) {
+      throw new DataFailure({ code: "spec_invalid", message: `Data source column ${column} changed or is missing.` });
+    }
+  }
+}
+
+export async function verifyBaseTable(
+  connection: NamedConnection,
+  binding: MiniAppDataBinding,
+  cacheScope?: BaseTableCacheScope,
+): Promise<void> {
+  const cached = cacheScope?.cache.get(cacheScope.datasetId, cacheScope.revision, binding.source.schema, binding.source.table);
+  if (cached) {
+    assertBindingColumnsMatch(binding, cached);
+    return;
+  }
   const tableSql = `SELECT table_type FROM information_schema.tables
     WHERE table_catalog = current_database() AND table_schema = ? AND table_name = ?`;
   const table = await connection.read(tableSql, 2, [binding.source.schema, binding.source.table]);
@@ -40,24 +113,29 @@ export async function verifyBaseTable(connection: NamedConnection, binding: Mini
   const columns = await connection.read(columnSql, 257, [binding.source.schema, binding.source.table]);
   if (columns.rows.length > 256) throw new DataFailure({ code: "spec_invalid", message: "Data source has too many columns." });
   const actual = new Map(columns.rows.map((row) => [String(row[0]), String(row[1]).toUpperCase()]));
-  for (const { column, sourceType } of sourceColumns(binding)) {
-    if (actual.get(column) !== sourceType.toUpperCase()) {
-      throw new DataFailure({ code: "spec_invalid", message: `Data source column ${column} changed or is missing.` });
-    }
-  }
+  assertBindingColumnsMatch(binding, actual);
+  cacheScope?.cache.set(cacheScope.datasetId, cacheScope.revision, binding.source.schema, binding.source.table, actual);
 }
 
-export async function executeNamedRead(connection: NamedConnection, input: MiniAppNamedRead, offset: number): Promise<{ page: MiniAppNamedPage; hasMore: boolean }> {
+export async function executeNamedRead(
+  connection: NamedConnection,
+  input: MiniAppNamedRead,
+  offset: number,
+  baseTableCache?: BaseTableMetadataCache,
+): Promise<{ page: MiniAppNamedPage; hasMore: boolean }> {
   const compiled = compileNamedRead(input, offset);
   await connection.run("BEGIN TRANSACTION");
   let result: RunResult;
   let revision: number;
   try {
-    await verifyBaseTable(connection, input.binding);
-    result = await connection.read(compiled.sql, compiled.pageSize + 1, compiled.values);
     const revisionResult = await connection.read("SELECT revision FROM omb_data_internal.revision", 1);
     revision = Number(revisionResult.rows[0]?.[0] ?? 0);
     if (!Number.isSafeInteger(revision) || revision < 0) throw new DataFailure({ code: "sql_error", message: "Data revision is invalid." });
+    const cacheScope = baseTableCache
+      ? { cache: baseTableCache, datasetId: input.binding.datasetId, revision }
+      : undefined;
+    await verifyBaseTable(connection, input.binding, cacheScope);
+    result = await connection.read(compiled.sql, compiled.pageSize + 1, compiled.values);
     await connection.run("COMMIT");
   } catch (error) {
     await connection.run("ROLLBACK").catch(() => undefined);

@@ -7,7 +7,7 @@ import type { HongguoHistoryEntry, HongguoHistoryRequest, HongguoHistoryResponse
   HongguoPreferencesResponse } from "../../shared/hongguo-mini-app.ts";
 import { MINI_APP_AGENT_TEAM_BASE_RESOURCES, MINI_APP_DASHBOARD_RESOURCES, type MiniAppArchive, type MiniAppCustomIcon, type MiniAppDashboardDeclaration, type MiniAppDashboardDiscovery,
   type MiniAppDashboardKind, type MiniAppDashboardReadResult, type MiniAppDocument, type MiniAppMutationResult,
-  type MiniAppDashboardResource, type MiniAppQuery, type MiniAppQueryBatchEntryResult, type MiniAppQueryBatchRequest, type MiniAppQueryBatchResult, type MiniAppQueryResult, type MiniAppReleaseProvenance,
+  type MiniAppDashboardResource, type MiniAppQuery, type MiniAppQueryBatchRequest, type MiniAppQueryBatchResult, type MiniAppQueryResult, type MiniAppReleaseProvenance,
   type MiniAppRollback, type MiniAppState, type MiniAppShippedTemplateKind, type MiniAppNativeKind,
   type MiniAppHubHealthResult, type MiniAppHubPublishResult, type MiniAppReleaseSourceConfig, type MiniAppSummary, type MiniAppUpdateCheckResult, type MiniAppUpdatePolicy } from "../../shared/mini-apps.ts";
 import { AppDocs } from "../app-docs.ts";
@@ -22,6 +22,7 @@ import { AGENT_TEAM_NATIVE_PLACEHOLDER_SHA256, REVIEWED_AGENT_TEAM_HTML_SHA256 }
 import { parseHongguoHistory, parseHongguoPreferences } from "./hongguo-validation.ts";
 import { hasRevokedBuiltInGrant, isCustomAppTemplate, isReleaseCompatible, miniAppReleaseMapping, MiniAppReleaseSource } from "./release-source.ts";
 import { MiniAppQueryCache } from "./query-cache.ts";
+import { executeMiniAppQueryBatch } from "./query-batch.ts";
 import { checkConfiguredHubHealth, executeHubPublish, parseReleaseSourceConfigUpdate, readStoredReleaseSource, ReleaseSourceResolver, toPublicReleaseSourceConfig, writeStoredReleaseSource } from "./local-hub.ts";
 
 export const MINI_APPS_OWNER = "workspace-owner";
@@ -911,6 +912,7 @@ export class MiniApps {
     appRevision: number,
     binding: MiniAppDataBinding,
     input: MiniAppQuery,
+    knownRevisions?: ReadonlyMap<string, number>,
   ): Promise<MiniAppQueryResult> {
     const load = () => this.data.readNamed({
       ownerId: MINI_APPS_OWNER,
@@ -921,8 +923,9 @@ export class MiniApps {
       ...(input.cursor ? { cursor: input.cursor } : {}),
       ...(input.expectedDataRevision === undefined ? {} : { expectedRevision: input.expectedDataRevision }),
     });
-    const revisions = await this.datasetRevisionsFor(new Set([binding.datasetId]));
-    const dataRevision = revisions[0]?.revision;
+    const dataRevision = knownRevisions
+      ? knownRevisions.get(binding.datasetId)
+      : (await this.datasetRevisionsFor(new Set([binding.datasetId])))[0]?.revision;
     if (dataRevision === undefined) return load();
     if (input.expectedDataRevision !== undefined && input.expectedDataRevision !== dataRevision) return load();
     const cacheKey = this.queryCache.key({
@@ -949,29 +952,17 @@ export class MiniApps {
     }
     this.running.set(key, (this.running.get(key) ?? 0) + 1);
     try {
-      const results: MiniAppQueryBatchEntryResult[] = [];
-      let totalBytes = 0;
-      for (const item of input.queries) {
-        const binding = bindings.find((candidate) => Object.hasOwn(candidate.queries, item.queryId));
-        if (!binding) {
-          results.push({ ok: false, status: 400, error: "This query is not declared by the installed Mini App.", code: "undeclared_query" });
-          continue;
-        }
-        try {
-          const page = await this.readNamedCached(id, app.revision, binding, { ...item, expectedRevision: input.expectedRevision });
-          const itemBytes = Buffer.byteLength(JSON.stringify(page), "utf8");
-          if (itemBytes > 1_000_000 || totalBytes + itemBytes > 2_000_000) {
-            results.push({ ok: false, status: 413, error: "This query page is too large. Publish a smaller page size or fewer columns.", code: "output_too_large" });
-            continue;
-          }
-          totalBytes += itemBytes;
-          results.push({ ok: true, result: page });
-        } catch (error) {
-          const status = error && typeof error === "object" && "status" in error && Number.isInteger(Number(error.status)) ? Number(error.status) : 500;
-          const code = error && typeof error === "object" && "code" in error && typeof error.code === "string" ? error.code : undefined;
-          results.push({ ok: false, status, error: error instanceof Error ? error.message : "Query failed.", ...(code ? { code } : {}) });
-        }
-      }
+      const results = await executeMiniAppQueryBatch({
+        appId: id,
+        appRevision: app.revision,
+        expectedRevision: input.expectedRevision,
+        bindings,
+        queries: input.queries,
+        queryCache: this.queryCache,
+        datasetRevisionsFor: (wanted) => this.datasetRevisionsFor(wanted),
+        readNamed: (binding, queryInput, knownRevisions) =>
+          this.readNamedCached(id, app.revision, binding, queryInput, knownRevisions),
+      });
       const current = this.require(actor, id);
       this.expected(current, app.revision);
       return { appId: id, revision: app.revision, results };

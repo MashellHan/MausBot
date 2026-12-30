@@ -272,6 +272,21 @@ export interface MiniAppState {
   data: Array<{ datasetId: string; revision: number }>;
 }
 
+/** Optional client cache validators sent to `POST /api/mini-apps/:id/bootstrap` to skip re-sending unchanged documents. */
+export interface MiniAppBootstrapRequest {
+  knownEtag?: string;
+  knownRevision?: number;
+  knownTemplateVersion?: number;
+}
+
+/** Combined state and conditional document payload returned by `POST /api/mini-apps/:id/bootstrap`. */
+export interface MiniAppBootstrapResponse {
+  state: MiniAppState;
+  document: MiniAppDocument | null;
+  notModified: boolean;
+  etag: string | null;
+}
+
 /** A new app expects revision zero. Every publication is immutable and idempotent by requestKey and content. */
 export interface MiniAppPublish {
   requestKey: string;
