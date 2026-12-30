@@ -233,7 +233,7 @@ function renderBadge(unreadNotifications: number, inverted: boolean) {
       data-pwa-tab-badge={inverted ? undefined : ""}
       aria-hidden="true"
       className={cn(
-        "absolute -end-2 -top-1.5 z-20 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-semibold leading-none tabular-nums text-danger-ink ring-2",
+        "absolute -end-2.5 -top-1.5 z-20 flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-danger px-1 text-[9.5px] font-semibold leading-none tabular-nums text-[var(--color-danger-ink)] ring-[1.5px]",
         inverted ? "ring-accent" : "ring-raised",
       )}
     >
@@ -368,7 +368,6 @@ export function PwaBottomNav({
   };
 
   const pill = frame.pill;
-  const clip = pillClipPath(pill, 9999);
   const pillTrackRef = useRef<HTMLDivElement | null>(null);
   const [trackWidth, setTrackWidth] = useState(0);
 
@@ -397,7 +396,7 @@ export function PwaBottomNav({
     return (
       <span
         key={tab.id}
-        className="pointer-events-none absolute inset-y-0 left-0 flex items-center justify-center gap-1.5 overflow-hidden px-2 font-medium text-accent-ink"
+        className="pointer-events-none absolute inset-y-0 left-0 flex items-center justify-center gap-2 overflow-hidden px-2.5 font-medium text-[var(--color-accent-ink)]"
         style={
           trackWidth > 0
             ? {
@@ -410,7 +409,7 @@ export function PwaBottomNav({
               }
         }
       >
-        <span className="relative flex size-6 shrink-0 items-center justify-center">
+        <span className="relative flex size-5 shrink-0 items-center justify-center">
           <NavGlyph
             id={tab.id}
             weight={weight}
@@ -434,20 +433,18 @@ export function PwaBottomNav({
     );
   };
 
-  const pillStyle = trackWidth > 0
-    ? {
-        width: `${(pill.width * trackWidth).toFixed(2)}px`,
-        transform: `translate3d(${(pill.left * trackWidth).toFixed(2)}px, 0, 0) scale3d(${pill.scaleX.toFixed(4)}, ${pill.scaleY.toFixed(4)}, 1)`,
-      }
-    : {
-        left: `${(pill.left * 100).toFixed(3)}%`,
-        width: `${(pill.width * 100).toFixed(3)}%`,
-        transform: `scale3d(${pill.scaleX.toFixed(4)}, ${pill.scaleY.toFixed(4)}, 1)`,
-      };
-
   const trackLayoutStyle = {
     gridTemplateColumns: frame.slots.map((slot) => `${(slot.width * 100).toFixed(3)}%`).join(" "),
   };
+
+  const pillClip = pillClipPath(
+    {
+      left: pill.left,
+      right: pill.right,
+    },
+    9999,
+  );
+  const pillOriginPct = `${(((pill.left + pill.right) / 2) * 100).toFixed(2)}% 50%`;
 
   return (
     <nav
@@ -460,13 +457,6 @@ export function PwaBottomNav({
         ref={pillTrackRef}
         className="relative mx-auto h-12 max-w-md rounded-full bg-raised/75 ring-1 ring-hairline/60"
       >
-        <div
-          aria-hidden="true"
-          data-pwa-nav-pill=""
-          className="pointer-events-none absolute inset-y-1 left-0 rounded-full bg-accent will-change-transform"
-          style={pillStyle}
-        />
-
         <div className="relative z-10 grid h-full w-full items-stretch" style={trackLayoutStyle}>
           {TABS.map((tab, index) => {
             const active = activeTab === tab.id;
@@ -488,9 +478,9 @@ export function PwaBottomNav({
                 aria-label={ariaLabel}
                 title={ariaLabel}
                 onClick={() => handleTabClick(tab.id)}
-                className="relative flex min-h-12 min-w-12 cursor-pointer items-center justify-center gap-1.5 overflow-hidden rounded-full bg-transparent px-2 text-ink-secondary touch-pan-y focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
+                className="relative flex min-h-12 min-w-12 cursor-pointer items-center justify-center gap-2 overflow-hidden rounded-full bg-transparent px-2.5 text-ink-secondary touch-pan-y focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
               >
-                <span className="relative flex size-6 shrink-0 items-center justify-center">
+                <span className="relative flex size-5 shrink-0 items-center justify-center">
                   <NavGlyph
                     id={tab.id}
                     weight={weight}
@@ -517,11 +507,17 @@ export function PwaBottomNav({
           })}
         </div>
 
+        {/* Same-path clipped opaque accent pill + inverted foreground layer */}
         <div
           aria-hidden="true"
+          data-pwa-nav-pill=""
           data-pwa-nav-inverted-layer=""
-          className="pointer-events-none absolute inset-0 z-20"
-          style={{ clipPath: clip }}
+          className="pointer-events-none absolute inset-x-0 inset-y-1 z-20 bg-accent text-[var(--color-accent-ink)] will-change-transform"
+          style={{
+            clipPath: pillClip,
+            transformOrigin: pillOriginPct,
+            transform: `scale3d(${pill.scaleX.toFixed(4)}, ${pill.scaleY.toFixed(4)}, 1)`,
+          }}
         >
           {TABS.map((tab, index) => renderInvertedSlot(tab, index))}
         </div>
