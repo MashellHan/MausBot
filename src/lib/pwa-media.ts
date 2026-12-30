@@ -342,6 +342,7 @@ function getVideoReadableStream(
 }
 
 async function readBlobWithAbort(res: Response, signal: AbortSignal): Promise<Blob> {
+  if (signal.aborted) throw abortError();
   return await new Promise<Blob>((resolve, reject) => {
     const onAbort = () => reject(abortError());
     signal.addEventListener("abort", onAbort, { once: true });
@@ -576,10 +577,10 @@ export function resolveRemoteMediaUrl(
         setCachedMediaBlob(cacheKey, blobUrl, blob.size, effectivePool);
         return blobUrl;
       } catch (err) {
-        if (flightController.signal.aborted || isAbortError(err)) throw err;
         if (mediaCacheEpoch !== startedEpoch || mediaInFlight.get(cacheKey) !== entry) {
           throw new Error("PWA media request invalidated");
         }
+        if (flightController.signal.aborted || isAbortError(err)) throw err;
         const retryable = err instanceof RemoteMediaError ? err.retryable : false;
         if (!retryable || attempt >= maxRetries) throw err;
         const retryAfter = (err as { retryAfterMs?: number | null }).retryAfterMs;

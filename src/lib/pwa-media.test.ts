@@ -743,12 +743,13 @@ describe("pwa-media", () => {
     await expect(queuedPromise).resolves.toBe("blob:https://app.example/1");
     expect(mockTransport.remoteFetch).toHaveBeenCalledTimes(MAX_CONCURRENT_IMAGE_FETCHES + 1);
 
-    // revokeMediaBlobCache() must also immediately abort the remaining hanging res.blob() reads.
+    // revokeMediaBlobCache() must also immediately reject the remaining hanging res.blob() reads as invalidated.
     const remaining = activePromises.slice(1).map((p) => p.catch((err: unknown) => err));
     revokeMediaBlobCache();
     const errors = await Promise.all(remaining);
     for (const err of errors) {
-      expect(err).toMatchObject({ name: "AbortError" });
+      expect(err).toBeInstanceOf(Error);
+      expect((err as Error).message).toBe("PWA media request invalidated");
     }
   });
 
