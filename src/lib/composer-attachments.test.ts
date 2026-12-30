@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   appendPastedText,
@@ -13,10 +13,10 @@ import {
   dataTransferHasFiles,
   documentMime,
   FILE_MAX_BYTES,
-  IMAGE_MAX_BYTES,
   fileAttachment,
   fileAttachmentFromFile,
   handoffAttachmentImagePreview,
+  IMAGE_MAX_BYTES,
   imageAttachmentFromFile,
   intakeFiles,
   instanceTakesImages,
@@ -427,6 +427,7 @@ describe("isImageFile", () => {
     expect(isImageFile({ type: "image/jpg", name: "photo.jpg", size: 10 })).toBe(true);
     expect(isImageFile({ type: "image/x-png", name: "shot.png", size: 10 })).toBe(true);
 
+    vi.spyOn(crypto, "randomUUID").mockReturnValue("11111111-1111-4111-8111-111111111111");
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
       path: "/private/attachments/11111111-1111-4111-8111-111111111111.jpg",
       mime: "image/jpeg",
@@ -888,6 +889,57 @@ describe("private document intake", () => {
 });
 
 describe("private image intake", () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  beforeEach(() => {
+    vi.spyOn(crypto, "randomUUID").mockReturnValue(id);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it.each(["headers", "body", "error body"])("bounds a stalled upload waiting for %s without a second send", async (phase) => {
+    vi.useFakeTimers();
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      if (phase === "headers") return new Promise<Response>(() => {});
+      return new Response(new ReadableStream(), { status: phase === "body" ? 201 : 413 });
+    });
+    const file = new File(["abc"], "image.png", { type: "image/png" });
+    const outcome = vi.fn();
+    void imageAttachmentFromFile(file).catch(outcome);
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(outcome).toHaveBeenCalledWith(expect.objectContaining({ name: "TimeoutError" }));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("gives a big picture the time a slow line needs for it", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>(() => {}));
+    const outcome = vi.fn();
+    void imageAttachmentFromFile(new File([new Uint8Array(IMAGE_MAX_BYTES)], "big.png", { type: "image/png" })).catch(outcome);
+    await vi.advanceTimersByTimeAsync(6 * 60_000);
+    expect(outcome).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(outcome).toHaveBeenCalledWith(expect.objectContaining({ name: "TimeoutError" }));
+  });
+
+  it.each([
+    { path: "/att/22222222-2222-4222-8222-222222222222.png", bytes: 3, mime: "image/png" },
+    { path: `/att/${id}.png`, bytes: 2, mime: "image/png" },
+    { path: `/att/${id}.jpg`, bytes: 3, mime: "image/jpeg" },
+  ])("rejects a receipt for a different upload %j", async (receipt) => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(receipt));
+    await expect(imageAttachmentFromFile(new File(["abc"], "x.png", { type: "image/png" }))).rejects.toThrow("invalid image metadata");
+  });
+
+  it("accepts a Windows path for the requested image", async () => {
+    const path = `C:\\data\\attachments\\${id}.png`;
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ path, bytes: 3, mime: "image/png" }));
+    await expect(imageAttachmentFromFile(new File(["abc"], "x.png", { type: "image/png" }))).resolves.toMatchObject({ path });
+  });
+
   it("creates local pixels immediately and keeps their identity through upload", async () => {
     const createObjectURL = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:instant-preview");
     const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
@@ -1113,6 +1165,7 @@ describe("imageAttachmentFromFile retry backoff", () => {
   it("retries up to 3 attempts with backoff on 408/503 keeping the same uploadId, and stops immediately on AbortSignal", async () => {
     vi.useFakeTimers();
     vi.spyOn(Math, "random").mockReturnValue(0.5);
+    vi.spyOn(crypto, "randomUUID").mockReturnValue("22222222-2222-4222-8222-222222222222");
     const urls: string[] = [];
     let attempt = 0;
     const fetchMock = vi.fn(async (url: string) => {

@@ -3,6 +3,7 @@ import { isElectronDesktop, isRemotePwaMode, remoteFetch } from "./pwa-transport
 import { randomUuid } from "./random-uuid.ts";
 import { uploadWithRetry } from "./upload-retry.ts";
 import { FILE_MAX_BYTES } from "../../shared/upload-limits.ts";
+import { withUploadDeadline } from "./upload-deadline.ts";
 export { dataContextFor, type DataContext, type DataViewContext } from "../../shared/data-context.ts";
 
 export type PasteAttachment = {
@@ -421,10 +422,20 @@ export async function imageAttachmentFromFile(
   if (signal?.aborted) throw new DOMException("Upload cancelled", "AbortError");
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (signal?.aborted) throw new DOMException("Upload cancelled", "AbortError");
-  const saved = await uploadWithRetry<{ path: string; mime: string; bytes: number }>(
-    `/api/attachments?uploadId=${encodeURIComponent(newUploadId())}`,
-    { method: "POST", headers: { "content-type": mime }, body: bytes, ...(signal ? { signal } : {}) },
-  );
+  const uploadId = newUploadId();
+  const saved = await withUploadDeadline(file.size, (deadlineSignal) => uploadWithRetry<{ path: string; mime: string; bytes: number }>(
+    `/api/attachments?uploadId=${encodeURIComponent(uploadId)}`,
+    {
+      method: "POST",
+      headers: { "content-type": mime },
+      body: bytes,
+      signal: signal ? AbortSignal.any([signal, deadlineSignal]) : deadlineSignal,
+    },
+  ));
+  if (saved?.mime !== mime || saved.bytes !== file.size || typeof saved.path !== "string" ||
+      attachmentBasename(saved.path) !== `${uploadId}${IMAGE_EXTENSION_BY_MIME[mime]}`) {
+    throw new Error("upload returned invalid image metadata");
+  }
   return {
     kind: "image", id: optimistic?.id ?? newId(), path: saved.path,
     name: canonicalImageName(file.name, saved.path, saved.mime), size: saved.bytes, mime: saved.mime,
