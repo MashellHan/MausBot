@@ -427,7 +427,7 @@ describe("isImageFile", () => {
     expect(isImageFile({ type: "image/jpg", name: "photo.jpg", size: 10 })).toBe(true);
     expect(isImageFile({ type: "image/x-png", name: "shot.png", size: 10 })).toBe(true);
 
-    vi.spyOn(crypto, "randomUUID").mockReturnValue("11111111-1111-4111-8111-111111111111");
+    const uuidSpy = vi.spyOn(crypto, "randomUUID").mockReturnValue("11111111-1111-4111-8111-111111111111");
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
       path: "/private/attachments/11111111-1111-4111-8111-111111111111.jpg",
       mime: "image/jpeg",
@@ -443,6 +443,7 @@ describe("isImageFile", () => {
       expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get("content-type")).toBe("image/jpeg");
     } finally {
       fetchMock.mockRestore();
+      uuidSpy.mockRestore();
     }
   });
 
@@ -529,11 +530,14 @@ describe("remote PWA oversized & HEIC image uploads", () => {
   it("does not reject oversized raw camera photos or HEIC in intakeFiles before uploadDraftImage compresses them", async () => {
     enableRemotePwa();
     mockBrowserCompression();
-    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({
-      path: "/private/attachments/compressed.webp",
-      mime: "image/webp",
-      bytes: 1024,
-    }), { status: 201, headers: { "content-type": "application/json" } }));
+    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
+      const uploadId = new URL(String(url), "http://localhost").searchParams.get("uploadId") ?? "compressed";
+      return new Response(JSON.stringify({
+        path: `/private/attachments/${uploadId}.webp`,
+        mime: "image/webp",
+        bytes: 1024,
+      }), { status: 201, headers: { "content-type": "application/json" } });
+    });
     vi.stubGlobal("fetch", fetchMock);
     const draftId = "bot:test:oversized-pwa";
     restoreComposerDraft(draftId, { text: "", attachments: [] });

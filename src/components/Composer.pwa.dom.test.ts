@@ -333,8 +333,9 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
     });
     fetchSpy.mockImplementation(async (input) => {
       if (String(input).includes("/api/attachments?uploadId=")) {
+        const uploadId = new URL(String(input), "http://localhost").searchParams.get("uploadId") ?? "11111111-1111-4111-8111-111111111111";
         return new Response(JSON.stringify({
-          path: "/private/attachments/11111111-1111-4111-8111-111111111111.webp",
+          path: `/private/attachments/${uploadId}.webp`,
           mime: "image/webp",
           bytes: 512,
         }), { status: 201, headers: { "content-type": "application/json" } });
@@ -387,14 +388,15 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
     fixture.connected = true;
     const firstUpload = Promise.withResolvers<Response>();
     const secondUpload = Promise.withResolvers<Response>();
+    const uploadIds: string[] = [];
     let uploadSeq = 0;
     vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:https://mausbot.mxhan.com/img-${++uploadSeq}`);
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     fetchSpy.mockImplementation(async (input) => {
       if (String(input).includes("/api/attachments?uploadId=")) {
-        return fetchSpy.mock.calls.filter(([u]) => String(u).includes("/api/attachments")).length === 1
-          ? firstUpload.promise
-          : secondUpload.promise;
+        const uploadId = new URL(String(input), "http://localhost").searchParams.get("uploadId") ?? "";
+        uploadIds.push(uploadId);
+        return uploadIds.length === 1 ? firstUpload.promise : secondUpload.promise;
       }
       return new Response(null, { status: 404 });
     });
@@ -431,7 +433,7 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
       expect(fetchSpy.mock.calls.filter(([u]) => String(u).includes("/api/attachments"))).toHaveLength(2);
     });
     secondUpload.resolve(new Response(JSON.stringify({
-      path: "/private/attachments/22222222-2222-4222-8222-222222222222.png",
+      path: `/private/attachments/${uploadIds[1]}.png`,
       mime: "image/png",
       bytes: 3,
     }), { status: 201, headers: { "content-type": "application/json" } }));
@@ -439,7 +441,7 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
     expect(fixture.dispatch).not.toHaveBeenCalled();
 
     firstUpload.resolve(new Response(JSON.stringify({
-      path: "/private/attachments/11111111-1111-4111-8111-111111111111.jpg",
+      path: `/private/attachments/${uploadIds[0]}.jpg`,
       mime: "image/jpeg",
       bytes: 3,
     }), { status: 201, headers: { "content-type": "application/json" } }));
@@ -751,8 +753,10 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
     expect(container.querySelector('[data-composer-attachments="compact"]')).toBeNull();
     expect(revokeSpy).toHaveBeenCalledWith("blob:https://mausbot.mxhan.com/removed-mid-upload");
 
+    const uploadCall = fetchSpy.mock.calls.find(([url]) => String(url).includes("/api/attachments?uploadId="));
+    const removedUploadId = new URL(String(uploadCall?.[0] ?? ""), "http://localhost").searchParams.get("uploadId") ?? "99999999-9999-4999-8999-999999999999";
     uploadDeferred.resolve(
-      new Response(JSON.stringify({ path: "/private/attachments/99999999-9999-4999-8999-999999999999.png", mime: "image/png", bytes: 4 }), {
+      new Response(JSON.stringify({ path: `/private/attachments/${removedUploadId}.png`, mime: "image/png", bytes: 4 }), {
         status: 201,
         headers: { "content-type": "application/json" },
       }),
@@ -761,7 +765,7 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
     await vi.waitFor(() => {
       expect(
         fetchSpy.mock.calls.some(
-          ([url, init]) => String(url).endsWith("/api/attachments/99999999-9999-4999-8999-999999999999.png") && init?.method === "DELETE",
+          ([url, init]) => String(url).endsWith(`/api/attachments/${removedUploadId}.png`) && init?.method === "DELETE",
         ),
       ).toBe(true);
     });

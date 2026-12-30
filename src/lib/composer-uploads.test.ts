@@ -155,6 +155,7 @@ describe("draft image uploads", () => {
         return new Blob([new Uint8Array(64)], { type: opts?.type || "image/webp" });
       }
     });
+    vi.spyOn(crypto, "randomUUID").mockReturnValue("11111111-1111-4111-8111-111111111111");
     const fetchDeferred = Promise.withResolvers<Response>();
     const fetchMock = vi.fn(() => fetchDeferred.promise);
     vi.stubGlobal("fetch", fetchMock);
@@ -341,14 +342,16 @@ describe("draft image uploads", () => {
     let activeUploads = 0;
     let peakUploads = 0;
     let seq = 0;
-    vi.stubGlobal("fetch", vi.fn(async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
       activeUploads += 1;
       peakUploads = Math.max(peakUploads, activeUploads);
       const id = ++seq;
+      const uploadId = new URL(String(url), "http://localhost").searchParams.get("uploadId")
+        ?? `11111111-1111-4111-8111-${String(id).padStart(12, "0")}`;
       await new Promise<void>((resolve) => setTimeout(resolve, 15));
       activeUploads -= 1;
       return Response.json({
-        path: `/private/attachments/11111111-1111-4111-8111-${String(id).padStart(12, "0")}.webp`,
+        path: `/private/attachments/${uploadId}.webp`,
         mime: "image/webp",
         bytes: 512,
       });
