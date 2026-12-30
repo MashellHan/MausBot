@@ -27,6 +27,7 @@ import {
   containerComputerStatus,
   containerRuntimeStatus,
   containerRunArgs,
+  cuaExecArgs,
   localVmRecreatableOnDemand,
   localVmResumable,
   localVmWorkspaceExists,
@@ -1552,4 +1553,10 @@ describe("Local VM resume safety", () => {
     await expect(containerComputerAction("start", fake.run, "linux")).rejects.toThrow();
     expect(fake.calls).not.toContain(`docker start ${CONTAINER}`);
   });
+});
+
+it("runs an explicit program when cuaExecArgs is given options.program", () => {
+  const exec = cuaExecArgs(["-c", "echo hi"], { program: "/bin/sh" });
+  expect(exec).not.toContain(CUA_EXECUTABLE);
+  expect(exec.slice(-4)).toEqual([CONTAINER, "/bin/sh", "-c", "echo hi"]);
 });

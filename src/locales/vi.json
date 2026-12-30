@@ -470,6 +470,7 @@
   "botAccess.askAdmins": "Xin quản trị viên cho trò chuyện",
   "botAccess.asked": "Đã xin {name}",
   "botAccess.browser.off": "\"Chạy trên\" đang đặt là Tắt, nên bot này không có trình duyệt. Hãy chọn nơi khác trong bảng Màn hình để cấp trình duyệt cho bot.",
+  "botAccess.browser.enabled": "Bot này có trình duyệt và thông tin đăng nhập riêng. Bot có thể mở lại trình duyệt sau khi bạn đóng. Để ngăn việc này, hãy dừng lượt đang chạy nếu có rồi tắt tùy chọn này.",
   "botAccess.browser.windowsUnavailable": "Chưa khả dụng trên máy Windows này: hãy cài đặt trình duyệt bằng `openmausbot browser install`.",
   "botAccess.connectApp": "Kết nối ứng dụng…",
   "botAccess.everyoneEdits": "Mọi người trong nhóm đều đã có thể chỉnh sửa nó.",

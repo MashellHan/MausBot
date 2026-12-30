@@ -79,11 +79,12 @@ describe("ParallelRoomSlots", () => {
     expect(guest.has("room-t1")).toBe(false);
   });
 
-  it("falls back to sequential room rounds when a spend budget or pointed page pick is active", () => {
+  it("falls back to sequential room rounds when a spend budget, pointed page pick, or batch handoff is active", () => {
     const base = { dm: false, responderCount: 2, turnsPerMember: 1, parallelEnabled: true, hasSpendBudget: false, hasPointedPick: false };
     expect(shouldRunParallelRoomRound(base)).toBe(true);
     expect(shouldRunParallelRoomRound({ ...base, hasSpendBudget: true })).toBe(false);
     expect(shouldRunParallelRoomRound({ ...base, hasPointedPick: true })).toBe(false);
+    expect(shouldRunParallelRoomRound({ ...base, hasBatchHandoff: true })).toBe(false);
     expect(shouldRunParallelRoomRound({ ...base, dm: true })).toBe(false);
     expect(shouldRunParallelRoomRound({ ...base, responderCount: 1 })).toBe(false);
     expect(shouldRunParallelRoomRound({ ...base, turnsPerMember: 2 })).toBe(false);

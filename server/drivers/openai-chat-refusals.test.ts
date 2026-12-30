@@ -72,7 +72,7 @@ describe("httpErrorDetail and completionError", () => {
     expect(httpErrorDetail("{not-json", 5)).toBe("{not-");
   });
 
-  it("maps completionError payloads to null, RejectedToolCallError, ChatCompletionError, or ChatProtocolError", () => {
+  it("maps completionError payloads to null, RejectedToolCallError, ChatHttpError, ChatCompletionError, or ChatProtocolError", () => {
     expect(completionError({}, "completion")).toBeNull();
     expect(completionError({ base_resp: { status_code: 0 } }, "completion")).toBeNull();
 
@@ -83,8 +83,12 @@ describe("httpErrorDetail and completionError", () => {
     }
 
     const rateLimit = completionError({ error: { code: "rate_limit_exceeded", message: "slow down" } }, "completion");
-    expect(rateLimit).toBeInstanceOf(ChatCompletionError);
-    expect((rateLimit as ChatCompletionError).status).toBe(429);
+    expect(rateLimit).toBeInstanceOf(ChatHttpError);
+    expect((rateLimit as ChatHttpError).status).toBe(429);
+
+    const quota = completionError({ error: { code: "rate_limit_exceeded", message: "insufficient quota" } }, "completion");
+    expect(quota).toBeInstanceOf(ChatCompletionError);
+    expect((quota as ChatCompletionError).status).toBe(429);
 
     const numeric = completionError({ error: { code: 503, message: "overloaded" } }, "completion");
     expect(numeric).toBeInstanceOf(ChatCompletionError);

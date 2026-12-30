@@ -1005,11 +1005,18 @@ describe("a thread's picker and its bot's model", () => {
     return { ...profile, modelSelection: threadModel ?? opus };
   }
 
+  it.each([false, null])("limits the reset hint to this thread without confirmed admin access (%s)", (allowed) => {
+    fixture.ownerOrAdmin = allowed;
+    const html = menu(open(scout(haiku)).html);
+    expect(region(html, "data-follow-bot-model", 'role="separator"')).toContain("Reset the model and effort for this thread.");
+  });
+
   it("offers the bot's model to a thread on its own in one row, and picking it is a thread-only pick of the bot's model", () => {
     const opened = open(scout(haiku));
     expect(list(opened).follow).toBe(true);
     const html = menu(opened.html);
     expect(html).toContain("Use Scout&#x27;s model");
+    expect(region(html, "data-follow-bot-model", 'role="separator"')).toContain("Reset the model and effort for this thread and new threads.");
     expect(html).toContain('title="Claude · Opus 5.5"');
     expect(html).toContain('data-follow-bot-model="true" aria-pressed="false"');
     expect(region(html, "data-follow-bot-model", 'role="separator"')).toContain(">Opus 5.5</span>");
