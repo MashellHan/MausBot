@@ -8,13 +8,14 @@ import { expect, it } from "vitest";
 
 import { launchVerificationServer, runControlOmb, verificationServerArgs, verificationServerEnvironment } from "../scripts/control-omb.ts";
 import { waitForExit } from "./testing/cleanup.ts";
+import { parseCompleteJsonLines } from "./testing/complete-json-lines.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { ownTurnText } from "./testing/room-handoff-agent.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const RECOVERY_HEADER = "[From OpenMausBot (restart recovery)]";
 const jsonl = (path: string): any[] => existsSync(path)
-  ? readFileSync(path, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
+  ? parseCompleteJsonLines<any>(readFileSync(path, "utf8")) : [];
 
 function readBackgroundTasks(dataDir: string): Array<Record<string, unknown>> {
   const path = join(dataDir, "messages.db");
