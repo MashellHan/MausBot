@@ -1007,8 +1007,7 @@ describe("a thread's picker and its bot's model", () => {
 
   it.each([false, null])("limits the reset hint to this thread without confirmed admin access (%s)", (allowed) => {
     fixture.ownerOrAdmin = allowed;
-    const bot = scout(haiku);
-    const html = menu(go(open(bot), bot, "model").html);
+    const html = menu(open(scout(haiku)).html);
     expect(region(html, "data-follow-bot-model", 'role="separator"')).toContain("Reset the model and effort for this thread.");
   });
 
