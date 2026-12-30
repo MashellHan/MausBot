@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MiniAppDocument, MiniAppState, MiniAppSummary } from "../../../shared/mini-apps";
 import { setLocale } from "@/lib/i18n";
 import { setActivePwaAuth } from "@/lib/pwa-transport";
+import { clearMiniAppClientCache } from "./mini-app-client-cache";
+import { clearAllMiniAppPwaCache } from "./mini-app-pwa-idb";
 
 const fixture = vi.hoisted(() => ({
   api: vi.fn(),
@@ -155,6 +157,7 @@ const renderView = async () => {
 beforeEach(() => {
   setLocale("en");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  clearMiniAppClientCache();
   setActivePwaAuth({
     ownerKey: "https://relay.mxhan.com::env::s1",
     relayUrl: "https://relay.mxhan.com",
@@ -179,6 +182,8 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  clearMiniAppClientCache();
+  await clearAllMiniAppPwaCache().catch(() => undefined);
   setActivePwaAuth(null);
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -186,9 +191,11 @@ afterEach(async () => {
 
 describe("PwaMiniAppsView", () => {
   it("renders a flat 2-column grid (<=3 data points, no shadows) and fullscreen runner with SidebarPopoverMenu switcher", async () => {
-    fixture.api.mockImplementation(async (path: string) => {
+    fixture.api.mockImplementation(async (path: string, init?: { method?: string }) => {
       if (path === "/.well-known/openmausbot/environment") return { environmentId: "env-1" };
       if (path === "/api/mini-apps") return { apps: [appOne, appTwo] };
+      if (path === `/api/mini-apps/${appOne.id}/bootstrap` && init?.method === "POST") return { state: stateOne, document: docOne, notModified: false, etag: '"e1"' };
+      if (path === `/api/mini-apps/${appTwo.id}/bootstrap` && init?.method === "POST") return { state: stateTwo, document: docTwo, notModified: false, etag: '"e2"' };
       if (path === `/api/mini-apps/${appOne.id}/state`) return stateOne;
       if (path === `/api/mini-apps/${appOne.id}`) return docOne;
       if (path === `/api/mini-apps/${appTwo.id}/state`) return stateTwo;
@@ -272,9 +279,10 @@ describe("PwaMiniAppsView", () => {
 
   it("opens requestedMiniAppId directly in runner view and returns via back button", async () => {
     fixture.requestedMiniAppId = appOne.id;
-    fixture.api.mockImplementation(async (path: string) => {
+    fixture.api.mockImplementation(async (path: string, init?: { method?: string }) => {
       if (path === "/.well-known/openmausbot/environment") return { environmentId: "env-1" };
       if (path === "/api/mini-apps") return { apps: [appOne] };
+      if (path === `/api/mini-apps/${appOne.id}/bootstrap` && init?.method === "POST") return { state: stateOne, document: docOne, notModified: false, etag: '"e1"' };
       if (path === `/api/mini-apps/${appOne.id}/state`) return stateOne;
       if (path === `/api/mini-apps/${appOne.id}`) return docOne;
       throw new Error(`Unexpected path: ${path}`);
@@ -335,12 +343,28 @@ describe("PwaMiniAppsView", () => {
 
   it("renders empty state, retryable errors, and runs hongguo & native usage apps without desktopRequired block in Remote PWA", async () => {
     let phase: "error" | "empty" | "apps" = "error";
-    fixture.api.mockImplementation(async (path: string) => {
+    fixture.api.mockImplementation(async (path: string, init?: { method?: string }) => {
       if (path === "/.well-known/openmausbot/environment") return { environmentId: "env-1" };
       if (path === "/api/mini-apps") {
         if (phase === "error") throw new Error("Gateway unreachable");
         if (phase === "empty") return { apps: [] };
         return { apps: [hongguoSummary, usageSummary] };
+      }
+      if (path === `/api/mini-apps/${hongguoSummary.id}/bootstrap` && init?.method === "POST") {
+        return {
+          state: { appId: hongguoSummary.id, revision: 1, templateVersion: 1, status: "active", data: [] },
+          document: { app: hongguoSummary, html: "<html></html>", versions: [], bindings: [] },
+          notModified: false,
+          etag: '"eh"',
+        };
+      }
+      if (path === `/api/mini-apps/${usageSummary.id}/bootstrap` && init?.method === "POST") {
+        return {
+          state: { appId: usageSummary.id, revision: 5, templateVersion: 1, status: "active", data: [] },
+          document: { app: usageSummary, html: "<html></html>", versions: [], bindings: [] },
+          notModified: false,
+          etag: '"eu"',
+        };
       }
       if (path === `/api/mini-apps/${hongguoSummary.id}/state`) {
         return { appId: hongguoSummary.id, revision: 1, templateVersion: 1, status: "active", data: [] };
@@ -380,9 +404,15 @@ describe("PwaMiniAppsView", () => {
 
   it("preserves fetched document and state when requestedMiniAppId syncs after openApp", async () => {
     let docCalls = 0;
-    fixture.api.mockImplementation(async (path: string) => {
+    fixture.api.mockImplementation(async (path: string, init?: { method?: string; body?: string }) => {
       if (path === "/.well-known/openmausbot/environment") return { environmentId: "env-1" };
       if (path === "/api/mini-apps") return { apps: [appOne, appTwo] };
+      if (path === `/api/mini-apps/${appOne.id}/bootstrap` && init?.method === "POST") {
+        const body = JSON.parse(init.body ?? "{}") as { knownEtag?: string };
+        if (body.knownEtag === '"e1"') return { state: stateOne, document: null, notModified: true, etag: '"e1"' };
+        docCalls += 1;
+        return { state: stateOne, document: docOne, notModified: false, etag: '"e1"' };
+      }
       if (path === `/api/mini-apps/${appOne.id}/state`) return stateOne;
       if (path === `/api/mini-apps/${appOne.id}`) {
         docCalls += 1;
@@ -407,9 +437,10 @@ describe("PwaMiniAppsView", () => {
   });
 
   it("responds to live data-changed events while viewing a Mini App", async () => {
-    fixture.api.mockImplementation(async (path: string) => {
+    fixture.api.mockImplementation(async (path: string, init?: { method?: string }) => {
       if (path === "/.well-known/openmausbot/environment") return { environmentId: "env-1" };
       if (path === "/api/mini-apps") return { apps: [appOne] };
+      if (path === `/api/mini-apps/${appOne.id}/bootstrap` && init?.method === "POST") return { state: stateOne, document: docOne, notModified: false, etag: '"e1"' };
       if (path === `/api/mini-apps/${appOne.id}/state`) return stateOne;
       if (path === `/api/mini-apps/${appOne.id}`) return docOne;
       throw new Error(`Unexpected path: ${path}`);
@@ -431,9 +462,10 @@ describe("PwaMiniAppsView", () => {
   });
 
   it("remounts only the active Mini App iframe when the runner Refresh button is clicked", async () => {
-    fixture.api.mockImplementation(async (path: string) => {
+    fixture.api.mockImplementation(async (path: string, init?: { method?: string }) => {
       if (path === "/.well-known/openmausbot/environment") return { environmentId: "env-1" };
       if (path === "/api/mini-apps") return { apps: [appOne] };
+      if (path === `/api/mini-apps/${appOne.id}/bootstrap` && init?.method === "POST") return { state: stateOne, document: docOne, notModified: false, etag: '"e1"' };
       if (path === `/api/mini-apps/${appOne.id}/state`) return stateOne;
       if (path === `/api/mini-apps/${appOne.id}`) return docOne;
       throw new Error(`Unexpected path: ${path}`);
@@ -465,9 +497,10 @@ describe("PwaMiniAppsView", () => {
         return () => { listeners.delete(cb); };
       },
     });
-    fixture.api.mockImplementation(async (path: string) => {
+    fixture.api.mockImplementation(async (path: string, init?: { method?: string }) => {
       if (path === "/.well-known/openmausbot/environment") return { environmentId: "env-1" };
       if (path === "/api/mini-apps") return { apps: [appOne] };
+      if (path === `/api/mini-apps/${appOne.id}/bootstrap` && init?.method === "POST") return { state: stateOne, document: docOne, notModified: false, etag: '"e1"' };
       if (path === `/api/mini-apps/${appOne.id}/state`) return stateOne;
       if (path === `/api/mini-apps/${appOne.id}`) return docOne;
       throw new Error(`Unexpected path: ${path}`);
@@ -532,9 +565,10 @@ describe("PwaMiniAppsView", () => {
   });
 
   it("hides Dev Mode and Ask Bot controls in Remote PWA runner", async () => {
-    fixture.api.mockImplementation(async (path: string) => {
+    fixture.api.mockImplementation(async (path: string, init?: { method?: string }) => {
       if (path === "/.well-known/openmausbot/environment") return { environmentId: "env-1" };
       if (path === "/api/mini-apps") return { apps: [appOne] };
+      if (path === `/api/mini-apps/${appOne.id}/bootstrap` && init?.method === "POST") return { state: stateOne, document: docOne, notModified: false, etag: '"e1"' };
       if (path === `/api/mini-apps/${appOne.id}/state`) return stateOne;
       if (path === `/api/mini-apps/${appOne.id}`) return docOne;
       throw new Error(`Unexpected path: ${path}`);
@@ -562,6 +596,14 @@ describe("PwaMiniAppsView", () => {
     fixture.api.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
       if (path === "/.well-known/openmausbot/environment") return { environmentId: "env-1" };
       if (path === "/api/mini-apps") return { apps: [updated ? updatedApp : appOne] };
+      if (path === `/api/mini-apps/${appOne.id}/bootstrap` && options?.method === "POST") {
+        return {
+          state: updated ? updatedState : stateOne,
+          document: updated ? updatedDoc : docOne,
+          notModified: false,
+          etag: updated ? '"e5"' : '"e4"',
+        };
+      }
       if (path === `/api/mini-apps/${appOne.id}/state`) return updated ? updatedState : stateOne;
       if (path === `/api/mini-apps/${appOne.id}`) return updated ? updatedDoc : docOne;
       if (path === `/api/mini-apps/${appOne.id}/update` && options?.method === "POST") {
@@ -612,9 +654,10 @@ describe("PwaMiniAppsView", () => {
 
   it("shows non-destructive status notices when already current, custom, incompatible, unavailable, or 403", async () => {
     let nextUpdateReply: () => unknown = () => ({ installedVersion: "1.0.0", status: "current", available: null });
-    fixture.api.mockImplementation(async (path: string) => {
+    fixture.api.mockImplementation(async (path: string, init?: { method?: string }) => {
       if (path === "/.well-known/openmausbot/environment") return { environmentId: "env-1" };
       if (path === "/api/mini-apps") return { apps: [appOne] };
+      if (path === `/api/mini-apps/${appOne.id}/bootstrap` && init?.method === "POST") return { state: stateOne, document: docOne, notModified: false, etag: '"e1"' };
       if (path === `/api/mini-apps/${appOne.id}/state`) return stateOne;
       if (path === `/api/mini-apps/${appOne.id}`) return docOne;
       if (path === `/api/mini-apps/${appOne.id}/update`) return nextUpdateReply();
@@ -646,5 +689,99 @@ describe("PwaMiniAppsView", () => {
 
     await act(async () => container.querySelector<HTMLButtonElement>("[data-pwa-mini-app-update-status-dismiss]")!.click());
     expect(container.querySelector("[data-pwa-mini-app-update-status]")).toBeNull();
+  });
+
+  it("initializes storageKey synchronously from PWA auth, calls POST /bootstrap without waiting for /api/mini-apps, and reuses shared cache across remounts", async () => {
+    let releaseInventory!: () => void;
+    const inventoryHold = new Promise<void>((resolve) => { releaseInventory = resolve; });
+    const bootstrapBodies: Array<Record<string, unknown>> = [];
+
+    fixture.api.mockImplementation(async (path: string, init?: { method?: string; body?: string }) => {
+      if (path === "/.well-known/openmausbot/environment") {
+        throw new Error("Should not fetch environment when getPwaAuth().environmentId is synchronously present");
+      }
+      if (path === "/api/mini-apps") {
+        await inventoryHold;
+        return { apps: [appOne, appTwo] };
+      }
+      if (path === `/api/mini-apps/${appOne.id}/bootstrap` && init?.method === "POST") {
+        const parsed = JSON.parse(init.body ?? "{}") as Record<string, unknown>;
+        bootstrapBodies.push(parsed);
+        if (parsed.knownEtag === '"etag-v4"') {
+          return { state: stateOne, document: null, notModified: true, etag: '"etag-v4"' };
+        }
+        return { state: stateOne, document: docOne, notModified: false, etag: '"etag-v4"' };
+      }
+      throw new Error(`Unexpected path: ${path}`);
+    });
+
+    // Open appOne directly while /api/mini-apps is still pending: iframe mounts immediately from POST /bootstrap.
+    fixture.requestedMiniAppId = appOne.id;
+    await act(async () => {
+      root.render(createElement(PwaMiniAppsView));
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector('[data-testid="mini-app-frame"] iframe')).not.toBeNull();
+    expect(bootstrapBodies).toEqual([{}]);
+    expect(fixture.api.mock.calls.some(([p]) => p === "/.well-known/openmausbot/environment")).toBe(false);
+
+    releaseInventory();
+    await act(async () => { await Promise.resolve(); });
+
+    // Unmount and remount (simulating bottom-tab switch Chats <-> Mini Apps): shared cache mounts iframe immediately and sends knownEtag.
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await renderView();
+
+    expect(container.querySelector('[data-testid="mini-app-frame"] iframe')).not.toBeNull();
+    expect(bootstrapBodies).toHaveLength(2);
+    expect(bootstrapBodies[1]).toEqual({
+      knownEtag: '"etag-v4"',
+      knownRevision: appOne.revision,
+      knownTemplateVersion: appOne.templateVersion,
+    });
+  });
+
+  it("clears shared memory and IDB caches on 401/403 during bootstrap", async () => {
+    const { ApiError } = await import("@/state/store");
+    const { miniAppClientCache } = await import("./mini-app-client-cache");
+    const scopeKey = "omb-mini-app:env";
+    miniAppClientCache(scopeKey).setDocument(docOne, '"etag-v4"');
+    miniAppClientCache(scopeKey).setState(stateOne);
+
+    fixture.api.mockImplementation(async (path: string, init?: { method?: string }) => {
+      if (path === "/api/mini-apps") return { apps: [appOne] };
+      if (path === `/api/mini-apps/${appOne.id}/bootstrap` && init?.method === "POST") {
+        throw new ApiError("Unauthorized", 401);
+      }
+      throw new Error(`Unexpected path: ${path}`);
+    });
+
+    fixture.requestedMiniAppId = appOne.id;
+    await renderView();
+
+    expect(miniAppClientCache(scopeKey).docCount).toBe(0);
+    expect(container.querySelector("iframe")).toBeNull();
+    expect(container.querySelector('[role="alert"]')?.textContent).toBeTruthy();
+  });
+
+  it("falls back to parallel /state + /:id when an older host returns 404 for POST /bootstrap", async () => {
+    const { ApiError } = await import("@/state/store");
+    fixture.api.mockImplementation(async (path: string, init?: { method?: string }) => {
+      if (path === "/api/mini-apps") return { apps: [appOne] };
+      if (path === `/api/mini-apps/${appOne.id}/bootstrap` && init?.method === "POST") {
+        throw new ApiError("Not Found", 404);
+      }
+      if (path === `/api/mini-apps/${appOne.id}/state`) return stateOne;
+      if (path === `/api/mini-apps/${appOne.id}`) return docOne;
+      throw new Error(`Unexpected path: ${path}`);
+    });
+
+    fixture.requestedMiniAppId = appOne.id;
+    await renderView();
+    expect(container.querySelector('[data-testid="mini-app-frame"] iframe')).not.toBeNull();
   });
 });

@@ -6,9 +6,7 @@ import { copyText } from "@/lib/copy-text";
 import { api, ApiError } from "@/state/store";
 import { utf8Bytes } from "../../../shared/app";
 import { LOCAL_AGENT_ACTIVITY_HISTORY_CURSOR, LOCAL_AGENT_PANE_ID, LOCAL_AGENT_TEAM_ID } from "../../../shared/local-dashboard";
-import type { MiniAppDataBinding, MiniAppNamedQuery } from "../../../shared/mini-app-data";
-import type { MiniAppDashboardReadResult, MiniAppDashboardRequest, MiniAppDashboardResource, MiniAppDocument, MiniAppQuery, MiniAppQueryBatchRequest, MiniAppQueryBatchResult, MiniAppQueryOptions,
-  MiniAppQueryResult, MiniAppState } from "../../../shared/mini-apps";
+import type { MiniAppDashboardReadResult, MiniAppDashboardRequest, MiniAppDashboardResource, MiniAppDocument, MiniAppQueryResult, MiniAppState } from "../../../shared/mini-apps";
 import { mountAppFrame, type AppFrameHost } from "../app/app-frame-host";
 import { appHostContext, appMaxHeight, appThemeContext } from "../app/app-host-context";
 import { githubMediaUrlAllowed, isEligibleGithubActivityDocument, parseGithubSelection,
@@ -19,7 +17,7 @@ import { MiniAppSiteOverlay } from "./MiniAppSiteOverlay";
 import { isCustomLocalMiniApp, miniAppFrameDocument } from "./mini-app-document";
 import { handleSignpostFrameMessage, handleVaultFrameMessage } from "./signpost-frame-bridge";
 import { createMiniAppSitePresentation, managedMiniAppSites, normalizeManagedMiniAppSites, resolveAllowedMiniAppSites, sameManagedMiniAppSites, type MiniAppSite, type MiniAppSiteView } from "./mini-app-site";
-import { miniAppClientCache } from "./mini-app-client-cache";
+import { createMiniAppFrameQueryBridge } from "./mini-app-frame-queries";
 import { canRunMiniAppFrame, isLocalDesktopMiniAppOwner, isTrustedDesktopMiniAppPage, miniAppNativeFrameGuard } from "./native-frame-guard";
 import { miniAppPerfTelemetry } from "./mini-app-telemetry";
 import { useMiniAppBridgeChannel } from "./extensions/host";
@@ -36,7 +34,6 @@ import {
   type MausAppErrorCode,
 } from "../../../shared/mini-app-rpc";
 
-const MAX_ARGUMENT_BYTES = 64 * 1024;
 const MAX_RESULT_BYTES = 1_000_000;
 const MAX_READS_PER_MINUTE = 240;
 const CLIPBOARD_TEXT_MAX_CHARS = 256 * 1024;
@@ -45,36 +42,11 @@ const ALLOWED_GITHUB_MEDIA_MIME = new Set([
   "image/png", "image/jpeg", "image/webp", "image/gif", "image/avif", "video/mp4", "video/webm",
 ]);
 
-type FrameQuery = { mausMiniApp: 1; type: "query"; id: string; queryId: string; parameters: Record<string, string | string[]>; options?: MiniAppQueryOptions };
 type FrameDashboard = { mausMiniApp: 1; type: "dashboard-read"; id: string; selection: MiniAppDashboardRequest };
 type FrameMediaRead = { mausMiniApp: 1; type: "media-read"; id: string; url: string; sha256: string };
 
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function declaredQuery(bindings: MiniAppDataBinding[], queryId: string): { binding: MiniAppDataBinding; query: MiniAppNamedQuery } | null {
-  const found = bindings.flatMap((binding) => Object.hasOwn(binding.queries, queryId) ? [{ binding, query: binding.queries[queryId]! }] : []);
-  return found.length === 1 ? found[0]! : null;
-}
-
-function parseFrameQuery(value: unknown, bindings: MiniAppDataBinding[]): { request: FrameQuery; binding: MiniAppDataBinding } | null {
-  if (!record(value) || value.mausMiniApp !== 1 || value.type !== "query" || typeof value.id !== "string" || value.id.length > 100
-    || !value.id || typeof value.queryId !== "string" || !record(value.parameters)) return null;
-  const declared = declaredQuery(bindings, value.queryId);
-  if (!declared) return null;
-  for (const [key, parameter] of Object.entries(value.parameters)) {
-    if (!Object.hasOwn(declared.query.parameters, key)) return null;
-    if (typeof parameter !== "string" && (!Array.isArray(parameter) || !parameter.every((item) => typeof item === "string"))) return null;
-  }
-  const options = value.options;
-  if (options !== undefined && (!record(options) || Object.keys(options).some((key) => key !== "cursor" && key !== "expectedDataRevision")
-    || (options.cursor !== undefined && (typeof options.cursor !== "string" || options.cursor.length > 4_096))
-    || (options.expectedDataRevision !== undefined && (!Number.isSafeInteger(options.expectedDataRevision) || Number(options.expectedDataRevision) < 0)))) return null;
-  try {
-    if (utf8Bytes(JSON.stringify({ queryId: value.queryId, parameters: value.parameters, options })) > MAX_ARGUMENT_BYTES) return null;
-  } catch { return null; }
-  return { request: value as FrameQuery, binding: declared.binding };
 }
 
 function parseFrameDashboard(value: unknown): FrameDashboard | null {
@@ -223,6 +195,27 @@ export function mountMiniAppFrame(options: {
     if (!active) return;
     host?.iframe.contentWindow?.postMessage({ mausMiniApp: 1, type: "query-batch-result", id, ...(error ? { error } : { result }) }, "*");
   };
+  const consumeReadBudget = (): boolean => {
+    const now = Date.now();
+    recentReads = recentReads.filter((at) => now - at < 60_000);
+    if (recentReads.length >= MAX_READS_PER_MINUTE) return false;
+    recentReads.push(now);
+    return true;
+  };
+  const queryBridge = createMiniAppFrameQueryBridge({
+    getDocument: () => document,
+    getState: () => state,
+    isActive: () => active,
+    storageKey: options.storageKey,
+    consumeReadBudget,
+    trackController: (controller, ids) => {
+      controllers.set(controller, ids);
+      return () => { controllers.delete(controller); };
+    },
+    reply,
+    replyBatch,
+    onRevoked: options.onRevoked,
+  });
   const acceptsDashboardRequest = (resource: MiniAppDashboardResource) => {
     const { app, bindings } = document;
     const dashboard = app.dashboard;
@@ -607,135 +600,7 @@ export function mountMiniAppFrame(options: {
       }).finally(() => dashboardControllers.delete(controller));
       return;
     }
-    if (record(event.data) && event.data.mausMiniApp === 1 && event.data.type === "query-batch") {
-      const reqId = typeof event.data.id === "string" && event.data.id && event.data.id.length <= 100 ? event.data.id : null;
-      if (!reqId) return;
-      if (!Array.isArray(event.data.queries) || event.data.queries.length < 1 || event.data.queries.length > 16) {
-        return replyBatch(reqId, undefined, "This query batch is invalid.");
-      }
-      if (!canRunMiniAppFrame()) return replyBatch(reqId, undefined, "This Mini App requires the guarded desktop window.");
-      if (state.appId !== document.app.id || state.status !== "active" || document.app.status !== "active") {
-        return replyBatch(reqId, undefined, "This app is archived and cannot read data.");
-      }
-      if (state.revision !== document.app.revision) return replyBatch(reqId, undefined, "Data changed while this report was being read. Refresh and try again.");
-      const items: Array<{ queryId: string; parameters: Record<string, string | string[]>; cursor?: string; expectedDataRevision: number; datasetId: string }> = [];
-      for (const rawItem of event.data.queries) {
-        const parsedItem = parseFrameQuery({ mausMiniApp: 1, type: "query", id: reqId, ...(record(rawItem) ? rawItem : {}) }, document.bindings);
-        if (!parsedItem) return replyBatch(reqId, undefined, "This query or its parameters are unavailable.");
-        const itemDataRev = state.data.find((entry) => entry.datasetId === parsedItem.binding.datasetId)?.revision;
-        if (itemDataRev === undefined) return replyBatch(reqId, undefined, "This app's data is unavailable. Refresh and try again.");
-        if (parsedItem.request.options?.expectedDataRevision !== undefined && parsedItem.request.options.expectedDataRevision !== itemDataRev) {
-          return replyBatch(reqId, undefined, "Data changed while this report was being read. Refresh and try again.");
-        }
-        items.push({
-          queryId: parsedItem.request.queryId,
-          parameters: parsedItem.request.parameters,
-          ...(parsedItem.request.options?.cursor ? { cursor: parsedItem.request.options.cursor } : {}),
-          expectedDataRevision: itemDataRev,
-          datasetId: parsedItem.binding.datasetId,
-        });
-      }
-      const now = Date.now();
-      recentReads = recentReads.filter((at) => now - at < 60_000);
-      if (recentReads.length >= MAX_READS_PER_MINUTE) return replyBatch(reqId, undefined, "Too many reads. Wait a minute and try again.");
-      recentReads.push(now);
-      const controller = new AbortController();
-      controllers.set(controller, [reqId]);
-      const revision = state.revision;
-      const body: MiniAppQueryBatchRequest = {
-        expectedRevision: revision,
-        queries: items.map(({ datasetId: _datasetId, ...rest }) => rest),
-      };
-      void api<MiniAppQueryBatchResult>(`/api/mini-apps/${encodeURIComponent(document.app.id)}/query-batch`, {
-        method: "POST", body: JSON.stringify(body), signal: controller.signal, timeoutMs: 15_000,
-      }).then((response) => {
-        if (!active || state.revision !== revision || controller.signal.aborted) return;
-        if (!canRunMiniAppFrame()) return replyBatch(reqId, undefined, "This Mini App requires the guarded desktop window.");
-        const pages: MiniAppQueryResult[] = [];
-        for (let i = 0; i < items.length; i += 1) {
-          const item = items[i]!;
-          if (state.data.find((entry) => entry.datasetId === item.datasetId)?.revision !== item.expectedDataRevision) {
-            return replyBatch(reqId, undefined, "Data changed while this report was being read. Refresh and try again.");
-          }
-          const entry = response.results[i];
-          if (!entry || !entry.ok) return replyBatch(reqId, undefined, entry && !entry.ok ? entry.error : "The data read failed. Try again.");
-          if (!Array.isArray(entry.result.columns) || !Array.isArray(entry.result.rows) || entry.result.rows.length > 100
-            || entry.result.revision !== item.expectedDataRevision || utf8Bytes(JSON.stringify(entry.result)) > MAX_RESULT_BYTES) {
-            return replyBatch(reqId, undefined, "This result is too large. Narrow the query or use the next page.");
-          }
-          pages.push(entry.result);
-        }
-        replyBatch(reqId, pages);
-      }).catch((error: unknown) => {
-        if (!active || controller.signal.aborted) return;
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) options.onRevoked();
-        replyBatch(reqId, undefined, error instanceof Error ? error.message : "The data read failed. Try again.");
-      }).finally(() => controllers.delete(controller));
-      return;
-    }
-    const parsed = parseFrameQuery(event.data, document.bindings);
-    if (!parsed) {
-      if (record(event.data) && event.data.mausMiniApp === 1 && event.data.type === "query" && typeof event.data.id === "string") {
-        reply(event.data.id, undefined, "This query or its parameters are unavailable.");
-      }
-      return;
-    }
-    const { request, binding } = parsed;
-    if (!canRunMiniAppFrame()) return reply(request.id, undefined, "This Mini App requires the guarded desktop window.");
-    if (state.appId !== document.app.id || state.status !== "active" || document.app.status !== "active") {
-      return reply(request.id, undefined, "This app is archived and cannot read data.");
-    }
-    if (state.revision !== document.app.revision) return reply(request.id, undefined, "Data changed while this report was being read. Refresh and try again.");
-    const dataRevision = state.data.find((entry) => entry.datasetId === binding.datasetId)?.revision;
-    if (dataRevision === undefined) return reply(request.id, undefined, "This app's data is unavailable. Refresh and try again.");
-    if (request.options?.expectedDataRevision !== undefined && request.options.expectedDataRevision !== dataRevision) {
-      return reply(request.id, undefined, "Data changed while this report was being read. Refresh and try again.");
-    }
-    const now = Date.now();
-    recentReads = recentReads.filter((at) => now - at < 60_000);
-    if (recentReads.length >= MAX_READS_PER_MINUTE) return reply(request.id, undefined, "Too many reads. Wait a minute and try again.");
-    const queryCache = miniAppClientCache(options.storageKey ?? null);
-    const cacheKey = queryCache.queryKey({
-      appId: document.app.id,
-      appRevision: state.revision,
-      datasetId: binding.datasetId,
-      dataRevision,
-      queryId: request.queryId,
-      parameters: request.parameters,
-      cursor: request.options?.cursor,
-    });
-    const cachedResult = queryCache.getQuery(cacheKey);
-    if (cachedResult) {
-      return reply(request.id, cachedResult);
-    }
-    recentReads.push(now);
-    const controller = new AbortController();
-    controllers.set(controller, [request.id]);
-    const revision = state.revision;
-    const body: MiniAppQuery = {
-      queryId: request.queryId,
-      parameters: request.parameters,
-      expectedRevision: revision,
-      expectedDataRevision: dataRevision,
-      ...(request.options?.cursor ? { cursor: request.options.cursor } : {}),
-    };
-    void api<MiniAppQueryResult>(`/api/mini-apps/${encodeURIComponent(document.app.id)}/query`, {
-      method: "POST", body: JSON.stringify(body), signal: controller.signal, timeoutMs: 15_000,
-    }).then((result) => {
-      if (!active || state.revision !== revision || state.data.find((entry) => entry.datasetId === binding.datasetId)?.revision !== dataRevision) return;
-      if (!canRunMiniAppFrame()) return reply(request.id, undefined, "This Mini App requires the guarded desktop window.");
-      if (!Array.isArray(result.columns) || !Array.isArray(result.rows) || result.rows.length > 100 || result.revision !== dataRevision
-        || utf8Bytes(JSON.stringify(result)) > MAX_RESULT_BYTES) return reply(request.id, undefined, "This result is too large. Narrow the query or use the next page.");
-      queryCache.setQuery(cacheKey, { appId: document.app.id, datasetId: binding.datasetId, dataRevision }, result);
-      reply(request.id, result);
-    }).catch((error: unknown) => {
-      if (!active || controller.signal.aborted) return;
-      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
-        queryCache.clear();
-        options.onRevoked();
-      }
-      reply(request.id, undefined, error instanceof Error ? error.message : "The data read failed. Try again.");
-    }).finally(() => controllers.delete(controller));
+    queryBridge.handle(event.data);
   };
   window.addEventListener("message", handle);
   const onActionVisibility = () => { if (container.ownerDocument.visibilityState !== "visible") clearActionBatch(); };
@@ -817,6 +682,7 @@ export function mountMiniAppFrame(options: {
       sitePresentation?.checkCurrent();
       hongguoMount?.update({ visible: true, refreshKey });
       if (!stateChanged) return;
+      queryBridge.clear("Data changed while this report was being read. Refresh and try again.");
       for (const [controller, ids] of controllers) { controller.abort(); for (const id of ids) { reply(id, undefined, "Data changed while this report was being read. Refresh and try again."); replyBatch(id, undefined, "Data changed while this report was being read. Refresh and try again."); } }
       cancelDashboardReads("This dashboard changed. Refresh and try again.");
       for (const [controller, id] of mediaControllers) { controller.abort(); replyMedia(id, undefined, "Data changed while this media was being read. Refresh and try again."); }
@@ -847,6 +713,7 @@ export function mountMiniAppFrame(options: {
     },
     retire() {
       if (!active) return;
+      queryBridge.clear("This app was closed.");
       bridgeHandle?.dispose?.();
       retireScoped();
       for (const [controller, ids] of controllers) { controller.abort(); for (const id of ids) { reply(id, undefined, "This app was closed."); replyBatch(id, undefined, "This app was closed."); } }

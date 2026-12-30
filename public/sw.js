@@ -1,5 +1,6 @@
 const CACHE_PREFIX = "omb-pwa-shell-";
-const CACHE_NAME = `${CACHE_PREFIX}v30`;
+const CACHE_NAME = `${CACHE_PREFIX}v31`;
+const MINI_APP_FRAME_SHELL_KEY = "/mini-app-frame.html";
 const ASSET_CACHE_PREFIX = "omb-pwa-assets-";
 const ASSET_CACHE_NAME = `${ASSET_CACHE_PREFIX}v4`;
 const MAX_CACHED_ASSETS = 192;
@@ -59,12 +60,15 @@ function isHtmlResponse(response) {
   return /^\s*(?:text\/html|application\/xhtml\+xml)\b/i.test(contentType);
 }
 
+function isMiniAppFrameShellPath(rawPathname) {
+  const pathname = String(rawPathname || "").toLowerCase();
+  return pathname === "/mini-app-frame" || pathname === "/mini-app-frame.html";
+}
+
 function isApiOrDynamicPath(rawPathname) {
   const pathname = String(rawPathname || "").toLowerCase();
   return (
     pathname === "/sw.js" ||
-    pathname === "/mini-app-frame" ||
-    pathname === "/mini-app-frame.html" ||
     pathname === "/api" ||
     pathname.startsWith("/api/") ||
     pathname.startsWith("/.well-known/") ||
@@ -132,6 +136,31 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (isApiOrDynamicPath(url.pathname)) return;
+
+  // Dedicated sandbox shell cache: never fall back to "/" SPA shell, and preserve the isolated CSP + X-Frame-Options headers verbatim.
+  if (isMiniAppFrameShellPath(url.pathname)) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match(MINI_APP_FRAME_SHELL_KEY);
+        const networkUpdate = fetch(MINI_APP_FRAME_SHELL_KEY, { cache: "no-cache" })
+          .then(async (response) => {
+            if (response && response.ok && response.type === "basic" && !response.redirected && isHtmlResponse(response)) {
+              const clean = await cleanResponse(response);
+              void cache.put(MINI_APP_FRAME_SHELL_KEY, clean.clone());
+              return clean;
+            }
+            return response ? cleanResponse(response) : null;
+          })
+          .catch(() => null);
+        if (cached && isHtmlResponse(cached)) {
+          event.waitUntil(networkUpdate);
+          return cached.redirected ? cleanResponse(cached) : cached;
+        }
+        return (await networkUpdate) || Response.error();
+      }),
+    );
+    return;
+  }
 
   if (request.mode === "navigate") {
     event.respondWith(

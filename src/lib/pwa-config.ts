@@ -1,5 +1,7 @@
 // Remote PWA pairing, IndexedDB (`omb-pwa-v1`) auth store, authenticated fetch wrappers, and blob media cache.
 import type { PwaPairingPayload } from "../../shared/pwa-bridge.ts";
+import { clearMiniAppClientCache } from "../components/mini-apps/mini-app-client-cache.ts";
+import { clearAllMiniAppPwaCache, deleteMiniAppOwnerCache } from "../components/mini-apps/mini-app-pwa-idb.ts";
 import { clearAllPwaLastPlacesSync, clearPwaMemoryCaches, deletePwaOwnerCache } from "./pwa-cache.ts";
 import { claimPwaAutoReloadBudget, clearPwaReloadGuard } from "./pwa-reload-guard.ts";
 import {
@@ -484,7 +486,9 @@ export async function setPwaAuth(
   dpopPrivateKey?: CryptoKey | null,
   options?: { skipIdbWrite?: boolean },
 ): Promise<void> {
-  const previousOwnerKey = getPwaAuth()?.ownerKey ?? null;
+  const previousAuth = getPwaAuth();
+  const previousOwnerKey = previousAuth?.ownerKey ?? null;
+  const previousEnvId = previousAuth?.environmentId ?? null;
   if (previousOwnerKey !== record.ownerKey) {
     revokeMediaBlobCache();
   }
@@ -509,6 +513,11 @@ export async function setPwaAuth(
   if (previousOwnerKey && previousOwnerKey !== record.ownerKey) {
     void deleteDpopKey(previousOwnerKey, idbFactory).catch(() => undefined);
     void deletePwaOwnerCache(previousOwnerKey, idbFactory).catch(() => undefined);
+    if (previousEnvId && previousEnvId !== record.environmentId) {
+      const prevStorageKey = `omb-mini-app:${previousEnvId}`;
+      clearMiniAppClientCache(prevStorageKey);
+      void deleteMiniAppOwnerCache(prevStorageKey, idbFactory).catch(() => undefined);
+    }
   }
 }
 
@@ -521,6 +530,7 @@ export async function clearPwaAuth(idbFactory?: IDBFactory): Promise<void> {
   clearPendingPwaPairHash();
   revokeMediaBlobCache();
   clearPwaMemoryCaches();
+  clearMiniAppClientCache();
   if (idbFactory === undefined) {
     clearAllPwaLastPlacesSync();
     deleteBackupAuth();
@@ -531,6 +541,7 @@ export async function clearPwaAuth(idbFactory?: IDBFactory): Promise<void> {
     await deleteDpopKey(storedOwnerKey, idbFactory);
   }
   await clearStoredDpopKeys(idbFactory);
+  await clearAllMiniAppPwaCache(idbFactory);
   await clearAllStoredPwaData(idbFactory);
 }
 

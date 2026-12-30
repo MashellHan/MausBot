@@ -107,9 +107,13 @@ export function createMicrotaskQueryBatcher(options: {
         queueMicrotask(flush);
       }
     },
-    clear(): void {
+    clear(error?: string): void {
+      const dropped = pending;
       pending = [];
       scheduled = false;
+      if (error) {
+        for (const entry of dropped) entry.item.reply(undefined, error);
+      }
     },
   };
 }
