@@ -135,12 +135,10 @@ case "$*" in
     : > "$FAKE_DOCKER_DIR/capture-started"
     while [ -f "$FAKE_DOCKER_DIR/hold-capture" ]; do sleep 0.05; done
     if [ -f "$FAKE_DOCKER_DIR/fail-capture" ]; then echo "fixture capture failed" >&2; exit 1; fi
-    echo "{}" ;;
+    cat "$FAKE_DOCKER_DIR/screenshot.b64" ;;
   *" exec "*"health_report"*) echo '{"schema_version":"1","overall":"ok","checks":[]}' ;;
   *" exec "*"get_desktop_state"*) echo "{}" ;;
-  *" exec "*"base64"*) cat "$FAKE_DOCKER_DIR/screenshot.b64" ;;
   *" exec "*"status"*) echo "running" ;;
-  *" exec "*"rm -f"*) : ;;
   *" rm -f "*) : ;;
   *" inspect "*)
     if [ -f "$FAKE_DOCKER_DIR/container-missing" ]; then echo "No such container" >&2; exit 1; fi

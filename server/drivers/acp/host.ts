@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { engineMemory } from "../../engine-memory.ts";
 import { threadsRefused } from "../../host-fault.ts";
 import { processBudget } from "../../process-room.ts";
+import { readStdioLines } from "../../stdio-lines.ts";
 import { appendNative } from "../native.ts";
 import type { AcpPromptCompletion } from "./driver-hooks.ts";
 import { StderrTail } from "./exit-report.ts";
@@ -157,36 +158,21 @@ export class AcpHost {
     this.child = child;
     this.key = key;
     this.options = options;
-    const dispatchLine = (line: string) => {
-      const trimmed = line.trim();
-      if (!trimmed) return;
+    // a frame ends with a newline: an unfinished tail that readStdioLines hands over at EOF is not one.
+    // Registered before the reader's own end listener, so it runs first.
+    let ended = false;
+    child.stdout.once("end", () => { ended = true; });
+    // decodes UTF-8 across chunk boundaries, and searches only new text so a large frame stays linear
+    readStdioLines(child.stdout, (line) => {
+      if (ended || !line.trim()) return;
       let msg: any;
       try {
-        msg = JSON.parse(trimmed);
+        msg = JSON.parse(line);
       } catch {
         return;
       }
       this.#spoke = true;
       this.#receive(msg);
-    };
-    let buf = "";
-    // decode as UTF-8 across chunk boundaries — a raw `buf += chunk` splits
-    // multibyte characters that straddle two reads and corrupts the text
-    child.stdout.setEncoding("utf8");
-    child.stdout.on("data", (chunk: string) => {
-      buf += chunk;
-      let nl;
-      while ((nl = buf.indexOf("\n")) !== -1) {
-        const line = buf.slice(0, nl);
-        buf = buf.slice(nl + 1);
-        dispatchLine(line);
-      }
-    });
-    child.stdout.on("end", () => {
-      if (!buf) return;
-      const tail = buf;
-      buf = "";
-      dispatchLine(tail);
     });
     child.stderr.setEncoding("utf8");
     let partial = "";

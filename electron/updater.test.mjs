@@ -77,7 +77,7 @@ function mainRule({ sessionOnly = false, privateFile = false } = {}) {
     path: { join: (...parts) => parts.join("/") }, os: { hostname: () => "mac" }, shell: {}, safeStorage: {},
     createManagedDesktopStore: (options) => { signIn.storeOptions = options; return {}; },
     privateCredentialStore: (name) => { privateStores.push(name); return { name }; },
-    cloudSync: { accountChanged: () => {} }, accounts: { tell: () => {} }, rememberCloudHome: () => {}, rememberedCloudHome, computerSharing: null, updatesConsent: null, botLink,
+    chromeRail: { accountChanged: () => {} }, cloudSync: { accountChanged: () => {} }, accounts: { tell: () => {} }, rememberCloudHome: () => {}, rememberedCloudHome, computerSharing: null, updatesConsent: null, botLink,
     createDesktopRing: (options) => { ringOptions = options; return () => null; },
     jsonFile: () => { placeFileCalls++; return { read: () => null, write: () => {} }; },
     sendUpdaterState: () => {}, refreshCloudMenus: () => {}, announceCloudReady: () => {}, installCloudPlanIpc: () => {}, registerMiniAppSurfaceIpc: () => {},
