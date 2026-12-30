@@ -545,12 +545,23 @@ describe("a bot's conversations in its panel", () => {
     const unreadBot = research();
     fixture.api.mockImplementation(async (path: string, init?: RequestInit) => {
       if (path === "/api/bots/research/read") {
-        const { threadId } = JSON.parse(String(init?.body));
-        return { bot: { ...unreadBot, unread: false, tasks: unreadBot.tasks!.map((item) => item.threadId === threadId ? { ...item, unread: false } : item) } };
+        const body = JSON.parse(String(init?.body)) as { threadId: string; threadIds?: string[] };
+        const ids = Array.isArray(body.threadIds) ? body.threadIds : [body.threadId];
+        const readSet = new Set(ids);
+        return {
+          bot: {
+            ...unreadBot,
+            unread: false,
+            tasks: unreadBot.tasks!.map((item) => readSet.has(item.threadId) ? { ...item, unread: false } : item),
+          },
+          ...(Array.isArray(body.threadIds) ? { read: ids.length } : {}),
+        };
       }
       const threadId = decodeURIComponent(path.split("/")[3]!);
       return { messages: lines[threadId] ? [reply(threadId, lines[threadId])] : [], activeLeafId: null };
     });
+    const readCalls = () => fixture.api.mock.calls.filter(([path]) => path === "/api/bots/research/read");
+    const expectedBatchBody = JSON.stringify({ threadId: "launch", threadIds: ["launch", "who"] });
 
     render(unreadBot);
     expect(row("launch").querySelector('[aria-label="Unread"]')).not.toBeNull();
@@ -560,9 +571,14 @@ describe("a bot's conversations in its panel", () => {
     click(cardButton);
     await vi.waitFor(() => expect(fixture.api).toHaveBeenCalledWith("/api/bots/research/read", {
       method: "POST",
-      body: JSON.stringify({ threadId: "launch" }),
+      body: expectedBatchBody,
     }));
-    expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "botPatched" }));
+    await settle();
+    expect(readCalls()).toHaveLength(1);
+    expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({
+      type: "botPatched",
+      bot: expect.objectContaining({ unread: false }),
+    }));
 
     fixture.api.mockClear();
     fixture.dispatch.mockClear();
@@ -572,9 +588,14 @@ describe("a bot's conversations in its panel", () => {
     click(pageButton);
     await vi.waitFor(() => expect(fixture.api).toHaveBeenCalledWith("/api/bots/research/read", {
       method: "POST",
-      body: JSON.stringify({ threadId: "launch" }),
+      body: expectedBatchBody,
     }));
     await settle();
+    expect(readCalls()).toHaveLength(1);
+    expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({
+      type: "botPatched",
+      bot: expect.objectContaining({ unread: false }),
+    }));
 
     page(research({ unread: false, tasks: tasks.map((item) => ({ ...item, unread: false })) }));
     expect(host.querySelector("[data-conversations-mark-read]")).toBeNull();
