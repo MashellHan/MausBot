@@ -1826,5 +1826,114 @@ def collect(config):
                                   file=target, previous_file=seed_path, include_legacy=False)
 
 
+class StopWorkerTests(unittest.TestCase):
+    def test_stop_worker_sends_sigterm_and_skips_sigkill_on_graceful_exit(self):
+        signals = []
+
+        class Worker:
+            pid = 43210
+            returncode = None
+
+            def poll(self):
+                return self.returncode
+
+            def wait(self, timeout=None):
+                self.returncode = -usage.signal.SIGTERM
+                return self.returncode
+
+        worker = Worker()
+
+        def fake_killpg(pid, sig):
+            signals.append((pid, sig))
+
+        with patch.object(usage.os, "killpg", side_effect=fake_killpg):
+            usage._stop_worker(worker, grace_seconds=0.2)
+
+        self.assertEqual(signals, [(43210, usage.signal.SIGTERM)])
+        self.assertEqual(worker.returncode, -usage.signal.SIGTERM)
+
+    def test_stop_worker_escalates_to_sigkill_after_grace_timeout(self):
+        signals = []
+        waits = []
+
+        class Worker:
+            pid = 43211
+            returncode = None
+
+            def poll(self):
+                return self.returncode
+
+            def wait(self, timeout=None):
+                waits.append(timeout)
+                if len(waits) == 1:
+                    raise subprocess.TimeoutExpired("worker", timeout)
+                self.returncode = -usage.signal.SIGKILL
+                return self.returncode
+
+        worker = Worker()
+
+        def fake_killpg(pid, sig):
+            signals.append((pid, sig))
+
+        with patch.object(usage.os, "killpg", side_effect=fake_killpg):
+            usage._stop_worker(worker, grace_seconds=0.1)
+
+        self.assertEqual(signals, [
+            (43211, usage.signal.SIGTERM),
+            (43211, usage.signal.SIGKILL),
+        ])
+        self.assertEqual(waits, [0.1, 5])
+        self.assertEqual(worker.returncode, -usage.signal.SIGKILL)
+
+    def test_stop_worker_graceful_subprocess_runs_cleanup_without_sigkill(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            ready = root / "ready"
+            cleaned = root / "cleaned"
+            script = (
+                "import pathlib, signal, sys, time\n"
+                "ready, cleaned = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])\n"
+                "def on_term(signum, frame):\n"
+                "    cleaned.write_text('ok')\n"
+                "    raise SystemExit(0)\n"
+                "signal.signal(signal.SIGTERM, on_term)\n"
+                "ready.write_text('up')\n"
+                "time.sleep(30)\n"
+            )
+            process = subprocess.Popen(
+                [sys.executable, "-c", script, str(ready), str(cleaned)],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+            )
+            self.addCleanup(lambda: process.poll() is None and os.killpg(process.pid, usage.signal.SIGKILL))
+            deadline = usage.time.monotonic() + 5
+            while not ready.exists() and usage.time.monotonic() < deadline:
+                usage.time.sleep(0.02)
+            self.assertTrue(ready.exists())
+            usage._stop_worker(process, grace_seconds=2)
+            self.assertEqual(process.returncode, 0)
+            self.assertEqual(cleaned.read_text(), "ok")
+
+    def test_stop_worker_stubborn_subprocess_is_killed_after_grace_period(self):
+        with tempfile.TemporaryDirectory() as folder:
+            ready = Path(folder) / "ready"
+            script = (
+                "import pathlib, signal, sys, time\n"
+                "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+                "pathlib.Path(sys.argv[1]).write_text('up')\n"
+                "time.sleep(30)\n"
+            )
+            process = subprocess.Popen(
+                [sys.executable, "-c", script, str(ready)],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+            )
+            self.addCleanup(lambda: process.poll() is None and os.killpg(process.pid, usage.signal.SIGKILL))
+            deadline = usage.time.monotonic() + 5
+            while not ready.exists() and usage.time.monotonic() < deadline:
+                usage.time.sleep(0.02)
+            self.assertTrue(ready.exists())
+            usage._stop_worker(process, grace_seconds=0.15)
+            self.assertEqual(process.returncode, -usage.signal.SIGKILL)
+
+
 if __name__ == "__main__":
     unittest.main()

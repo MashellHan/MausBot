@@ -36,6 +36,7 @@ LOCAL_COLLECT_TIMEOUT = 120
 REPOSITORY_TIMEOUT = 15
 LEGACY_PUBLISH_RESERVE = 45
 AZURE_CLI_FALLBACK_TIMEOUT = 15
+WORKER_STOP_GRACE_SECONDS = 5
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 
 
@@ -1236,12 +1237,22 @@ def _primary_worker():
         raise SystemExit(1) from None
 
 
-def _stop_worker(process):
+def _stop_worker(process, grace_seconds=WORKER_STOP_GRACE_SECONDS):
     if process.poll() is None:
         try:
-            os.killpg(process.pid, signal.SIGKILL)
+            os.killpg(process.pid, signal.SIGTERM)
         except ProcessLookupError:
             pass
+        try:
+            process.wait(timeout=grace_seconds)
+            return
+        except subprocess.TimeoutExpired:
+            pass
+        if process.poll() is None:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
     process.wait(timeout=5)
 
 
