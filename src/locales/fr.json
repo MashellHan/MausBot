@@ -233,6 +233,7 @@
   "botAccess.askAdmins": "Demander à un admin de pouvoir discuter",
   "botAccess.asked": "Demandé à {name}",
   "botAccess.browser.off": "« Travaille sur » est réglé sur Désactivé : ce bot n'a donc pas de navigateur. Choisissez un autre endroit dans le panneau Écran pour lui en donner un.",
+  "botAccess.browser.enabled": "Ce bot a son propre navigateur et ses propres identifiants. Il peut rouvrir le navigateur après sa fermeture. Pour l’éviter, arrêtez le tour du bot s’il est en cours, puis désactivez cette option.",
   "botAccess.browser.windowsUnavailable": "Pas encore disponible sur cette machine Windows : installez le navigateur avec `openmausbot browser install`.",
   "botAccess.everyoneEdits": "Toute l'équipe peut déjà le modifier.",
   "botAccess.everyoneHint.chat": "Tout {team} peut le trouver et discuter avec lui.",
