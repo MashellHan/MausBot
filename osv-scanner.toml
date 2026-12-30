@@ -216,3 +216,8 @@ reason = "Tracked for T151 PR 2 / upstream dependency refresh (undici@7.29.0; de
 id = "GHSA-xp26-3454-mjgp"
 effectiveUntil = 2027-01-28
 reason = "Tracked for T151 PR 2 / upstream dependency refresh (@vitest/mocker@4.1.11; dev/docs/transitive scope)."
+
+[[IgnoredVulns]]
+id = "GHSA-q375-c72j-q2hj"
+effectiveUntil = 2027-01-13
+reason = "Low-severity (CVSS 2.5) Windows-only node-tar advisory (tar@8.1.9 -> 8.2.1); tar@8.2.1 is not yet published in the configured npm registry mirror (latest mirrored: 8.1.12)."
