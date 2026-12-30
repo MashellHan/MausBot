@@ -124,6 +124,7 @@ export interface AcpSessionCommandsTracker {
     turnId?: string,
   ): boolean;
   clear(threadId: string, turnId?: string, options?: { force?: boolean; session?: AcpCommandSessionState }): void;
+  clearAll(): void;
 }
 
 export function createAcpSessionCommandsTracker(
@@ -146,6 +147,12 @@ export function createAcpSessionCommandsTracker(
       if (!force && !advertisedThreads.has(threadId)) return;
       advertisedThreads.delete(threadId);
       emit(threadId, [], turnId);
+    },
+    clearAll() {
+      for (const threadId of Array.from(advertisedThreads)) {
+        advertisedThreads.delete(threadId);
+        emit(threadId, []);
+      }
     },
   };
 }

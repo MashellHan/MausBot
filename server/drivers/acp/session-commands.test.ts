@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -547,6 +547,109 @@ describe("ACP driver session.commands over fake-acp-cli", () => {
       [{ name: "boost", description: "Deep reasoning" }],
       [],
       updated,
+    ]);
+  }, 30_000);
+
+  it("clears advertised commands immediately on stopAll", async () => {
+    setEnv("FAKE_ACP_AVAILABLE_COMMANDS", JSON.stringify([
+      { name: "boost", description: "Deep reasoning" },
+    ]));
+    await create();
+
+    const first = await instance.adapter.sendTurn({ threadId: "t-stop-all", text: "one" });
+    await recorder.until((e) => e.type === "turn.completed" && e.turnId === first.turnId);
+    expect(recorder.events.filter((e) => e.type === "session.commands" && e.threadId === "t-stop-all")).toHaveLength(1);
+
+    await instance.adapter.stopAll();
+    const cmdEvents = recorder.events.filter((e) => e.type === "session.commands" && e.threadId === "t-stop-all");
+    expect(cmdEvents.map((e) => (e.type === "session.commands" ? e.commands : null))).toEqual([
+      [{ name: "boost", description: "Deep reasoning" }],
+      [],
+    ]);
+  }, 30_000);
+
+  it("clears advertised commands on dispose even after an idle close", async () => {
+    setEnv("OMB_ACP_SESSION_IDLE_MIN_MS", "10000");
+    setEnv("OMB_ACP_SESSION_IDLE_MS", "10000");
+    setEnv("FAKE_ACP_AVAILABLE_COMMANDS", JSON.stringify([
+      { name: "boost", description: "Deep reasoning" },
+    ]));
+
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await create();
+      const first = await instance.adapter.sendTurn({ threadId: "t-dispose-idle", text: "one" });
+      await recorder.until((e) => e.type === "turn.completed" && e.turnId === first.turnId);
+      await vi.advanceTimersByTimeAsync(10_000);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(recorder.events.filter((e) => e.type === "session.commands" && e.threadId === "t-dispose-idle")).toHaveLength(1);
+    await instance.dispose();
+    const cmdEvents = recorder.events.filter((e) => e.type === "session.commands" && e.threadId === "t-dispose-idle");
+    expect(cmdEvents.map((e) => (e.type === "session.commands" ? e.commands : null))).toEqual([
+      [{ name: "boost", description: "Deep reasoning" }],
+      [],
+    ]);
+  }, 30_000);
+
+  it("clears advertised commands on cancel-timeout closeSession without leaking stale entries", async () => {
+    const hangFile = join(scratch, "cancel-timeout.hung");
+    setEnv("FAKE_ACP_HANG_ON", "HANG_CANCEL");
+    setEnv("FAKE_ACP_HANG_ONCE_FILE", hangFile);
+    setEnv("FAKE_ACP_IGNORE_CANCEL", "1");
+    setEnv("FAKE_ACP_AVAILABLE_COMMANDS", JSON.stringify([
+      { name: "boost", description: "Deep reasoning" },
+    ]));
+
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await create();
+      const first = await instance.adapter.sendTurn({ threadId: "t-cancel-timeout", text: "HANG_CANCEL" });
+      await expect.poll(() => existsSync(hangFile), { timeout: 10_000 }).toBe(true);
+      await recorder.until((e) => e.type === "session.commands" && e.threadId === "t-cancel-timeout" && e.commands.length === 1);
+      await instance.adapter.interruptTurn("t-cancel-timeout", first.turnId);
+      await vi.advanceTimersByTimeAsync(5_500);
+      await recorder.until((e) => e.type === "turn.completed" && e.turnId === first.turnId);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    const cmdEvents = recorder.events.filter((e) => e.type === "session.commands" && e.threadId === "t-cancel-timeout");
+    expect(cmdEvents.map((e) => (e.type === "session.commands" ? e.commands : null))).toEqual([
+      [{ name: "boost", description: "Deep reasoning" }],
+      [],
+    ]);
+  }, 30_000);
+
+  it("does not clear a replacement session's commands when an earlier session is replaced on the same thread", async () => {
+    const dirA = join(scratch, "replace-a");
+    const dirB = join(scratch, "replace-b");
+    mkdirSync(dirA);
+    mkdirSync(dirB);
+    const rpcAppendFile = join(scratch, "rpc-replace.jsonl");
+    setEnv("FAKE_ACP_RPC_APPEND_FILE", rpcAppendFile);
+    setEnv("FAKE_ACP_AVAILABLE_COMMANDS", JSON.stringify([
+      { name: "old-cmd", description: "Old session command" },
+    ]));
+    await create();
+
+    const first = await instance.adapter.sendTurn({ threadId: "t-replace-guard", text: "one", cwd: dirA });
+    await recorder.until((e) => e.type === "turn.completed" && e.turnId === first.turnId);
+
+    const newCmds = [{ name: "new-cmd", description: "New session command" }];
+    setEnv("FAKE_ACP_AVAILABLE_COMMANDS", JSON.stringify(newCmds));
+    const second = await instance.adapter.sendTurn({ threadId: "t-replace-guard", text: "two", cwd: dirB });
+    await recorder.until((e) => e.type === "turn.completed" && e.turnId === second.turnId);
+
+    // Wait briefly for the retired first child process to finish exiting; it must not clear the replacement session's commands.
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    const cmdEvents = recorder.events.filter((e) => e.type === "session.commands" && e.threadId === "t-replace-guard");
+    expect(cmdEvents.map((e) => (e.type === "session.commands" ? e.commands : null))).toEqual([
+      [{ name: "old-cmd", description: "Old session command" }],
+      [],
+      newCmds,
     ]);
   }, 30_000);
 });
