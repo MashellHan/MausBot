@@ -240,9 +240,9 @@ function fixture(options: FixtureOptions = {}) {
   ];
   const tasksByBot = options.tasksByBot ?? {
     "bot-1": [
-      { id: "t-1", threadId: "thread-main" } as TaskRecord,
-      { id: "t-2", threadId: "thread-private" } as TaskRecord,
-      { id: "t-3", threadId: "thread-shared" } as TaskRecord,
+      { id: "t-1", threadId: "thread-main", resumeCursors: {}, title: "Main", createdAt: 1 } as unknown as TaskRecord,
+      { id: "t-2", threadId: "thread-private", resumeCursors: {}, title: "Private", createdAt: 2 } as unknown as TaskRecord,
+      { id: "t-3", threadId: "thread-shared", resumeCursors: {}, title: "Shared", createdAt: 3 } as unknown as TaskRecord,
     ],
   };
   const groupsByThread = options.groupsByThread ?? {};
@@ -254,7 +254,7 @@ function fixture(options: FixtureOptions = {}) {
 
   const deps: StatusRouteDeps = {
     store: {
-      bot: (id: string) => bots.find((b) => b.id === id),
+      bot: (id: string) => bots.find((b) => b.id === id) ?? null,
       bots,
       tasks: (botId: string) => tasksByBot[botId] ?? [],
       groupByThread: (threadId: string) => groupsByThread[threadId],
