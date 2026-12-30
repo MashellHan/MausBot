@@ -1,6 +1,6 @@
 // Import first: it reads a Cloud home's secrets off the launcher's pipe before any module can start a process.
 import { BOOT_CLOUD_SECRETS } from "./cloud-secrets-boot.ts";
-import { createComputerCallGate, fromEarlierTurn, takesAsked } from "./host/computer-call-gate.ts";
+import { createCallStanding, createComputerCallGate, createControlAnswer } from "./host/computer-call-gate.ts";
 import { startFailureText } from "./start-failure-text.ts";
 import { releaseGmailDrafts, reserveGmailDrafts } from "./gmail-draft-policy.ts"; import { createDraftGuard, createEmailDraftRoutes, draftIdsIn, showDraftAnswer } from "./email-draft-card.ts"; import { createDraftBlockRoutes } from "./draft-block.ts"; import { createDraftConnection } from "./host/email-draft-host.ts";
 import { createGmailDrafts } from "./host/gmail-drafts.ts"; import { endParkedRoot } from "./host/computer-park.ts";
@@ -448,7 +448,7 @@ import { shellTimeoutHookResult } from "./shell-timeout-hint.ts";
 import { spillToolResult } from "./tool-result-spill.ts";
 import { gatedLocalComputer } from "./local-computer.ts";
 import { desktopComputer, hostComputerUnavailableNote, localSelectableReason, thisComputerNotReadyError, thisComputerSelectRefusal } from "./desktop-computer.ts";
-import { askToUseYourComputer, cancelYourComputerAsks, claimWithYourComputerConsent, dismissStaleYourComputerCards, yourComputerCallFrom, type YourComputerBus } from "./your-computer-consent.ts";
+import { askToUseYourComputer, cancelYourComputerAsks, claimWithYourComputerConsent, dismissStaleYourComputerCards, type YourComputerBus } from "./your-computer-consent.ts";
 import { createComputerAsksHost } from "./host/computer-asks-host.ts";
 import { discoverExistingPerBotLocalVms, localVmInventoryEntry } from "./local-vm-inventory.ts";
 import { createLocalVmUpdater, LOCAL_VM_UPDATING_PROBLEM, recoverLocalVms, VPS_OUTDATED_HINT, vpsDesktopOutdated, withoutHostWhileUpdating } from "./desktop-updates.ts";
@@ -542,7 +542,7 @@ import { resolveTrustedTurnBrowserRoutingHints, type TrustedTurnBrowserRoutingHi
 import { CUA_DRIVER_VERSION, autoLocalVmAttachable, type ContainerComputerStatus } from "./container-computer.ts";
 import { startStoppedPodmanMachine } from "./podman-machine.ts";
 import { keepTransient, withinBudget, type AutoVmClaimSlot, type AutoVmClaimTable } from "./auto-vm-claims.ts";
-import { CONTROL_ACT_WITHIN_MS, CONTROL_WAIT_MS, controlRefusal, TURN_ENDED } from "./control-client.ts";
+import { CONTROL_ACT_WITHIN_MS, CONTROL_WAIT_MS, controlRefusal } from "./control-client.ts";
 import { computerFreeAfterText, computerParkedText, computerStoppedWaitingText, computerWaitingText, type ComputerHolder } from "./computer-wait.ts";
 import { browserIsThePlace, chosenPin, cloudPlaceRefusal, computerSelectionPrompt, computerSkippedNote, computerToolsRefusal, handoffUsesOwnCloud, isHandedWork, failedOnHostPath, openBrowserBeside, ownCloudStateWithin, parseSurface, pinSource, PlaceUnavailableError, placeUnavailable, resolveSurface, surfaceLabel, surfaceOfComputerKind, surfacePrompt, thisComputerSwitch, type ComputerWant, type PinnedSharedComputerTarget, type PlaceSource, type Surface } from "./surface.ts"; import { chatComputer, runCloudComputerOwner, runComputerPin, type RunCloudComputerDeps } from "./routine-computer.ts"; import type { RoutineComputer } from "../packages/phone-protocol/src/routines.ts";
 import { cloudRefusal, type PlaceRow } from "../shared/place-view.ts";
@@ -5700,7 +5700,7 @@ function botComputerControlKey(bot: BotRecord): string {
   return computer ? teamComputerOwner(computer.id) : bot.id;
 }
 
-const computerCallGate = createComputerCallGate<InternalCapability>({ autoVmClaims, sharedVm, turnComputerResources, claimTurnResource, internalCapabilityIsActive, COMPUTER_CALL_WAIT_MS, COMPUTER_CALL_ACT_WITHIN_MS, COMPUTER_CALL_POLL_MS, COMPUTER_WAIT_MAX_MS });
+const computerCallGate = createComputerCallGate<InternalCapability>({ autoVmClaims, sharedVm, turnComputerResources, claimTurnResource, internalCapabilityIsActive, COMPUTER_CALL_WAIT_MS, COMPUTER_CALL_ACT_WITHIN_MS, COMPUTER_CALL_POLL_MS, COMPUTER_WAIT_MAX_MS }); const callStanding = createCallStanding<InternalCapability>({ sharedVm, internalCapabilityIsActive }); const controlAnswer = createControlAnswer({ gate: computerCallGate, standing: callStanding, counted: (turn, again) => savedSteps.gateChecked(turn, again) });
 
 function teamComputerInUse(computer: TeamComputerRecord, boatOnly = false): boolean {
   computer = teamComputers.get(computer.id) ?? computer;
@@ -13137,7 +13137,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         const abort = new AbortController();
         res.once("close", () => { if (!res.writableEnded) abort.abort(); });
         // A boxed turn's VPS computer is served from the host's own proxy (vps-computer-rpc.ts); no Boat is named. Only a turn that mounted it reaches it.
-        if (internalCapability.boxId === undefined) return autoVmClaims.get(internalCapability.threadId)?.owner.generation !== internalCapability.generation || !autoVmClaims.get(internalCapability.threadId)?.vps ? json(res, 403, { error: "this turn has no cloud computer" }) : await vpsComputerTurn({ body, res, json, botId: internalCapability.botId, assertActive: requireActiveInternalCapability, takeSequence: () => 0, gate: (since) => computerCallGate(internalCapability, callSignal, undefined, since), signal: callSignal });
+        if (internalCapability.boxId === undefined) return autoVmClaims.get(internalCapability.threadId)?.owner.generation !== internalCapability.generation || !autoVmClaims.get(internalCapability.threadId)?.vps ? json(res, 403, { error: "this turn has no cloud computer" }) : await vpsComputerTurn({ body, res, json, botId: internalCapability.botId, assertActive: requireActiveInternalCapability, takeSequence: () => sharedVm.takeSequence(), gate: (since) => computerCallGate(internalCapability, callSignal, undefined, since), personCame: (since) => callStanding(internalCapability, { arrived: null, since }) === "person", signal: callSignal });
         return json(res, 200, { result: await cloudComputerRpc(body, {
           cfg, signal: abort.signal, folder: () => messageFileRootsForThread(internalCapability.botId, internalCapability.threadId)[0],
           boxId: () => internalCapability.boxId ?? claimedBoatId(internalCapability),
@@ -14431,27 +14431,29 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         const botId = url.searchParams.get("botId") ?? "";
         const bot = store.bot(botId);
         if (!bot) return json(res, 404, { error: "no such bot" });
-        if (method === "GET") { if (fromEarlierTurn(url.searchParams.get("arrived"), internalCapability)) return json(res, 200, TURN_ENDED); const takes = takesAsked(url.searchParams); savedSteps.gateChecked(internalCapability, takes[0] !== undefined);
-          const hostClaim = autoVmClaims.get(internalCapability.threadId);
-          const isHostComputerTurn = turnComputerResources.get(internalCapability.threadId)?.resource === "computer:host" ||
-            (hostClaim?.owner.generation === internalCapability.generation && hostClaim.label === "this computer");
-          const turnRoutingHints = turnBrowserRoutingHints.get(`${publicRoomThreadId(internalCapability.threadId)}:${internalCapability.generation}`);
-          const routingSession = currentBrowserSession(bot.id, bot.browserProfile, teamHost.browserAudience(internalCapability.threadId));
-          const decodedTargets = decodeTargetUrlsQueryDetailed(url.searchParams);
-          const routingRefusal = isHostComputerTurn ? localComputerRoutingRefusal({
-            targetUrls: decodedTargets.urls,
-            targetUrlsTruncated: decodedTargets.truncated,
-            targetUrl: url.searchParams.get("targetUrl"), site: url.searchParams.get("site"), routing: cfg.browserRouting,
-            computerOff: bot.computer === "off", browserEnabled: builtInBrowserEnabled(cfg) && bot.browser !== false,
-            browserMounted: builtInBrowserEnabled(cfg) && bot.browser !== false && bot.computer !== "off",
-            builtInBusy: Boolean(routingSession && browserRuntime.working(routingSession)),
-            requiresLogin: turnRoutingHints?.requiresLogin,
-            explicitOverride: turnRoutingHints?.explicitOverride,
-          }) : null;
-          if (routingRefusal) return json(res, 200, { held: true, helpOpen: false, blockedReason: routingRefusal });
+        if (method === "GET") {
+          if (!url.searchParams.has("running")) {
+            const hostClaim = autoVmClaims.get(internalCapability.threadId);
+            const isHostComputerTurn = turnComputerResources.get(internalCapability.threadId)?.resource === "computer:host" ||
+              (hostClaim?.owner.generation === internalCapability.generation && hostClaim.label === "this computer");
+            const turnRoutingHints = turnBrowserRoutingHints.get(`${publicRoomThreadId(internalCapability.threadId)}:${internalCapability.generation}`);
+            const routingSession = currentBrowserSession(bot.id, bot.browserProfile, teamHost.browserAudience(internalCapability.threadId));
+            const decodedTargets = decodeTargetUrlsQueryDetailed(url.searchParams);
+            const routingRefusal = isHostComputerTurn ? localComputerRoutingRefusal({
+              targetUrls: decodedTargets.urls,
+              targetUrlsTruncated: decodedTargets.truncated,
+              targetUrl: url.searchParams.get("targetUrl"), site: url.searchParams.get("site"), routing: cfg.browserRouting,
+              computerOff: bot.computer === "off", browserEnabled: builtInBrowserEnabled(cfg) && bot.browser !== false,
+              browserMounted: builtInBrowserEnabled(cfg) && bot.browser !== false && bot.computer !== "off",
+              builtInBusy: Boolean(routingSession && browserRuntime.working(routingSession)),
+              requiresLogin: turnRoutingHints?.requiresLogin,
+              explicitOverride: turnRoutingHints?.explicitOverride,
+            }) : null;
+            if (routingRefusal) return json(res, 200, { held: true, helpOpen: false, blockedReason: routingRefusal });
+          }
           const abort = new AbortController();
           res.once("close", () => { if (!res.writableEnded) abort.abort(); });
-          return json(res, 200, await computerCallGate(internalCapability, abort.signal, yourComputerCallFrom(url.searchParams), ...takes));
+          return json(res, 200, await controlAnswer(internalCapability, url.searchParams, abort.signal));
         }
         return json(res, 405, { error: "method not allowed" });
       }

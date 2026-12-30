@@ -5,6 +5,7 @@ import type { ChildProcess } from "node:child_process";
 import type { SendTurnInput } from "../../contracts.ts";
 import type { ServerText } from "../../../shared/server-text.ts";
 import type { AcpConfig } from "./core.ts";
+import type { AcpElicitationSupport } from "./elicitation.ts";
 import type { AcpHost } from "./host.ts";
 import type { PromptTokenUsage } from "./prompt-usage.ts";
 import type { AcpTurnObserverFactory } from "./turn-observer.ts";
@@ -13,6 +14,9 @@ import type { AcpTurnObserverFactory } from "./turn-observer.ts";
 export const ACP_CLIENT_INFO = { name: "openmausbot", version: "0.0.0" } as const;
 
 export interface AcpDriverHooks {
+  /** Advertises `clientCapabilities.elicitation = { form: {} }` on initialize and routes `elicitation/create`
+   * (plus legacy `session/elicitation` / `_session/elicitation`) into OpenMausBot's question cards. */
+  elicitation?: boolean | AcpElicitationSupport;
   /** An agent that asks for a sign-in no turn can give. Its turns fail at once with `loginNote`, its process is closed
    * and `required` is told, instead of the turn waiting on a sign-in nobody sees. */
   signInRequest?: {

@@ -241,6 +241,7 @@ export const SRC_OUTSIDE_RENDERER = [
   "src/lib/peer-message.ts",
   "src/lib/random-uuid.ts",
   "src/lib/receipts.ts",
+  "src/lib/upload-deadline.ts",
   "src/lib/upload-retry.ts",
 ];
 

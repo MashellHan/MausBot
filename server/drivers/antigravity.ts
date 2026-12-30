@@ -57,6 +57,7 @@ import {
 import { antigravityHarnessFailure, antigravityLimitFacts, antigravityReplyFailure, watchAntigravityPromptOutcome } from "./antigravity-turn-outcome.ts";
 import { antigravityTurnObserver } from "./antigravity-subagents.ts";
 import { cleanupLocalAntigravityScope } from "./antigravity-local.ts";
+import { parseAntigravityElicitationForm } from "./antigravity-elicitation.ts";
 import { splitAntigravityThinking } from "./antigravity-models.ts";
 import { AntigravityAuthController } from "./antigravity-auth.ts";
 import { AntigravityCliLogin, type LoginProcesses } from "./antigravity-native-login.ts";
@@ -272,6 +273,7 @@ const support: AcpSupport & Required<Pick<AcpSupport, "configureSession">> = {
   },
   // Advertising writes swaps the agent's diff edits for whole-file client_edit_file.
   clientFileSystem: { readTextFile: true, writeTextFile: false },
+  elicitation: { parseForm: parseAntigravityElicitationForm },
   // Only the native CLI takes them; agy_acp_server keeps its stdio proxies.
   ownMcpOverHttp: "advertised",
   takesUnadvertisedHttpMcp: antigravityCliTakesHttpMcp,

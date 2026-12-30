@@ -166,13 +166,14 @@ describe("ComposerAttachments draft switch and cancel upload races", () => {
   });
 
   it("keeps pending and send disabled when removing only the first of two concurrent image uploads", async () => {
-    const uploads: Array<{ signal: AbortSignal; resolve: (res: Response) => void }> = [];
+    const uploads: Array<{ uploadId: string; signal: AbortSignal; resolve: (res: Response) => void }> = [];
     const twoStarted = Promise.withResolvers<void>();
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
       if (!url.startsWith("/api/attachments") || init?.method !== "POST") return Response.json({});
       const signal = init.signal!;
+      const uploadId = new URL(url, "http://localhost").searchParams.get("uploadId") ?? "";
       return await new Promise<Response>((resolve, reject) => {
-        uploads.push({ signal, resolve });
+        uploads.push({ uploadId, signal, resolve });
         if (uploads.length === 2) twoStarted.resolve();
         signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });
       });
@@ -202,8 +203,9 @@ describe("ComposerAttachments draft switch and cancel upload races", () => {
     expect(isDraftAttachmentPending(draftA)).toBe(true);
     expect(container.querySelector<HTMLButtonElement>('button[data-composer-send], button[aria-label="Send"]')?.disabled).toBe(true);
 
+    const secondPath = `/private/attachments/${uploads[1]!.uploadId}.png`;
     uploads[1]!.resolve(Response.json({
-      path: "/private/attachments/22222222-2222-4222-8222-222222222222.png",
+      path: secondPath,
       mime: "image/png",
       bytes: 4,
     }));
@@ -212,7 +214,7 @@ describe("ComposerAttachments draft switch and cancel upload races", () => {
     expect(isDraftAttachmentPending(draftA)).toBe(false);
     expect(container.querySelector<HTMLButtonElement>('button[data-composer-send], button[aria-label="Send"]')?.disabled).toBe(false);
     expect(getDraftAttachments(localStorage, draftA)).toMatchObject([
-      { kind: "image", name: "second.png", path: "/private/attachments/22222222-2222-4222-8222-222222222222.png" },
+      { kind: "image", name: "second.png", path: secondPath },
     ]);
   });
 });
