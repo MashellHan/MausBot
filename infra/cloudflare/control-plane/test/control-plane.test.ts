@@ -500,6 +500,19 @@ describe("Better Auth email OTP and bearer boundary", () => {
       "SELECT attempts FROM otp_recipient_rate_limits",
     ).first<{ attempts: number }>();
     expect(rateLimit?.attempts).toBe(3);
+
+    for (const path of [
+      "/api/auth/email-otp/request-password-reset",
+      "/api/auth/forget-password/email-otp",
+    ]) {
+      const otherLimited = await call(path, {
+        method: "POST",
+        headers: { "cf-connecting-ip": "203.0.113.45" },
+        body: { email },
+      });
+      expect(otherLimited.status, path).toBe(200);
+      await expect(otherLimited.json()).resolves.toEqual({ success: true });
+    }
   });
 
   it("canonicalizes Better Auth's message-only rate limit response", async () => {
