@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
+import { DatabaseSync } from "node:sqlite";
 import { Worker } from "node:worker_threads";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -160,4 +161,43 @@ it("does not keep an otherwise finished process alive for either idle timer", ()
   `;
   const output = execFileSync(process.execPath, ["--input-type=module", "--eval", source], { encoding: "utf8", timeout: 10_000 });
   expect(JSON.parse(output)).toEqual({ hits: 2, compared: true });
+});
+
+it("waits out a brief exclusive write lock via PRAGMA busy_timeout instead of failing with SQLITE_BUSY", async () => {
+  const file = join(DATA_DIR, "messages.db");
+  const worker = new MessageSearchWorker(file);
+  expect(await worker.search("hello", 10, "a")).toHaveLength(1);
+  closeMessageDb();
+  const writer = new DatabaseSync(file);
+  try {
+    writer.exec("PRAGMA journal_mode = DELETE;");
+    writer.exec("BEGIN EXCLUSIVE;");
+    writer.prepare("INSERT INTO messages (thread_id, id, at, role, kind, text, json) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run("a", "locked-write", 10, "user", "text", "hello under exclusive lock", JSON.stringify({ id: "locked-write", at: 10, role: "user", kind: "text", text: "hello under exclusive lock" }));
+    const startedAt = Date.now();
+    const release = setTimeout(() => {
+      writer.exec("COMMIT;");
+    }, 180);
+    try {
+      const [hits, recall] = await Promise.all([
+        worker.search("hello under exclusive lock", 10, "a"),
+        worker.recall({
+          match: '"exclusive"',
+          threadIds: ["a"],
+          memoryIds: [],
+          messageLimit: 10,
+          memoryLimit: 4,
+        }),
+      ]);
+      expect(Date.now() - startedAt).toBeGreaterThanOrEqual(150);
+      expect(hits).toMatchObject([{ threadId: "a", messageId: "locked-write" }]);
+      expect(recall.messages).toMatchObject([{ thread_id: "a", id: "locked-write" }]);
+    } finally {
+      clearTimeout(release);
+    }
+  } finally {
+    try { writer.exec("ROLLBACK;"); } catch {}
+    writer.close();
+    await worker.close();
+  }
 });

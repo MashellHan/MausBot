@@ -70,7 +70,15 @@ function ownShare(prepared: Prepare, threads: string, window: RecallWindow): "no
 }
 
 export function recallRows(prepared: Prepare, match: string, threadIds: readonly string[], window: RecallWindow, limit: number): RecallRow[] {
-  const threads = JSON.stringify(threadIds), share = ownShare(prepared, threads, window);
+  const uniqueThreadIds: string[] = [];
+  const seen = new Set<string>();
+  for (const id of threadIds) {
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    uniqueThreadIds.push(id);
+  }
+  if (!uniqueThreadIds.length) return [];
+  const threads = JSON.stringify(uniqueThreadIds), share = ownShare(prepared, threads, window);
   if (share === "none") return [];
   const sql = share === "few" ? ownRowsSql(window.sql) : everyMatchSql(window.sql);
   return prepared(sql).all(match, threads, ...window.params, limit) as Array<unknown> as RecallRow[];

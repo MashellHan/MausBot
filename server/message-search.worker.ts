@@ -8,6 +8,7 @@ parentPort!.on("message", (request: { id: number; query: string; limit: number; 
   let db: DatabaseSync | undefined;
   try {
     db = new DatabaseSync(workerData.file, { readOnly: true });
+    db.exec("PRAGMA busy_timeout = 5000;");
     if ("recall" in request) {
       const recall = lookupRows(db.prepare.bind(db), request.recall);
       parentPort!.postMessage({ id: request.id, recall });

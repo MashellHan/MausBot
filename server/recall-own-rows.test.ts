@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { withoutSearchMarks } from "./cjk-search.ts";
 import { DATA_DIR } from "./config.ts";
-import { everyMatchSql, ownRowsSql } from "./message-db-recall.ts";
-import { closeMessageDb, deleteThread, insertMessage, prepared, recallMatchTerm, recallMessages, recallTerms, updateMessage, type RecallRange } from "./message-db.ts";
+import { everyMatchSql, memoryEntryRows, ownRowsSql, recallRows } from "./message-db-recall.ts";
+import { closeMessageDb, deleteThread, indexMemoryFile, insertMessage, prepared, recallMatchTerm, recallMessages, recallTerms, updateMessage, type RecallRange } from "./message-db.ts";
 import type { Message } from "./store.ts";
 
 /** The query as it was when it read every bot's matches, kept verbatim to be compared with. */
@@ -144,4 +144,147 @@ it("still recalls for a bot with more threads than one statement takes parameter
   insertMessage("t39999", { id: "m1", role: "user", kind: "text", text: "deploy the webhook", at: 1 } as Message);
   const threads = Array.from({ length: 40_000 }, (_, i) => `t${i}`);
   expect(recallMessages("webhook", threads, 12, undefined, "any").map((hit) => hit.messageId)).toEqual(["m1"]);
+});
+
+it("deduplicates duplicate and empty threadIds before computing ownShare and querying", () => {
+  for (let i = 0; i < 80; i++) {
+    insertMessage(i < 10 ? "mine" : "other", { id: `m${i}`, role: "user", kind: "text", text: "deploy the webhook", at: i } as Message);
+  }
+  const prepare = vi.spyOn(DatabaseSync.prototype, "prepare");
+  try {
+    const rows = recallRows(prepared, '"webhook"*', ["", "mine", "mine", "mine", ""], { sql: "", params: [] }, 12);
+    expect(rows).toHaveLength(10);
+    expect(new Set(rows.map((row) => row.id)).size).toBe(10);
+    expect(prepare.mock.calls.map(([asked]) => asked).filter((asked) => asked.includes("messages_fts MATCH"))).toEqual([ownRowsSql()]);
+  } finally {
+    prepare.mockRestore();
+  }
+  expect(recallRows(prepared, '"webhook"*', ["", ""], { sql: "", params: [] }, 12)).toEqual([]);
+});
+
+describe("memoryEntryRows temporal filtering", () => {
+  beforeEach(() => {
+    const stat = { mtimeMs: 1_000, bytes: 100 };
+    indexMemoryFile("bot1", "memory/projects.md", "beacon project notes", stat, [
+      {
+        entryId: "active-open",
+        lineNo: 1,
+        text: "beacon active open entry",
+        recordedDate: "2026-04-01",
+        validFrom: "2026-04-01",
+        validUntil: null,
+        struck: false,
+      },
+      {
+        entryId: "active-ends-today",
+        lineNo: 2,
+        text: "beacon active ending today",
+        recordedDate: "2026-04-02",
+        validFrom: "2026-04-01",
+        validUntil: "2026-04-10",
+        struck: false,
+      },
+      {
+        entryId: "expired",
+        lineNo: 3,
+        text: "beacon expired entry",
+        recordedDate: "2026-03-01",
+        validFrom: "2026-03-01",
+        validUntil: "2026-04-09",
+        struck: false,
+      },
+      {
+        entryId: "struck",
+        lineNo: 4,
+        text: "beacon struck entry",
+        recordedDate: "2026-04-03",
+        validFrom: "2026-04-01",
+        validUntil: null,
+        supersededAt: "2026-04-05",
+        struck: true,
+      },
+      {
+        entryId: "upcoming-near",
+        lineNo: 5,
+        text: "beacon upcoming in five days",
+        recordedDate: "2026-04-04",
+        validFrom: "2026-04-15",
+        validUntil: "2026-04-20",
+        struck: false,
+      },
+      {
+        entryId: "upcoming-far",
+        lineNo: 6,
+        text: "beacon upcoming in thirty days",
+        recordedDate: "2026-04-05",
+        validFrom: "2026-05-10",
+        validUntil: null,
+        struck: false,
+      },
+    ]);
+    indexMemoryFile("bot1", "MEMORY.md", "beacon root memory", stat, [
+      {
+        entryId: "root-memory",
+        lineNo: 1,
+        text: "beacon root memory entry",
+        recordedDate: "2026-04-01",
+        validFrom: "2026-04-01",
+        validUntil: null,
+        struck: false,
+      },
+    ]);
+    indexMemoryFile("bot1", "memory/log/2026-04-10.md", "beacon log memory", stat, [
+      {
+        entryId: "log-entry",
+        lineNo: 1,
+        text: "beacon daily log entry",
+        recordedDate: "2026-04-10",
+        validFrom: "2026-04-10",
+        validUntil: null,
+        struck: false,
+      },
+    ]);
+    indexMemoryFile("bot1", "memory/archive.md", "beacon archive memory", stat, [
+      {
+        entryId: "archive-entry",
+        lineNo: 1,
+        text: "beacon archived note",
+        recordedDate: "2026-02-01",
+        validFrom: "2026-02-01",
+        validUntil: null,
+        struck: false,
+      },
+    ]);
+  });
+
+  it("returns only active non-struck topic entries when includeUpcomingDays is omitted or 0", () => {
+    const ids = memoryEntryRows(prepared, '"beacon"*', "bot1", { limit: 20, today: "2026-04-10" })
+      .map((row) => row.entry_id)
+      .sort();
+    expect(ids).toEqual(["active-ends-today", "active-open"]);
+
+    const idsZero = memoryEntryRows(prepared, '"beacon"*', "bot1", { limit: 20, today: "2026-04-10", includeUpcomingDays: 0 })
+      .map((row) => row.entry_id)
+      .sort();
+    expect(idsZero).toEqual(["active-ends-today", "active-open"]);
+  });
+
+  it("includes upcoming entries within includeUpcomingDays while excluding farther future entries", () => {
+    const ids = memoryEntryRows(prepared, '"beacon"*', "bot1", { limit: 20, today: "2026-04-10", includeUpcomingDays: 7 })
+      .map((row) => row.entry_id)
+      .sort();
+    expect(ids).toEqual(["active-ends-today", "active-open", "upcoming-near"]);
+
+    const widerIds = memoryEntryRows(prepared, '"beacon"*', "bot1", { limit: 20, today: "2026-04-10", includeUpcomingDays: 30 })
+      .map((row) => row.entry_id)
+      .sort();
+    expect(widerIds).toEqual(["active-ends-today", "active-open", "upcoming-far", "upcoming-near"]);
+  });
+
+  it("returns struck, expired, and archived entries when includeHistorical is true", () => {
+    const ids = memoryEntryRows(prepared, '"beacon"*', "bot1", { limit: 20, today: "2026-04-10", includeHistorical: true })
+      .map((row) => row.entry_id)
+      .sort();
+    expect(ids).toEqual(["archive-entry", "expired", "struck"]);
+  });
 });
