@@ -81,7 +81,8 @@ describe("compactConversation", () => {
   const bot = { id: "bot" } as BotRecord;
   const thread = "thread";
   function setup(options: { tokens: number; floor?: number; nativeCompaction?: boolean; engineCompactionOn?: boolean; engineCompact?: boolean | "stale"; compactAt?: number;
-    generateText?: ConversationCompactionDeps["generateText"]; claimIsCurrent?: () => boolean; resumes?: boolean; applied?: string; record?: { by?: string; tokensBefore?: number } }) {
+    generateText?: ConversationCompactionDeps["generateText"]; claimIsCurrent?: () => boolean; resumes?: boolean; applied?: string; record?: { by?: string; tokensBefore?: number };
+    activeSubtasks?: ConversationCompactionDeps["activeSubtasks"] }) {
     const messages: Message[] = ["one", "two", "three", "four"].flatMap((word, index) => [
       { id: `u${index}`, role: "user", kind: "text", text: `ask ${word}`, at: index * 2 } as Message,
       { id: `b${index}`, role: "bot", kind: "text", text: `answer ${word}`, at: index * 2 + 1 } as Message,
@@ -115,6 +116,7 @@ describe("compactConversation", () => {
       cancelled: (reason) => new Error(reason),
       idleFraction: 0.85,
       summarizing: (_threadId, active) => summarizing.push(active),
+      ...(options.activeSubtasks ? { activeSubtasks: options.activeSubtasks } : {}),
     };
     const instance = { instanceId: "engine", driverKind: "claudeAgent", adapter: { capabilities: { nativeCompaction: options.nativeCompaction ?? true } } };
     const run = (manual: boolean) => createConversationCompaction(deps)({ bot, threadId: thread, generation: "g", instance, model: "model", excludedIds: new Set(), manual });
@@ -270,5 +272,34 @@ describe("compactConversation", () => {
     const done = setup({ tokens: 50_000, engineCompact: true });
     await done.run(true);
     expect(done.summarizing).toEqual([]);
+  });
+
+  it("includes activeSubtasks in pre-turn compaction summaries and prompts when subtasks are in flight", async () => {
+    const prompts: string[] = [];
+    const active = setup({
+      tokens: 164_274,
+      nativeCompaction: false,
+      activeSubtasks: () => [
+        { id: "sub-1", teammate: "Analyst", status: "running", brief: "Compile Q4 telemetry digest" },
+      ],
+      generateText: () => async (prompt) => {
+        prompts.push(prompt);
+        return "Summary retaining Q4 telemetry delegation.";
+      },
+    });
+    await active.run(false);
+    expect(active.folds()).toHaveLength(1);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toContain("[sub-1] Analyst (running): Compile Q4 telemetry digest");
+    expect(active.folds()[0]!.compaction?.summary).toContain("[sub-1] Analyst (running): Compile Q4 telemetry digest");
+
+    const none = setup({
+      tokens: 164_274,
+      nativeCompaction: false,
+      activeSubtasks: () => [],
+    });
+    await none.run(false);
+    expect(none.folds()).toHaveLength(1);
+    expect(none.folds()[0]!.compaction?.summary).not.toContain("Active subtasks still in flight");
   });
 });

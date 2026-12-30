@@ -678,6 +678,7 @@
   "botAccess.askAdmins": "Pedir a un admin poder chatear",
   "botAccess.asked": "Se lo pediste a {name}",
   "botAccess.browser.off": "«Trabaja en» está en «Desactivado», así que este bot no tiene navegador. Elige otro lugar en el panel Pantalla para darle uno.",
+  "botAccess.browser.enabled": "Este bot tiene su propio navegador con sus propias sesiones. Puede volver a abrirlo después de que lo cierres. Para evitarlo, detén el turno en curso si lo hay y desactiva esta opción.",
   "botAccess.browser.windowsUnavailable": "Aún no disponible en este equipo con Windows: instala el navegador con `openmausbot browser install`.",
   "botAccess.connectApp": "Conectar una app…",
   "botAccess.everyoneEdits": "Todo el equipo ya puede editarlo.",

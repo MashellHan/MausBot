@@ -184,7 +184,7 @@ const PEM_END = /-----END [A-Z ]*PRIVATE KEY-----/g;
  * patterns above see nothing and the opening would stand on its own. */
 const JWT_TAIL = /\beyJ[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]*){0,2}$/;
 /** Eight or more, the same floor `KEY_VALUE` uses: a cut mid-password is a secret, while `host:3000` is a port. */
-const URL_USERINFO_TAIL = /([A-Za-z][A-Za-z0-9+.-]{0,31}:\/\/[^\s/:@'"]+:)([^\s/@'"«»]{8,})$/;
+const URL_USERINFO_TAIL = /(:\/\/(?<=[A-Za-z][A-Za-z0-9+.-]{0,31}:\/\/)[^\s/:@'"]+:)([^\s/@'"«»]{8,})$/;
 /** A quoted value whose closing quote is past the cut. `KEY_VALUE`, `KEY_SUFFIX_ASSIGNMENT` and `SECRET_FLAG` all
  * need that quote, so each has an open-ended form here: `api_key="…`, `SERVICE_KEY="…`, `--token "…`. */
 const QUOTED_VALUE = /(["'])([A-Za-z0-9._~+/=-]{8,})$/;
@@ -230,12 +230,22 @@ const URL_USERINFO = /([a-z][a-z0-9+.-]{0,31}:\/\/[^\s/:@'"]+:)([^\s/@'"«»]+)(
 /** What a held secret becomes wherever it would have appeared. */
 export const HELD_SECRET_MASK = "••••••";
 
-const heldSecretScrubbers = new Set<(text: string, botId?: string) => string>();
+type HeldSecretScrubber = (text: string, botId?: string) => string;
+
+const heldSecretScrubbers = new Set<HeldSecretScrubber>();
+const heldWordScrubbers = new Set<HeldSecretScrubber>();
 
 /** Register a scrubber for held secret values; returns its removal. */
-export function addHeldSecretScrubber(scrub: (text: string, botId?: string) => string): () => void {
+export function addHeldSecretScrubber(scrub: HeldSecretScrubber): () => void {
   heldSecretScrubbers.add(scrub);
   return () => { heldSecretScrubbers.delete(scrub); };
+}
+
+/** Register a scrubber for words a person chose to mask. It runs after every credential scrubber, so a word that overlaps a
+ * held credential cannot break that credential's exact match and leave the rest readable. Returns its removal. */
+export function addHeldWordScrubber(scrub: HeldSecretScrubber): () => void {
+  heldWordScrubbers.add(scrub);
+  return () => { heldWordScrubbers.delete(scrub); };
 }
 
 let heldSecretMates: (botId: string) => readonly string[] = () => [];
@@ -247,14 +257,30 @@ export function setHeldSecretMates(mates: (botId: string) => readonly string[]):
   return () => { if (heldSecretMates === mates) heldSecretMates = () => []; };
 }
 
-/** Held values in `text`. `botId` is whose text it is, so a value kept to other bots (and not to a bot sharing its
- * browser) stays as it is; without one, every held value is masked. */
-export function scrubHeldSecrets(text: string, botId?: string): string {
+/** Held credentials in `text`, for the bot and for the bots sharing its browser, which read the same pages. `botId` is
+ * whose text it is, so a value kept to other bots (and not to a bot sharing its browser) stays as it is; without one,
+ * every held value is masked. */
+export function scrubHeldCredentials(text: string, botId?: string): string {
   if (!text || heldSecretScrubbers.size === 0) return text;
   const viewers: Array<string | undefined> = botId ? [...new Set([botId, ...heldSecretMates(botId)])] : [undefined];
   let out = text;
   for (const scrub of heldSecretScrubbers) for (const viewer of viewers) out = scrub(out, viewer);
   return out;
+}
+
+/** Words a person chose to mask, only for the bots they chose: a bot sharing the browser of a chosen one is not chosen.
+ * Without a bot id every word applies, since an unattributed diagnostic that leaks is worse than one masked too much. */
+export function scrubHeldWords(text: string, botId?: string): string {
+  if (!text || heldWordScrubbers.size === 0) return text;
+  let out = text;
+  for (const scrub of heldWordScrubbers) out = scrub(out, botId);
+  return out;
+}
+
+/** Every held value: credentials, then words. Callers that also apply the built-in patterns run the two halves around
+ * them instead (`redactSecretsInText`), so a word never splits a token before its pattern can mask it whole. */
+export function scrubHeldSecrets(text: string, botId?: string): string {
+  return scrubHeldWords(scrubHeldCredentials(text, botId), botId);
 }
 
 /** The tails for a text cut short. Run before any inner pattern: masking a JWT-shaped run inside a URL password
@@ -271,11 +297,27 @@ function redactOpenEnds(text: string): string {
     .replace(JWT_TAIL, (m) => mask(m));
 }
 
-export function redactSecretsInText(text: string, botId?: string): string {
+function redactCredentialsWhole(text: string, botId: string | undefined): string {
   if (!text) return text;
-  // Held values first: a short one-time code is still a secret.
-  const held = scrubHeldSecrets(text, botId);
+  const held = scrubHeldCredentials(text, botId);
   return held.length < 8 ? held : redact(held, false);
+}
+
+/** Held credentials plus built-in patterns without user word masking, for streaming callers that keep labels intact while applying `scrubHeldWords` to displayed output. */
+export function redactCredentialsInText(text: string, botId?: string): string {
+  return redactCredentialsWhole(text, botId);
+}
+
+/** Prefix-safe variant of `redactCredentialsInText` that masks unterminated trailing secrets without applying user word masking. */
+export function redactCredentialsInPrefix(text: string, botId?: string): string {
+  if (!text) return text;
+  const held = scrubHeldCredentials(text, botId);
+  return held.length < 8 ? held : redact(redactOpenEnds(held), true);
+}
+
+export function redactSecretsInText(text: string, botId?: string): string {
+  // Held credentials first: a short one-time code is still a secret. Words last, so one cannot split a token the patterns mask whole.
+  return scrubHeldWords(redactCredentialsWhole(text, botId), botId);
 }
 
 /** A held value has no shape to redact by, so a caller keeping a prefix of a longer text asks this for each value it
@@ -294,9 +336,7 @@ export function maskValueAtEnd(text: string, value: string): string {
  * than standing as readable key material. Its outer tails run before the inner patterns for the same reason they
  * exist: an inner mask can hide the `@` or quote the outer one needs to see. */
 export function redactSecretsInPrefix(text: string, botId?: string): string {
-  if (!text) return text;
-  const held = scrubHeldSecrets(text, botId);
-  return held.length < 8 ? held : redact(redactOpenEnds(held), true);
+  return scrubHeldWords(redactCredentialsInPrefix(text, botId), botId);
 }
 
 /** Security invariant: a sentence's params are scrubbed like the English they fill, so a secret survives in neither. */

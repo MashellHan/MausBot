@@ -50,7 +50,8 @@ export interface SavedSteps {
   journal: ComputerJournal;
   recipes: RecipeStore;
   dispatch: SavedStepsDispatch;
-  gateChecked(capability: JournalCapability): void;
+  /** `again`: the second question about one call, which the first already counted. */
+  gateChecked(capability: JournalCapability, again?: boolean): void;
   journals(owner: RequestOwner | undefined): boolean;
   /** Saved steps can run on this server (macOS only in v1), whatever the setting says; clients show the switch only then. */
   here(): boolean;
@@ -118,7 +119,8 @@ export function createSavedSteps(deps: SavedStepsDeps): SavedSteps {
     recipes,
     dispatch,
     routes: createSavedStepsRoutes({ bot: deps.bot, forget: (botId, id) => recipes.forget(botId, id) }),
-    gateChecked(capability) {
+    gateChecked(capability, again) {
+      if (again) return;
       const scope = hostScope(capability);
       if (scope) journal.gateChecked(scope);
       else if (capability.kind === "computer") journal.taint({ threadId: capability.threadId, generation: capability.generation });

@@ -198,3 +198,46 @@ it("forwards threadId to generateText when compacting a conversation thread", as
   expect(summary).toContain("Thread summary.");
   expect(received).toEqual([{ threadId: "thr-compact-1" }]);
 });
+
+it("preserves active subtasks in both summaryPrompt and deterministicSummary with byte bounds, and leaves empty subtasks unchanged", async () => {
+  expect(summaryPrompt(history, [])).toBe(summaryPrompt(history));
+  expect(deterministicSummary(history, MAX_SUMMARY_BYTES, [])).toBe(deterministicSummary(history));
+
+  const activeSubtasks = [
+    { id: "h-1", teammate: "Scout", status: "running", brief: "Audit staging metrics and report anomalies" },
+    { id: "h-2", teammate: "Builder", status: "waiting", brief: "Run regression suite on branch release/v2" },
+  ];
+  const prompt = summaryPrompt(history, activeSubtasks);
+  expect(prompt).toContain("Active subtasks still in flight");
+  expect(prompt).toContain("[h-1] Scout (running): Audit staging metrics");
+  expect(prompt).toContain("[h-2] Builder (waiting): Run regression suite");
+
+  const fallback = deterministicSummary(history, 1_024, activeSubtasks);
+  expect(Buffer.byteLength(fallback)).toBeLessThanOrEqual(1_024);
+  expect(fallback).toContain("Active subtasks still in flight");
+  expect(fallback).toContain("[h-1] Scout (running)");
+
+  const prompts: string[] = [];
+  const drafted = await draftSummary(history, {
+    signal: new AbortController().signal,
+    activeSubtasks,
+    generateText: async (text) => {
+      prompts.push(text);
+      return "Model summary mentioning active subtasks.";
+    },
+  });
+  expect(prompts[0]).toContain("[h-1] Scout (running)");
+  expect(drafted).toContain("Model summary mentioning active subtasks.");
+  expect(drafted).toContain("[h-2] Builder (waiting)");
+
+  const manySubtasks = Array.from({ length: 20 }, (_, i) => ({
+    id: `h-${i}`,
+    teammate: `Teammate-${i}`,
+    status: "running",
+    brief: `Investigate long task description ${"x".repeat(250)}`,
+  }));
+  const bounded = deterministicSummary(history, 2_048, manySubtasks);
+  expect(Buffer.byteLength(bounded)).toBeLessThanOrEqual(2_048);
+  expect(bounded).toContain("Active subtasks still in flight");
+  expect(bounded).toContain("more active subtasks omitted");
+});
