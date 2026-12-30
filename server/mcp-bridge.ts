@@ -9,6 +9,7 @@ import { createJournalTap, postJournal } from "./saved-steps/journal-tap.ts";
 import { toolSchemaProfileFromEnv } from "./tool-schema-profile.ts";
 import { toolListShareFromEnv, toolsForSessionShare } from "./tool-list-share.ts";
 import { createListFront, listWaitFromEnv, secretValues } from "./mcp-list-front.ts";
+import { createCallTurns, frameKey } from "./mcp-call-turns.ts";
 
 export const BRIDGE_INACTIVITY_MS = 45_000;
 const PROBE_TIMEOUT_MS = 10_000;
@@ -238,6 +239,9 @@ export function createMcpBridgeInterceptor(
       }
       return;
     }
+    // Cua Driver before 0.79 ignores a cancel and queues the next call. 0.79.3 gives the cancelled call up; on macOS and
+    // Windows its action goes on all the same, and on Windows the next call then acts at the same time.
+    if (frame?.method === "notifications/cancelled") return;
     return afterPing(line, arrivedAt);
   };
 }
@@ -405,7 +409,9 @@ export function runMcpBridge(options: BridgeOptions): void {
   // Injected responses must never land inside one of the child's half-written frames.
   const rewrite = options.rewriteResponse ?? ((line: string) => line);
   const respond = (line: string) => reply(line, textOnlyErrorResultLine(rewrite(toolLists.rewriteResponse(line))));
-  const newChildCalls = () => createChildCalls((line) => child?.stdin.write(line + "\n"), respawn?.stopped);
+  const newTurns = () => createCallTurns((line) => child?.stdin.write(line + "\n"));
+  let turns = newTurns();
+  const newChildCalls = () => createChildCalls((line) => turns.send(line), respawn?.stopped);
   let children = newChildCalls();
 
   let childGone = Boolean(discovery);
@@ -458,11 +464,12 @@ export function runMcpBridge(options: BridgeOptions): void {
     return frame;
   };
   const noteResponse = (line: string) => {
-    if (waitingOnChild.size === 0) return;
+    let key: string | undefined;
     try {
-      const id = JSON.parse(line)?.id;
-      if (id !== undefined) waitingOnChild.delete(JSON.stringify(id));
+      key = frameKey(JSON.parse(line));
     } catch {}
+    if (key !== undefined) waitingOnChild.delete(key);
+    turns.answered(key);
   };
 
   /** A new child, past its initialize handshake (the proxy refuses calls before it), or false when it did not come up. */
@@ -491,6 +498,7 @@ export function runMcpBridge(options: BridgeOptions): void {
         return;
       }
       child = proc;
+      turns = newTurns();
       children = newChildCalls();
       childGone = false;
       attachWatchdog(proc);
@@ -569,7 +577,7 @@ export function runMcpBridge(options: BridgeOptions): void {
     const relayed = frame && options.relay?.(frame.call, children.forCall(frame.meta));
     if (!frame || !relayed) {
       if (respawn) noteRequest(line);
-      child?.stdin.write(line + "\n");
+      turns.send(line);
       return;
     }
     // Fail-closed: a relayed answer is the bridge's, never the driver's, so it is not journalled. The gate check the call
@@ -581,7 +589,7 @@ export function runMcpBridge(options: BridgeOptions): void {
   let sending: Promise<void> = Promise.resolve();
   const forward = (line: string, checked?: boolean): void | Promise<void> => {
     if (!options.relay && !respawn) {
-      child?.stdin.write(line + "\n");
+      turns.send(line);
       return;
     }
     sending = sending.then(() => send(line, checked)).catch(() => {});
@@ -646,24 +654,26 @@ export function runMcpBridge(options: BridgeOptions): void {
     inbound.flush();
     // A final tools/call may still await the gate: close the far end only after it is forwarded,
     // and that of a child still starting once it is up, cancelling revival retries on EOF.
+    // Behind a call that hangs the others would never go out, and the far end would never be closed.
     if (childGone && !discovery) {
       stopping = true;
       cancelRevive();
       spawningChild?.kill("SIGTERM");
     }
-    void pendingInput.finally(() => revival).finally(() => {
+    void pendingInput.finally(() => revival).finally(() => within(turns.allSent(), CONTROL_ACT_WITHIN_MS)).finally(() => {
       stopping = true;
       cancelRevive();
       spawningChild?.kill("SIGTERM");
+      turns.close();
       child?.stdin.end();
     });
   });
 
   const wireChildOutput = (proc: ReturnType<typeof spawnChild>, take: (line: string) => boolean) => {
     const outbound = createLineSplitter((line) => {
-      if (take(line) || proc !== child || children.take(line)) return;
-      if (respawn) noteResponse(line);
-      respond(line);
+      if (take(line) || proc !== child) return;
+      noteResponse(line);
+      if (!children.take(line)) respond(line);
     });
     proc.stdout.on("data", (chunk) => outbound.push(chunk));
     proc.stdout.on("end", () => outbound.flush());
@@ -707,6 +717,7 @@ export function runMcpBridge(options: BridgeOptions): void {
   const childLost = (proc: ReturnType<typeof spawnChild>) => {
     if (!respawn || proc !== child || childGone) return;
     childGone = true;
+    turns.close();
     children.close();
     const waiting = [...waitingOnChild];
     waitingOnChild.clear();
@@ -740,6 +751,7 @@ export function runMcpBridge(options: BridgeOptions): void {
       }
       process.exitCode = 1;
       watchdog?.stop();
+      turns.close();
       children.close();
       detach();
     });
@@ -753,6 +765,7 @@ export function runMcpBridge(options: BridgeOptions): void {
       // process.exit() here would discard buffered stdout mid-frame: set exitCode and let stdio drain.
       process.exitCode = process.exitCode ?? code ?? 1;
       watchdog?.stop();
+      turns.close();
       children.close();
       detach();
     });
