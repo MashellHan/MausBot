@@ -5632,7 +5632,8 @@
       "automations.wake": "17c21b64ffbccf87232dd862e81fc7844bf96f7411a64cb6d05f77aef7efbd39",
       "automations.wakeBattery": "15c4ed0c8ba955728ba25e94c2d2abf50fdd867b7514eea0d80f179376c902c0",
       "activity.tool.team.handoff": "f89e2d72da00888b27c938fff1eff1d138fd49fb664d0269527a69e746ced479",
-      "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1"
+      "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1",
+      "botAccess.browser.enabled": "453735d088e8f6c89d6ef8afad6620f691c140641b3df4f980cb9d06127f8935"
     },
     "es": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -13562,7 +13563,8 @@
       "sidebar.unreadFilter.rooms": "bd32f6cedb5fb7ae9ca306b5655720b565a5c63c43353e1e18e4df8ca6c972ea",
       "activity.tool.team.handoff": "f89e2d72da00888b27c938fff1eff1d138fd49fb664d0269527a69e746ced479",
       "server.teammates.stopped": "68d65cdee6625995c7f275c03978cb3bd3c79ae980b5f81f50d81860cc5960b8",
-      "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1"
+      "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1",
+      "botAccess.browser.enabled": "453735d088e8f6c89d6ef8afad6620f691c140641b3df4f980cb9d06127f8935"
     },
     "fr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -18897,7 +18899,8 @@
       "automations.wakeBattery": "15c4ed0c8ba955728ba25e94c2d2abf50fdd867b7514eea0d80f179376c902c0",
       "activity.tool.team.handoff": "f89e2d72da00888b27c938fff1eff1d138fd49fb664d0269527a69e746ced479",
       "server.teammates.stopped": "68d65cdee6625995c7f275c03978cb3bd3c79ae980b5f81f50d81860cc5960b8",
-      "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1"
+      "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1",
+      "botAccess.browser.enabled": "453735d088e8f6c89d6ef8afad6620f691c140641b3df4f980cb9d06127f8935"
     },
     "hi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -24091,7 +24094,8 @@
       "automations.wakeBattery": "15c4ed0c8ba955728ba25e94c2d2abf50fdd867b7514eea0d80f179376c902c0",
       "activity.tool.team.handoff": "f89e2d72da00888b27c938fff1eff1d138fd49fb664d0269527a69e746ced479",
       "server.teammates.stopped": "68d65cdee6625995c7f275c03978cb3bd3c79ae980b5f81f50d81860cc5960b8",
-      "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1"
+      "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1",
+      "botAccess.browser.enabled": "453735d088e8f6c89d6ef8afad6620f691c140641b3df4f980cb9d06127f8935"
     },
     "it": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -25151,7 +25155,7 @@
       "botAccess.browser.allow": "f15dc99265313e27485e2c3226cf7cca97889bca8cac9d43f78433a999b76dc8",
       "botAccess.browser.disabled": "d35749f6e16e70be02fa06158f30a4f3611c497d7807f9872975e3ed5781a6df",
       "botAccess.browser.disabledInSettings": "93a796ad2906afe3a4fb56589b7ed1524f6c33ad92685ec84c777bf7b32aafef",
-      "botAccess.browser.enabled": "f8b0339d749e1c4b7b374abfbd836027e15b85f1317b49a7f5d737ee508b1b4d",
+      "botAccess.browser.enabled": "453735d088e8f6c89d6ef8afad6620f691c140641b3df4f980cb9d06127f8935",
       "botAccess.browser.modelUnsupported": "8035f56c6eb5f6572b85af6eff7a85d95c444779126cf99bde68485c4deac515",
       "botAccess.browser.off": "82f3741fd9777c478cf34ca69d2db120e48879714c2f37cde72adbefa66a2592",
       "botAccess.browser.offShort": "8334300af296e4058e59f11becfdadeec26ab73eec140ab9aeff7c8652bdef9f",
@@ -38099,7 +38103,7 @@
       "botAccess.browser.allow": "f15dc99265313e27485e2c3226cf7cca97889bca8cac9d43f78433a999b76dc8",
       "botAccess.browser.disabled": "d35749f6e16e70be02fa06158f30a4f3611c497d7807f9872975e3ed5781a6df",
       "botAccess.browser.disabledInSettings": "93a796ad2906afe3a4fb56589b7ed1524f6c33ad92685ec84c777bf7b32aafef",
-      "botAccess.browser.enabled": "f8b0339d749e1c4b7b374abfbd836027e15b85f1317b49a7f5d737ee508b1b4d",
+      "botAccess.browser.enabled": "453735d088e8f6c89d6ef8afad6620f691c140641b3df4f980cb9d06127f8935",
       "botAccess.browser.modelUnsupported": "8035f56c6eb5f6572b85af6eff7a85d95c444779126cf99bde68485c4deac515",
       "botAccess.browser.off": "82f3741fd9777c478cf34ca69d2db120e48879714c2f37cde72adbefa66a2592",
       "botAccess.browser.offShort": "8334300af296e4058e59f11becfdadeec26ab73eec140ab9aeff7c8652bdef9f",
@@ -50712,7 +50716,7 @@
       "botAccess.asked": "bf71ff94113c95e60f210dc1849859dd8ea542f1ac95d558c0f573b097a747dd",
       "botAccess.browser.allow": "f15dc99265313e27485e2c3226cf7cca97889bca8cac9d43f78433a999b76dc8",
       "botAccess.browser.disabled": "d35749f6e16e70be02fa06158f30a4f3611c497d7807f9872975e3ed5781a6df",
-      "botAccess.browser.enabled": "f8b0339d749e1c4b7b374abfbd836027e15b85f1317b49a7f5d737ee508b1b4d",
+      "botAccess.browser.enabled": "453735d088e8f6c89d6ef8afad6620f691c140641b3df4f980cb9d06127f8935",
       "botAccess.browser.modelUnsupported": "8035f56c6eb5f6572b85af6eff7a85d95c444779126cf99bde68485c4deac515",
       "botAccess.browser.off": "82f3741fd9777c478cf34ca69d2db120e48879714c2f37cde72adbefa66a2592",
       "botAccess.browser.offShort": "8334300af296e4058e59f11becfdadeec26ab73eec140ab9aeff7c8652bdef9f",
@@ -59859,7 +59863,7 @@
       "botAccess.asked": "bf71ff94113c95e60f210dc1849859dd8ea542f1ac95d558c0f573b097a747dd",
       "botAccess.browser.allow": "f15dc99265313e27485e2c3226cf7cca97889bca8cac9d43f78433a999b76dc8",
       "botAccess.browser.disabled": "d35749f6e16e70be02fa06158f30a4f3611c497d7807f9872975e3ed5781a6df",
-      "botAccess.browser.enabled": "f8b0339d749e1c4b7b374abfbd836027e15b85f1317b49a7f5d737ee508b1b4d",
+      "botAccess.browser.enabled": "453735d088e8f6c89d6ef8afad6620f691c140641b3df4f980cb9d06127f8935",
       "botAccess.browser.modelUnsupported": "8035f56c6eb5f6572b85af6eff7a85d95c444779126cf99bde68485c4deac515",
       "botAccess.browser.off": "82f3741fd9777c478cf34ca69d2db120e48879714c2f37cde72adbefa66a2592",
       "botAccess.browser.offShort": "8334300af296e4058e59f11becfdadeec26ab73eec140ab9aeff7c8652bdef9f",
@@ -68801,7 +68805,7 @@
       "botAccess.browser.allow": "f15dc99265313e27485e2c3226cf7cca97889bca8cac9d43f78433a999b76dc8",
       "botAccess.browser.disabled": "d35749f6e16e70be02fa06158f30a4f3611c497d7807f9872975e3ed5781a6df",
       "botAccess.browser.disabledInSettings": "93a796ad2906afe3a4fb56589b7ed1524f6c33ad92685ec84c777bf7b32aafef",
-      "botAccess.browser.enabled": "f8b0339d749e1c4b7b374abfbd836027e15b85f1317b49a7f5d737ee508b1b4d",
+      "botAccess.browser.enabled": "453735d088e8f6c89d6ef8afad6620f691c140641b3df4f980cb9d06127f8935",
       "botAccess.browser.modelUnsupported": "8035f56c6eb5f6572b85af6eff7a85d95c444779126cf99bde68485c4deac515",
       "botAccess.browser.off": "82f3741fd9777c478cf34ca69d2db120e48879714c2f37cde72adbefa66a2592",
       "botAccess.browser.offShort": "8334300af296e4058e59f11becfdadeec26ab73eec140ab9aeff7c8652bdef9f",
@@ -81432,7 +81436,7 @@
       "botAccess.asked": "bf71ff94113c95e60f210dc1849859dd8ea542f1ac95d558c0f573b097a747dd",
       "botAccess.browser.allow": "f15dc99265313e27485e2c3226cf7cca97889bca8cac9d43f78433a999b76dc8",
       "botAccess.browser.disabled": "d35749f6e16e70be02fa06158f30a4f3611c497d7807f9872975e3ed5781a6df",
-      "botAccess.browser.enabled": "f8b0339d749e1c4b7b374abfbd836027e15b85f1317b49a7f5d737ee508b1b4d",
+      "botAccess.browser.enabled": "453735d088e8f6c89d6ef8afad6620f691c140641b3df4f980cb9d06127f8935",
       "botAccess.browser.modelUnsupported": "8035f56c6eb5f6572b85af6eff7a85d95c444779126cf99bde68485c4deac515",
       "botAccess.browser.off": "82f3741fd9777c478cf34ca69d2db120e48879714c2f37cde72adbefa66a2592",
       "botAccess.browser.offShort": "8334300af296e4058e59f11becfdadeec26ab73eec140ab9aeff7c8652bdef9f",
@@ -97096,7 +97100,7 @@
       "botAccess.browser.allow": "f15dc99265313e27485e2c3226cf7cca97889bca8cac9d43f78433a999b76dc8",
       "botAccess.browser.disabled": "d35749f6e16e70be02fa06158f30a4f3611c497d7807f9872975e3ed5781a6df",
       "botAccess.browser.disabledInSettings": "93a796ad2906afe3a4fb56589b7ed1524f6c33ad92685ec84c777bf7b32aafef",
-      "botAccess.browser.enabled": "f8b0339d749e1c4b7b374abfbd836027e15b85f1317b49a7f5d737ee508b1b4d",
+      "botAccess.browser.enabled": "453735d088e8f6c89d6ef8afad6620f691c140641b3df4f980cb9d06127f8935",
       "botAccess.browser.modelUnsupported": "8035f56c6eb5f6572b85af6eff7a85d95c444779126cf99bde68485c4deac515",
       "botAccess.browser.offShort": "8334300af296e4058e59f11becfdadeec26ab73eec140ab9aeff7c8652bdef9f",
       "botAccess.browser.title": "d31de1a5c5c8ba2a210a167cf0d0dc2425c57ea7525f4b73a4b7ab934af79dfc",
@@ -107854,7 +107858,8 @@
       "automations.wakeBattery": "15c4ed0c8ba955728ba25e94c2d2abf50fdd867b7514eea0d80f179376c902c0",
       "activity.tool.team.handoff": "f89e2d72da00888b27c938fff1eff1d138fd49fb664d0269527a69e746ced479",
       "server.teammates.stopped": "68d65cdee6625995c7f275c03978cb3bd3c79ae980b5f81f50d81860cc5960b8",
-      "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1"
+      "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1",
+      "botAccess.browser.enabled": "453735d088e8f6c89d6ef8afad6620f691c140641b3df4f980cb9d06127f8935"
     },
     "vi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -115441,7 +115446,8 @@
       "automations.wakeBattery": "15c4ed0c8ba955728ba25e94c2d2abf50fdd867b7514eea0d80f179376c902c0",
       "activity.tool.team.handoff": "f89e2d72da00888b27c938fff1eff1d138fd49fb664d0269527a69e746ced479",
       "server.teammates.stopped": "68d65cdee6625995c7f275c03978cb3bd3c79ae980b5f81f50d81860cc5960b8",
-      "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1"
+      "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1",
+      "botAccess.browser.enabled": "453735d088e8f6c89d6ef8afad6620f691c140641b3df4f980cb9d06127f8935"
     },
     "zh": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -116495,7 +116501,7 @@
       "botAccess.browser.allow": "f15dc99265313e27485e2c3226cf7cca97889bca8cac9d43f78433a999b76dc8",
       "botAccess.browser.disabled": "d35749f6e16e70be02fa06158f30a4f3611c497d7807f9872975e3ed5781a6df",
       "botAccess.browser.disabledInSettings": "93a796ad2906afe3a4fb56589b7ed1524f6c33ad92685ec84c777bf7b32aafef",
-      "botAccess.browser.enabled": "f8b0339d749e1c4b7b374abfbd836027e15b85f1317b49a7f5d737ee508b1b4d",
+      "botAccess.browser.enabled": "453735d088e8f6c89d6ef8afad6620f691c140641b3df4f980cb9d06127f8935",
       "botAccess.browser.modelUnsupported": "8035f56c6eb5f6572b85af6eff7a85d95c444779126cf99bde68485c4deac515",
       "botAccess.browser.off": "82f3741fd9777c478cf34ca69d2db120e48879714c2f37cde72adbefa66a2592",
       "botAccess.browser.offShort": "8334300af296e4058e59f11becfdadeec26ab73eec140ab9aeff7c8652bdef9f",
@@ -130173,7 +130179,7 @@
       "botAccess.browser.allow": "f15dc99265313e27485e2c3226cf7cca97889bca8cac9d43f78433a999b76dc8",
       "botAccess.browser.disabled": "d35749f6e16e70be02fa06158f30a4f3611c497d7807f9872975e3ed5781a6df",
       "botAccess.browser.disabledInSettings": "93a796ad2906afe3a4fb56589b7ed1524f6c33ad92685ec84c777bf7b32aafef",
-      "botAccess.browser.enabled": "f8b0339d749e1c4b7b374abfbd836027e15b85f1317b49a7f5d737ee508b1b4d",
+      "botAccess.browser.enabled": "453735d088e8f6c89d6ef8afad6620f691c140641b3df4f980cb9d06127f8935",
       "botAccess.browser.modelUnsupported": "8035f56c6eb5f6572b85af6eff7a85d95c444779126cf99bde68485c4deac515",
       "botAccess.browser.off": "82f3741fd9777c478cf34ca69d2db120e48879714c2f37cde72adbefa66a2592",
       "botAccess.browser.offShort": "8334300af296e4058e59f11becfdadeec26ab73eec140ab9aeff7c8652bdef9f",
