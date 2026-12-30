@@ -1,7 +1,7 @@
 import type { JournalEntry } from "./driver-wire.ts";
 
 export interface JournalScope { botId: string; threadId: string; generation: string }
-export type JournalCapability = JournalScope & { kind: string; localVmTarget?: unknown; boxId?: string | null; teamComputerId?: string };
+export type JournalCapability = JournalScope & { kind: string; localVmTarget?: unknown; boxId?: string | null; teamComputerId?: string; turnStartedAt?: number };
 
 export function hostScope(capability: JournalCapability): JournalScope | null {
   if (capability.kind !== "computer" || capability.localVmTarget || capability.boxId !== undefined || capability.teamComputerId) return null;

@@ -47,6 +47,8 @@ interface Entry {
 
 export class ComputerControl {
   private entries = new Map<string, Entry>();
+  private holdsStarted = 0;
+  private lastHoldStarted = new Map<string, number>();
   private onChange: (botId: string, snapshot: ControlSnapshot) => void;
   private now: () => number;
   private waits: (ref: ComputerHelpRef) => boolean;
@@ -79,8 +81,19 @@ export class ComputerControl {
     };
   }
 
+  /** Increases each time a hold on any key starts: a call notes it, then asks `lastTake` of whatever keys turn out to matter. */
+  takeSequence(): number {
+    return this.holdsStarted;
+  }
+
+  /** The `takeSequence` at which the latest hold on this key started, 0 for none, so a take and hand-back between two snapshots still shows. */
+  lastTake(botId: string): number {
+    return this.lastHoldStarted.get(botId) ?? 0;
+  }
+
   private hold(botId: string, entry: Entry | undefined, controlLeaseId: string | null, computer?: string): void {
     this.entries.set(botId, { heldSinceMs: this.now(), pleas: entry?.pleas ?? [], controlLeaseId, computers: computer ? [computer] : undefined });
+    this.lastHoldStarted.set(botId, ++this.holdsStarted);
   }
 
   /** Idempotent: a second click must not reset `heldSinceMs`. A take for a different machine kind is still the same
