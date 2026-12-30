@@ -80,7 +80,7 @@ function MarkdownFileContent({ file }: { file: PreviewFile }) {
     })();
     return () => controller.abort();
   }, [file.path, file.message.threadId, file.message.messageId, attempt, allowOutside]);
-  if (error === "outside_workspace") return <OutsideWorkspacePreview filePath={file.path} onOpenOutside={canOpenOutside ? () => setAllowOutsideFor(fileKey) : undefined} />;
+  if (error === "outside_workspace") return <OutsideWorkspacePreview filePath={file.path} displayPath={file.displayPath} onOpenOutside={canOpenOutside ? () => setAllowOutsideFor(fileKey) : undefined} />;
   if (error) return <div className="py-6 text-[13px] text-ink-secondary">
     <p role="alert">{typeof error === "object" ? t("markdown.refused", { reason: error.reason }) : t(error === "size" ? "file.tooLarge" : error === "format" ? "file.invalid" : "file.loadFailed")}</p>
     {(error === "load" || typeof error === "object") && <button type="button" className="ui-button ui-button-sm mt-3" onClick={() => setAttempt((value) => value + 1)}>{t("chat.retry")}</button>}

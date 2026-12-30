@@ -388,6 +388,33 @@ describe("saveBotAttachment at Full access on a self-hosted install", () => {
   it("keeps a relative path inside the roots", async () => {
     await expect(saveBotAttachment({ path: "../Team/Shared/report.pdf", roots: [WORK], anyReadable })).rejects.toMatchObject({ status: 403 });
   });
+
+  it("attaches non-hidden knowledge-base files via nonHiddenRoots while refusing .kb, .env, symlinks, and other DATA_DIR files", async () => {
+    const kbRoot = join(process.env.OMB_DATA_DIR!, "knowledge-base");
+    const topicDir = join(kbRoot, "AI动态与研究");
+    const kbMeta = join(kbRoot, ".kb");
+    mkdirSync(topicDir, { recursive: true });
+    mkdirSync(kbMeta, { recursive: true });
+    const report = join(topicDir, "report.md");
+    const syncSql = join(kbMeta, "latest-sync.sql");
+    const kbEnv = join(kbRoot, ".env");
+    const appCfg = join(process.env.OMB_DATA_DIR!, "config.json");
+    const escapeLink = join(topicDir, "escape.md");
+    writeFileSync(report, "# KB report\n");
+    writeFileSync(syncSql, "SELECT 1;\n");
+    writeFileSync(kbEnv, "TOKEN=secret\n");
+    writeFileSync(appCfg, '{"secret":true}\n');
+    symlinkSync(appCfg, escapeLink);
+
+    const saved = await saveBotAttachment({ path: report, roots: [WORK], nonHiddenRoots: [kbRoot] });
+    expect(saved.attachment).toMatchObject({ kind: "file", name: "report.md", source: realpathSync.native(report) });
+    expect(readFileSync(saved.attachment.path, "utf8")).toBe("# KB report\n");
+
+    for (const blocked of [syncSql, kbEnv, appCfg, escapeLink]) {
+      await expect(saveBotAttachment({ path: blocked, roots: [WORK], nonHiddenRoots: [kbRoot] }), blocked)
+        .rejects.toMatchObject({ status: 403, code: "outside_workspace" });
+    }
+  });
 });
 
 describe("attachForTurn", () => {

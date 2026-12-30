@@ -43,6 +43,8 @@ import type { RoutineManager } from "../routines.ts";
 import { isPwaBridgeRequest } from "../pwa-bridge.ts";
 import { matchesIfNoneMatch } from "../http-etag.ts";
 import { tailnetRequestPeerInfo } from "../tailnet-auto-auth.ts";
+import { DATA_DIR } from "../config.ts";
+import { KNOWLEDGE_BASE_DIR } from "../workspace.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 const ROOT = "/api/mini-apps";
@@ -96,7 +98,7 @@ export function createMiniAppRouteHandlers(input: Omit<MiniAppRouteDeps, "apps" 
   apps.initialize();
   const deps = { ...shared, apps, roleConfiguration: (dashboardProviders ?? localDashboardProviders).configuration, suggestions: new MiniAppSuggestions({ apps, store,
     writer: suggestionWriter ?? (() => null) }), reports: new ReportStore(shared.data, createReportTemplate),
-    vaultDir: join(dataDir, "knowledge-base") };
+    vaultDir: dataDir === DATA_DIR ? KNOWLEDGE_BASE_DIR : join(dataDir, "knowledge-base") };
   const autoUpdater = new MiniAppAutoUpdater({
     apps,
     enabled: () => shared.localEnabled() && !(paused?.() ?? false),

@@ -13,6 +13,7 @@ import { DATA_DIR } from "./config.ts";
 
 export const WORKSPACES_DIR = join(DATA_DIR, "workspaces");
 export const TASK_WORKSPACES_DIR = join(DATA_DIR, "task-workspaces");
+export const KNOWLEDGE_BASE_DIR = join(DATA_DIR, "knowledge-base");
 
 export { supportsWorkspaceFiles } from "../shared/recovery-compatibility.ts";
 

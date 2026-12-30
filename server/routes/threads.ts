@@ -209,6 +209,8 @@ export interface ThreadRouteDeps {
   keptAttachments?(): ReadonlySet<string> | null;
   /** Directories a self-hosted owner still cannot open via single outside-workspace file links (app data dir, user data). */
   ownerOutsideFileRefuse?: readonly string[];
+  /** Shared read-only roots whose non-hidden, non-secret regular files bot messages may link without outside-workspace refusal. */
+  sharedNonHiddenFileRoots?: readonly string[];
 }
 
 export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
@@ -506,6 +508,10 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       if (folderEntry === null) return json(res, 400, { error: "entry must be one file name" });
       // An inline image is read whole by the browser; a saved file is streamed below, so it may be larger.
       const maxBytes = streamsMessageImage ? MESSAGE_FILE_MAX_BYTES : MESSAGE_FILE_DOWNLOAD_MAX_BYTES;
+      const nonHiddenRoots = !HOSTED_WORKSPACE && message.role === "bot" && deps.sharedNonHiddenFileRoots?.length
+        ? deps.sharedNonHiddenFileRoots
+        : undefined;
+      const openOptions = nonHiddenRoots ? { nonHiddenRoots } : undefined;
       const ownerCanOpenOutside = Boolean(deps.ownerOutsideFileRefuse) && !HOSTED_WORKSPACE && ownerOrAdmin(auth) && method === "POST" && message.role === "bot" && !botAttachment && !folderEntry && !asksMediaLink;
       let file: Awaited<ReturnType<typeof openMessageFile>> | undefined;
       try {
@@ -513,8 +519,8 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
           // What the person sent, even when a bot has since saved over the stored file.
           const kept = message.role === "user" && !folderEntry ? keptOriginal(href, ATTACHMENTS_DIR) : null;
           file = folderEntry
-            ? await openMessageFolderEntry(href, folderEntry, roots, maxBytes)
-            : kept ? await openMessageFile(kept, [KEPT_ORIGINALS_DIR], maxBytes) : await openMessageFile(href, roots, maxBytes);
+            ? await openMessageFolderEntry(href, folderEntry, roots, maxBytes, openOptions)
+            : kept ? await openMessageFile(kept, [KEPT_ORIGINALS_DIR], maxBytes) : await openMessageFile(href, roots, maxBytes, openOptions);
           // Says the bytes are exactly what the person sent, so a comparison may call them that.
           if (kept) res.setHeader("x-openmausbot-kept-original", "1");
         } catch (error) {
@@ -542,7 +548,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
           } else {
             // Only a client that asks for listings gets one; older clients keep the 400.
             if (body?.listFolder !== true || folderEntry || code !== "directory") throw error;
-            const listing = await listMessageFolder(href, roots);
+            const listing = await listMessageFolder(href, roots, openOptions);
             res.setHeader("x-openmausbot-folder", "1");
             res.setHeader("cache-control", "private, no-store");
             return json(res, 200, listing);

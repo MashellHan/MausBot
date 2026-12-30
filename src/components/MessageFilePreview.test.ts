@@ -287,4 +287,34 @@ describe("bounded Markdown content", () => {
     click(button("Retry"));
     await vi.waitFor(() => expect(preview()?.textContent).toContain("Weekly review"));
   });
+
+  it("decodes percent-encoded and file:// CJK paths for OutsideWorkspacePreview display and Show in folder", async () => {
+    const revealInFolder = vi.fn(async () => "shown" as const);
+    const prevOgb = window.ogb;
+    window.ogb = { ...prevOgb, revealInFolder, remoteClient: { active: false } } as unknown as typeof window.ogb;
+    vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify({ code: "outside_workspace" }), {
+      status: 403,
+      headers: { "content-type": "application/json" },
+    }));
+    const encodedPath = "/Users/foo/AI%E5%8A%A8%E6%80%81%E4%B8%8E%E7%A0%94%E7%A9%B6/100%2525.md";
+    const decodedPath = "/Users/foo/AI动态与研究/100%25.md";
+    try {
+      for (const file of [
+        { name: "100%25.md", path: encodedPath, message },
+        { name: "100%25.md", path: `file://${encodedPath}`, message },
+        { name: "100%25.md", path: encodedPath, displayPath: decodedPath, message },
+      ]) {
+        revealInFolder.mockClear();
+        flushSync(() => root.render(createElement(MessageFilePreview, { file })));
+        await vi.waitFor(() => expect(preview()?.textContent).toContain(decodedPath));
+        expect(preview()?.textContent).not.toContain("%E5%8A%A8");
+        const showBtn = button("Show in folder");
+        expect(showBtn).toBeDefined();
+        click(showBtn!);
+        await vi.waitFor(() => expect(revealInFolder).toHaveBeenCalledWith(decodedPath));
+      }
+    } finally {
+      window.ogb = prevOgb;
+    }
+  });
 });

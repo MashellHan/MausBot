@@ -10,7 +10,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { windowsPathDestinations } from "../shared/markdown-windows-paths.ts";
 import { linkPlainPaths } from "../shared/markdown-plain-paths.ts";
 import { PREVIEW_MAX_BYTES } from "../shared/upload-limits.ts";
-import { outsideFileRefused } from "./outside-file-guard.ts";
+import { outsideFileRefused, secretNamed } from "./outside-file-guard.ts";
 import { inSecretFolder, SECRET_FILE_REFUSAL } from "./secret-folder.ts";
 import { userErrorThrown } from "./user-errors.ts";
 
@@ -440,19 +440,41 @@ function resolveAbsoluteLocalHref(href: string): string {
   return resolve(requested);
 }
 
+export interface OpenMessageFileOptions {
+  /** Roots whose non-hidden, non-secret regular files are readable without exposing dot-prefixed entries beneath them. */
+  nonHiddenRoots?: readonly string[];
+}
+
+function hasHiddenRelativeSegment(root: string, target: string): boolean {
+  const rel = relative(root, target);
+  if (!rel || rel === "." || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return false;
+  return rel.split(/[\\/]+/).some((part) => part.startsWith("."));
+}
+
+function allowedUnderNonHiddenRoot(root: string, target: string): boolean {
+  return containedBy(root, target) && !hasHiddenRelativeSegment(root, target) && !secretNamed(target);
+}
+
 /** Canonicalised before and after opening, and the handle compared with the post-open path, to reject symlink escapes and directory swaps. */
 export async function openMessageFile(
   href: string,
   roots: readonly string[],
   maxBytes = MESSAGE_FILE_MAX_BYTES,
+  options?: OpenMessageFileOptions,
 ): Promise<OpenedMessageFile> {
   const requested = referencedPath(href);
   const canonicalRoots = await resolveCanonicalRoots(roots, true);
+  const canonicalNonHiddenRoots = options?.nonHiddenRoots?.length
+    ? await resolveCanonicalRoots(options.nonHiddenRoots, true)
+    : [];
 
-  if (canonicalRoots.length === 0) throw statusError(404, "the linked file is unavailable");
+  if (canonicalRoots.length === 0 && canonicalNonHiddenRoots.length === 0) {
+    throw statusError(404, "the linked file is unavailable");
+  }
+  const searchRoots = [...canonicalRoots, ...canonicalNonHiddenRoots];
   const candidates = isAbsolute(requested)
     ? [resolve(requested)]
-    : canonicalRoots.map((root) => resolve(root, requested));
+    : searchRoots.map((root) => resolve(root, requested));
 
   let sawOutsideRoot = false;
   for (const candidate of new Set(candidates)) {
@@ -463,12 +485,18 @@ export async function openMessageFile(
       continue;
     }
     const root = canonicalRoots.find((allowed) => containedBy(allowed, canonicalBefore));
-    if (!root) {
+    const nonHiddenRoot = root
+      ? undefined
+      : canonicalNonHiddenRoots.find((allowed) => allowedUnderNonHiddenRoot(allowed, canonicalBefore));
+    if (!root && !nonHiddenRoot) {
       sawOutsideRoot = true;
       continue;
     }
+    const stillAllowed = root
+      ? (canonicalAfter: string) => containedBy(root, canonicalAfter)
+      : (canonicalAfter: string) => allowedUnderNonHiddenRoot(nonHiddenRoot!, canonicalAfter);
     try {
-      return await openCanonicalMessageFile(candidate, canonicalBefore, maxBytes, (canonicalAfter) => containedBy(root, canonicalAfter));
+      return await openCanonicalMessageFile(candidate, canonicalBefore, maxBytes, stillAllowed);
     } catch (error) {
       if (error && typeof error === "object" && "status" in error) throw error;
       continue;
@@ -579,8 +607,12 @@ export interface MessageFolderListing {
   truncated: boolean;
 }
 
-export async function listMessageFolder(href: string, roots: readonly string[]): Promise<MessageFolderListing> {
-  const { path: _path, ...listing } = await readMessageFolder(href, roots);
+export async function listMessageFolder(
+  href: string,
+  roots: readonly string[],
+  options?: OpenMessageFileOptions,
+): Promise<MessageFolderListing> {
+  const { path: _path, ...listing } = await readMessageFolder(href, roots, options);
   return listing;
 }
 
@@ -589,31 +621,32 @@ export async function openMessageFolderEntry(
   entry: string,
   roots: readonly string[],
   maxBytes = MESSAGE_FILE_MAX_BYTES,
+  options?: OpenMessageFileOptions,
 ): Promise<OpenedMessageFile> {
-  const folder = await readMessageFolder(href, roots);
+  const folder = await readMessageFolder(href, roots, options);
   if (!folder.entries.some((listed) => listed.name === entry)) {
     throw statusError(404, "the linked file is unavailable");
   }
-  return openMessageFile(pathToFileURL(join(folder.path, entry)).href, roots, maxBytes);
+  return openMessageFile(pathToFileURL(join(folder.path, entry)).href, roots, maxBytes, options);
 }
 
 async function readMessageFolder(
   href: string,
   roots: readonly string[],
+  options?: OpenMessageFileOptions,
 ): Promise<MessageFolderListing & { path: string }> {
   const requested = referencedPath(href);
-  const canonicalRoots = (await Promise.all(roots.map(async (root) => {
-    try {
-      const canonical = await realpath(root);
-      return (await stat(canonical)).isDirectory() ? canonical : null;
-    } catch {
-      return null;
-    }
-  }))).filter((root): root is string => Boolean(root));
-  if (canonicalRoots.length === 0) throw statusError(404, "the linked folder is unavailable");
+  const canonicalRoots = await resolveCanonicalRoots(roots, true);
+  const canonicalNonHiddenRoots = options?.nonHiddenRoots?.length
+    ? await resolveCanonicalRoots(options.nonHiddenRoots, true)
+    : [];
+  if (canonicalRoots.length === 0 && canonicalNonHiddenRoots.length === 0) {
+    throw statusError(404, "the linked folder is unavailable");
+  }
+  const searchRoots = [...canonicalRoots, ...canonicalNonHiddenRoots];
   const candidates = isAbsolute(requested)
     ? [resolve(requested)]
-    : canonicalRoots.map((root) => resolve(root, requested));
+    : searchRoots.map((root) => resolve(root, requested));
 
   let sawOutsideRoot = false;
   for (const candidate of new Set(candidates)) {
@@ -624,7 +657,10 @@ async function readMessageFolder(
       continue;
     }
     const root = canonicalRoots.find((allowed) => containedBy(allowed, folder));
-    if (!root) {
+    const nonHiddenRoot = root
+      ? undefined
+      : canonicalNonHiddenRoots.find((allowed) => containedBy(allowed, folder) && !hasHiddenRelativeSegment(allowed, folder));
+    if (!root && !nonHiddenRoot) {
       sawOutsideRoot = true;
       continue;
     }
@@ -635,12 +671,14 @@ async function readMessageFolder(
     const entries: MessageFolderEntry[] = [];
     let truncated = false;
     for (const name of names) {
+      if (nonHiddenRoot && name.startsWith(".")) continue;
       const child = join(folder, name);
       try {
         const own = await lstat(child);
         if (!own.isFile() && !own.isSymbolicLink()) continue;
         const target = await realpath(child);
-        if (!containedBy(root, target) || inSecretFolder(target)) continue;
+        const childAllowed = root ? containedBy(root, target) : allowedUnderNonHiddenRoot(nonHiddenRoot!, target);
+        if (!childAllowed || inSecretFolder(target)) continue;
         const info = await stat(target);
         if (!info.isFile()) continue;
         if (entries.length >= MESSAGE_FOLDER_MAX_ENTRIES) {

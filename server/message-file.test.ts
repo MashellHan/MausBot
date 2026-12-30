@@ -570,4 +570,63 @@ describe("message-linked files", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("opens non-hidden files under nonHiddenRoots even beneath a dot-prefixed data dir while blocking internal dotfiles, secrets, and symlink escapes", async () => {
+    const root = mkdtempSync(join(tmpdir(), "omb-kb-root-"));
+    try {
+      const dataDir = join(root, ".openmausbot");
+      const kbRoot = join(dataDir, "knowledge-base");
+      const topicDir = join(kbRoot, "AI动态与研究");
+      const kbMeta = join(kbRoot, ".kb");
+      const obsidian = join(kbRoot, ".obsidian");
+      const workspace = join(dataDir, "workspaces", "erwa");
+      mkdirSync(topicDir, { recursive: true });
+      mkdirSync(kbMeta, { recursive: true });
+      mkdirSync(obsidian, { recursive: true });
+      mkdirSync(workspace, { recursive: true });
+
+      const report = join(topicDir, "2027-ai-kol-predictions-comparison.md");
+      const syncSql = join(kbMeta, "latest-sync.sql");
+      const obsCfg = join(obsidian, "app.json");
+      const kbEnv = join(kbRoot, ".env");
+      const kbKey = join(topicDir, "secret.pem");
+      const appConfig = join(dataDir, "config.json");
+      const escapeLink = join(topicDir, "escape.md");
+      const hiddenEscape = join(topicDir, "meta-link.md");
+      writeFileSync(report, "# KOL Predictions\n");
+      writeFileSync(syncSql, "SELECT 1;\n");
+      writeFileSync(obsCfg, "{}\n");
+      writeFileSync(kbEnv, "TOKEN=nope\n");
+      writeFileSync(kbKey, "PRIVATE KEY\n");
+      writeFileSync(appConfig, '{"secret":true}\n');
+      symlinkSync(appConfig, escapeLink);
+      symlinkSync(syncSql, hiddenEscape);
+
+      for (const href of [
+        report,
+        pathToFileURL(report).href,
+        report.replace("AI动态与研究", encodeURIComponent("AI动态与研究")),
+      ]) {
+        const opened = await openMessageFile(href, [workspace], undefined, { nonHiddenRoots: [kbRoot] });
+        try {
+          expect(opened.name).toBe("2027-ai-kol-predictions-comparison.md");
+          expect(await opened.handle.readFile("utf8")).toBe("# KOL Predictions\n");
+        } finally {
+          await opened.handle.close();
+        }
+      }
+
+      for (const refused of [syncSql, obsCfg, kbEnv, kbKey, appConfig, escapeLink, hiddenEscape]) {
+        await expect(openMessageFile(refused, [workspace], undefined, { nonHiddenRoots: [kbRoot] }), refused)
+          .rejects.toMatchObject({ status: 403, code: "outside_workspace" });
+      }
+
+      const listing = await listMessageFolder(kbRoot, [workspace], { nonHiddenRoots: [kbRoot] });
+      expect(listing.entries.map((entry) => entry.name)).not.toContain(".env");
+      await expect(listMessageFolder(kbMeta, [workspace], { nonHiddenRoots: [kbRoot] }))
+        .rejects.toMatchObject({ status: 403, code: "outside_workspace" });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
