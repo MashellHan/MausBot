@@ -12,7 +12,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { ClaudeSignIn } from "./ClaudeSignIn";
 import { DeviceSignIn, deviceSignInProvider } from "./DeviceSignIn";
 import { ChatGptPlanStatus } from "./ChatGptPlanStatus";
-import { EngineCard, engineReady, NotReadyDot, providerName, type EngineCardSummary } from "./EngineLibrary";
+import { EngineCard, EngineRefreshModels, engineReady, NotReadyDot, providerName, type EngineCardSummary } from "./EngineLibrary";
 import { CommandRow, EngineSetup, EngineWarningNotice } from "./EngineSetup";
 import { EngineUpdate } from "./CliUpdates";
 import { useRemoteSignInPlace } from "./SignInPlace";
@@ -365,6 +365,7 @@ export function AccountsCard({ group, accounts, advanced, bare = false }: { grou
           {group === "chatgpt" && <p data-codex-shared-setup className="px-2 text-[12px] leading-relaxed text-ink-secondary">{t("accounts.chatgptSharedSetupNote")}</p>}
         </div>
       )}
+      <EngineRefreshModels instances={accounts} />
       <EngineUpdate instance={primary} className="mt-3" />
       {primary.snapshot.warning && <EngineWarningNotice warning={primary.snapshot.warning} className="mt-3" />}
       {advanced}

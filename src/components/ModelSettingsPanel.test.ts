@@ -231,4 +231,58 @@ describe("ModelSettingsPanel", () => {
     }));
     expect(host.querySelector<HTMLFieldSetElement>("fieldset")?.disabled).toBe(true);
   });
+
+  it("exposes a lightweight Refresh models action for the previewed or active engine and disables it while disabled/refreshing", async () => {
+    const instA = makeInstance("inst-a", "claudeAgent", "Claude", [{ id: "claude-sonnet", label: "Claude Sonnet" }]);
+    const instB = makeInstance("inst-b", "opencodeGo", "OpenCode", [
+      { id: "oc-1", label: "OC 1", providerRoute: { id: "r-oc", label: "OpenCode", provenance: "configured", connectionGroup: "grp-oc" } },
+    ]);
+    const onRefreshModels = vi.fn();
+
+    await renderPanel(makeProps({
+      bot: makeBot({ modelSelection: { instanceId: "inst-a", model: "claude-sonnet" } }),
+      instances: [instA, instB],
+      onRefreshModels,
+    }));
+    const refreshBtn = host.querySelector<HTMLButtonElement>("[data-model-settings-refresh]")!;
+    expect(refreshBtn).not.toBeNull();
+    expect(refreshBtn.disabled).toBe(false);
+    expect(refreshBtn.textContent).toContain(t("model.refreshTitle"));
+
+    await click(refreshBtn);
+    expect(onRefreshModels).toHaveBeenCalledTimes(1);
+    expect(onRefreshModels).toHaveBeenCalledWith(instA);
+
+    // Switching previewed provider targets that previewed instance.
+    await selectValue(selectByLabel("model.source"), "grp-oc");
+    await click(host.querySelector<HTMLButtonElement>("[data-model-settings-refresh]"));
+    expect(onRefreshModels).toHaveBeenLastCalledWith(instB);
+
+    // Disabled while locked/busy or actively refreshing.
+    await renderPanel(makeProps({
+      bot: makeBot({ busy: true, modelSelection: { instanceId: "inst-a", model: "claude-sonnet" } }),
+      instances: [instA],
+      disabled: true,
+      onRefreshModels,
+    }));
+    expect(host.querySelector<HTMLButtonElement>("[data-model-settings-refresh]")?.disabled).toBe(true);
+
+    await renderPanel(makeProps({
+      bot: makeBot({ modelSelection: { instanceId: "inst-a", model: "claude-sonnet" } }),
+      instances: [instA],
+      refreshing: true,
+      onRefreshModels,
+    }));
+    expect(host.querySelector<HTMLButtonElement>("[data-model-settings-refresh]")?.disabled).toBe(true);
+
+    // Still offers refresh when all ready instances temporarily have 0 models.
+    const emptyReady = makeInstance("opencode-empty", "opencodeGo", "OpenCode", []);
+    await renderPanel(makeProps({
+      bot: makeBot({ modelSelection: { instanceId: "missing", model: "none" } }),
+      instances: [emptyReady],
+      onRefreshModels,
+    }));
+    await click(host.querySelector<HTMLButtonElement>("[data-model-settings-refresh]"));
+    expect(onRefreshModels).toHaveBeenLastCalledWith(emptyReady);
+  });
 });
