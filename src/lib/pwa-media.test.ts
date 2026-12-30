@@ -693,6 +693,65 @@ describe("pwa-media", () => {
     expect((timeoutErr as RemoteMediaError).retryable).toBe(true);
   });
 
+  it("aborts a hanging non-streaming res.blob() immediately on caller abort or revokeMediaBlobCache and frees the slot", async () => {
+    vi.useFakeTimers();
+
+    // Fill all image concurrency slots with responses whose headers resolve immediately while res.blob() hangs.
+    const controllers: AbortController[] = [];
+    const blobResolvers: Array<(blob: Blob) => void> = [];
+    mockTransport.remoteFetch.mockImplementation((path) => {
+      if (path === "/api/media/queued-next.png") {
+        return Promise.resolve(makeFakeResponse({ contentType: "image/png" }));
+      }
+      return Promise.resolve(
+        makeFakeResponse({
+          contentType: "image/png",
+          blobImpl: () =>
+            new Promise<Blob>((resolve) => {
+              blobResolvers.push(resolve);
+            }),
+        }),
+      );
+    });
+
+    const activePromises: Array<Promise<string>> = [];
+    for (let i = 0; i < MAX_CONCURRENT_IMAGE_FETCHES; i += 1) {
+      const controller = new AbortController();
+      controllers.push(controller);
+      activePromises.push(
+        resolveRemoteMediaUrl(`/api/media/hang-slot-${i}.png`, {
+          signal: controller.signal,
+          attemptTimeoutMs: 60_000,
+          retryDelaysMs: [],
+        }),
+      );
+    }
+    const queuedPromise = resolveRemoteMediaUrl("/api/media/queued-next.png", {
+      attemptTimeoutMs: 60_000,
+      retryDelaysMs: [],
+    });
+
+    // Wait for headers to resolve and enter res.blob() without advancing timers.
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(blobResolvers).toHaveLength(MAX_CONCURRENT_IMAGE_FETCHES);
+    expect(mockTransport.remoteFetch).toHaveBeenCalledTimes(MAX_CONCURRENT_IMAGE_FETCHES);
+
+    // Caller abort must immediately abort readBlobWithAbort and free the slot for the queued request.
+    controllers[0]!.abort();
+    await expect(activePromises[0]).rejects.toMatchObject({ name: "AbortError" });
+    await expect(queuedPromise).resolves.toBe("blob:https://app.example/1");
+    expect(mockTransport.remoteFetch).toHaveBeenCalledTimes(MAX_CONCURRENT_IMAGE_FETCHES + 1);
+
+    // revokeMediaBlobCache() must also immediately abort the remaining hanging res.blob() reads.
+    const remaining = activePromises.slice(1).map((p) => p.catch((err: unknown) => err));
+    revokeMediaBlobCache();
+    const errors = await Promise.all(remaining);
+    for (const err of errors) {
+      expect(err).toMatchObject({ name: "AbortError" });
+    }
+  });
+
   it("allows slow valid video streams beyond initial timeout but cancels stalled ReadableStream readers", async () => {
     vi.useFakeTimers();
 

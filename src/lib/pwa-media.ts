@@ -342,7 +342,6 @@ function getVideoReadableStream(
 }
 
 async function readBlobWithAbort(res: Response, signal: AbortSignal): Promise<Blob> {
-  if (signal.aborted) throw abortError();
   return await new Promise<Blob>((resolve, reject) => {
     const onAbort = () => reject(abortError());
     signal.addEventListener("abort", onAbort, { once: true });
@@ -419,14 +418,12 @@ async function fetchMediaBlobOnce(
 ): Promise<{ blob: Blob; retryAfterMs: number | null }> {
   if (signal.aborted) throw abortError();
   const attemptController = new AbortController();
-  const timeoutController = new AbortController();
   let timedOut = false;
   const onParentAbort = () => attemptController.abort();
   signal.addEventListener("abort", onParentAbort, { once: true });
   const timer = setTimeout(() => {
     timedOut = true;
     attemptController.abort();
-    timeoutController.abort();
   }, timeoutMs);
 
   try {
@@ -453,7 +450,7 @@ async function fetchMediaBlobOnce(
       res,
       streamBody,
       probeMime,
-      streamBody ? attemptController.signal : timeoutController.signal,
+      attemptController.signal,
       Math.min(timeoutMs, VIDEO_STALL_TIMEOUT_MS),
     );
     clearTimeout(timer);
