@@ -5191,5 +5191,10 @@
   "automations.wakeBattery": "(बैटरी पर, केवल जब बॉट काम कर रहे हों)",
   "activity.tool.team.handoff": "हैंडऑफ़",
   "server.teammates.stopped": "{bot}: रोका गया",
-  "mcp.unreachableFor": "{bots} के लिए बंद है, क्योंकि इसके पते तक नहीं पहुँचा जा सकता। हर संदेश के साथ इसे फिर से आज़माया जाता है।"
+  "mcp.unreachableFor": "{bots} के लिए बंद है, क्योंकि इसके पते तक नहीं पहुँचा जा सकता। हर संदेश के साथ इसे फिर से आज़माया जाता है।",
+  "model.resetScope": "इस थ्रेड और नए थ्रेड के लिए मॉडल और तर्क का स्तर रीसेट करें।",
+  "model.resetThreadScope": "इस थ्रेड के लिए मॉडल और तर्क का स्तर रीसेट करें।",
+  "automations.run.postedElsewhere": "किसी अन्य चैट में पोस्ट किया गया",
+  "composer.commands.skills": "स्किल्स",
+  "composer.commands.ai": "AI कमांड"
 }

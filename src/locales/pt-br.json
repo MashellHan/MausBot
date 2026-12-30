@@ -12946,5 +12946,10 @@
   "sidebar.unreadFilter.rooms": "Salas",
   "activity.tool.team.handoff": "Repasse",
   "server.teammates.stopped": "{bot} — interrompido",
-  "mcp.unreachableFor": "Desligado para {bots} porque não foi possível alcançar o endereço. Uma nova tentativa é feita a cada mensagem."
+  "mcp.unreachableFor": "Desligado para {bots} porque não foi possível alcançar o endereço. Uma nova tentativa é feita a cada mensagem.",
+  "model.resetScope": "Redefinir o modelo e o esforço de raciocínio para esta conversa e as novas.",
+  "model.resetThreadScope": "Redefinir o modelo e o esforço de raciocínio para esta conversa.",
+  "automations.run.postedElsewhere": "Publicado em outro chat",
+  "composer.commands.skills": "Habilidades",
+  "composer.commands.ai": "Comandos de IA"
 }

@@ -7584,5 +7584,10 @@
   "automations.wakeBattery": "(khi dùng pin, chỉ khi bot đang làm việc)",
   "activity.tool.team.handoff": "Bàn giao",
   "server.teammates.stopped": "{bot}: đã dừng",
-  "mcp.unreachableFor": "Đã tắt cho {bots} vì không thể kết nối đến địa chỉ của nó. Hệ thống sẽ thử lại với mỗi tin nhắn."
+  "mcp.unreachableFor": "Đã tắt cho {bots} vì không thể kết nối đến địa chỉ của nó. Hệ thống sẽ thử lại với mỗi tin nhắn.",
+  "model.resetScope": "Đặt lại mô hình và mức suy luận cho cuộc trò chuyện này và các cuộc trò chuyện mới.",
+  "model.resetThreadScope": "Đặt lại mô hình và mức suy luận cho cuộc trò chuyện này.",
+  "automations.run.postedElsewhere": "Đã đăng trong cuộc trò chuyện khác",
+  "composer.commands.skills": "Kỹ năng",
+  "composer.commands.ai": "Lệnh AI"
 }

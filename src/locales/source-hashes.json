@@ -5633,7 +5633,12 @@
       "automations.wakeBattery": "15c4ed0c8ba955728ba25e94c2d2abf50fdd867b7514eea0d80f179376c902c0",
       "activity.tool.team.handoff": "f89e2d72da00888b27c938fff1eff1d138fd49fb664d0269527a69e746ced479",
       "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1",
-      "botAccess.browser.enabled": "453735d088e8f6c89d6ef8afad6620f691c140641b3df4f980cb9d06127f8935"
+      "botAccess.browser.enabled": "453735d088e8f6c89d6ef8afad6620f691c140641b3df4f980cb9d06127f8935",
+      "model.resetScope": "6b1d144b5051ce3eec4883234db3d0141ba65aa007c3620ebd30ce999f92b86c",
+      "model.resetThreadScope": "05ac2ef89c284d98133e531318a4e6a0d12926947416e43cce9ad229dfb8f0bc",
+      "automations.run.postedElsewhere": "802da3d7eab91c2f4dc16ae42716a2c36459622ff912abf808198f81315ea727",
+      "composer.commands.skills": "66d0f523a379b2de6f8d5fba3a817ebc395f7bcaa54cc132ca9dfa665d1e9378",
+      "composer.commands.ai": "ecee3738e40e23fe82faef4e345541f469c778fe220735e8a0746793c22418a7"
     },
     "es": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -13564,7 +13569,12 @@
       "activity.tool.team.handoff": "f89e2d72da00888b27c938fff1eff1d138fd49fb664d0269527a69e746ced479",
       "server.teammates.stopped": "68d65cdee6625995c7f275c03978cb3bd3c79ae980b5f81f50d81860cc5960b8",
       "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1",
-      "botAccess.browser.enabled": "453735d088e8f6c89d6ef8afad6620f691c140641b3df4f980cb9d06127f8935"
+      "botAccess.browser.enabled": "453735d088e8f6c89d6ef8afad6620f691c140641b3df4f980cb9d06127f8935",
+      "model.resetScope": "6b1d144b5051ce3eec4883234db3d0141ba65aa007c3620ebd30ce999f92b86c",
+      "model.resetThreadScope": "05ac2ef89c284d98133e531318a4e6a0d12926947416e43cce9ad229dfb8f0bc",
+      "automations.run.postedElsewhere": "802da3d7eab91c2f4dc16ae42716a2c36459622ff912abf808198f81315ea727",
+      "composer.commands.skills": "66d0f523a379b2de6f8d5fba3a817ebc395f7bcaa54cc132ca9dfa665d1e9378",
+      "composer.commands.ai": "ecee3738e40e23fe82faef4e345541f469c778fe220735e8a0746793c22418a7"
     },
     "fr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -18900,7 +18910,12 @@
       "activity.tool.team.handoff": "f89e2d72da00888b27c938fff1eff1d138fd49fb664d0269527a69e746ced479",
       "server.teammates.stopped": "68d65cdee6625995c7f275c03978cb3bd3c79ae980b5f81f50d81860cc5960b8",
       "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1",
-      "botAccess.browser.enabled": "453735d088e8f6c89d6ef8afad6620f691c140641b3df4f980cb9d06127f8935"
+      "botAccess.browser.enabled": "453735d088e8f6c89d6ef8afad6620f691c140641b3df4f980cb9d06127f8935",
+      "model.resetScope": "6b1d144b5051ce3eec4883234db3d0141ba65aa007c3620ebd30ce999f92b86c",
+      "model.resetThreadScope": "05ac2ef89c284d98133e531318a4e6a0d12926947416e43cce9ad229dfb8f0bc",
+      "automations.run.postedElsewhere": "802da3d7eab91c2f4dc16ae42716a2c36459622ff912abf808198f81315ea727",
+      "composer.commands.skills": "66d0f523a379b2de6f8d5fba3a817ebc395f7bcaa54cc132ca9dfa665d1e9378",
+      "composer.commands.ai": "ecee3738e40e23fe82faef4e345541f469c778fe220735e8a0746793c22418a7"
     },
     "hi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -24095,7 +24110,12 @@
       "activity.tool.team.handoff": "f89e2d72da00888b27c938fff1eff1d138fd49fb664d0269527a69e746ced479",
       "server.teammates.stopped": "68d65cdee6625995c7f275c03978cb3bd3c79ae980b5f81f50d81860cc5960b8",
       "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1",
-      "botAccess.browser.enabled": "453735d088e8f6c89d6ef8afad6620f691c140641b3df4f980cb9d06127f8935"
+      "botAccess.browser.enabled": "453735d088e8f6c89d6ef8afad6620f691c140641b3df4f980cb9d06127f8935",
+      "model.resetScope": "6b1d144b5051ce3eec4883234db3d0141ba65aa007c3620ebd30ce999f92b86c",
+      "model.resetThreadScope": "05ac2ef89c284d98133e531318a4e6a0d12926947416e43cce9ad229dfb8f0bc",
+      "automations.run.postedElsewhere": "802da3d7eab91c2f4dc16ae42716a2c36459622ff912abf808198f81315ea727",
+      "composer.commands.skills": "66d0f523a379b2de6f8d5fba3a817ebc395f7bcaa54cc132ca9dfa665d1e9378",
+      "composer.commands.ai": "ecee3738e40e23fe82faef4e345541f469c778fe220735e8a0746793c22418a7"
     },
     "it": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -37044,7 +37064,12 @@
       "sidebar.unreadFilter.rooms": "bd32f6cedb5fb7ae9ca306b5655720b565a5c63c43353e1e18e4df8ca6c972ea",
       "activity.tool.team.handoff": "f89e2d72da00888b27c938fff1eff1d138fd49fb664d0269527a69e746ced479",
       "server.teammates.stopped": "68d65cdee6625995c7f275c03978cb3bd3c79ae980b5f81f50d81860cc5960b8",
-      "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1"
+      "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1",
+      "model.resetScope": "6b1d144b5051ce3eec4883234db3d0141ba65aa007c3620ebd30ce999f92b86c",
+      "model.resetThreadScope": "05ac2ef89c284d98133e531318a4e6a0d12926947416e43cce9ad229dfb8f0bc",
+      "automations.run.postedElsewhere": "802da3d7eab91c2f4dc16ae42716a2c36459622ff912abf808198f81315ea727",
+      "composer.commands.skills": "66d0f523a379b2de6f8d5fba3a817ebc395f7bcaa54cc132ca9dfa665d1e9378",
+      "composer.commands.ai": "ecee3738e40e23fe82faef4e345541f469c778fe220735e8a0746793c22418a7"
     },
     "ja": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -49969,7 +49994,12 @@
       "sidebar.unreadFilter.rooms": "bd32f6cedb5fb7ae9ca306b5655720b565a5c63c43353e1e18e4df8ca6c972ea",
       "activity.tool.team.handoff": "f89e2d72da00888b27c938fff1eff1d138fd49fb664d0269527a69e746ced479",
       "server.teammates.stopped": "68d65cdee6625995c7f275c03978cb3bd3c79ae980b5f81f50d81860cc5960b8",
-      "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1"
+      "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1",
+      "model.resetScope": "6b1d144b5051ce3eec4883234db3d0141ba65aa007c3620ebd30ce999f92b86c",
+      "model.resetThreadScope": "05ac2ef89c284d98133e531318a4e6a0d12926947416e43cce9ad229dfb8f0bc",
+      "automations.run.postedElsewhere": "802da3d7eab91c2f4dc16ae42716a2c36459622ff912abf808198f81315ea727",
+      "composer.commands.skills": "66d0f523a379b2de6f8d5fba3a817ebc395f7bcaa54cc132ca9dfa665d1e9378",
+      "composer.commands.ai": "ecee3738e40e23fe82faef4e345541f469c778fe220735e8a0746793c22418a7"
     },
     "ko": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -59122,7 +59152,12 @@
       "sidebar.unreadFilter.rooms": "bd32f6cedb5fb7ae9ca306b5655720b565a5c63c43353e1e18e4df8ca6c972ea",
       "activity.tool.team.handoff": "f89e2d72da00888b27c938fff1eff1d138fd49fb664d0269527a69e746ced479",
       "server.teammates.stopped": "68d65cdee6625995c7f275c03978cb3bd3c79ae980b5f81f50d81860cc5960b8",
-      "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1"
+      "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1",
+      "model.resetScope": "6b1d144b5051ce3eec4883234db3d0141ba65aa007c3620ebd30ce999f92b86c",
+      "model.resetThreadScope": "05ac2ef89c284d98133e531318a4e6a0d12926947416e43cce9ad229dfb8f0bc",
+      "automations.run.postedElsewhere": "802da3d7eab91c2f4dc16ae42716a2c36459622ff912abf808198f81315ea727",
+      "composer.commands.skills": "66d0f523a379b2de6f8d5fba3a817ebc395f7bcaa54cc132ca9dfa665d1e9378",
+      "composer.commands.ai": "ecee3738e40e23fe82faef4e345541f469c778fe220735e8a0746793c22418a7"
     },
     "pl": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -67745,7 +67780,12 @@
       "sidebar.unreadFilter.rooms": "bd32f6cedb5fb7ae9ca306b5655720b565a5c63c43353e1e18e4df8ca6c972ea",
       "activity.tool.team.handoff": "f89e2d72da00888b27c938fff1eff1d138fd49fb664d0269527a69e746ced479",
       "server.teammates.stopped": "68d65cdee6625995c7f275c03978cb3bd3c79ae980b5f81f50d81860cc5960b8",
-      "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1"
+      "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1",
+      "model.resetScope": "6b1d144b5051ce3eec4883234db3d0141ba65aa007c3620ebd30ce999f92b86c",
+      "model.resetThreadScope": "05ac2ef89c284d98133e531318a4e6a0d12926947416e43cce9ad229dfb8f0bc",
+      "automations.run.postedElsewhere": "802da3d7eab91c2f4dc16ae42716a2c36459622ff912abf808198f81315ea727",
+      "composer.commands.skills": "66d0f523a379b2de6f8d5fba3a817ebc395f7bcaa54cc132ca9dfa665d1e9378",
+      "composer.commands.ai": "ecee3738e40e23fe82faef4e345541f469c778fe220735e8a0746793c22418a7"
     },
     "pt-br": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -80695,7 +80735,12 @@
       "sidebar.unreadFilter.rooms": "bd32f6cedb5fb7ae9ca306b5655720b565a5c63c43353e1e18e4df8ca6c972ea",
       "activity.tool.team.handoff": "f89e2d72da00888b27c938fff1eff1d138fd49fb664d0269527a69e746ced479",
       "server.teammates.stopped": "68d65cdee6625995c7f275c03978cb3bd3c79ae980b5f81f50d81860cc5960b8",
-      "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1"
+      "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1",
+      "model.resetScope": "6b1d144b5051ce3eec4883234db3d0141ba65aa007c3620ebd30ce999f92b86c",
+      "model.resetThreadScope": "05ac2ef89c284d98133e531318a4e6a0d12926947416e43cce9ad229dfb8f0bc",
+      "automations.run.postedElsewhere": "802da3d7eab91c2f4dc16ae42716a2c36459622ff912abf808198f81315ea727",
+      "composer.commands.skills": "66d0f523a379b2de6f8d5fba3a817ebc395f7bcaa54cc132ca9dfa665d1e9378",
+      "composer.commands.ai": "ecee3738e40e23fe82faef4e345541f469c778fe220735e8a0746793c22418a7"
     },
     "ru": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -89372,7 +89417,12 @@
       "sidebar.unreadFilter.rooms": "bd32f6cedb5fb7ae9ca306b5655720b565a5c63c43353e1e18e4df8ca6c972ea",
       "activity.tool.team.handoff": "f89e2d72da00888b27c938fff1eff1d138fd49fb664d0269527a69e746ced479",
       "server.teammates.stopped": "68d65cdee6625995c7f275c03978cb3bd3c79ae980b5f81f50d81860cc5960b8",
-      "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1"
+      "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1",
+      "model.resetScope": "6b1d144b5051ce3eec4883234db3d0141ba65aa007c3620ebd30ce999f92b86c",
+      "model.resetThreadScope": "05ac2ef89c284d98133e531318a4e6a0d12926947416e43cce9ad229dfb8f0bc",
+      "automations.run.postedElsewhere": "802da3d7eab91c2f4dc16ae42716a2c36459622ff912abf808198f81315ea727",
+      "composer.commands.skills": "66d0f523a379b2de6f8d5fba3a817ebc395f7bcaa54cc132ca9dfa665d1e9378",
+      "composer.commands.ai": "ecee3738e40e23fe82faef4e345541f469c778fe220735e8a0746793c22418a7"
     },
     "tr": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -102245,7 +102295,12 @@
       "sidebar.unreadFilter.rooms": "bd32f6cedb5fb7ae9ca306b5655720b565a5c63c43353e1e18e4df8ca6c972ea",
       "activity.tool.team.handoff": "f89e2d72da00888b27c938fff1eff1d138fd49fb664d0269527a69e746ced479",
       "server.teammates.stopped": "68d65cdee6625995c7f275c03978cb3bd3c79ae980b5f81f50d81860cc5960b8",
-      "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1"
+      "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1",
+      "model.resetScope": "6b1d144b5051ce3eec4883234db3d0141ba65aa007c3620ebd30ce999f92b86c",
+      "model.resetThreadScope": "05ac2ef89c284d98133e531318a4e6a0d12926947416e43cce9ad229dfb8f0bc",
+      "automations.run.postedElsewhere": "802da3d7eab91c2f4dc16ae42716a2c36459622ff912abf808198f81315ea727",
+      "composer.commands.skills": "66d0f523a379b2de6f8d5fba3a817ebc395f7bcaa54cc132ca9dfa665d1e9378",
+      "composer.commands.ai": "ecee3738e40e23fe82faef4e345541f469c778fe220735e8a0746793c22418a7"
     },
     "uk": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -107859,7 +107914,12 @@
       "activity.tool.team.handoff": "f89e2d72da00888b27c938fff1eff1d138fd49fb664d0269527a69e746ced479",
       "server.teammates.stopped": "68d65cdee6625995c7f275c03978cb3bd3c79ae980b5f81f50d81860cc5960b8",
       "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1",
-      "botAccess.browser.enabled": "453735d088e8f6c89d6ef8afad6620f691c140641b3df4f980cb9d06127f8935"
+      "botAccess.browser.enabled": "453735d088e8f6c89d6ef8afad6620f691c140641b3df4f980cb9d06127f8935",
+      "model.resetScope": "6b1d144b5051ce3eec4883234db3d0141ba65aa007c3620ebd30ce999f92b86c",
+      "model.resetThreadScope": "05ac2ef89c284d98133e531318a4e6a0d12926947416e43cce9ad229dfb8f0bc",
+      "automations.run.postedElsewhere": "802da3d7eab91c2f4dc16ae42716a2c36459622ff912abf808198f81315ea727",
+      "composer.commands.skills": "66d0f523a379b2de6f8d5fba3a817ebc395f7bcaa54cc132ca9dfa665d1e9378",
+      "composer.commands.ai": "ecee3738e40e23fe82faef4e345541f469c778fe220735e8a0746793c22418a7"
     },
     "vi": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -115447,7 +115507,12 @@
       "activity.tool.team.handoff": "f89e2d72da00888b27c938fff1eff1d138fd49fb664d0269527a69e746ced479",
       "server.teammates.stopped": "68d65cdee6625995c7f275c03978cb3bd3c79ae980b5f81f50d81860cc5960b8",
       "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1",
-      "botAccess.browser.enabled": "453735d088e8f6c89d6ef8afad6620f691c140641b3df4f980cb9d06127f8935"
+      "botAccess.browser.enabled": "453735d088e8f6c89d6ef8afad6620f691c140641b3df4f980cb9d06127f8935",
+      "model.resetScope": "6b1d144b5051ce3eec4883234db3d0141ba65aa007c3620ebd30ce999f92b86c",
+      "model.resetThreadScope": "05ac2ef89c284d98133e531318a4e6a0d12926947416e43cce9ad229dfb8f0bc",
+      "automations.run.postedElsewhere": "802da3d7eab91c2f4dc16ae42716a2c36459622ff912abf808198f81315ea727",
+      "composer.commands.skills": "66d0f523a379b2de6f8d5fba3a817ebc395f7bcaa54cc132ca9dfa665d1e9378",
+      "composer.commands.ai": "ecee3738e40e23fe82faef4e345541f469c778fe220735e8a0746793c22418a7"
     },
     "zh": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -129111,7 +129176,12 @@
       "computer.agentTeam.config.tooLarge": "f6257556d0151d36010a2e2d6b15b1bca5ae214340de53c820b22a7ade562fdd",
       "activity.tool.team.handoff": "f89e2d72da00888b27c938fff1eff1d138fd49fb664d0269527a69e746ced479",
       "server.teammates.stopped": "68d65cdee6625995c7f275c03978cb3bd3c79ae980b5f81f50d81860cc5960b8",
-      "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1"
+      "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1",
+      "model.resetScope": "6b1d144b5051ce3eec4883234db3d0141ba65aa007c3620ebd30ce999f92b86c",
+      "model.resetThreadScope": "05ac2ef89c284d98133e531318a4e6a0d12926947416e43cce9ad229dfb8f0bc",
+      "automations.run.postedElsewhere": "802da3d7eab91c2f4dc16ae42716a2c36459622ff912abf808198f81315ea727",
+      "composer.commands.skills": "66d0f523a379b2de6f8d5fba3a817ebc395f7bcaa54cc132ca9dfa665d1e9378",
+      "composer.commands.ai": "ecee3738e40e23fe82faef4e345541f469c778fe220735e8a0746793c22418a7"
     },
     "zh-tw": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
@@ -142094,7 +142164,12 @@
       "sidebar.unreadFilter.rooms": "bd32f6cedb5fb7ae9ca306b5655720b565a5c63c43353e1e18e4df8ca6c972ea",
       "activity.tool.team.handoff": "f89e2d72da00888b27c938fff1eff1d138fd49fb664d0269527a69e746ced479",
       "server.teammates.stopped": "68d65cdee6625995c7f275c03978cb3bd3c79ae980b5f81f50d81860cc5960b8",
-      "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1"
+      "mcp.unreachableFor": "73042409b5058c50366bb7a61ff8ff7e4a1dfe9a3f81df2c9d1cc4ad209acaf1",
+      "model.resetScope": "6b1d144b5051ce3eec4883234db3d0141ba65aa007c3620ebd30ce999f92b86c",
+      "model.resetThreadScope": "05ac2ef89c284d98133e531318a4e6a0d12926947416e43cce9ad229dfb8f0bc",
+      "automations.run.postedElsewhere": "802da3d7eab91c2f4dc16ae42716a2c36459622ff912abf808198f81315ea727",
+      "composer.commands.skills": "66d0f523a379b2de6f8d5fba3a817ebc395f7bcaa54cc132ca9dfa665d1e9378",
+      "composer.commands.ai": "ecee3738e40e23fe82faef4e345541f469c778fe220735e8a0746793c22418a7"
     }
   }
 }

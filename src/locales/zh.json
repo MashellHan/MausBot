@@ -13660,5 +13660,10 @@
   "composer.queued.roomSteerTurn": "正在进行的回合还没收到你的消息，就已变更或结束。消息仍在队列中，接下来就会处理。",
   "activity.tool.team.handoff": "交接",
   "server.teammates.stopped": "{bot}：已停止",
-  "mcp.unreachableFor": "已为 {bots} 关闭，因为无法访问它的地址。每次发消息时都会重新尝试。"
+  "mcp.unreachableFor": "已为 {bots} 关闭，因为无法访问它的地址。每次发消息时都会重新尝试。",
+  "model.resetScope": "重置当前对话和新对话的模型及推理强度。",
+  "model.resetThreadScope": "重置当前对话的模型及推理强度。",
+  "automations.run.postedElsewhere": "已发送到其他对话",
+  "composer.commands.skills": "技能",
+  "composer.commands.ai": "AI 命令"
 }

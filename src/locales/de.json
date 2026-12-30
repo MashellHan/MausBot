@@ -5630,5 +5630,10 @@
   "automations.wake": "Diesen Computer wach halten, während Bots arbeiten, und für geplante Automatisierungen",
   "automations.wakeBattery": "(im Akkubetrieb nur, während Bots arbeiten)",
   "activity.tool.team.handoff": "Übergabe",
-  "mcp.unreachableFor": "Aus für {bots}, weil seine Adresse nicht erreichbar ist. Er wird mit jeder Nachricht erneut versucht."
+  "mcp.unreachableFor": "Aus für {bots}, weil seine Adresse nicht erreichbar ist. Er wird mit jeder Nachricht erneut versucht.",
+  "model.resetScope": "Modell und Denkaufwand für diesen und neue Threads zurücksetzen.",
+  "model.resetThreadScope": "Modell und Denkaufwand für diesen Thread zurücksetzen.",
+  "automations.run.postedElsewhere": "In einem anderen Chat gepostet",
+  "composer.commands.skills": "Skills",
+  "composer.commands.ai": "KI-Befehle"
 }

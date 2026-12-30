@@ -12945,5 +12945,10 @@
   "sidebar.unreadFilter.rooms": "Stanze",
   "activity.tool.team.handoff": "Passaggio di consegne",
   "server.teammates.stopped": "{bot}: interrotto",
-  "mcp.unreachableFor": "Spento per {bots}, perché il suo indirizzo non è raggiungibile. Viene riprovato a ogni messaggio."
+  "mcp.unreachableFor": "Spento per {bots}, perché il suo indirizzo non è raggiungibile. Viene riprovato a ogni messaggio.",
+  "model.resetScope": "Reimposta il modello e lo sforzo di ragionamento per questa conversazione e quelle nuove.",
+  "model.resetThreadScope": "Reimposta il modello e lo sforzo di ragionamento per questa conversazione.",
+  "automations.run.postedElsewhere": "Pubblicato in un’altra chat",
+  "composer.commands.skills": "Skills",
+  "composer.commands.ai": "Comandi AI"
 }
