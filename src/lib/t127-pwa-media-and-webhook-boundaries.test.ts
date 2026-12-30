@@ -126,10 +126,9 @@ describe("pwa-media race and TTL boundaries", () => {
 
     flight.resolve(makeFakeResponse("image/png"));
     await expect(pending).rejects.toThrow("PWA media request invalidated");
-    expect(revokeObjectURL).toHaveBeenCalledTimes(1);
-    expect(revokeObjectURL).toHaveBeenCalledWith("blob:https://app.example/1");
+    expect(createObjectURL).not.toHaveBeenCalled();
 
-    await expect(resolveRemoteMediaUrl("/api/media/epoch-race.png")).resolves.toBe("blob:https://app.example/2");
+    await expect(resolveRemoteMediaUrl("/api/media/epoch-race.png")).resolves.toBe("blob:https://app.example/1");
     expect(mockTransport.remoteFetch).toHaveBeenCalledTimes(2);
   });
 
@@ -146,13 +145,12 @@ describe("pwa-media race and TTL boundaries", () => {
 
     first.resolve(makeFakeResponse("image/png"));
     await expect(p1).rejects.toThrow("PWA media request invalidated");
-    expect(revokeObjectURL).toHaveBeenCalledTimes(1);
-    expect(revokeObjectURL).toHaveBeenCalledWith("blob:https://app.example/1");
+    expect(createObjectURL).not.toHaveBeenCalled();
 
     second.resolve(makeFakeResponse("image/png"));
-    await expect(p2).resolves.toBe("blob:https://app.example/2");
+    await expect(p2).resolves.toBe("blob:https://app.example/1");
 
-    await expect(resolveRemoteMediaUrl("/api/media/superseded.png")).resolves.toBe("blob:https://app.example/2");
+    await expect(resolveRemoteMediaUrl("/api/media/superseded.png")).resolves.toBe("blob:https://app.example/1");
     expect(mockTransport.remoteFetch).toHaveBeenCalledTimes(2);
   });
 

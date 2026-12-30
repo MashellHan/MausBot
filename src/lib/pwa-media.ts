@@ -70,6 +70,7 @@ interface InFlightEntry {
   promise: Promise<string>;
   cancel: () => void;
   waiters: number;
+  signal: AbortSignal;
 }
 
 const mediaBlobCache = new Map<string, CacheEntry>();
@@ -144,16 +145,32 @@ function setCachedMediaBlob(cacheKey: string, blobUrl: string, bytes: number, po
   const existing = mediaBlobCache.get(cacheKey);
   if (existing) {
     mediaBlobCache.delete(cacheKey);
-    if (existing.blobUrl !== blobUrl) {
-      if (existing.refCount > 0) {
-        existing.stale = true;
-      } else {
-        if (blobUrlIndex.get(existing.blobUrl) === existing) {
-          blobUrlIndex.delete(existing.blobUrl);
-        }
-        revokeObjectUrlQuietly(existing.blobUrl);
-      }
+    if (existing.blobUrl === blobUrl) {
+      existing.bytes = bytes;
+      existing.pool = pool;
+      existing.stale = false;
+      mediaBlobCache.set(cacheKey, existing);
+      blobUrlIndex.set(blobUrl, existing);
+      evictPool(pool, cacheKey);
+      return;
     }
+    if (existing.refCount > 0) {
+      existing.stale = true;
+    } else {
+      if (blobUrlIndex.get(existing.blobUrl) === existing) {
+        blobUrlIndex.delete(existing.blobUrl);
+      }
+      revokeObjectUrlQuietly(existing.blobUrl);
+    }
+  }
+  const retainedSameUrl = blobUrlIndex.get(blobUrl);
+  if (retainedSameUrl && retainedSameUrl.cacheKey === cacheKey) {
+    retainedSameUrl.bytes = bytes;
+    retainedSameUrl.pool = pool;
+    retainedSameUrl.stale = false;
+    mediaBlobCache.set(cacheKey, retainedSameUrl);
+    evictPool(pool, cacheKey);
+    return;
   }
   const next: CacheEntry = { cacheKey, blobUrl, bytes, pool, refCount: 0, stale: false };
   mediaBlobCache.set(cacheKey, next);
@@ -201,8 +218,9 @@ export function revokeMediaBlobCache(): void {
   for (const blobUrl of toRevoke) revokeObjectUrlQuietly(blobUrl);
   mediaBlobCache.clear();
   blobUrlIndex.clear();
-  for (const flight of mediaInFlight.values()) flight.cancel();
+  const flights = [...mediaInFlight.values()];
   mediaInFlight.clear();
+  for (const flight of flights) flight.cancel();
   for (const pool of ["image", "video"] as const) {
     const queued = pendingQueues[pool].splice(0);
     for (const job of queued) {
@@ -314,16 +332,42 @@ async function readErrorCode(res: Response): Promise<string | undefined> {
   }
 }
 
+function getVideoReadableStream(
+  res: Response,
+  pool: MediaPoolKind,
+): ReadableStream<Uint8Array> | null {
+  if (pool !== "video") return null;
+  const body = (res as Response & { body?: ReadableStream<Uint8Array> | null }).body;
+  return body && typeof body.getReader === "function" ? body : null;
+}
+
+async function readBlobWithAbort(res: Response, signal: AbortSignal): Promise<Blob> {
+  if (signal.aborted) throw abortError();
+  return await new Promise<Blob>((resolve, reject) => {
+    const onAbort = () => reject(abortError());
+    signal.addEventListener("abort", onAbort, { once: true });
+    void res.blob().then(
+      (blob) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(blob);
+      },
+      (err) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(err);
+      },
+    );
+  });
+}
+
 async function readResponseBlob(
   res: Response,
+  streamBody: ReadableStream<Uint8Array> | null,
   mime: string,
-  pool: MediaPoolKind,
   signal: AbortSignal,
   stallMs: number,
 ): Promise<Blob> {
-  const body = (res as Response & { body?: ReadableStream<Uint8Array> | null }).body;
-  if (pool === "video" && body && typeof body.getReader === "function") {
-    const reader = body.getReader();
+  if (streamBody) {
+    const reader = streamBody.getReader();
     const chunks: Uint8Array<ArrayBuffer>[] = [];
     let stallTimer: ReturnType<typeof setTimeout> | undefined;
     let stalled = false;
@@ -343,19 +387,25 @@ async function readResponseBlob(
       for (;;) {
         if (signal.aborted) throw abortError();
         const { value, done } = await reader.read();
+        if (signal.aborted) throw abortError();
         if (stalled) throw new RemoteMediaError("Media stream stalled", { retryable: true });
         if (done) break;
         if (value) chunks.push(new Uint8Array(value));
         armStall();
       }
       return new Blob(chunks, { type: mime });
+    } catch (err) {
+      if (stalled && !signal.aborted) {
+        throw new RemoteMediaError("Media stream stalled", { retryable: true });
+      }
+      throw err;
     } finally {
       if (stallTimer !== undefined) clearTimeout(stallTimer);
       signal.removeEventListener("abort", onAbort);
       reader.releaseLock();
     }
   }
-  const blob = await res.blob();
+  const blob = await readBlobWithAbort(res, signal);
   if (!mime || blob.type === mime) return blob;
   return new Blob([blob], { type: mime });
 }
@@ -379,8 +429,8 @@ async function fetchMediaBlobOnce(
 
   try {
     const res = await remoteFetch(src, { cache: "no-store", signal: attemptController.signal }, fetchImpl);
-    clearTimeout(timer);
     if (!res.ok) {
+      clearTimeout(timer);
       const code = await readErrorCode(res);
       const retryable = RETRYABLE_HTTP_STATUSES.has(res.status);
       const retryAfterMs = parseRetryAfterMs(res.headers?.get?.("retry-after") ?? null);
@@ -389,10 +439,22 @@ async function fetchMediaBlobOnce(
     }
     const headerMime = res.headers.get("content-type");
     if (headerMime !== null && !isAllowedMediaMime(headerMime)) {
+      clearTimeout(timer);
       throw new RemoteMediaError(`Unsupported media type (${headerMime || "unknown"})`, { retryable: false });
     }
     const probeMime = (headerMime ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
-    const blob = await readResponseBlob(res, probeMime, pool, attemptController.signal, Math.min(timeoutMs, VIDEO_STALL_TIMEOUT_MS));
+    const streamBody = getVideoReadableStream(res, pool);
+    if (streamBody) {
+      clearTimeout(timer);
+    }
+    const blob = await readResponseBlob(
+      res,
+      streamBody,
+      probeMime,
+      attemptController.signal,
+      Math.min(timeoutMs, VIDEO_STALL_TIMEOUT_MS),
+    );
+    clearTimeout(timer);
     const effectiveMime = (headerMime ?? blob.type).split(";")[0]?.trim().toLowerCase() ?? "";
     if (!isAllowedMediaMime(effectiveMime)) {
       throw new RemoteMediaError(`Unsupported media type (${blob.type || "unknown"})`, { retryable: false });
@@ -443,7 +505,12 @@ export function resolveRemoteMediaUrl(
       if (settled) return;
       settled = true;
       entry.waiters = Math.max(0, entry.waiters - 1);
-      if (entry.waiters === 0) entry.cancel();
+      if (entry.waiters === 0) {
+        if (mediaInFlight.get(cacheKey) === entry) {
+          mediaInFlight.delete(cacheKey);
+        }
+        entry.cancel();
+      }
     };
     if (!callerSignal) {
       return entry.promise.finally(() => {
@@ -481,7 +548,7 @@ export function resolveRemoteMediaUrl(
   };
 
   const existingFlight = mediaInFlight.get(cacheKey);
-  if (existingFlight) return wrapWithCallerAbort(existingFlight);
+  if (existingFlight && !existingFlight.signal.aborted) return wrapWithCallerAbort(existingFlight);
 
   const startedEpoch = mediaCacheEpoch;
   const pool = inferPoolKind(src, options.kind);
@@ -510,10 +577,10 @@ export function resolveRemoteMediaUrl(
         setCachedMediaBlob(cacheKey, blobUrl, blob.size, effectivePool);
         return blobUrl;
       } catch (err) {
-        if (flightController.signal.aborted || isAbortError(err)) throw err;
         if (mediaCacheEpoch !== startedEpoch || mediaInFlight.get(cacheKey) !== entry) {
           throw new Error("PWA media request invalidated");
         }
+        if (flightController.signal.aborted || isAbortError(err)) throw err;
         const retryable = err instanceof RemoteMediaError ? err.retryable : false;
         if (!retryable || attempt >= maxRetries) throw err;
         const retryAfter = (err as { retryAfterMs?: number | null }).retryAfterMs;
@@ -532,6 +599,7 @@ export function resolveRemoteMediaUrl(
     promise: Promise.resolve(""),
     cancel: () => flightController.abort(),
     waiters: 0,
+    signal: flightController.signal,
   };
   entry.promise = runWithRetries().finally(() => {
     if (mediaInFlight.get(cacheKey) === entry) {
