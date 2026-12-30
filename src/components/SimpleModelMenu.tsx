@@ -33,7 +33,7 @@ export interface SimpleModelMenuProps extends SimpleMenuActions {
   menu: SimpleMenu;
   query: string;
   bot: Pick<Bot, "name" | "color" | "avatarUrl" | "avatarCrop" | "avatarZoom" | "avatarFocusX" | "avatarFocusY" | "mascotBody">;
-  botModel: { label: string; title: string };
+  botModel: { label: string; title: string; resetsNewThreads?: boolean };
   thinking?: SimpleThinking | null;
   contextWindow?: ReactNode;
   idPrefix: string;
@@ -309,6 +309,7 @@ export function SimpleModelMenu(props: SimpleModelMenuProps) {
               <Gutter><BotAvatar bot={props.bot} size={16} state="happy" animated={false} label="" /></Gutter>
               <RowLines label={t("model.useBotModel", { name: props.bot.name })}>
                 <span className={SIMPLE_MENU_META}>{props.botModel.label}</span>
+                <span className="text-[12px] leading-4 text-ink-secondary">{t(props.botModel.resetsNewThreads ? "model.resetScope" : "model.resetThreadScope")}</span>
               </RowLines>
             </button>
           )}

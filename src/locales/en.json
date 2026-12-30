@@ -7014,6 +7014,8 @@
   "model.unreadable.signedOut": "{name} isn't signed in, so its model list could not be read.",
   "model.unreadable.timedOut": "{name} took too long to list its models. These may be out of date.",
   "model.useBotModel": "Use {name}'s model",
+  "model.resetScope": "Reset the model and effort for this thread and new threads.",
+  "model.resetThreadScope": "Reset the model and effort for this thread.",
   "model.useLocal": "Use a local model",
   "model.useLocalCount": "Use a local model ({count} available)",
   "model.variant.clear": "Clear variant selection",
