@@ -266,23 +266,30 @@ const brandBoot = pwaBoot.then(async (result) => {
   return bootstrapBrand().catch(() => undefined);
 });
 
-function BootThrow({ error }: { error: unknown }): never {
-  throw error instanceof Error ? error : new Error(String(error));
+const rootEl = document.getElementById("root")!;
+const root = createRoot(rootEl);
+function draw(page: React.ReactNode): void {
+  root.render(<StrictMode><PageBoundary frameError={framed}>{page}</PageBoundary></StrictMode>);
 }
 
-function renderBootFallback(rootEl: HTMLElement, error: unknown): void {
+function startupNotice(failed: boolean): void {
   try {
-    createRoot(rootEl).render(<StrictMode><PageBoundary frameError={framed}><BootThrow error={error} /></PageBoundary></StrictMode>);
+    draw(framed(
+      <main className="flex min-h-screen flex-col items-center justify-center gap-3 bg-app p-6 text-center text-sm text-ink">
+        <p role={failed ? "alert" : "status"}>{t(failed ? "page.broken.title" : "cloudWork.longer")}</p>
+        <button type="button" className="ui-button" onClick={() => location.reload()}>{t("page.broken.reload")}</button>
+      </main>,
+    ));
   } catch {
     const wrapper = document.createElement("div");
-    wrapper.setAttribute("role", "alert");
+    wrapper.setAttribute("role", failed ? "alert" : "status");
     wrapper.style.cssText = "min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;font-family:system-ui,sans-serif;";
     const box = document.createElement("div");
     const msg = document.createElement("p");
-    msg.textContent = error instanceof Error ? error.message : String(error);
+    msg.textContent = t(failed ? "page.broken.title" : "cloudWork.longer");
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.textContent = "Reload";
+    btn.textContent = t("page.broken.reload");
     btn.style.cssText = "margin-top:12px;padding:8px 14px;border-radius:6px;border:1px solid currentColor;background:transparent;cursor:pointer;";
     btn.onclick = () => location.reload();
     box.append(msg, btn);
@@ -291,7 +298,7 @@ function renderBootFallback(rootEl: HTMLElement, error: unknown): void {
   }
 }
 
-const rootEl = document.getElementById("root")!;
+const slowStart = setTimeout(() => startupNotice(false), 8_000);
 void Promise.all([
   brandBoot,
   chooseRoot(pwaBoot, pwaCache),
@@ -300,14 +307,16 @@ void Promise.all([
     return lang;
   }).catch(() => "en"),
 ])
-  .then(([, root]) => {
+  .then(([, page]) => {
+    clearTimeout(slowStart);
     disarmBootRecovery();
     pwaPerf.mark("root_render_called");
-    createRoot(rootEl).render(<StrictMode><PageBoundary frameError={framed}>{root ?? <StorageAutoHealPending />}</PageBoundary></StrictMode>);
+    draw(page ?? <StorageAutoHealPending />);
   })
-  .catch((error: unknown) => {
+  .catch(() => {
+    clearTimeout(slowStart);
     disarmBootRecovery();
-    renderBootFallback(rootEl, error);
+    startupNotice(true);
   })
   .finally(() => {
     void registerPwaServiceWorker();
