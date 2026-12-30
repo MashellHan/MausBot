@@ -35,12 +35,12 @@ import {
   closeNames,
   drainLanes,
   duckdbDirectory,
+  filterCondition,
   formatEpoch,
   formatNumber,
   loadBinding,
   loadExtensions,
   missingTableName,
-  quoteLiteral,
   toCount,
   type Binding,
   type Cell,
@@ -63,7 +63,7 @@ import {
   type DataSnapshotManifest,
 } from "./types.ts";
 
-export { CLOSE_DRAIN_MS, CONFIRM_INSTALLED_MS, Lane, bindingFilesFound, closeNames, drainLanes, duckdbDirectory, levenshtein, likePattern, loadExtensions, nativeRequire } from "./engine-helpers.ts";
+export { CLOSE_DRAIN_MS, CONFIRM_INSTALLED_MS, Lane, bindingFilesFound, closeNames, drainLanes, duckdbDirectory, filterCondition, levenshtein, likePattern, loadExtensions, nativeRequire } from "./engine-helpers.ts";
 
 type DataShut = { closed: true } | { closed: false; why: DataHeld["why"]; detail?: string };
 const CLOSED: DataShut = { closed: true };
@@ -98,18 +98,6 @@ export interface DataEngineOptions {
 export { instanceSettings, SMALL_BOX_DUCKDB_MIB } from "./duckdb-settings.ts";
 
 export { quoteIdentifier } from "./sql-identifiers.ts";
-
-/** Characters DuckDB never writes in a number, date or time: those can be "1e+20", "nan", "-infinity" or "0044-03-15 (BC)". */
-const NEVER_IN_NUMBERS = /[dghj-mo-su-xz%_/\\'"@#&]/i;
-
-/** True for the rows where one of `columns`, written as text, holds `filter` in any case. */
-export function filterCondition(columns: readonly DataColumn[], filter: string): string {
-  const possible = NEVER_IN_NUMBERS.test(filter)
-    ? columns.filter(({ type }) => type.endsWith("]") || !(NUMERIC_TYPE.test(type) || TEMPORAL_TYPE.test(type)))
-    : columns;
-  const wanted = quoteLiteral(filter);
-  return possible.map(({ name }) => `contains(lower(CAST(${quoteIdentifier(name)} AS VARCHAR)), lower(${wanted}))`).join(" OR ") || "false";
-}
 
 interface Open {
   binding: Binding;
