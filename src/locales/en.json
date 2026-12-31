@@ -5086,6 +5086,7 @@
   "connectors.marketplace.partialStalled": "the connection service returned a partial catalog",
   "connectors.noAppsFound": "No apps found",
   "connectors.notConfigured": "Connected apps are temporarily unavailable. Retry after restarting the host, or configure the connection service there.",
+  "connectors.serviceRetrying": "Connected apps can't be reached right now. MausBot keeps trying on its own, and this page updates when they work again.",
   "connectors.openAuthorizationPage": "Open authorization page",
   "connectors.openSettings": "Open settings",
   "connectors.popupBlockedContinue": "Your browser blocked the connection page. Click Continue to open it.",

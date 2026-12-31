@@ -214,13 +214,13 @@ export function createServerStatus({ entries: saved, check, appVersion, onChange
  * Settings → Servers' channels (`guard`: this computer's own page only), and the moments worth an immediate retry: the
  * app coming to the front, the computer waking, the network coming back (`online()`), and Tailscale reconnecting
  * (`tailnet()`, looked at every 10 s). Auto-syncs when saved servers exist so the rail reflects live health without
- * waiting for Settings → Servers to open.
+ * waiting for Settings → Servers to open. `alsoRetry`: anything else that waits for the network, told at the same moments.
  */
-export function installServerStatus({ ipcMain, guard, status, app, powerMonitor, online = () => true, tailnet = null, setInterval: every = setInterval }) {
+export function installServerStatus({ ipcMain, guard, status, app, powerMonitor, online = () => true, tailnet = null, alsoRetry = () => {}, setInterval: every = setInterval }) {
   ipcMain.handle("environments:status", guard("environments:status", () => { status.sync(); return status.list(); }));
   ipcMain.handle("environments:retry", guard("environments:retry", (_event, id) => { status.sync(); status.retry(typeof id === "string" ? id : undefined); }));
-  app.on("browser-window-focus", () => status.retry());
-  powerMonitor.on("resume", () => status.retry(undefined, { force: true }));
+  app.on("browser-window-focus", () => { status.retry(); alsoRetry(); });
+  powerMonitor.on("resume", () => { status.retry(undefined, { force: true }); alsoRetry(); });
   let wasOnline = online();
   let wasOnTailnet = typeof tailnet === "function" ? tailnet() : null;
   every(() => {
@@ -231,5 +231,6 @@ export function installServerStatus({ ipcMain, guard, status, app, powerMonitor,
     wasOnline = isOnline;
     wasOnTailnet = isOnTailnet;
     if (networkReturned || tailnetReturned) status.retry(undefined, { force: true });
+    if (networkReturned) alsoRetry();
   }, 10_000).unref?.();
 }
