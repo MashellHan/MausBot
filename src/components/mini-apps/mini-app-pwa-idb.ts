@@ -63,14 +63,15 @@ function resolveIdbFactory(idbFactory?: IDBFactory): IDBFactory | null {
   }
 }
 
-function withTimeout<T>(fallback: T, run: (finish: (value: T) => void) => void): Promise<T> {
+function withTimeout<T>(fallback: T, run: (finish: (value: T) => boolean) => void): Promise<T> {
   return new Promise<T>((resolve) => {
     let settled = false;
-    const finish = (value: T) => {
-      if (settled) return;
+    const finish = (value: T): boolean => {
+      if (settled) return false;
       settled = true;
       clearTimeout(timer);
       resolve(value);
+      return true;
     };
     const timer = setTimeout(() => finish(fallback), IDB_OP_TIMEOUT_MS);
     try {
@@ -113,7 +114,14 @@ export function openMiniAppCacheDb(idbFactory?: IDBFactory): Promise<IDBDatabase
         db.createObjectStore(OMB_PWA_MINIAPP_QUERY_STORE, { keyPath: "key" });
       }
     };
-    req.onsuccess = () => finish(req.result);
+    req.onsuccess = () => {
+      const db = req.result;
+      if (!finish(db)) {
+        try {
+          db?.close?.();
+        } catch {}
+      }
+    };
     req.onerror = () => finish(null);
     req.onblocked = () => finish(null);
   });

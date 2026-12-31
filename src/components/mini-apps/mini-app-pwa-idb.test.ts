@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { MiniAppDocument, MiniAppQueryResult, MiniAppState, MiniAppSummary } from "../../../shared/mini-apps";
 import { clearAllStoredPwaData } from "@/lib/pwa-auth-store";
 import { MiniAppClientCache, miniAppClientCache } from "./mini-app-client-cache";
@@ -8,6 +8,7 @@ import {
   hydrateCachedMiniAppQueries,
   MINIAPP_IDB_MAX_DOCS,
   OMB_PWA_MINIAPP_CACHE_DB_NAME,
+  openMiniAppCacheDb,
   readCachedMiniAppDocument,
   readCachedMiniAppInventory,
   readCachedMiniAppState,
@@ -207,5 +208,33 @@ describe("mini-app-pwa-idb", () => {
     expect(miniAppClientCache(owner).docCount).toBe(0);
     expect(await readCachedMiniAppInventory(owner, factory)).toBeNull();
     expect(await readCachedMiniAppDocument(owner, "app-clear", factory)).toBeNull();
+  });
+
+  it("closes a late IDBDatabase handle when openMiniAppCacheDb resolves after timeout", async () => {
+    vi.useFakeTimers();
+    try {
+      const close = vi.fn();
+      const lateDb = { close } as unknown as IDBDatabase;
+      const openReq: Record<string, unknown> = {
+        result: lateDb,
+        onupgradeneeded: null,
+        onsuccess: null,
+        onerror: null,
+        onblocked: null,
+      };
+      const slowFactory = {
+        open: () => openReq,
+      } as unknown as IDBFactory;
+
+      const opening = openMiniAppCacheDb(slowFactory);
+      await vi.advanceTimersByTimeAsync(2_500);
+      expect(await opening).toBeNull();
+      expect(close).not.toHaveBeenCalled();
+
+      (openReq.onsuccess as (() => void) | null)?.();
+      expect(close).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

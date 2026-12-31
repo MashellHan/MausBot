@@ -64,12 +64,14 @@ function createMemoryIdb(
   } = {},
 ): IDBFactory {
   const databases = new Map<string, Map<string, Map<string, unknown>>>();
+  const keyPaths = new Map<string, Map<string, string>>();
   const ensureDbStores = (dbName: string) => {
     let dbStores = databases.get(dbName);
     if (!dbStores) {
       dbStores = new Map();
       databases.set(dbName, dbStores);
     }
+    if (!keyPaths.has(dbName)) keyPaths.set(dbName, new Map());
     return dbStores;
   };
   const makeRequest = <T>(run: () => T): IDBRequest<T> => {
@@ -123,8 +125,9 @@ function createMemoryIdb(
         objectStoreNames: {
           contains: (name: string) => stores.has(name),
         },
-        createObjectStore: (name: string) => {
+        createObjectStore: (name: string, opts?: { keyPath?: string }) => {
           ensureStore(name);
+          if (opts?.keyPath) keyPaths.get(dbName)?.set(name, opts.keyPath);
           return {} as IDBObjectStore;
         },
         close: () => {},
@@ -152,18 +155,21 @@ function createMemoryIdb(
                     }
                     return store.get(key);
                   }),
+                getAll: () => makeRequest(() => Array.from(store.values())),
                 getAllKeys: () => makeRequest(() => Array.from(store.keys())),
-                put: (value: unknown, key: string) => {
+                put: (value: unknown, key?: string) => {
+                  const keyPath = keyPaths.get(dbName)?.get(targetStore);
+                  const resolvedKey = key ?? (keyPath && value && typeof value === "object" ? String((value as Record<string, unknown>)[keyPath]) : undefined);
                   const shouldReject =
                     typeof options.rejectDpopPut === "function"
-                      ? options.rejectDpopPut(key)
+                      ? options.rejectDpopPut(resolvedKey ?? "")
                       : Boolean(options.rejectDpopPut);
                   if (shouldReject && targetStore === OMB_PWA_DPOP_STORE) {
                     throw new DOMException("CryptoKey cannot be cloned", "DataCloneError");
                   }
                   const req = makeRequest(() => {
-                    store.set(key, value);
-                    return key;
+                    if (resolvedKey !== undefined) store.set(resolvedKey, value);
+                    return resolvedKey;
                   });
                   queueMicrotask(() => tx.oncomplete?.(new Event("complete")));
                   return req;
@@ -2158,5 +2164,72 @@ describe("pwa pairing lifecycle, IndexedDB persistence, and authenticated fetch"
     };
     expect(attemptPwaStorageBootAutoHeal({ now: 999_999, storage: brokenStorage, reload })).toBe(false);
     expect(reload).toHaveBeenCalledTimes(3);
+  });
+
+  it("purges Mini App memory and IDB caches on same-environment re-pairing when ownerKey changes", async () => {
+    const idb = createMemoryIdb();
+    const { setPwaAuth } = await import("./pwa-config");
+    const { clearMiniAppClientCache, miniAppClientCache } = await import("../components/mini-apps/mini-app-client-cache");
+    const {
+      readCachedMiniAppInventory,
+      writeCachedMiniAppInventory,
+    } = await import("../components/mini-apps/mini-app-pwa-idb");
+
+    const envId = "env-same-repair";
+    const storageKey = `omb-mini-app:${envId}`;
+    clearMiniAppClientCache(storageKey);
+
+    await setPwaAuth(
+      {
+        ownerKey: `https://relay.mxhan.com::${envId}::ses-1`,
+        relayUrl: "https://relay.mxhan.com",
+        token: "tok-ses-1",
+        deviceId: "dev-1",
+        environmentId: envId,
+        sessionId: "ses-1",
+        serverName: "Mac",
+        scopes: ["client"],
+        pairedAt: 1_700_000_000_000,
+      },
+      idb,
+    );
+
+    const sampleApp = {
+      id: "app-1",
+      slug: "app-1",
+      title: "App 1",
+      description: "",
+      status: "active" as const,
+      revision: 1,
+      templateVersion: 1,
+      publisherBotIds: [],
+      createdAt: 1,
+      updatedAt: 2,
+    };
+    miniAppClientCache(storageKey).setInventory([sampleApp]);
+    await writeCachedMiniAppInventory(storageKey, [sampleApp], idb);
+    expect(miniAppClientCache(storageKey).getInventory()).toHaveLength(1);
+    expect(await readCachedMiniAppInventory(storageKey, idb)).toHaveLength(1);
+
+    await setPwaAuth(
+      {
+        ownerKey: `https://relay.mxhan.com::${envId}::ses-2`,
+        relayUrl: "https://relay.mxhan.com",
+        token: "tok-ses-2",
+        deviceId: "dev-2",
+        environmentId: envId,
+        sessionId: "ses-2",
+        serverName: "Mac",
+        scopes: ["client"],
+        pairedAt: 1_700_000_010_000,
+      },
+      idb,
+    );
+
+    expect(miniAppClientCache(storageKey).getInventory()).toBeNull();
+    await vi.waitFor(async () => {
+      expect(await readCachedMiniAppInventory(storageKey, idb)).toBeNull();
+    });
+    clearMiniAppClientCache(storageKey);
   });
 });

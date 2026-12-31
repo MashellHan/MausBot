@@ -98,12 +98,16 @@ export function createMiniAppFrameQueryBridge(options: {
   getState: () => MiniAppState;
   isActive: () => boolean;
   storageKey?: string | null;
+  getStorageKey?: () => string | null;
   consumeReadBudget: () => boolean;
-  trackController: (controller: AbortController, ids: string[]) => () => void;
+  trackController: (controller: AbortController, ids: string[], kind: "single" | "batch") => () => void;
   reply: (id: string, result?: MiniAppQueryResult, error?: string) => void;
   replyBatch: (id: string, result?: MiniAppQueryResult[], error?: string) => void;
   onRevoked: () => void;
 }) {
+  const resolveStorageKey = (): string | null =>
+    options.getStorageKey ? options.getStorageKey() : (options.storageKey ?? null);
+
   const persistInitialQueryIfEligible = (
     cacheKey: string,
     meta: {
@@ -117,8 +121,9 @@ export function createMiniAppFrameQueryBridge(options: {
     },
     result: MiniAppQueryResult,
   ) => {
-    if (!options.storageKey || meta.cursor || Object.keys(meta.parameters).length > 0) return;
-    void writeCachedMiniAppInitialQuery(options.storageKey, {
+    const storageKey = resolveStorageKey();
+    if (!storageKey || meta.cursor || Object.keys(meta.parameters).length > 0) return;
+    void writeCachedMiniAppInitialQuery(storageKey, {
       appId: meta.appId,
       appRevision: meta.appRevision,
       datasetId: meta.datasetId,
@@ -163,11 +168,11 @@ export function createMiniAppFrameQueryBridge(options: {
     },
     onError: (error) => {
       if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
-        miniAppClientCache(options.storageKey ?? null).clear();
+        miniAppClientCache(resolveStorageKey()).clear();
         options.onRevoked();
       }
     },
-    trackController: options.trackController,
+    trackController: (controller, ids) => options.trackController(controller, ids, "single"),
   });
 
   const handleBatch = (data: Record<string, unknown>): boolean => {
@@ -228,7 +233,7 @@ export function createMiniAppFrameQueryBridge(options: {
         datasetId: parsedItem.binding.datasetId,
       });
     }
-    const queryCache = miniAppClientCache(options.storageKey ?? null);
+    const queryCache = miniAppClientCache(resolveStorageKey());
     const revision = state.revision;
     const cacheKeys = items.map((item) =>
       queryCache.queryKey({
@@ -255,7 +260,7 @@ export function createMiniAppFrameQueryBridge(options: {
       return true;
     }
     const controller = new AbortController();
-    const untrack = options.trackController(controller, [reqId]);
+    const untrack = options.trackController(controller, [reqId], "batch");
     const body: MiniAppQueryBatchRequest = {
       expectedRevision: revision,
       queries: missIndices.map((idx) => {
@@ -271,11 +276,16 @@ export function createMiniAppFrameQueryBridge(options: {
     })
       .then((response) => {
         const liveState = options.getState();
-        if (!options.isActive() || liveState.revision !== revision || controller.signal.aborted) return;
+        if (!options.isActive() || controller.signal.aborted) return;
+        if (liveState.revision !== revision) {
+          options.replyBatch(reqId, undefined, "Data changed while this report was being read. Refresh and try again.");
+          return;
+        }
         if (!canRunMiniAppFrame()) {
           options.replyBatch(reqId, undefined, "This Mini App requires the guarded desktop window.");
           return;
         }
+        const liveCache = miniAppClientCache(resolveStorageKey());
         for (let m = 0; m < missIndices.length; m += 1) {
           const idx = missIndices[m]!;
           const item = items[idx]!;
@@ -298,7 +308,7 @@ export function createMiniAppFrameQueryBridge(options: {
             options.replyBatch(reqId, undefined, "This result is too large. Narrow the query or use the next page.");
             return;
           }
-          queryCache.setQuery(
+          liveCache.setQuery(
             cacheKeys[idx]!,
             { appId: document.app.id, datasetId: item.datasetId, dataRevision: item.expectedDataRevision },
             entry.result,
@@ -323,7 +333,9 @@ export function createMiniAppFrameQueryBridge(options: {
       .catch((error: unknown) => {
         if (!options.isActive() || controller.signal.aborted) return;
         if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
-          queryCache.clear();
+          const liveCache = miniAppClientCache(resolveStorageKey());
+          liveCache.clear();
+          if (liveCache !== queryCache) queryCache.clear();
           options.onRevoked();
         }
         options.replyBatch(reqId, undefined, error instanceof Error ? error.message : "The data read failed. Try again.");
@@ -364,7 +376,7 @@ export function createMiniAppFrameQueryBridge(options: {
       options.reply(request.id, undefined, "Data changed while this report was being read. Refresh and try again.");
       return;
     }
-    const queryCache = miniAppClientCache(options.storageKey ?? null);
+    const queryCache = miniAppClientCache(resolveStorageKey());
     const revision = state.revision;
     const cacheKey = queryCache.queryKey({
       appId: document.app.id,
@@ -397,7 +409,11 @@ export function createMiniAppFrameQueryBridge(options: {
           return;
         }
         if (result && !error) {
-          queryCache.setQuery(cacheKey, { appId: document.app.id, datasetId: binding.datasetId, dataRevision }, result);
+          miniAppClientCache(resolveStorageKey()).setQuery(
+            cacheKey,
+            { appId: document.app.id, datasetId: binding.datasetId, dataRevision },
+            result,
+          );
           persistInitialQueryIfEligible(
             cacheKey,
             {

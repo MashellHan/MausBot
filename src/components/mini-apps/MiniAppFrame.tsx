@@ -113,6 +113,7 @@ export function mountMiniAppFrame(options: {
   document: MiniAppDocument;
   state: MiniAppState;
   storageKey?: string | null;
+  getStorageKey?: () => string | null;
   onRevoked(): void;
   onChanged?(): void;
   onRuntimeReady?(info: { appId: string; revision: number; templateVersion: number }): void;
@@ -151,7 +152,7 @@ export function mountMiniAppFrame(options: {
     && state.status === "active" && state.appId === installed.id && state.revision === installed.revision && state.templateVersion === installed.templateVersion
     && document.app.id === installed.id && document.app.revision === installed.revision && document.app.templateVersion === installed.templateVersion
     && sameManagedMiniAppSites(managedMiniAppSites(document), allowedSites);
-  const controllers = new Map<AbortController, string[]>();
+  const controllers = new Map<AbortController, { kind: "single" | "batch"; ids: string[] }>();
   const dashboardControllers = new Map<AbortController, string>();
   const mediaControllers = new Map<AbortController, string>();
   const usageFrame = document.app.dashboard?.kind === "usage" && document.app.dashboard.renderer === "html";
@@ -207,15 +208,24 @@ export function mountMiniAppFrame(options: {
     getState: () => state,
     isActive: () => active,
     storageKey: options.storageKey,
+    getStorageKey: options.getStorageKey,
     consumeReadBudget,
-    trackController: (controller, ids) => {
-      controllers.set(controller, ids);
+    trackController: (controller, ids, kind) => {
+      controllers.set(controller, { kind, ids });
       return () => { controllers.delete(controller); };
     },
     reply,
     replyBatch,
     onRevoked: options.onRevoked,
   });
+  const cancelQueryReads = (error: string) => {
+    for (const [controller, entry] of controllers) {
+      controllers.delete(controller);
+      controller.abort();
+      const sendReply = entry.kind === "batch" ? replyBatch : reply;
+      for (const id of entry.ids) sendReply(id, undefined, error);
+    }
+  };
   const acceptsDashboardRequest = (resource: MiniAppDashboardResource) => {
     const { app, bindings } = document;
     const dashboard = app.dashboard;
@@ -248,6 +258,13 @@ export function mountMiniAppFrame(options: {
   const replyMedia = (id: string, payload?: { mimeType: string; bytes: ArrayBuffer; sha256: string }, error?: string) => {
     if (!active) return;
     host?.iframe.contentWindow?.postMessage({ mausMiniApp: 1, type: "media-result", id, ...(error ? { error } : payload) }, "*");
+  };
+  const cancelMediaReads = (error: string) => {
+    for (const [controller, id] of mediaControllers) {
+      mediaControllers.delete(controller);
+      controller.abort();
+      replyMedia(id, undefined, error);
+    }
   };
   const replyRpcSuccess = (id: string, result: unknown) => {
     if (!active) return;
@@ -683,9 +700,9 @@ export function mountMiniAppFrame(options: {
       hongguoMount?.update({ visible: true, refreshKey });
       if (!stateChanged) return;
       queryBridge.clear("Data changed while this report was being read. Refresh and try again.");
-      for (const [controller, ids] of controllers) { controller.abort(); for (const id of ids) { reply(id, undefined, "Data changed while this report was being read. Refresh and try again."); replyBatch(id, undefined, "Data changed while this report was being read. Refresh and try again."); } }
+      cancelQueryReads("Data changed while this report was being read. Refresh and try again.");
       cancelDashboardReads("This dashboard changed. Refresh and try again.");
-      for (const [controller, id] of mediaControllers) { controller.abort(); replyMedia(id, undefined, "Data changed while this media was being read. Refresh and try again."); }
+      cancelMediaReads("Data changed while this media was being read. Refresh and try again.");
       host?.iframe.contentWindow?.postMessage({ mausMiniApp: 1, type: "data-changed" }, "*");
     },
     setGithubSelection(selection) {
@@ -716,11 +733,11 @@ export function mountMiniAppFrame(options: {
       queryBridge.clear("This app was closed.");
       bridgeHandle?.dispose?.();
       retireScoped();
-      for (const [controller, ids] of controllers) { controller.abort(); for (const id of ids) { reply(id, undefined, "This app was closed."); replyBatch(id, undefined, "This app was closed."); } }
+      cancelQueryReads("This app was closed.");
       cancelDashboardReads("This app was closed.");
       usageFrameSize?.disconnect();
       if (usageFrame) container.ownerDocument.removeEventListener("visibilitychange", cancelHiddenUsageReads);
-      for (const [controller, id] of mediaControllers) { controller.abort(); replyMedia(id, undefined, "This app was closed."); }
+      cancelMediaReads("This app was closed.");
       active = false;
       clearActionBatch();
       container.ownerDocument.removeEventListener("visibilitychange", onActionVisibility);
@@ -756,12 +773,14 @@ export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged
   const inAppBackRef = useRef(onInAppBackChange);
   inAppBackRef.current = onInAppBackChange;
   const mount = useRef<MiniAppFrameMount | null>(null);
+  const storageKeyRef = useRef(storageKey ?? null);
   const revoked = useRef(onRevoked);
   const dashboardChanged = useRef(onChanged);
   const runtimeReadyRef = useRef(onRuntimeReady);
   const selectionRef = useRef(githubSelection ?? null);
   const githubViewRef = useRef(githubView ?? null);
   const selectionChangeRef = useRef(onGithubSelectionChange);
+  storageKeyRef.current = storageKey ?? null;
   revoked.current = onRevoked;
   dashboardChanged.current = onChanged;
   runtimeReadyRef.current = onRuntimeReady;
@@ -790,7 +809,7 @@ export function MiniAppFrame({ document, state, storageKey, onRevoked, onChanged
       container: box.current,
       document,
       state,
-      storageKey,
+      getStorageKey: () => storageKeyRef.current,
       onRevoked: () => revoked.current(),
       onChanged: () => dashboardChanged.current?.(),
       onRuntimeReady: (info) => runtimeReadyRef.current?.(info),

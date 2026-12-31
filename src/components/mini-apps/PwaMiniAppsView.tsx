@@ -463,6 +463,11 @@ export function PwaMiniAppsView() {
   };
 
   const changed = () => {
+    const activeId = selectedRef.current;
+    if (activeId) {
+      miniAppClientCache(storageKeyRef.current).invalidateApp(activeId);
+      void invalidateCachedMiniAppInIdb(storageKeyRef.current, activeId).catch(() => undefined);
+    }
     documentRef.current = null;
     stateRef.current = null;
     setDocumentData(null);

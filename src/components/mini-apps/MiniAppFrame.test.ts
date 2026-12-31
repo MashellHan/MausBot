@@ -2200,4 +2200,81 @@ describe("persistent Mini App frame", () => {
       mount.retire();
     }
   });
+
+  it("aborts single and batch queries with only the matching reply type and avoids duplicate error replies across rapid update and retire", async () => {
+    let resolveSingle!: (value: MiniAppQueryResult) => void;
+    let resolveBatch!: (value: unknown) => void;
+    fixture.api
+      .mockImplementationOnce(() => new Promise<MiniAppQueryResult>((done) => { resolveSingle = done; }))
+      .mockImplementationOnce(() => new Promise((done) => { resolveBatch = done; }));
+    const mount = mountMiniAppFrame({ container, document, state, onRevoked: vi.fn() });
+    const view = mount.iframe.contentWindow!;
+    const posted = vi.spyOn(view, "postMessage");
+    try {
+      send(view, { mausMiniApp: 1, type: "query", id: "single-1", queryId: "summary", parameters: {} });
+      await Promise.resolve();
+      send(view, { mausMiniApp: 1, type: "query-batch", id: "batch-1", queries: [{ queryId: "summary", parameters: {} }] });
+      await Promise.resolve();
+      expect(fixture.api).toHaveBeenCalledTimes(2);
+
+      // Rapid back-to-back state updates followed by retire must emit exactly one matching error per request.
+      mount.update({ ...state, revision: 4, data: [{ datasetId: "dataset_demo", revision: 8 }] });
+      mount.update({ ...state, revision: 5, data: [{ datasetId: "dataset_demo", revision: 9 }] });
+      mount.retire();
+
+      const singleReplies = posted.mock.calls
+        .map(([msg]) => msg as { type?: string; id?: string; error?: string })
+        .filter((msg) => msg.id === "single-1");
+      const batchReplies = posted.mock.calls
+        .map(([msg]) => msg as { type?: string; id?: string; error?: string })
+        .filter((msg) => msg.id === "batch-1");
+      expect(singleReplies).toEqual([
+        { mausMiniApp: 1, type: "query-result", id: "single-1", error: "Data changed while this report was being read. Refresh and try again." },
+      ]);
+      expect(batchReplies).toEqual([
+        { mausMiniApp: 1, type: "query-batch-result", id: "batch-1", error: "Data changed while this report was being read. Refresh and try again." },
+      ]);
+
+      resolveSingle(page);
+      resolveBatch({ appId: app.id, revision: 3, results: [{ ok: true, result: page }] });
+      await Promise.resolve();
+    } finally {
+      mount.retire();
+    }
+  });
+
+  it("propagates async storageKey resolution to the query bridge without remounting the iframe", async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const { clearMiniAppClientCache, miniAppClientCache } = await import("./mini-app-client-cache");
+    const lateKey = "omb-mini-app:resolved-late";
+    clearMiniAppClientCache(lateKey);
+    clearMiniAppClientCache(null);
+    const root = createRoot(container);
+    try {
+      await act(async () => root.render(createElement(MiniAppFrame, {
+        document, state, storageKey: null, onRevoked: vi.fn(),
+      })));
+      const iframe = container.querySelector("iframe")!;
+      expect(iframe).not.toBeNull();
+
+      await act(async () => root.render(createElement(MiniAppFrame, {
+        document, state, storageKey: lateKey, onRevoked: vi.fn(),
+      })));
+      expect(container.querySelector("iframe")).toBe(iframe);
+
+      const view = iframe.contentWindow!;
+      const posted = vi.spyOn(view, "postMessage");
+      send(view, { mausMiniApp: 1, type: "query", id: "late-key-q", queryId: "summary", parameters: {} });
+      await vi.waitFor(() => expect(posted).toHaveBeenCalledWith(
+        { mausMiniApp: 1, type: "query-result", id: "late-key-q", result: page },
+        "*",
+      ));
+      expect(miniAppClientCache(lateKey).queryCount).toBe(1);
+      expect(miniAppClientCache(null).queryCount).toBe(0);
+    } finally {
+      clearMiniAppClientCache(lateKey);
+      clearMiniAppClientCache(null);
+      await act(async () => root.unmount());
+    }
+  });
 });
