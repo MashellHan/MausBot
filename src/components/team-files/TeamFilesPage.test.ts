@@ -274,6 +274,7 @@ describe("its words", () => {
     expect(formatSize(100 * 1024 ** 2)).toBe("100 MB");
     const limits = { uploadMax: 100 * 1024 ** 2, cap: 5 * GB };
     expect(refusalText(new FakeApiError("x", 413, { code: "too_large" }), limits)).toBe("A file may be at most 100 MB.");
+    expect(refusalText(new FakeApiError("413", 413, {}), limits)).toBe("That's too large to send. Try a smaller file or a shorter message.");
     expect(refusalText(new FakeApiError("x", 403, { code: "forbidden" }), limits)).toBe("Only an admin, or whoever uploaded it, can do that.");
     expect(refusalText(new Error("offline"), limits)).toBe("That didn't work. Try again.");
   });
