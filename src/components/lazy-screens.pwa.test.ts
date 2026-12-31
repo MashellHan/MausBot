@@ -44,12 +44,15 @@ describe("shouldPreloadBackgroundScreens & preloadScreens mobile/PWA guard", () 
     vi.useFakeTimers();
     vi.stubGlobal("requestIdleCallback", undefined);
     setActivePwaAuth({
-      relayUrl: "https://relay.mxhan.com",
-      hostId: "mac-mini",
-      deviceId: "dev-1",
-      deviceToken: "tok-1",
       ownerKey: "owner-1",
+      relayUrl: "https://relay.mxhan.com",
+      token: "tok-1",
+      deviceId: "dev-1",
       environmentId: "env-1",
+      sessionId: "sess-1",
+      serverName: "Mac Mini",
+      scopes: ["mini-apps:read"],
+      pairedAt: 1,
     });
 
     expect(shouldPreloadRemotePwaMiniApps({ hostname: "mausbot.mxhan.com", remotePwa: true })).toBe(true);

@@ -43,7 +43,7 @@ const makeDoc = (id = "app-usage", revision = 3): MiniAppDocument => ({
       kind: "usage",
       renderer: "html",
       htmlRole: "primary",
-      editableFields: [],
+      editableFields: ["title", "description"],
       resources: ["usage"],
     },
     publisherBotIds: [],
