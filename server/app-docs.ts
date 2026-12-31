@@ -263,11 +263,23 @@ export class AppDocs {
     const keepHtml = new Set<string>();
     const keepData = new Set<string>();
     const keepFiles = new Set<string>();
-    for (const id of wanted) this.keepBlobsOf(id, keepHtml, keepData, keepFiles);
+    const unreadable = new Set<string>();
+    for (const id of wanted) {
+      if (!this.keepBlobsOf(id, keepHtml, keepData, keepFiles)) unreadable.add(id);
+    }
     const names = this.list("doc");
     for (const name of names) {
       const id = name.slice(0, -KINDS.doc.length);
-      if (ID.test(id) && !old("doc", name)) this.keepBlobsOf(id, keepHtml, keepData, keepFiles);
+      if (ID.test(id) && !old("doc", name) && !wanted.has(id)) {
+        if (!this.keepBlobsOf(id, keepHtml, keepData, keepFiles)) unreadable.add(id);
+      }
+    }
+    if (unreadable.size > 0) {
+      const ids = [...unreadable];
+      const preview = ids.slice(0, 5).join(", ");
+      const more = ids.length > 5 ? `, +${ids.length - 5} more` : "";
+      const noun = ids.length === 1 ? "unreadable doc" : "unreadable docs";
+      throw new Error(`App document references are unreadable; collection stopped (${ids.length} ${noun}: ${preview}${more}).`);
     }
     for (const name of names) {
       const id = name.slice(0, -KINDS.doc.length);
@@ -285,11 +297,11 @@ export class AppDocs {
     return removed;
   }
 
-  private keepBlobsOf(doc: string, html: Set<string>, data: Set<string>, files: Set<string>): void {
+  private keepBlobsOf(doc: string, html: Set<string>, data: Set<string>, files: Set<string>): boolean {
     const verified = this.verifyOnDisk(doc);
     if (!verified) {
       this.cacheDelete(doc);
-      throw new Error("App document references are unreadable; collection stopped.");
+      return false;
     }
     const manifest = JSON.parse(readFileSync(this.path("doc", doc), "utf8")) as Manifest;
     html.add(manifest.html);
@@ -298,5 +310,6 @@ export class AppDocs {
       const named = (JSON.parse(readFileSync(this.path("data", manifest.data), "utf8")) as AppDocData).files ?? {};
       for (const id of Object.values(named)) if (typeof id === "string" && ID.test(id)) files.add(id);
     }
+    return true;
   }
 }

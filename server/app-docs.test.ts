@@ -158,4 +158,56 @@ describe("AppDocs", () => {
     expect(docs.sweep([])).toBeGreaterThan(0);
     expect(docs.read(c.doc)).toBeNull();
   });
+
+  it("stops sweep fail-closed with diagnostic doc ID for a single unreadable reference without deleting orphans", () => {
+    const dir = fresh();
+    const docs = new AppDocs(dir);
+    const orphan = docs.put({ source: "html", html: "<p>orphan</p>", data: { tool: { name: "orphan" } } });
+    if (!orphan.ok) throw new Error("not stored");
+    age(dir, APP_DOCS_SWEEP_GRACE_MS + 1_000);
+
+    const missingId = "1".repeat(64);
+    expect(() => docs.sweep([missingId])).toThrowError(
+      `App document references are unreadable; collection stopped (1 unreadable doc: ${missingId}).`,
+    );
+    // Fail-closed: the aged orphan manifest and blobs must remain untouched.
+    expect(docs.read(orphan.doc)?.html).toBe("<p>orphan</p>");
+    expect(files(dir, "doc")).toHaveLength(1);
+    expect(files(dir, "html")).toHaveLength(1);
+    expect(files(dir, "data")).toHaveLength(1);
+  });
+
+  it("collects all unreadable referenced and unaged disk docs, evicts their caches, and reports count and preview IDs", () => {
+    const dir = fresh();
+    const docs = new AppDocs(dir);
+    const orphan = docs.put({ source: "html", html: "<p>old-orphan</p>" });
+    const cachedCorrupt = docs.put({ source: "html", html: "<p>will-corrupt-1</p>" });
+    const cachedCorrupt2 = docs.put({ source: "html", html: "<p>will-corrupt-2</p>" });
+    if (!orphan.ok || !cachedCorrupt.ok || !cachedCorrupt2.ok) throw new Error("not stored");
+    // Prime memory cache for both docs that will become unreadable on disk.
+    expect(docs.read(cachedCorrupt.doc)?.html).toBe("<p>will-corrupt-1</p>");
+    expect(docs.read(cachedCorrupt2.doc)?.html).toBe("<p>will-corrupt-2</p>");
+    age(dir, APP_DOCS_SWEEP_GRACE_MS + 1_000);
+
+    // Corrupt a referenced doc and an unaged disk doc, plus add 4 missing referenced IDs (6 unreadable total).
+    const c1Manifest = JSON.parse(readFileSync(join(dir, "doc", `${cachedCorrupt.doc}.json`), "utf8")) as { html: string };
+    const c2Manifest = JSON.parse(readFileSync(join(dir, "doc", `${cachedCorrupt2.doc}.json`), "utf8")) as { html: string };
+    writeFileSync(join(dir, "html", `${c1Manifest.html}.html`), "tampered-1");
+    writeFileSync(join(dir, "html", `${c2Manifest.html}.html`), "tampered-2");
+    // Keep cachedCorrupt2 unaged on disk (not in referenced) so the unaged disk scan also detects it.
+    const now = new Date();
+    utimesSync(join(dir, "doc", `${cachedCorrupt2.doc}.json`), now, now);
+
+    const missing = ["2".repeat(64), "3".repeat(64), "4".repeat(64), "5".repeat(64)];
+    const expectedIds = [cachedCorrupt.doc, ...missing, cachedCorrupt2.doc];
+    expect(() => docs.sweep([cachedCorrupt.doc, ...missing, cachedCorrupt.doc])).toThrowError(
+      `App document references are unreadable; collection stopped (6 unreadable docs: ${expectedIds.slice(0, 5).join(", ")}, +1 more).`,
+    );
+
+    // Both unreadable docs must have been evicted from the in-memory cache.
+    expect(docs.read(cachedCorrupt.doc)).toBeNull();
+    expect(docs.read(cachedCorrupt2.doc)).toBeNull();
+    // Fail-closed: aged orphan doc and its HTML blob remain intact.
+    expect(docs.read(orphan.doc)?.html).toBe("<p>old-orphan</p>");
+  });
 });
