@@ -47,7 +47,8 @@ export function jitteredAbove(ms, random = Math.random) {
  * Admin's own Retry-After in seconds (cloud-account.mjs puts it on a failed request's error), held to `retryAfterMax` and
  * spread only longer. `below`: the steps are spread only sooner (a wait someone may be watching). */
 export function retryWait(failures, { steps = ASK_RETRY_MS, retryAfter, retryAfterMax = RETRY_AFTER_MAX_MS, below = false, random = Math.random } = {}) {
-  const step = steps[Math.min(Math.max(1, Math.floor(failures) || 1), steps.length) - 1];
+  const list = Array.isArray(steps) && steps.length > 0 ? steps : ASK_RETRY_MS;
+  const step = list[Math.min(Math.max(1, Math.floor(failures) || 1), list.length) - 1];
   const asked = Number.isFinite(retryAfter) && retryAfter > 0 ? jitteredAbove(Math.min(retryAfter * 1000, retryAfterMax), random) : 0;
   return Math.max(below ? jitteredBelow(step, random) : jittered(step, random), asked);
 }
@@ -59,7 +60,8 @@ export function retryWait(failures, { steps = ASK_RETRY_MS, retryAfter, retryAft
 export function sessionRetryWait(failures, { retryAfter, expiresIn = Infinity, verifiedIn = 0, attended = false, waking = false, random = Math.random } = {}) {
   const left = verifiedIn - 20_000, steps = waking ? WAKE_RETRY_MS : attended ? ATTENDED_RETRY_MS : SESSION_RETRY_MS;
   const wait = retryWait(failures, { steps, retryAfter, retryAfterMax: SESSION_RETRY_AFTER_MAX_MS, below: waking || attended, random });
-  return Math.min(attended ? Math.min(wait, REFRESH_MS) : wait, expiresIn, left > 0 ? left : Infinity);
+  const expiry = Number.isNaN(expiresIn) ? Infinity : expiresIn;
+  return Math.max(1, Math.min(attended ? Math.min(wait, REFRESH_MS) : wait, expiry, left > 0 ? left : Infinity));
 }
 
 /**

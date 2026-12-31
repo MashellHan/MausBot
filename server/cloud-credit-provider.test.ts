@@ -348,4 +348,56 @@ describe("the credit's engine on a Cloud home", () => {
     recorder.stop();
     await registry.dispose(CLOUD_CREDIT_INSTANCE);
   });
+
+  it("close() cancels a pending plan-refusal retry timer and stops post-close refusals from mutating state or notifying onChange", async () => {
+    vi.useFakeTimers();
+    const { registry, loaded } = fakeRegistry(), onChange = vi.fn();
+    const fetch = relay(200, MODELS);
+    const provider = make({ registry, fetch, onChange });
+    await provider.start();
+    const { emit } = loaded[0]!;
+    onChange.mockClear();
+    fetch.mockClear();
+
+    emit(runtimeError(`upstream HTTP 402: ${PLAN_USED_UP} (plan_credit_used_up)`));
+    expect(provider.status()).toBe("used_up");
+    expect(provider.returns()).toBe(true);
+    expect(onChange).toHaveBeenCalledTimes(1);
+
+    provider.close();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(provider.status()).toBe("used_up");
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(fetch).not.toHaveBeenCalled();
+
+    // A refusal arriving after close() neither writes state nor triggers onChange.
+    const statePath = join(data, "providers", "trial-credit", "state.json");
+    rmSync(statePath, { force: true });
+    emit(runtimeError(upstream(402, "Trial Claude credit isn't available on this Cloud.")));
+    await Promise.resolve();
+    expect(provider.status()).toBe("used_up");
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(() => readFileSync(statePath, "utf8")).toThrow();
+  });
+
+  it("clears comesBack when the plan-refusal timer lapses", async () => {
+    vi.useFakeTimers();
+    const { registry, loaded } = fakeRegistry(), onChange = vi.fn();
+    const provider = make({ registry, fetch: relay(200, MODELS), onChange });
+    await provider.start();
+    const { emit } = loaded[0]!;
+
+    emit(runtimeError(`upstream HTTP 402: ${PLAN_USED_UP} (plan_credit_used_up)`));
+    expect(provider.status()).toBe("used_up");
+    expect(provider.returns()).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(provider.status()).toBe("active");
+    expect(provider.returns()).toBe(false);
+
+    // A subsequent permanent refusal after lapse is not suppressed or marked returning.
+    emit(runtimeError(upstream(402, "Your $5 trial Claude credit is used up.")));
+    expect(provider.status()).toBe("used_up");
+    expect(provider.returns()).toBe(false);
+  });
 });
