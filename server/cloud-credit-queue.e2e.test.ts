@@ -44,6 +44,8 @@ it.each([
 ])("messages queued behind a turn that finds %s empty run next and get their own failure row", async (_whose, refusal) => {
   await expect.poll(async () => ((await fx.onCloud("GET", "/api/instances?fresh=1")).body.instances as Array<{ instanceId: string; snapshot: { state: string } }>)
     .find((one) => one.instanceId === CLOUD_CREDIT_INSTANCE)?.snapshot.state, soon).toBe("available");
+  // Keep background setup-card personalization off so the relay holds only the bot's own chat turn (not a racing generateText call).
+  expect((await fx.onCloud("PUT", "/api/config", { features: { smartSetupChoices: false } })).status).toBe(200);
   const bot = (await fx.onCloud("POST", "/api/bots", { name: "Ada", modelSelection: { instanceId: CLOUD_CREDIT_INSTANCE, model: "claude-sonnet-5" } })).body.bot as Bot;
   const say = async (text: string) => (await fx.onCloud("POST", `/api/bots/${bot.id}/messages`, { text, threadId: bot.threadId, followUp: "queue" })).body;
   /** The person's words and each credit refusal, in the order the chat shows them, once the bot has stopped. */
