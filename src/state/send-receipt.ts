@@ -36,7 +36,20 @@ export type SteerQueuedReceipt =
   | { kind: "missing" };
 
 type Notice = { type: "notice"; notice: { kind: "steer-images" | "note"; botName: null; text?: string; threadId: string } };
-type Dispatch = (action: { type: string; threadId?: string; message?: unknown; sendId?: string; queueId?: string; text?: string; reason?: string }) => void;
+type Dispatch = (action: {
+  type: string;
+  threadId?: string;
+  message?: unknown;
+  sendId?: string;
+  queueId?: string;
+  text?: string;
+  reason?: string;
+  pointedChips?: unknown;
+  pointed?: unknown;
+  mentions?: unknown;
+  replyToId?: string;
+  channelMode?: unknown;
+}) => void;
 
 export function applyDirectSendReceipt(input: {
   body: unknown; sendId: string; text: string; followUp?: string; held: string;
@@ -51,6 +64,42 @@ export function applyDirectSendReceipt(input: {
     input.dispatch({ type: "pendingQueued", threadId: receipt.threadId, queueId: receipt.queueId, text: input.text, reason: receipt.reason });
     if (receipt.blockedBy === "images") input.notice({ type: "notice", notice: { kind: "steer-images", botName: null, threadId: receipt.threadId } });
     else if (input.followUp === "steer") input.notice({ type: "notice", notice: { kind: "note", botName: null, text: input.held, threadId: receipt.threadId } });
+  } else if (!input.arrived()) input.missing();
+}
+
+export function applyGroupSendReceipt(input: {
+  body: unknown;
+  sendId: string;
+  text: string;
+  pointedChips?: unknown;
+  pointed?: unknown;
+  mentions?: unknown;
+  replyToId?: string;
+  channelMode?: unknown;
+  followUp?: string;
+  arrived: () => boolean;
+  dispatch: Dispatch;
+  steerQueued: (threadId: string, queueId: string) => void;
+  missing: () => void;
+}): void {
+  const receipt = readDirectSendReceipt(input.body);
+  if (receipt.kind === "message") {
+    input.dispatch({ type: "messageAdded", threadId: receipt.threadId, message: receipt.message });
+    input.dispatch({ type: "forkPanelMessage", threadId: receipt.threadId, message: receipt.message });
+  } else if (receipt.kind === "queued") {
+    input.dispatch({ type: "optimisticMessageRemoved", threadId: receipt.threadId, sendId: input.sendId });
+    input.dispatch({
+      type: "pendingQueued",
+      threadId: receipt.threadId,
+      queueId: receipt.queueId,
+      text: input.text,
+      pointedChips: input.pointedChips,
+      pointed: input.pointed,
+      mentions: input.mentions,
+      replyToId: input.replyToId,
+      channelMode: input.channelMode,
+    });
+    if (input.followUp === "steer") input.steerQueued(receipt.threadId, receipt.queueId);
   } else if (!input.arrived()) input.missing();
 }
 

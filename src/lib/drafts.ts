@@ -52,7 +52,7 @@ const restoredSends = new Map<string, RestoredSend>();
 let failedSendSequence = 0;
 
 type Values = Record<string, unknown>;
-type Store = Pick<Storage, "getItem" | "setItem"> | undefined;
+type Store = (Pick<Storage, "getItem" | "setItem"> & Partial<Pick<Storage, "removeItem">>) | undefined;
 
 // localStorage can be unavailable or reject writes (private browsing, a full quota); memory answers every read.
 const fallbackTextDrafts = new Map<string, string>();
@@ -652,6 +652,24 @@ export function confirmSend(sendId: string): void {
   for (const [draftId, sends] of failedSends) {
     for (const failed of sends) if (failed.sendId === sendId) forgetFailedComposerSend(draftId, failed.id);
   }
+}
+
+export function clearUnsentSends(): void {
+  const store = getStore();
+  try {
+    if (store?.removeItem) store.removeItem(UNSENT_KEY);
+    else store?.setItem(UNSENT_KEY, "[]");
+  } catch {
+    try {
+      store?.setItem(UNSENT_KEY, "[]");
+    } catch {
+    }
+  }
+  heldBeforeSender.clear();
+  newChatLandings.clear();
+  const affectedDraftIds = new Set([...failedSends.keys(), ...failedSendListeners.keys()]);
+  failedSends.clear();
+  for (const draftId of affectedDraftIds) publishFailedSends(draftId);
 }
 
 export function rememberFailedComposerSend(
