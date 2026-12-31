@@ -147,18 +147,23 @@ export function useTurnNow(bot: Pick<Bot, "id" | "name" | "threadId">, messages:
     && subagentSummary.targets.every((target) => planSummary.text.includes(target)),
   );
   const showSubagentBesidePlan = Boolean(planSummary && subagentPhrase && !planCoversSubagents);
+  const notice = !live.ended && !live.status && lastMessage?.kind === "activity" && lastMessage.tool?.name.startsWith("notice:")
+    ? /[^.!?。！？]+[.!?。！？]?/u.exec(lastMessage.tool.name.slice("notice:".length).trim())?.[0]
+    : undefined;
   const phrases = planSummary
     ? [showSubagentBesidePlan ? `${planSummary.text} · ${subagentPhrase}` : planSummary.text]
     : subagentPhrase
       ? [subagentPhrase]
       : phase && pack
         ? [t(phase, undefined, pack)]
-        : undefined;
+        : notice
+          ? [notice]
+          : undefined;
   return {
     phrases,
     phase: planSummary
       ? (showSubagentBesidePlan && subagentSummary ? `${planSummary.phase}|${subagentSummary.phase}` : planSummary.phase)
-      : (subagentSummary?.phase ?? phase),
+      : (subagentSummary?.phase ?? phase ?? (notice ? `notice:${notice}` : undefined)),
     lang: language,
     pack,
     stepCount: advanced ? live.toolSteps : undefined,

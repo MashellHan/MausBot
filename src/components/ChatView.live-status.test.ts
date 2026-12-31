@@ -290,7 +290,7 @@ describe("the mascot and its status line through a long turn", () => {
 
     act(() => void vi.advanceTimersByTime(10 * 60_000));
     expect(mascot()).not.toBeNull();
-    expect(statusLine()).toBe("11m 12s · 1 step · Writing a file");
+    expect(statusLine()).toBe("11m 12s · 1 step · Writing a file · nothing new for 10 min");
   });
 
   it("stays through a long silent tool, keeping the call's own words while it runs", () => {

@@ -5,7 +5,6 @@ import { cn } from "@/lib/cn";
 import { WorkingDots, WorkingTimer } from "@/components/WorkingIndicator";
 import { phraseAt, phraseHoldMs } from "@/lib/live-activity";
 import { quietText, silenceText } from "@/lib/now-steps";
-import { useOnline } from "@/lib/use-online";
 import { useStoreSelector } from "@/state/store-select";
 import { useSilentSince } from "@/state/turn-status";
 import { t } from "@/lib/i18n";
@@ -69,6 +68,20 @@ const Dot = () => <span aria-hidden="true" className="text-[12px] text-ink-terti
 function QuietPart({ quiet }: { quiet: StepQuiet }) {
   const now = useSharedClock(15_000, quiet.kind === "output");
   return <><Dot /><span data-turn-quiet="" className="text-[12px] text-ink-tertiary">{quietText(quiet, now)}</span></>;
+}
+
+function useOnline(): boolean {
+  const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine !== false);
+  useEffect(() => {
+    const on = () => setOnline(true), off = () => setOnline(false);
+    window.addEventListener("online", on);
+    window.addEventListener("offline", off);
+    return () => {
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", off);
+    };
+  }, []);
+  return online;
 }
 
 /** "nothing new for 5 min" when the whole turn has gone silent; until then, and while that cannot be known (no turn has
