@@ -2737,7 +2737,7 @@
   "grokMove.count.files": "Tệp",
   "grokMove.pagesNamed": "Trang: {names}",
   "grokMove.movedWaiting": "{name}: đã nhận {pages} trang và {files} tệp, sẽ được chuyển sang cùng lúc.",
-  "grokMove.noSetup": "Đã nhận trang hoặc tệp cho {names}, nhưng chưa có phần thiết lập. Hãy nhờ bot MausBot trong Grok Bot gửi cả phần thiết lập để chuyển sang cùng.",
+  "grokMove.noSetup": "Đã nhận trang hoặc tệp cho {names}, nhưng chưa có phần thiết lập. Hãy nhờ một Grok Bot gửi phần thiết lập qua trình kết nối MausBot để chuyển sang cùng.",
   "grokMove.movedBrought": "{name}: đã chuyển sang {pages} trang và {files} tệp.",
   "grokMove.broughtWhere": "Các trang mở trong cuộc trò chuyện “Pages from Grok Bot” của từng bot. Các tệp nằm trong thư mục của bot, bên dưới from-grok.",
   "grokMove.brought.skipped": "Không thể chuyển sang: {names}",
@@ -2746,7 +2746,7 @@
   "grokMove.movedHandover.comes": "{name}: ghi chú bàn giao sẽ vào bộ nhớ của bot, thay thế ghi chú trước đó.",
   "grokMove.movedHandover.written": "{name}: ghi chú bàn giao hiện đã nằm trong bộ nhớ của bot.",
   "grokMove.movedHandover.failed": "{name}: không thể lưu ghi chú bàn giao vào bộ nhớ của bot. Hãy chuyển lại để thử thêm lần nữa.",
-  "grokMove.filesViaLink": "Trang và tệp được chuyển qua liên kết: hãy nhờ bot MausBot trong Grok Bot gửi chúng, rồi chọn Nhập lại.",
+  "grokMove.filesViaLink": "Trang và tệp được chuyển qua liên kết: hãy nhờ một Grok Bot gửi chúng qua trình kết nối MausBot, rồi chọn Nhập lại.",
   "grokMove.warning.mergedFields": "Các phần của {name} không khớp nhau về tiêu đề, mô tả hoặc hướng dẫn. Đã giữ văn bản dài hơn; hãy kiểm tra sau khi nhập.",
   "helperIntro.ask.howto": "Làm sao để kết nối email của tôi?",
   "helperIntro.ask.inbox": "Thiết lập một bot cho hộp thư của tôi",
@@ -7589,5 +7589,6 @@
   "model.resetThreadScope": "Đặt lại mô hình và mức suy luận cho cuộc trò chuyện này.",
   "automations.run.postedElsewhere": "Đã đăng trong cuộc trò chuyện khác",
   "composer.commands.skills": "Kỹ năng",
-  "composer.commands.ai": "Lệnh AI"
+  "composer.commands.ai": "Lệnh AI",
+  "grokMove.connect.where": "Trong Grok Bot, mở Connect apps, chọn Add a custom connector ở cuối, đặt tên là MausBot, dán liên kết này vào mục Server URL rồi chọn Add plugin."
 }

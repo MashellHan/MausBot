@@ -63,15 +63,17 @@ export async function uploadWithRetry<T>(url: string, init: RequestInit): Promis
         await sleepWithAbort(uploadRetryDelayMs(attempt, retryAfterMs), init.signal);
         continue;
       }
-      const detail = (await response.json().catch(() => ({ error: response.statusText }))) as {
+      // An answer without the server's reason came from something in front of it, and over HTTP/2 it has no status text.
+      const detail = (await response.json().catch(() => null)) as {
         error?: string;
         errorKey?: unknown;
         errorParams?: unknown;
-      };
-      throw Object.assign(new Error(detail.error ?? "upload failed"), {
+      } | null;
+      throw Object.assign(new Error(detail?.error || response.statusText || "upload failed"), {
         status: response.status,
-        errorKey: detail.errorKey,
-        errorParams: detail.errorParams,
+        tooBig: response.status === 413 && !detail?.error,
+        errorKey: detail?.errorKey,
+        errorParams: detail?.errorParams,
       });
     }
     try {

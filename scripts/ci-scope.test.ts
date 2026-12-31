@@ -350,6 +350,7 @@ describe("CI outputs", () => {
       "server/parked-cards.e2e.test.ts",
       "server/peer-approval.test.ts",
       "server/question-cards.e2e.test.ts",
+      "server/session-person.e2e.test.ts",
       "server/shared-computers.e2e.test.ts",
       "server/shared-computers.gate.test.ts",
       "server/team-move.e2e.test.ts",

@@ -3327,7 +3327,7 @@
   "grokMove.count.files": "Pliki",
   "grokMove.pagesNamed": "Strony: {names}",
   "grokMove.movedWaiting": "{name}: dotarło {pages} stron i {files} plików; one również zostaną przeniesione.",
-  "grokMove.noSetup": "Dla {names} dotarły strony lub pliki, ale bez konfiguracji. Poproś bota MausBot w Grok Bot o wysłanie również konfiguracji, a wtedy zostaną przeniesione.",
+  "grokMove.noSetup": "Dla {names} dotarły strony lub pliki, ale bez konfiguracji. Poproś Grok Bota o wysłanie konfiguracji przez konektor MausBot, a wtedy zostaną przeniesione.",
   "grokMove.movedBrought": "{name}: przeniesiono {pages} stron i {files} plików.",
   "grokMove.broughtWhere": "Strony otwierają się w czacie „Pages from Grok Bot” każdego bota. Pliki znajdują się w jego folderze, w podfolderze from-grok.",
   "grokMove.brought.skipped": "Nie udało się przenieść: {names}",
@@ -3336,7 +3336,7 @@
   "grokMove.movedHandover.comes": "{name}: notatka przekazania trafi do pamięci bota, zastępując poprzednią.",
   "grokMove.movedHandover.written": "{name}: notatka przekazania jest już w jego pamięci.",
   "grokMove.movedHandover.failed": "{name}: nie udało się zapisać notatki przekazania w pamięci. Przenieś go ponownie, aby spróbować jeszcze raz.",
-  "grokMove.filesViaLink": "Strony i pliki są przenoszone przez link: poproś bota MausBot w Grok Bot o ich wysłanie, a następnie wybierz ponownie Importuj.",
+  "grokMove.filesViaLink": "Strony i pliki są przenoszone przez link: poproś Grok Bota o ich wysłanie przez konektor MausBot, a następnie wybierz ponownie Importuj.",
   "grokMove.warning.mergedFields": "Części {name} różniły się tytułem, opisem lub instrukcjami. Zachowano dłuższy tekst; sprawdź go po imporcie.",
   "helperIntro.followup.backupOwner": "Rozejrzałem się. Na razie myślę za pomocą darmowego modelu zapasowego. {name} może podłączyć lepszy dla zespołu.",
   "helperIntro.followup.backupTeamOwner": "Rozejrzałem się. Na razie myślę za pomocą darmowego modelu zapasowego. Właściciel zespołu może podłączyć lepszy.",
@@ -8624,5 +8624,6 @@
   "model.resetThreadScope": "Przywróć domyślny model i poziom rozumowania dla tego wątku.",
   "automations.run.postedElsewhere": "Opublikowano na innym czacie",
   "composer.commands.skills": "Umiejętności",
-  "composer.commands.ai": "Polecenia AI"
+  "composer.commands.ai": "Polecenia AI",
+  "grokMove.connect.where": "W Grok Bot otwórz Connect apps, wybierz Add a custom connector na dole, nazwij go MausBot, wklej to jako Server URL, a następnie wybierz Add plugin."
 }
