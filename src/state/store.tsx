@@ -2012,6 +2012,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     let creatingBot = false;
     let noticeTimer: ReturnType<typeof setTimeout> | undefined;
     const showError = (e: unknown) => { if (isBotLimitRefusal(e)) return; if (isNoAiRefusal(e)) wrapped({ type: "notice", notice: { kind: "note", botName: null, text: e.message } }); else rawDispatch({ type: "error", message: e instanceof Error ? e.message : String(e) }); };
+    const showAnswerNote = (answer: any) => { if (answer?.settlementPending && typeof answer.message === "string") showError(new Error(answer.message)); if (typeof answer?.notice === "string") wrapped({ type: "notice", notice: { kind: "note", botName: null, text: answer.notice } }); };
     const loadOlderMessages = createOlderMessagesLoader(
       () => stateRef.current, rawDispatch, () => selectionRevision.current,
       (threadId, before, limit) => api<{ messages: Message[]; hasMore?: boolean }>(
@@ -2373,10 +2374,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                   body: JSON.stringify(owner ? { threadId: action.threadId, allowKey: action.alwaysAllow.key } : { alwaysAllow: next }),
                 });
               }
-              const response = await respond();
-              if (response?.settlementPending && typeof response.message === "string") {
-                showError(new Error(response.message));
-              }
+              showAnswerNote(await respond());
             })
             .catch((error) => {
               // A failed settings flush or grant save stops the response so work never resumes under a stale approval level.
@@ -2402,7 +2400,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                     ...skillDecisionFields(action),
                   }),
                 });
-                if (answered?.settlementPending && typeof answered.message === "string") showError(new Error(answered.message)); return answered;
+                showAnswerNote(answered); return answered;
               }
               if (inRoom) return;
               persistCard(action.botId, action.messageId, { answered: action.answer, dismissed: true }, action.threadId);

@@ -4,7 +4,9 @@ import { confirmSessionConfig, loadConfig, sessionCredentialsEnabled } from "../
 import { runsElsewhere, type McpConfig, type McpConfigDeps, type McpConfigResult } from "../host/mcp-config.ts";
 import { McpOAuthError, McpSignInError, mcpCallbackOrigin } from "../mcp-oauth.ts";
 import { isRemoteMcpServer, mcpServerBody, mcpServerNotFound, mcpServerServes, parseMcpServerMutation, parseMcpServersImport, parseStoredMcpServer, type StoredMcpServer } from "../mcp-registry.ts";
+import { createLongTests } from "../mcp-long-test.ts";
 import type { McpProbeResult } from "../mcp-probe.ts";
+import { startCheckTimeout } from "../mcp-start-time.ts";
 import { isVaultItemId } from "../vault/mcp-keys.ts";
 import { personKey } from "../person-key.ts";
 import { toolBudgetOf } from "../tool-budgets.ts";
@@ -27,10 +29,11 @@ function botMcpServers(listed: readonly ListedMcpServer[], bot: { id: string; mc
 }
 
 /** Security: what a paired phone gets of the settings list. The rest (a command, its arguments, header names and an
- * address's path and query) can hold keys, so it is built field by field, never spread. */
-function pairedDeviceList<T extends object>(body: T): T | { servers: unknown[] } {
-  const servers = (body as { servers?: unknown }).servers;
-  if (!Array.isArray(servers)) return body;
+ * address's path and query) can hold keys, so it is built field by field, never spread. A test's answer comes without what
+ * the server printed. */
+function pairedDeviceList(body: object): object {
+  const { servers, output: _output, ...rest } = body as { servers?: unknown; output?: unknown };
+  if (!Array.isArray(servers)) return rest;
   return {
     servers: servers.map((server: { name: string; enabled: boolean; url?: string; auth?: string }) => ({
       name: server.name,
@@ -42,6 +45,7 @@ function pairedDeviceList<T extends object>(body: T): T | { servers: unknown[] }
 }
 
 const PAIRED_DEVICE_COMMAND = "Add a server that runs a program on your computer itself.";
+const STILL_STARTING = "It is still starting. The first start downloads it, which can take up to two minutes. Test it again in a moment.";
 
 /** The Vault items a server arriving in a move may read its `vault:<id>` keys from.
  * Security: only where whoever may change servers owns every Vault item; on a Team Cloud or a hosted workspace an admin
@@ -103,6 +107,13 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
     }
     return answer(res, send, result, list);
   };
+  const longTest = createLongTests<McpConfigResult>();
+  /** What a test that may download its server first runs, or null for one that answers within a request. */
+  const downloads = (name: string): string | null => {
+    const parsed = parseStoredMcpServer(name, cfg.mcpServers?.[name]);
+    if (!parsed.ok || isRemoteMcpServer(parsed.server) || parsed.server.runsOn || !startCheckTimeout(parsed.server)) return null;
+    return JSON.stringify([name, { ...parsed.server, enabled: false }]);
+  };
   return async (context) => {
     const { req, res, path, method, auth, json, readBody } = context;
     const pairedDevice = fromPairedDevice(req, auth);
@@ -135,15 +146,21 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
       res.once("close", disconnect);
       try {
         const name = mcpTest[1]!;
-        const result = await config.test(name, {
-          signal: controller.signal,
-          person: (url) => {
-            const member = auth.kind === "session" ? sessionMember(auth.session) : null;
-            return member ? deps.teamConnections.people.connection(personKey({ id: "", email: member.member.email }), name, url) : null;
-          },
-          lender: deps.lender?.(auth) ?? null,
-        });
-        if ("body" in result && result.status === 200) void deps.connectionHealth?.tested(name, result.body as McpProbeResult).catch(() => {});
+        const test = async (signal: AbortSignal) => {
+          const tested = await config.test(name, {
+            signal,
+            person: (url) => {
+              const member = auth.kind === "session" ? sessionMember(auth.session) : null;
+              return member ? deps.teamConnections.people.connection(personKey({ id: "", email: member.member.email }), name, url) : null;
+            },
+            lender: deps.lender?.(auth) ?? null,
+          });
+          if ("body" in tested && tested.status === 200) void deps.connectionHealth?.tested(name, tested.body as McpProbeResult).catch(() => {});
+          return tested;
+        };
+        const long = downloads(name);
+        const result = long === null ? await test(controller.signal) : await longTest(long, controller.signal, test);
+        if (result === "pending") return json(res, 200, { ok: false, reason: "starting", error: STILL_STARTING });
         return answer(res, json, result, list);
       } finally {
         res.off("close", disconnect);

@@ -20,9 +20,12 @@ export interface McpProbeSnapshot {
   total?: number;
   error?: string;
   auth?: "required";
-  /** `keys`: the server refused the headers it was sent; `unreachable` and `timeout` may pass on a second try. */
-  reason?: "keys" | "unreachable" | "timeout";
+  /** `keys`: the server refused the headers it was sent; `unreachable` and `timeout` may pass on a second try; `starting`:
+   * the test still runs, and the next request joins it. */
+  reason?: "keys" | "unreachable" | "timeout" | "starting";
   status?: number;
+  /** What a command server printed before it failed, scrubbed by the server. Any program's words: shown as plain text. */
+  output?: string;
   /** This panel's own note: the test ran right after the server was saved, so a failure means it was saved but off. */
   saved?: boolean;
 }

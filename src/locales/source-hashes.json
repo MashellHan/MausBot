@@ -5639,7 +5639,8 @@
       "automations.run.postedElsewhere": "802da3d7eab91c2f4dc16ae42716a2c36459622ff912abf808198f81315ea727",
       "composer.commands.skills": "66d0f523a379b2de6f8d5fba3a817ebc395f7bcaa54cc132ca9dfa665d1e9378",
       "composer.commands.ai": "ecee3738e40e23fe82faef4e345541f469c778fe220735e8a0746793c22418a7",
-      "grokMove.connect.where": "c61494680979e25d47dffef1cc27059eda9e82a4828d9bd424942e5ff577d697"
+      "grokMove.connect.where": "c61494680979e25d47dffef1cc27059eda9e82a4828d9bd424942e5ff577d697",
+      "server.mcp.card.testing": "87e7d13a1104f95a864e2e82e631a4b08731a5c83ccfcd98efecd6830401f184"
     },
     "es": {
       "about.connectedTo": "7eba311e0e3c7146cf09856dae9934abad7b60e15b5a60679db755aab63541f9",
