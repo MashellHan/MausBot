@@ -145,6 +145,7 @@ export class ProviderRegistry {
   /** Engines the start-up read has not probed yet; null outside that read. */
   private unread: Set<InstanceId> | null = null;
   private snapshotGeneration = 0;
+  private readonly instanceSnapshotGeneration = new Map<InstanceId, number>();
   private manifestWatched = false;
   private readonly signedInListeners = new Set<(instanceId: InstanceId) => void>();
   /** The newest read that said plainly whether each engine is signed in, by the order reads began: a read that does not
@@ -291,6 +292,10 @@ export class ProviderRegistry {
     }
   }
 
+  private snapshotGenerationFor(instanceId: InstanceId): number {
+    return this.snapshotGeneration + (this.instanceSnapshotGeneration.get(instanceId) ?? 0);
+  }
+
   /**
    * One engine's status read, bounded and shared: callers join the probe in flight, and one that finished within
    * SNAPSHOT_REUSE_MS answers again, so the CLI is not spawned twice for the same answer. A failed read is never reused.
@@ -301,9 +306,10 @@ export class ProviderRegistry {
     const read = instance.snapshot.bind(instance);
     let held: SharedRead | undefined;
     instance.snapshot = () => {
-      if (held && held.generation === this.snapshotGeneration
+      const generation = this.snapshotGenerationFor(instance.instanceId);
+      if (held && held.generation === generation
         && (held.settledAt === undefined || Date.now() - held.settledAt < SNAPSHOT_REUSE_MS)) return held.read;
-      const current: SharedRead = { generation: this.snapshotGeneration, read: this.probeSlot(instance.instanceId, () => withinDeadline(read)) };
+      const current: SharedRead = { generation, read: this.probeSlot(instance.instanceId, () => withinDeadline(read)) };
       held = current;
       current.read.then(() => { current.settledAt = Date.now(); }, () => { if (held === current) held = undefined; });
       return current.read;
@@ -372,6 +378,15 @@ export class ProviderRegistry {
     this.snapshotGeneration += 1;
     this.changedAt = Date.now();
     this.seeds.clear();
+  }
+
+  /** Only this engine's next status read probes its CLI again, leaving every other engine's cached status intact. */
+  forgetSnapshot(instanceId: InstanceId): void {
+    this.instanceSnapshotGeneration.set(instanceId, (this.instanceSnapshotGeneration.get(instanceId) ?? 0) + 1);
+    const live = this.byId.get(instanceId)?.live;
+    if (live) this.readsOf.delete(live);
+    this.seeds.delete(instanceId);
+    this.changedAt = Date.now();
   }
 
   /**
@@ -480,14 +495,14 @@ export class ProviderRegistry {
     return [...this.byId.values()].flatMap((e) => (e.live ? [e.live] : []));
   }
 
-  /** Settings' Check and Refresh, and OpenCode's key policy changing: the engine's status is read again too. */
+  /** Settings' Check and Refresh, and OpenCode's key policy changing: this engine's status is read again too. */
   async refreshModels(instanceId: InstanceId): Promise<boolean> {
     const instance = this.get(instanceId);
     if (!instance) return false;
     try {
       await instance.refreshModels?.();
     } finally {
-      this.forgetSnapshots();
+      this.forgetSnapshot(instanceId);
     }
     return true;
   }
@@ -597,7 +612,7 @@ export class ProviderRegistry {
       const seed = options.known && this.unread?.has(instance.instanceId) ? this.seeds.get(instance.instanceId) : undefined;
       if (seed) return Promise.resolve(seed);
       const last = options.reuse && this.readsOf.get(instance);
-      if (!options.reuse || !last || last.generation !== this.snapshotGeneration) return this.read(instance);
+      if (!options.reuse || !last || last.generation !== this.snapshotGenerationFor(instance.instanceId)) return this.read(instance);
       // A check that can wait does not run during a turn of this engine or while the machine is pressed: the last answer
       // stands, until it is STATUS_STALE_MS old.
       const waits = Date.now() - last.at < STATUS_STALE_MS && this.probeDeferred(instance.instanceId);
@@ -614,7 +629,7 @@ export class ProviderRegistry {
   private async read(instance: ProviderInstance): Promise<ProviderSnapshot> {
     let snapshot: ProviderSnapshot;
     let answered = true, inconclusive = false;
-    const generation = this.snapshotGeneration, begun = ++this.readsBegun;
+    const generation = this.snapshotGenerationFor(instance.instanceId), begun = ++this.readsBegun;
     const pressedAtStart = this.pressed();
     try {
       snapshot = await instance.snapshot();
@@ -785,6 +800,7 @@ export class ProviderRegistry {
     this.lastSnapshots.clear();
     this.lastAuth.clear();
     this.seeds.clear();
+    this.instanceSnapshotGeneration.clear();
   }
 
   async dispose(instanceId: InstanceId) {
@@ -797,6 +813,7 @@ export class ProviderRegistry {
     this.lastSnapshots.delete(instanceId);
     this.lastAuth.delete(instanceId);
     this.seeds.delete(instanceId);
+    this.instanceSnapshotGeneration.delete(instanceId);
     await entry?.live?.dispose();
   }
 }

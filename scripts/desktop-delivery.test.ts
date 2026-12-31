@@ -23,6 +23,7 @@ import {
   prepareCodesignSigning,
   pruneOldDeliveryDirs,
   readElectronVersion,
+  readInstalledLockfileSha,
   resolveCodesignIdentity,
   resolveDefaultDeliveryWorktree,
   resolveDefaultTargetApp,
@@ -141,9 +142,30 @@ describe("fast desktop delivery orchestration", () => {
         exists: true,
         hasNodeModules: true,
         lockfileSha: "abc",
+        installedLockfileSha: "abc",
         expectedLockfileSha: "abc",
       }),
     ).toEqual({ reuse: true, reason: "persistent-node-modules-valid" });
+
+    expect(
+      canReuseResidentWorktree({
+        exists: true,
+        hasNodeModules: true,
+        lockfileSha: "abc",
+        installedLockfileSha: "stale",
+        expectedLockfileSha: "abc",
+      }),
+    ).toEqual({ reuse: false, reason: "installed-lockfile-hash-mismatch" });
+
+    expect(
+      canReuseResidentWorktree({
+        exists: true,
+        hasNodeModules: true,
+        lockfileSha: "abc",
+        installedLockfileSha: null,
+        expectedLockfileSha: "abc",
+      }),
+    ).toEqual({ reuse: false, reason: "installed-lockfile-hash-mismatch" });
 
     expect(
       canReuseResidentWorktree({
@@ -153,6 +175,13 @@ describe("fast desktop delivery orchestration", () => {
         expectedLockfileSha: "new",
       }),
     ).toEqual({ reuse: false, reason: "lockfile-hash-mismatch" });
+
+    const lockProbeDir = mkdtempSync(join(tmpdir(), "omb-delivery-lockprobe-"));
+    tempDirs.push(lockProbeDir);
+    expect(readInstalledLockfileSha(lockProbeDir)).toBeNull();
+    mkdirSync(join(lockProbeDir, "node_modules", ".pnpm"), { recursive: true });
+    writeFileSync(join(lockProbeDir, "node_modules", ".pnpm", "lock.yaml"), "lockfileVersion: '9.0'\n");
+    expect(readInstalledLockfileSha(lockProbeDir)).toMatch(/^[0-9a-f]{64}$/);
 
     expect(
       buildCompilePlan({
