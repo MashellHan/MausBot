@@ -13,6 +13,8 @@ const MINIMUM: Record<string, readonly [number, number, number]> = {
   "es-toolkit": [1, 53, 1],
   vite: [7, 3, 8],
   "better-auth": [1, 7, 16],
+  ws: [8, 23, 2],
+  "js-yaml": [4, 3, 3],
 };
 
 function supported(version: string, minimum: readonly number[]) {

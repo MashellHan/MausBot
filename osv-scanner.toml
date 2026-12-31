@@ -8,11 +8,6 @@ effectiveUntil = 2027-01-28
 reason = "Tracked for T151 PR 2 / upstream dependency refresh (@xmldom/xmldom@0.8.13; dev/docs/transitive scope)."
 
 [[IgnoredVulns]]
-id = "GHSA-2883-xcg3-v3hh"
-effectiveUntil = 2027-01-28
-reason = "Tracked for T151 PR 2 / upstream dependency refresh (js-yaml@4.3.1; dev/docs/transitive scope)."
-
-[[IgnoredVulns]]
 id = "GHSA-2gqq-gqf2-x968"
 effectiveUntil = 2027-01-28
 reason = "Tracked for T151 PR 2 / upstream dependency refresh (undici@7.29.0; dev/docs/transitive scope)."
@@ -26,11 +21,6 @@ reason = "Tracked for T151 PR 2 / upstream dependency refresh (undici@7.29.0; de
 id = "GHSA-2m5v-pch6-74hx"
 effectiveUntil = 2027-01-28
 reason = "Tracked for T151 PR 2 / upstream dependency refresh (undici@7.29.0; dev/docs/transitive scope)."
-
-[[IgnoredVulns]]
-id = "GHSA-37g9-w4hg-h9qr"
-effectiveUntil = 2027-01-28
-reason = "Tracked for T151 PR 2 / upstream dependency refresh (ws@8.21.0; dev/docs/transitive scope)."
 
 [[IgnoredVulns]]
 id = "GHSA-3wwx-pv8p-q78v"
