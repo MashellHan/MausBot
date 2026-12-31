@@ -500,11 +500,12 @@ const support = (run: typeof execCli): AcpSupport => ({
     standalone: CURSOR_STANDALONE,
   },
 
-  // Global flags precede `acp`. `--approve-mcps` covers OpenMausBot's own servers from session/new.
+  // Global flags precede `acp`. `--approve-mcps` covers OpenMausBot's own servers from session/new,
+  // omitted on one-shot memory/readiness checks where no MCP server is mounted.
   // `--force` / `--auto-review` are the documented tool-permission switches only.
   spawnArgs: (config, turn) => [
     ...(config.fullAuto ? ["--force"] : turn.approvalMode === "auto" ? ["--auto-review"] : []),
-    "--approve-mcps",
+    ...(turn.threadId.startsWith("memory-text-") ? [] : ["--approve-mcps"]),
     ...(turn.model ? ["--model", turn.model] : []),
     "acp",
   ],

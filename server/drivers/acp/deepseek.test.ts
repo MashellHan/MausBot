@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -374,6 +374,44 @@ process.stdin.on("data", (chunk) => {
   it("is what Refresh runs, against the instance's own cli", async () => {
     const { cli, env } = fakeCli({});
     await expect(deepseekSupport.resolveModels!(env, { cli, fullAuto: false }, "deepseek")).resolves.toEqual(DISCOVERED);
+  });
+
+  it("runs Refresh in an isolated throwaway folder and removes it after settling", async () => {
+    const root = mkdtempSync(join(tmpdir(), "omb-dsh-cwd-"));
+    const seenFile = join(root, "seen.json");
+    const cli = join(root, "fake-dsh-cwd.mjs");
+    writeFileSync(cli, `#!/usr/bin/env node
+import { writeFileSync } from "node:fs";
+let buf = "";
+const reply = (id, result) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\\n");
+process.stdin.on("data", (chunk) => {
+  buf += String(chunk);
+  let nl;
+  while ((nl = buf.indexOf("\\n")) >= 0) {
+    const line = buf.slice(0, nl);
+    buf = buf.slice(nl + 1);
+    let msg;
+    try { msg = JSON.parse(line); } catch { continue; }
+    if (msg.method === "initialize") reply(msg.id, { protocolVersion: 1 });
+    else if (msg.method === "session/new") {
+      writeFileSync(${JSON.stringify(seenFile)}, JSON.stringify({ procCwd: process.cwd(), sessionCwd: msg.params?.cwd, mcpServers: msg.params?.mcpServers }));
+      reply(msg.id, { sessionId: "s1", configOptions: [{ id: "model", currentValue: '["deepseek-official","deepseek-v4-flash"]', options: [{ value: '["deepseek-official","deepseek-v4-flash"]', name: "DeepSeek-V4-Flash" }] }] });
+    } else if (msg.method === "session/close") reply(msg.id, {});
+  }
+});
+`, { mode: 0o755 });
+    try {
+      const env = { PATH: process.env.PATH ?? "", HOME: root, USERPROFILE: root };
+      const catalog = await deepseekSupport.resolveModels!(env, { cli, fullAuto: false }, "deepseek");
+      expect(catalog.options.map((o) => o.id)).toEqual(["deepseek-official/deepseek-v4-flash"]);
+      const seen = JSON.parse(readFileSync(seenFile, "utf8")) as { procCwd: string; sessionCwd: string; mcpServers: unknown[] };
+      expect(seen.sessionCwd).toMatch(/omb-dsh-models-/);
+      expect(seen.procCwd).toMatch(/omb-dsh-models-/);
+      expect(existsSync(seen.sessionCwd)).toBe(false);
+      expect(seen.mcpServers).toEqual([]);
+    } finally {
+      await removeTempDir(root);
+    }
   });
 });
 

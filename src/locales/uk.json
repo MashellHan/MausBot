@@ -1708,7 +1708,7 @@
   "grokMove.count.files": "Файли",
   "grokMove.pagesNamed": "Сторінки: {names}",
   "grokMove.movedWaiting": "{name}: надійшло {pages} сторінок і {files} файлів — вони також перенесуться.",
-  "grokMove.noSetup": "Для {names} надійшли сторінки або файли, але без налаштувань. Попросіть бота MausBot у Grok Bot надіслати також налаштування, і тоді вони перенесуться.",
+  "grokMove.noSetup": "Для {names} надійшли сторінки або файли, але без налаштувань. Попросіть Grok Bot надіслати налаштування через конектор MausBot, і тоді вони перенесуться.",
   "grokMove.movedBrought": "{name}: перенесено {pages} сторінок і {files} файлів.",
   "grokMove.broughtWhere": "Сторінки відкриваються в чаті «Pages from Grok Bot» кожного бота. Файли лежать у його папці, в каталозі from-grok.",
   "grokMove.brought.skipped": "Не вдалося перенести: {names}",
@@ -1717,7 +1717,7 @@
   "grokMove.movedHandover.comes": "{name}: нотатка передавання справ потрапляє в пам'ять бота замість попередньої.",
   "grokMove.movedHandover.written": "{name}: нотатка передавання справ тепер у його пам'яті.",
   "grokMove.movedHandover.failed": "{name}: не вдалося зберегти нотатку передавання справ у пам'яті. Перенесіть бота ще раз, щоб спробувати знову.",
-  "grokMove.filesViaLink": "Сторінки й файли переносяться через посилання: попросіть бота MausBot у Grok Bot надіслати їх, а потім знову виберіть «Імпортувати».",
+  "grokMove.filesViaLink": "Сторінки й файли переносяться через посилання: попросіть Grok Bot надіслати їх через конектор MausBot, а потім знову виберіть «Імпортувати».",
   "grokMove.warning.mergedFields": "Частини {name} розходилися в назві, описі або інструкціях. Залишено довший текст; перевірте його після імпорту.",
   "helperIntro.ask.howto": "Як підключити мою пошту?",
   "helperIntro.ask.inbox": "Налаштуй бота для моєї пошти",
@@ -5615,5 +5615,6 @@
   "model.resetThreadScope": "Скинути модель і рівень міркування для цієї розмови.",
   "automations.run.postedElsewhere": "Опубліковано в іншому чаті",
   "composer.commands.skills": "Навички",
-  "composer.commands.ai": "Команди ШІ"
+  "composer.commands.ai": "Команди ШІ",
+  "grokMove.connect.where": "У Grok Bot відкрийте Connect apps, виберіть унизу Add a custom connector, назвіть його MausBot, вставте це посилання як Server URL і натисніть Add plugin."
 }

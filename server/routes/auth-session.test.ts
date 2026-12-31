@@ -106,6 +106,7 @@ function makeDeps(overrides: Partial<AuthSessionRouteDeps> = {}) {
     phoneRelay: () => null,
     phoneSecretsReady: () => true,
     sessionPersonName: () => "Alice",
+    sessionPerson: () => "person:alice",
     ...overrides,
   };
 

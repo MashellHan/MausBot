@@ -730,7 +730,7 @@ export async function lookupRecall(
   recallWorker ??= new MessageSearchWorker(DB_FILE());
   const rows = await recallWorker.recall({ match, threadIds, memoryIds, messageLimit, memoryLimit, ...entryOptions });
   return {
-    messages: messageHits(rows.messages),
+    messages: messageHits(rows.messages, { includeSender: true }),
     memory: rows.memory.map(memoryHits),
     memoryEntries: rows.memoryEntries.map(memoryEntryHits),
     historicalEntries: rows.historicalEntries.map(memoryEntryHits),
@@ -746,6 +746,7 @@ export interface RecallHit {
   snippet: string;
   from?: string;
   peer?: string;
+  sender?: ResolvedSender;
 }
 
 function peerAuthor(peerName: string | null, text: string): string | null {
@@ -840,9 +841,12 @@ export function recallMessages(query: string, threadIds: readonly string[], limi
   return messageHits(recallRows(prepared, match, threadIds, rangeClause(range, "at"), limit));
 }
 
-function messageHits(rows: RecallRow[]): RecallHit[] {
+function messageHits(rows: RecallRow[], { includeSender = false } = {}): RecallHit[] {
   return rows.map((row) => {
     const peer = peerAuthor(row.peer_name, row.head);
+    const sender = includeSender && row.sender_name !== null
+      ? { name: row.sender_name, ...(row.sender_id !== null ? { id: row.sender_id } : {}) }
+      : undefined;
     return {
       threadId: row.thread_id,
       messageId: row.id,
@@ -852,6 +856,7 @@ function messageHits(rows: RecallRow[]): RecallHit[] {
       snippet: withoutSearchMarks(row.snippet).replace(/\s+/g, " ").trim(),
       ...(row.from_name ? { from: row.from_name } : {}),
       ...(peer ? { peer } : {}),
+      ...(sender ? { sender } : {}),
     };
   });
 }

@@ -7,10 +7,14 @@
 import type { IncomingMessage } from "node:http";
 import type { ConnectorCardData } from "../../shared/connector-card.ts";
 import type * as Composio from "../composio.ts";
+import type { VisibleSet } from "../bot-visibility.ts";
 import type { AppConfig } from "../config.ts";
+import { createConnectCardWatch, type CardPlace } from "../host/connect-card-watch.ts";
 import { isGithubSignInCard } from "../host/github-sign-in-cards.ts";
 import { isMcpSignInCard } from "../host/mcp-sign-in-cards.ts";
+import { atLeast } from "../../shared/bot-access.ts";
 import type { RequestAuth } from "../request-auth.ts";
+import type { SessionRecord } from "../sessions.ts";
 import type { Message, Store } from "../store.ts";
 import { userError } from "../user-errors.ts";
 import type { createSettingsApps } from "./settings-own-apps.ts";
@@ -18,6 +22,7 @@ import { PASS, type RouteHandler } from "./table.ts";
 
 type CardReply = { status: number; body: Record<string, unknown> };
 type SettingsApps = ReturnType<typeof createSettingsApps>;
+type ConnectionStatusMap = Awaited<ReturnType<typeof Composio.connectionStatus>>;
 
 export interface ConnectorRouteDeps {
   cfg(): AppConfig;
@@ -32,11 +37,18 @@ export interface ConnectorRouteDeps {
     | "removeAccount"
     | "removeService"
     | "normalizeAccountAlias"
+    | "connectionsOwner"
+    | "ownerChanges"
   >;
   settingsApps?: Pick<SettingsApps, "status" | "authorize" | "remove">;
   nativeToolListing(): Record<string, unknown>;
   managedPolicy: { appRefusal(slug: string): string | null | undefined };
   routineHolds(): { connections(change: "added" | "removed"): unknown } | null | undefined;
+  /** The session as it is now; null once it ended. */
+  session(id: string): SessionRecord | null;
+  visibleFor(auth: RequestAuth): Pick<VisibleSet, "bot" | "level" | "hides">;
+  /** Whether work may start here now with nobody asking for it. */
+  mayCarryOn(): boolean;
   connectionHealth: {
     added(kind: "app", slug: string, email: string | null): void;
     removed(kind: "app", slug: string): void;
@@ -64,6 +76,28 @@ export interface ConnectorRouteDeps {
   releaseCardNode(threadId: string, messageId: string, reason: string): void;
 }
 
+function changedByAnswer(cardWhenAsked: ConnectorCardData, now: ConnectorCardData | undefined, answer: Pick<ConnectorCardData, "status" | "error">): ConnectorCardData | null {
+  if (!now || now.dismissed || now.superseded || now.alias !== cardWhenAsked.alias) return null;
+  if (now.stopped && !cardWhenAsked.stopped) return null;
+  const connectedMeanwhile = now.status === "connected" && cardWhenAsked.status !== "connected";
+  if (connectedMeanwhile && answer.status !== "connected") return null;
+  if (now.status === answer.status && now.error === answer.error) return null;
+  return { ...now, status: answer.status, error: answer.error };
+}
+
+/** Security: whether whoever pressed Connect could press it now, as the request gate and the route would judge it. */
+function pressStands(deps: Pick<ConnectorRouteDeps, "session" | "visibleFor" | "managedPolicy">, auth: RequestAuth, at: CardPlace, slug: string): boolean {
+  let now = auth;
+  if (auth.kind === "session") {
+    const session = deps.session(auth.session.id);
+    if (!session) return false;
+    now = { ...auth, session, scopes: session.scopes };
+  }
+  if (!now.scopes.includes("admin") || deps.managedPolicy.appRefusal(slug)) return false;
+  const visible = deps.visibleFor(now);
+  return visible.bot(at.botId) && atLeast(visible.level(at.botId), "chat") && !visible.hides(at.threadId);
+}
+
 export function createConnectorRoutes(deps: ConnectorRouteDeps): RouteHandler {
   const {
     store,
@@ -78,6 +112,39 @@ export function createConnectorRoutes(deps: ConnectorRouteDeps): RouteHandler {
     maybeResumeConnectors,
     releaseCardNode,
   } = deps;
+  const cardAt = (at: CardPlace) => connectorMessage(at.botId, at.threadId, at.messageId)?.connector;
+
+  function settleCard(at: CardPlace, asked: ConnectorCardData, status: ConnectionStatusMap) {
+    const service = status[asked.slug];
+    // A different active account must never complete a second-account card; missing alias metadata stays pending.
+    const account = asked.alias
+      ? service?.accounts?.find((item) => item.alias?.trim().toLowerCase() === asked.alias!.toLowerCase())
+      : undefined;
+    const state = asked.alias ? {
+      connected: /^active$/i.test(account?.status ?? ""),
+      pending: /^(initiated|initializing|pending)$/i.test(account?.status ?? ""),
+      status: account?.status ?? "not_connected",
+    } : service;
+    const failed = /failed|expired|revoked|error/i.test(state?.status ?? "");
+    const now = cardAt(at);
+    const next = changedByAnswer(asked, now, {
+      status: state?.connected ? "connected" : failed ? "failed" : "authorizing",
+      error: failed ? `Connection ${state?.status ?? "failed"}` : undefined,
+    });
+    if (next) store.patchMessage(at.threadId, at.messageId, { connector: next });
+    if (state?.connected) {
+      maybeResumeConnectors(at.threadId, asked.resumeKey);
+      connectCardSettle.card(asked.slug, asked.alias);
+    }
+    return { state, now };
+  }
+
+  const watch = createConnectCardWatch<ConnectionStatusMap>({
+    card: cardAt,
+    read: (slugs) => composio.connectionStatus(deps.cfg(), slugs),
+    settle: settleCard,
+    ready: deps.mayCarryOn,
+  });
 
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
     const cfg = deps.cfg();
@@ -147,7 +214,8 @@ export function createConnectorRoutes(deps: ConnectorRouteDeps): RouteHandler {
     if (m) {
       const body = method === "POST" ? await readBody(req) : {};
       const threadId = String(method === "GET" ? url.searchParams.get("threadId") ?? "" : body.threadId ?? "");
-      const message = connectorMessage(m[1]!, threadId, m[2]!);
+      const botId = m[1]!;
+      const message = connectorMessage(botId, threadId, m[2]!);
       if (!message?.connector) return json(res, 404, { error: "no such connection request" });
       if (isGithubSignInCard(message)) {
         res.setHeader("Cache-Control", "no-store");
@@ -160,6 +228,7 @@ export function createConnectorRoutes(deps: ConnectorRouteDeps): RouteHandler {
         return json(res, answer.status, answer.body);
       }
       const connector = message.connector;
+      const at: CardPlace = { botId, threadId, messageId: message.id };
       // Members reach authorize for an MCP server's Sign in card; connecting an app stays an admin's.
       if (m[3] === "authorize" && !auth.scopes.includes("admin")) {
         return json(res, 403, userError("serverError.auth.lacksScope", { scope: "admin" }));
@@ -168,42 +237,28 @@ export function createConnectorRoutes(deps: ConnectorRouteDeps): RouteHandler {
         const refused = managedPolicy.appRefusal(connector.slug);
         if (refused) return json(res, 403, { error: refused, code: "managed_policy" });
         const alias = composio.normalizeAccountAlias(typeof body.alias === "string" ? body.alias : undefined) ?? connector.alias;
-        store.patchMessage(threadId, message.id, { connector: { ...connector, alias, status: "authorizing", error: undefined, dismissed: false } });
+        const authorizing: ConnectorCardData = { ...connector, alias, status: "authorizing", error: undefined, dismissed: false };
+        store.patchMessage(threadId, message.id, { connector: authorizing });
+        const ownerChanges = composio.ownerChanges();
         try {
           const started = await composio.authorizeService(cfg, connector.slug, alias);
+          // Read only now: starting a sign-in can give a project key its first Composio user.
+          const owner = composio.connectionsOwner(cfg);
+          watch.pressed(at, authorizing, () => composio.ownerChanges() === ownerChanges && composio.connectionsOwner(deps.cfg()) === owner && pressStands(deps, auth, at, connector.slug));
           void deps.routineHolds()?.connections("added");
           connectionHealth.added("app", connector.slug, auth.kind === "session" ? auth.session.email ?? null : null);
           return json(res, 200, started);
         } catch (error) {
           const detail = error instanceof Error ? error.message : String(error);
-          store.patchMessage(threadId, message.id, {
-            connector: { ...connector, status: "failed", error: detail.slice(0, 180) },
-          });
+          const failed = changedByAnswer(authorizing, cardAt(at), { status: "failed", error: detail.slice(0, 180) });
+          if (failed) store.patchMessage(threadId, message.id, { connector: { ...failed, alias: connector.alias, dismissed: connector.dismissed } });
           throw error;
         }
       }
       if (m[3] === "status" && method === "GET") {
-        const service = (await composio.connectionStatus(cfg, [connector.slug]))[connector.slug];
-        // A different active account must never complete a second-account card; missing alias metadata stays pending.
-        const account = connector.alias
-          ? service?.accounts?.find((item) => item.alias?.trim().toLowerCase() === connector.alias!.toLowerCase())
-          : undefined;
-        const state = connector.alias ? {
-          connected: /^active$/i.test(account?.status ?? ""),
-          pending: /^(initiated|initializing|pending)$/i.test(account?.status ?? ""),
-          status: account?.status ?? "not_connected",
-        } : service;
-        const failed = /failed|expired|revoked|error/i.test(state?.status ?? "");
-        const next = {
-          ...connector,
-          status: state?.connected ? ("connected" as const) : failed ? ("failed" as const) : ("authorizing" as const),
-          error: failed ? `Connection ${state?.status ?? "failed"}` : undefined,
-        };
-        store.patchMessage(threadId, message.id, { connector: next });
-        if (state?.connected) {
-          maybeResumeConnectors(threadId, connector.resumeKey);
-          connectCardSettle.card(connector.slug, connector.alias);
-        }
+        watch.asked(at);
+        const { state, now } = settleCard(at, connector, await composio.connectionStatus(cfg, [connector.slug]));
+        if (now && now.alias !== connector.alias) return json(res, 200, { connected: now.status === "connected", pending: now.status === "authorizing", status: now.status });
         return json(res, 200, { connected: Boolean(state?.connected), pending: Boolean(state?.pending), status: state?.status });
       }
       if (m[3] === "resume" && method === "POST") {

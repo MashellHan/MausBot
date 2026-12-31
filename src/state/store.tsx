@@ -19,10 +19,10 @@ import type { NotificationLogEntry } from "../../shared/notification";
 import { isNotificationFeedAction, reduceNotificationFeed, reduceNotificationUnreadCount, type NotificationFeedAction } from "./notification-feed";
 import { isPanelOverlayAction, reducePanelOverlay } from "./panel-overlay";
 import { bumpThreadUpdatedAt, mergeTaskStamps, rewindThreadUpdatedAt } from "./thread-stamps";
-import { botOpensTo, prepareThreadSwitch, closeTrayUnlessShown, closeUnpinnedTray, dropPendingSwitch, focusSwitchedWait, openBot, openThread, visibleNotificationThread, withRememberedTrayPin } from "./thread-navigation";
+import { prepareThreadSwitch, closeTrayUnlessShown, closeUnpinnedTray, dropPendingSwitch, focusSwitchedWait, openThread, visibleNotificationThread, withRememberedTrayPin } from "./thread-navigation";
 import { patchGroupTask } from "./thread-edits"; import { unreadBeyondFrame, wholeBotFrame } from "./bot-thread-frame";
-import type { EngineInstall } from "./engine-install";
-import { leafAfterOptimisticRollback, nextLiveSendNonce, optimisticMessageId, optimisticUserMessage, sendArrived, sendReconciled } from "./optimistic-send"; import { applyDirectSendReceipt, applySteerQueuedReceipt } from "./send-receipt"; import { createOptimisticIntake, mergeMessageIntake, type ConcurrentWorkerMeta, type MessageIntake } from "@/lib/progressive-intake-ui";
+import type { EngineInstall } from "./engine-install"; import { useLaunchChat } from "./launch-chat";
+import { leafAfterOptimisticRollback, nextLiveSendNonce, optimisticMessageId, optimisticUserMessage, sendArrived, sendReconciled } from "./optimistic-send"; import { applyDirectSendReceipt, applySteerQueuedReceipt } from "./send-receipt"; import { confirmSend } from "@/lib/drafts"; import { createOptimisticIntake, mergeMessageIntake, type ConcurrentWorkerMeta, type MessageIntake } from "@/lib/progressive-intake-ui";
 import { applyRoomSnapshot, patchedGroups, roomAnswers, type GroupSnapshotAction } from "./room-frames";
 import { savedStateAction, type SavedOwner, type SavedSnapshot } from "./saved-state";
 import { createOlderMessagesLoader } from "./older-message-pages";
@@ -70,7 +70,7 @@ import { createBotPatchQueue, flushWhenLeaving, keepaliveFits, stateOverlay, typ
 import { liveCallFromFrame, nextLiveCallLookup } from "./live-call";
 import { isNoAiRefusal, useChatErrorClear } from "./chat-error"; import { useAwaitedChat } from "./awaited-chat";
 import { openLiveEvents, publishLiveFrame, publishMissedFrames, withoutScreenPixels } from "@/lib/live-events";
-import { getPwaAuth, isRemoteClientSession, isRemotePwaMode, remoteFetch } from "@/lib/pwa-config"; import { setMacOffline } from "@/lib/pwa-transport"; import { applyPwaResumeThreadOnHydrate, dispatchPwaResumeThread, initialStoreStateFromPwaCache, reduceHydrateFromCache, resolveLiveResumeId, resolveLiveResumeThreadId, usePwaCacheSync, type HydrateFromCacheAction } from "./pwa-boot"; import { enqueuePwaBotSend, enqueuePwaGroupSend, noteOutboxSendArrived, overlayPwaOutboxOnState } from "./pwa-outbox";
+import { getPwaAuth, isRemoteClientSession, isRemotePwaMode, remoteFetch } from "@/lib/pwa-config"; import { setMacOffline } from "@/lib/pwa-transport"; import { applyPwaResumeThreadOnHydrate, initialStoreStateFromPwaCache, reduceHydrateFromCache, resolveLiveResumeId, resolveLiveResumeThreadId, usePwaCacheSync, type HydrateFromCacheAction } from "./pwa-boot"; import { enqueuePwaBotSend, enqueuePwaGroupSend, noteOutboxSendArrived, overlayPwaOutboxOnState } from "./pwa-outbox";
 import { noteRefusedRequest } from "@/lib/session-ended";
 import { unlessRefused } from "@/lib/admin-scope";
 import { olderRunsSince, routinesSnapshotRequest, trimRoutineRuns, withOlderRoutineRuns } from "./routine-runs";
@@ -673,7 +673,7 @@ export type Action =
       replyToId?: string;
       threadId?: string;
       dataContext?: import("../../shared/data-context").DataContext; pointed?: Array<import("../../shared/app-frame/point").PointedElement | import("../../shared/browser-pick").BrowserPick>; openPage?: import("../lib/open-page").OpenPage; mode?: "chat" | "goal";
-      followUp?: import("../../shared/follow-up").FollowUp; mentions?: string[]; apps?: string[]; onError?: () => void;
+      followUp?: import("../../shared/follow-up").FollowUp; mentions?: string[]; apps?: string[]; /** `left`: the blank chat it was sent in is off screen. */ onError?: (left?: boolean) => void;
     }
   | { type: "pendingQueued"; threadId: string; queueId: string; text: string; reason?: SteerQueueReason; pointed?: Array<QueuedPointedElement | import("../../shared/browser-pick").BrowserPick>; pointedChips?: QueuedPointedChip[]; mentions?: string[]; replyToId?: string; channelMode?: "chat" | "goal" }
   | { type: "consumePendingQueued"; threadId: string; queueId: string }
@@ -2298,7 +2298,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                 body: JSON.stringify({ text: action.text, replyToId: action.replyToId, threadId, sendId, ...(action.dataContext ? { dataContext: action.dataContext } : {}), ...(action.pointed?.length ? { pointed: action.pointed } : {}), ...(action.openPage ? { openPage: action.openPage } : {}), ...(action.mode === "goal" ? { mode: "goal" } : {}), ...(action.followUp ? { followUp: action.followUp } : {}), ...(action.mentions?.length ? { mentions: action.mentions } : {}), ...(action.apps?.length ? { apps: action.apps } : {}) }),
               }), arrived))
             .then((sent) => {
-              if (!("body" in sent)) return;
+              confirmSend(sendId); if (!("body" in sent)) return;
               applyDirectSendReceipt({
                 body: sent.body, sendId, text: action.text, followUp: action.followUp, held: t("composer.queued.steerHeld"), arrived,
                 dispatch: rawDispatch as never, notice: wrapped as never,
@@ -2552,7 +2552,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               }),
             }), arrived))
             .then((sent) => {
-              if (!("body" in sent)) return;
+              confirmSend(sendId); if (!("body" in sent)) return;
               const body = sent.body;
               if (body?.message && typeof body.threadId === "string") {
                 rawDispatch({ type: "messageAdded", threadId: body.threadId, message: body.message });
@@ -2804,14 +2804,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [botPatchQueue]);
   useEffect(() => followHeldTails(store, dispatch), [store, dispatch]);
 
-  const launched = useRef(false);
-  useEffect(() => {
-    if (!state.hydrated || !state.config || state.cachedHydrated || launched.current) return;
-    launched.current = true;
-    if (isRemotePwaMode()) { dispatchPwaResumeThread(state, dispatch); return; }
-    const bot = state.bots.find((candidate) => candidate.id === state.selectedId);
-    if (bot && state.activeView === "chat" && botOpensTo(bot, showThreads) !== bot.threadId) openBot(dispatch, bot, showThreads);
-  }, [state.hydrated, state.config, state.cachedHydrated, state.bots, state.groups, state.selectedId, state.activeView, state.notificationsOpen, showThreads, dispatch]);
+  useLaunchChat(state, showThreads, dispatch);
 
   useEffect(() => {
     let alive = true;
@@ -3036,6 +3029,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         case "message": {
           if (typeof frame.message?.sendId === "string") noteOutboxSendArrived(frame.threadId, frame.message.sendId);
           rawDispatch({ type: "messageAdded", threadId: frame.threadId, message: frame.message as Message });
+          if (frame.message?.role === "user" && frame.message.sendId) {
+            const { newChat } = stateRef.current;
+            if (newChat?.pending?.failed && newChat.pending.message.sendId === frame.message.sendId) dispatch({ type: "retryNewChat", botId: newChat.botId });
+            confirmSend(frame.message.sendId);
+          }
           if (frame.message?.role === "user" && typeof frame.message.queueId === "string") {
             rawDispatch({
               type: "consumePendingQueued",

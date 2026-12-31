@@ -627,6 +627,7 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         return spec ? [{ session, spec }] : [];
       });
       let configWriteCommitted = false;
+      const composioSaved = patch.composio ? composio.connectionsSaving(cfg) : null;
       const enginesBefore = engineLaunches(providerConfigs());
       const localVmModeChanged = changingLocalVmMode ? localVmModeChanging() : null;
       const externalSecretStorage = url.searchParams.get("secretStorage") === "external";
@@ -700,6 +701,7 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
       if (patch.browserRouting !== undefined && !loadConfig().browserRouting) delete cfg.browserRouting;
       localVmModeChanged?.();
       postiz?.configSaved(patch);
+      composioSaved?.();
       // A saved key reaches an engine through the environment its status read uses, often with no reload.
       if (patchMayChangeEngineStatus(patch)) registry.forgetSnapshots();
       if (patch.localVm?.idleTimeoutMinutes !== undefined) {

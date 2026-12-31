@@ -38,6 +38,7 @@ export interface TurnLive {
 const UNKNOWN: TurnLive = { ended: false, status: null };
 const MAX_THREADS = 500;
 const AUTOMATION_LABEL_MIN_MS = 500;
+export const SILENCE_SHOWN_MS = 45_000;
 const threads = new Map<string, TurnLive>();
 const lastFrames = new Map<string, number>();
 const listeners = new Map<string, Set<() => void>>();
@@ -91,6 +92,10 @@ function put(threadId: string, next: TurnLive): void {
     clearToolSeen(dropped);
     lastStartedTurn.delete(dropped);
   }
+  notify(threadId);
+}
+
+function notify(threadId: string): void {
   for (const listener of Array.from(listeners.get(threadId) ?? [])) listener();
 }
 
@@ -99,9 +104,11 @@ function put(threadId: string, next: TurnLive): void {
 export function noteTurnEvent(event: RuntimeEvent): void {
   const { threadId } = event;
   if (event.type !== "runtime.notice") {
+    const before = lastFrames.get(threadId), at = Date.now();
     lastFrames.delete(threadId);
-    lastFrames.set(threadId, Date.now());
+    lastFrames.set(threadId, at);
     if (lastFrames.size > MAX_THREADS) lastFrames.delete(lastFrames.keys().next().value!);
+    if (before !== undefined && at - before >= SILENCE_SHOWN_MS) notify(threadId);
   }
   const current = threads.get(threadId);
   const sameTurn = current && (!event.turnId || event.turnId === current.turnId);
@@ -203,8 +210,13 @@ export function turnLive(threadId: string | null | undefined): TurnLive {
   return (threadId && threads.get(threadId)) || UNKNOWN;
 }
 
-/** When this thread last sent any live frame, or, before its first one, when this window first asked. Read on a clock
- * rather than subscribed, so streamed text never re-renders. */
+/** Live frames were missed, so no thread's silence is known: each counts again from now. */
+export function forgetSilence(): void {
+  lastFrames.clear();
+  for (const threadId of listeners.keys()) notify(threadId);
+}
+
+/** When this thread last sent any live frame, or, before its first one, when this window first asked. */
 export function silentSince(threadId: string): number {
   const at = lastFrames.get(threadId);
   if (at !== undefined) return at;
@@ -239,9 +251,16 @@ export function forgetTurnLive(): void {
   lastFrames.clear();
   toolTurnSeen.clear();
   lastStartedTurn.clear();
-  for (const threadId of affected) {
-    for (const listener of Array.from(listeners.get(threadId) ?? [])) listener();
-  }
+  for (const threadId of affected) notify(threadId);
+}
+
+/** Renders again for the frame that ends a silence long enough to be shown, never for each streamed word. */
+export function useSilentSince(threadId: string): number {
+  return useSyncExternalStore(
+    (listener) => subscribeTurnLive(threadId, listener),
+    () => silentSince(threadId),
+    () => silentSince(threadId),
+  );
 }
 
 /** Tests only. */

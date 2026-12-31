@@ -123,6 +123,7 @@ import { refreshPublishedApps } from "@/lib/own-published-apps";
 import { isRemoteClientSession, isRemotePwaMode } from "@/lib/pwa-transport";
 import { usePwaViewportVars } from "@/lib/pwa-viewport";
 import { MOBILE_DRAWER_TRIGGER_CLASS } from "@/lib/pwa-header-status";
+import { followUnsentSender } from "@/lib/unsent-sender";
 import { api } from "@/state/api";
 
 function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
@@ -893,6 +894,7 @@ function Application() {
   useEffect(() => {
     initAnalytics();
   }, []);
+  useEffect(followUnsentSender, []);
   const viewer = useWelcomeViewer();
   return (
     <DesktopCapabilitiesProvider>
