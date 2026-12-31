@@ -197,7 +197,7 @@ describe("fast desktop delivery orchestration", () => {
         layers: { ui: true, server: true, companion: true, skills: false, usageHelpers: false, asar: false },
         skipTsc: true,
       }).map((step) => step.args),
-    ).toEqual([["build:ui:fast"], ["build:server:fast"], ["build:companion:fast"]]);
+    ).toEqual([["build:ui:fast"], ["build:server:fast"], ["build:companion:fast"], ["build:cua"]]);
 
     expect(
       buildCompilePlan({
@@ -205,7 +205,7 @@ describe("fast desktop delivery orchestration", () => {
         layers: { ui: true, server: true, companion: true, skills: false, usageHelpers: false, asar: false },
         skipTsc: false,
       }).map((step) => step.args),
-    ).toEqual([["check:electron"], ["build"], ["build:server"], ["build:companion"]]);
+    ).toEqual([["check:electron"], ["build"], ["build:server"], ["build:companion"], ["build:cua"]]);
 
     expect(buildCompileStepEnv({ PATH: "/usr/bin" })).toEqual({
       PATH: "/usr/bin",
