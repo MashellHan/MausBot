@@ -264,6 +264,7 @@ export function buildCompilePlan({ mode, layers, skipTsc = true }) {
     steps.push({ name: "build-ui", cmd: "pnpm", args: skipTsc ? ["build:ui:fast"] : ["build"] });
     steps.push({ name: "build-server", cmd: "pnpm", args: skipTsc ? ["build:server:fast"] : ["build:server"] });
     steps.push({ name: "build-companion", cmd: "pnpm", args: [companionArg] });
+    steps.push({ name: "build-cua", cmd: "pnpm", args: ["build:cua"] });
     return steps;
   }
   if (layers.ui) steps.push({ name: "build-ui", cmd: "pnpm", args: skipTsc ? ["build:ui:fast"] : ["build"] });
