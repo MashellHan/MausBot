@@ -1513,7 +1513,12 @@ describe("paired PWA bridge access on Mini App routes", () => {
         return { ok: true as const, result: { columns: [{ name: "id", type: "text" as const }], rows: [[item.queryId]], revision: rev } };
       }),
     }));
-    const dashboardRead = vi.fn(async (_actor: unknown, _appId: string, raw: { resource: string; expectedRevision: number }) => ({
+    const dashboardRead = vi.fn(async (_actor: unknown, _appId: string, raw: { resource: string; expectedRevision: number }): Promise<{
+      appId: string;
+      revision: number;
+      resource: string;
+      snapshot: Record<string, unknown>;
+    }> => ({
       appId: id,
       revision: raw.expectedRevision,
       resource: raw.resource,
