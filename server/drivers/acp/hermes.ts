@@ -381,6 +381,7 @@ export async function fetchHermesAcpModels(
       });
     };
     timer = setTimeout(() => done([]), hermesAcpModelsTimeoutMs(env));
+    timer.unref?.();
     child.once("error", () => done([]));
     // A child that already exited makes stdin emit EPIPE, and an unhandled stream 'error' crashes the server.
     child.stdin?.on("error", () => done([]));

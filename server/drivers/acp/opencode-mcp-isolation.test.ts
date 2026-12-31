@@ -391,4 +391,160 @@ if (argv[0] === "acp") {
     expect(acpCall).toBeDefined();
     expect(JSON.parse(acpCall!.configContent!).mcp).toBeUndefined();
   });
+
+  it.skipIf(process.platform === "win32")("isolates MCP servers on instance.snapshot() and instance.generateMemoryText() without disabling them on normal user turns", async () => {
+    const root = makeTempDir();
+    const xdgConfig = join(root, "xdg-config");
+    const xdgData = join(root, "xdg-data");
+    const logPath = join(root, "snapshot-memory-calls.jsonl");
+    const cli = join(root, "fake-opencode-snap-mem");
+
+    mkdirSync(join(xdgConfig, "opencode"), { recursive: true });
+    mkdirSync(join(xdgData, "opencode"), { recursive: true });
+    writeFileSync(join(xdgConfig, "opencode", "opencode.json"), JSON.stringify({
+      mcp: {
+        user_mcp: { type: "remote", url: "http://127.0.0.1:9/hang", enabled: true },
+      },
+    }));
+    writeFileSync(join(xdgData, "opencode", "auth.json"), JSON.stringify({
+      "opencode-go": { type: "api", key: "fixture" },
+    }));
+
+    writeFileSync(cli, `#!/usr/bin/env node
+import { appendFileSync } from "node:fs";
+import { createInterface } from "node:readline";
+
+const argv = process.argv.slice(2);
+const baseRecord = {
+  argv,
+  disableProject: process.env.OPENCODE_DISABLE_PROJECT_CONFIG ?? null,
+  configContent: process.env.OPENCODE_CONFIG_CONTENT ?? null,
+};
+
+if (argv.includes("--version")) {
+  appendFileSync(${JSON.stringify(logPath)}, JSON.stringify({ kind: "version", ...baseRecord }) + "\\n");
+  process.stdout.write("opencode v2.7.0\\n");
+  process.exit(0);
+}
+if (argv[0] === "auth" && argv[1] === "list") {
+  appendFileSync(${JSON.stringify(logPath)}, JSON.stringify({ kind: "auth-list", ...baseRecord }) + "\\n");
+  process.stdout.write("┌  Credentials /tmp/auth.json\\n│\\n●  OpenCode Go api\\n│\\n└  1 credentials\\n");
+  process.exit(0);
+}
+if (argv[0] === "acp") {
+  let clientName = "unknown";
+  const rl = createInterface({ input: process.stdin });
+  rl.on("line", (line) => {
+    const msg = JSON.parse(line);
+    if (msg.method === "initialize") {
+      clientName = String(msg.params?.clientInfo?.name ?? "unknown");
+      appendFileSync(${JSON.stringify(logPath)}, JSON.stringify({ kind: "acp", clientName, ...baseRecord }) + "\\n");
+      process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1, agentCapabilities: {} } }) + "\\n");
+    } else if (msg.method === "session/new") {
+      process.stdout.write(JSON.stringify({
+        jsonrpc: "2.0",
+        id: msg.id,
+        result: {
+          sessionId: "sess-sm",
+          configOptions: [{
+            id: "model",
+            name: "Model",
+            category: "model",
+            type: "select",
+            currentValue: "opencode/big-pickle",
+            options: [{ value: "opencode/big-pickle", name: "Big Pickle" }],
+          }],
+        },
+      }) + "\\n");
+    } else if (msg.method === "session/set_config_option") {
+      process.stdout.write(JSON.stringify({
+        jsonrpc: "2.0",
+        id: msg.id,
+        result: {
+          configOptions: [{
+            id: "model",
+            name: "Model",
+            category: "model",
+            type: "select",
+            currentValue: "opencode/big-pickle",
+            options: [{ value: "opencode/big-pickle", name: "Big Pickle" }],
+          }],
+        },
+      }) + "\\n");
+    } else if (msg.method === "session/prompt") {
+      process.stdout.write(JSON.stringify({
+        jsonrpc: "2.0",
+        method: "session/update",
+        params: { sessionId: "sess-sm", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "pong" } } },
+      }) + "\\n");
+      process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn" } }) + "\\n");
+    } else {
+      process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: {} }) + "\\n");
+    }
+  });
+}
+`, { mode: 0o755 });
+    chmodSync(cli, 0o755);
+
+    const staticCatalog = async () => ({
+      default: "opencode/big-pickle",
+      options: [{ id: "opencode/big-pickle", label: "Zen · Big Pickle" }],
+    });
+    const driver = createOpenCodeDriver(staticCatalog, { everyMs: Infinity, liveLists: [] });
+    const instance = await driver.create({
+      instanceId: "opencode-snapshot-memory",
+      displayName: "OpenCode",
+      enabled: true,
+      environment: {
+        HOME: root,
+        USERPROFILE: root,
+        XDG_CONFIG_HOME: xdgConfig,
+        XDG_DATA_HOME: xdgData,
+        OPENCODE_CONFIG_CONTENT: JSON.stringify({ provider: { local: { models: { m1: {} } } } }),
+      },
+      config: { ...driver.defaultConfig(), cli, fullAuto: false },
+    });
+    const recorder = recordEvents(instance.adapter);
+    try {
+      const snap = await instance.snapshot();
+      expect(snap).toMatchObject({ state: "available", version: "opencode v2.7.0", authenticated: true });
+
+      const reply = await instance.generateMemoryText!("ping");
+      expect(reply).toBe("pong");
+
+      const started = await instance.adapter.sendTurn({
+        threadId: "normal-user-thread",
+        botId: "bot-1",
+        text: "hello",
+        model: "opencode/big-pickle",
+      });
+      expect(await recorder.until((event) => event.type === "turn.completed" && event.turnId === started.turnId)).toMatchObject({ ok: true });
+    } finally {
+      await instance.dispose();
+    }
+
+    const calls = readFileSync(logPath, "utf8").trim().split("\n").map((line) => JSON.parse(line) as {
+      kind: string;
+      clientName?: string;
+      argv: string[];
+      disableProject: string | null;
+      configContent: string | null;
+    });
+
+    const versionCalls = calls.filter((call) => call.kind === "version");
+    expect(versionCalls.length).toBeGreaterThanOrEqual(1);
+    for (const call of versionCalls) {
+      expect(call.disableProject).toBe("1");
+      expect(JSON.parse(call.configContent!).mcp).toEqual({ user_mcp: { enabled: false } });
+    }
+
+    const memoryAcp = calls.find((call) => call.kind === "acp" && call.clientName === "openmausbot_memory");
+    expect(memoryAcp).toBeDefined();
+    expect(memoryAcp!.disableProject).toBe("1");
+    expect(JSON.parse(memoryAcp!.configContent!).mcp).toEqual({ user_mcp: { enabled: false } });
+
+    const normalAcp = calls.find((call) => call.kind === "acp" && call.clientName !== "openmausbot_memory");
+    expect(normalAcp).toBeDefined();
+    expect(JSON.parse(normalAcp!.configContent!).mcp).toBeUndefined();
+  });
 });

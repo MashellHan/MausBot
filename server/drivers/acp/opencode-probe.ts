@@ -5,10 +5,15 @@ import { join } from "node:path";
 
 import { writeFileAtomic } from "../../atomic.ts";
 import { DATA_DIR } from "../../config.ts";
-import { titleCaseModelId, type ModelCatalog, type ModelVariantOption } from "../../contracts.ts";
+import { titleCaseModelId, type ModelCatalog, type ModelVariantOption, type ProviderSnapshot } from "../../contracts.ts";
+import { busyOf } from "../../harness/probe-hold.ts";
 import { killCliTree, spawnCli } from "../../procs.ts";
+import { apiKeyAccount } from "./api-key-account.ts";
 import { offeredModels, surveyModelVariants } from "./config-options.ts";
+import type { AcpConfig, AcpSupport } from "./core.ts";
+import { disableOpenCodeMcpServers } from "./opencode-config.ts";
 import { deleteAcpSessions, deletesAcpSessions } from "./session-delete.ts";
+import { probeAcpVersion } from "./version-probe.ts";
 
 export const DISCOVERY_TIMEOUT_MS = 20_000;
 const EFFORT_SURVEY_MS = 8_000;
@@ -180,6 +185,8 @@ export async function probeOpenCodeSession(
     }
     let settled = false;
     let listed: OpenCodeSessionProbe | undefined;
+    let settleTimer: ReturnType<typeof setTimeout> | undefined;
+    let resolveSettleWait: (() => void) | undefined;
     let buffer = "";
     let nextId = 0;
     const pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
@@ -192,6 +199,12 @@ export async function probeOpenCodeSession(
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      if (settleTimer) {
+        clearTimeout(settleTimer);
+        settleTimer = undefined;
+      }
+      resolveSettleWait?.();
+      resolveSettleWait = undefined;
       try {
         child.stdin.end();
       } catch {}
@@ -271,22 +284,75 @@ export async function probeOpenCodeSession(
       listed = { session, efforts: new Map() };
       if (settleMs) {
         const wait = Math.min(settleMs, timeoutMs - 2_000) - (Date.now() - (deadline - timeoutMs));
-        if (wait > 0) await new Promise((resolveWait) => setTimeout(resolveWait, wait));
+        if (wait > 0 && !settled) {
+          await new Promise<void>((resolveWait) => {
+            resolveSettleWait = resolveWait;
+            settleTimer = setTimeout(() => {
+              settleTimer = undefined;
+              resolveSettleWait = undefined;
+              resolveWait();
+            }, wait);
+            settleTimer.unref?.();
+          });
+        }
+        if (settled) return listed!;
         const later = await openSession();
+        if (settled) return listed!;
         if (catalogFromOpenCodeSession(later)) {
           session = later;
           listed = { session, efforts: new Map() };
         }
       }
+      if (settled) return listed!;
       const budget = Math.min(EFFORT_SURVEY_MS, deadline - Date.now() - 1_000);
       const efforts = await surveyOpenCodeEfforts(request, session, budget);
       return { session, efforts };
     })().then(
       (result) => {
+        if (settled) return;
         listed = result;
         return cleanUp().then(() => finish(null, result));
       },
-      (error: Error) => cleanUp().then(() => finish(error)),
+      (error: Error) => {
+        if (settled) return;
+        return cleanUp().then(() => finish(error));
+      },
     );
   });
+}
+
+export async function snapshotOpenCode(
+  env: Record<string, string | undefined>,
+  config: AcpConfig,
+  instanceId: string,
+  options: {
+    displayName: string;
+    cliVersion?: RegExp;
+    credentialEnv?: readonly string[];
+    isAuthenticated: AcpSupport["isAuthenticated"];
+    allowEnv: readonly string[];
+  },
+): Promise<ProviderSnapshot> {
+  const probeEnv = { ...env };
+  disableOpenCodeMcpServers(probeEnv);
+  const probe = await probeAcpVersion(config, probeEnv, {
+    displayName: options.displayName,
+    cliVersion: options.cliVersion,
+  });
+  if (!probe.version) {
+    return {
+      state: "unavailable",
+      reason: probe.reason,
+      ...(probe.reasonCode ? { reasonCode: probe.reasonCode } : {}),
+      ...(probe.other ? { notEngineCli: true } : {}),
+      ...busyOf(probe),
+    };
+  }
+  const authenticated = await options.isAuthenticated(env, config, instanceId, options.allowEnv);
+  return {
+    state: "available",
+    version: probe.version,
+    authenticated,
+    ...apiKeyAccount(env, options.credentialEnv, authenticated),
+  };
 }

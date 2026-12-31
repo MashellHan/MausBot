@@ -100,6 +100,7 @@ const discoveryPath = join(DATA_DIR, "providers", "opencode", "discovery");
 const ledgerPath = join(discoveryPath, ".openmaus-probe-sessions.json");
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.clearAllMocks();
   forgetDiscoveryDirectory();
   if (existsSync(ledgerPath)) rmSync(ledgerPath, { force: true });
@@ -485,5 +486,49 @@ describe("probeOpenCodeSession", () => {
     } finally {
       rmSync(tempNote, { recursive: true, force: true });
     }
+  });
+
+  it("clears the settleMs timer and leaves zero active timers when the child exits during the settle window", async () => {
+    await discoveryDirectory();
+    vi.useFakeTimers();
+    let sessionNewCalls = 0;
+    let enteredSettle = false;
+    const child = new FakeAcpChild((msg, proc) => {
+      if (msg.method === "initialize") {
+        proc.send({ jsonrpc: "2.0", id: msg.id, result: {} });
+      } else if (msg.method === "session/new") {
+        sessionNewCalls += 1;
+        proc.send({
+          jsonrpc: "2.0",
+          id: msg.id,
+          result: makeSessionPayload({
+            sessionId: "sess-settle-exit",
+            models: [{ value: "opencode/early", name: "Early" }],
+          }),
+        });
+        enteredSettle = true;
+      }
+    });
+    spawnCliMock.mockReturnValueOnce(child);
+
+    const probePromise = probeOpenCodeSession("/fake/opencode", {}, 20_000, 10_000);
+    // Flush microtasks through discoveryDirectory -> initialize -> session/new -> settleMs setTimeout.
+    for (let i = 0; i < 10 && !enteredSettle; i += 1) {
+      await Promise.resolve();
+    }
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(sessionNewCalls).toBe(1);
+    expect(vi.getTimerCount()).toBe(2);
+
+    child.emit("close", 1);
+    const result = await probePromise;
+    expect(catalogFromOpenCodeSession(result.session)?.options.map((o) => o.id)).toEqual(["opencode/early"]);
+    expect(vi.getTimerCount()).toBe(0);
+    // Advancing time after settlement must not attempt a second session/new or trigger late work.
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(sessionNewCalls).toBe(1);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
