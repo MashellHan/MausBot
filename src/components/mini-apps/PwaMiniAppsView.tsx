@@ -212,7 +212,9 @@ export function PwaMiniAppsView() {
     const controller = new AbortController();
 
     const handleUnauthorized = () => {
+      bootstrapPrefetcher.cancel();
       clearMiniAppClientCache(storageKeyRef.current);
+      if (storageKeyRef.current !== null) clearMiniAppClientCache(null);
       void clearAllMiniAppPwaCache().catch(() => undefined);
       documentRef.current = null;
       stateRef.current = null;
@@ -369,8 +371,10 @@ export function PwaMiniAppsView() {
           stateRef.current = nextState;
           setAppState(nextState);
         } else if (scopeKey) {
+          const hadDoc = Boolean(clientCache.getLatestDocument(target));
           clientCache.setState(nextState);
-          if (nextEtag) clientCache.setDocument(currentDocument, nextEtag);
+          if (nextEtag || !hadDoc) clientCache.setDocument(currentDocument, nextEtag);
+          if (!hadDoc) void writeCachedMiniAppDocument(scopeKey, currentDocument, nextEtag).catch(() => undefined);
           void writeCachedMiniAppState(scopeKey, nextState).catch(() => undefined);
         }
         setStale(false);
@@ -409,7 +413,7 @@ export function PwaMiniAppsView() {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [selectedId, refreshKey, visible, dispatch]);
+  }, [selectedId, refreshKey, visible, dispatch, storageKey]);
 
   useMiniAppLiveSync({
     enabled: visible,
@@ -453,7 +457,9 @@ export function PwaMiniAppsView() {
   };
 
   const revoked = () => {
+    bootstrapPrefetcher.cancel();
     clearMiniAppClientCache(storageKeyRef.current);
+    if (storageKeyRef.current !== null) clearMiniAppClientCache(null);
     void clearAllMiniAppPwaCache().catch(() => undefined);
     documentRef.current = null;
     stateRef.current = null;
@@ -463,6 +469,7 @@ export function PwaMiniAppsView() {
   };
 
   const changed = () => {
+    bootstrapPrefetcher.cancel();
     const activeId = selectedRef.current;
     if (activeId) {
       miniAppClientCache(storageKeyRef.current).invalidateApp(activeId);
@@ -477,6 +484,7 @@ export function PwaMiniAppsView() {
   };
 
   const refresh = () => {
+    bootstrapPrefetcher.cancel();
     const activeId = selectedRef.current;
     if (activeId) {
       miniAppClientCache(storageKeyRef.current).invalidateApp(activeId);
@@ -555,6 +563,7 @@ export function PwaMiniAppsView() {
         timeoutMs: 15_000,
       });
       if (!mountedRef.current || seq !== updateApplySeqRef.current) return;
+      bootstrapPrefetcher.cancel(targetApp.id);
       miniAppClientCache(storageKeyRef.current).invalidateApp(targetApp.id);
       void invalidateCachedMiniAppInIdb(storageKeyRef.current, targetApp.id).catch(() => undefined);
       setUpdateByApp((prev) => ({
