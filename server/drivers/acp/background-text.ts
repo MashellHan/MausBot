@@ -100,6 +100,7 @@ export function runAcpOneShot(input: AcpOneShotInput): Promise<string> {
   if (signal?.aborted) return Promise.reject(new Error(`${name} background call aborted`));
   return new Promise<string>((resolve, reject) => {
     const child = input.spawn(input.command, input.argv, { cwd: input.cwd, env: input.env, stdio: ["pipe", "pipe", "pipe"], botWork: true, ...(input.box ? { box: input.box } : {}) });
+    child.stdin?.on("error", () => {});
     let settled = false;
     let buffer = "";
     let received = 0;

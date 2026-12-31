@@ -196,7 +196,7 @@ export function readCodexAppServerModelCatalog(
         } catch {
           continue;
         }
-        const kind = pending.get(message.id);
+        const kind = message && typeof message === "object" ? pending.get(message.id) : undefined;
         if (!kind) continue;
         pending.delete(message.id);
         if (message.error) {

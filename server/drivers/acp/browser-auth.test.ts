@@ -1,7 +1,10 @@
+import { EventEmitter } from "node:events";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { PassThrough } from "node:stream";
+import { afterAll, describe, expect, it, vi } from "vitest";
+import * as procs from "../../procs.ts";
 import { AcpBrowserAuth, type AcpBrowserSignInSpec } from "./browser-auth.ts";
 
 const fakeCli = join(import.meta.dirname, "../../testing/fake-vibe-acp-signin.mjs");
@@ -190,5 +193,57 @@ describe.skipIf(process.platform === "win32")("AcpBrowserAuth", () => {
     await expect.poll(async () => (await auth.get(started.flowId!)).phase, soon).toBe("succeeded");
     expect(notified).toBe("yes");
     await auth.dispose();
+  });
+
+  it("handles async EPIPE errors on child.stdin without throwing uncaughtException", async () => {
+    const home = tempHome();
+    homes.push(home);
+    const emitter = new EventEmitter();
+    const stdin = new EventEmitter();
+    let writes = 0;
+    const epipe = Object.assign(new Error("write EPIPE"), { code: "EPIPE" });
+    const fakeChild = Object.assign(emitter, {
+      stdin: Object.assign(stdin, {
+        writable: true,
+        write() {
+          writes += 1;
+          queueMicrotask(() => {
+            stdin.emit("error", epipe);
+            emitter.emit("close", 1, null);
+          });
+          return false;
+        },
+      }),
+      stdout: new PassThrough(),
+      stderr: new PassThrough(),
+      exitCode: null as number | null,
+      signalCode: null as NodeJS.Signals | null,
+      kill() {
+        fakeChild.exitCode = 1;
+        return true;
+      },
+    });
+    const spawnSpy = vi.spyOn(procs, "spawnCli").mockReturnValue(fakeChild as unknown as ReturnType<typeof procs.spawnCli>);
+    const killSpy = vi.spyOn(procs, "killCliTree").mockResolvedValue(true);
+    const uncaught: Error[] = [];
+    const onUncaught = (error: Error) => { uncaught.push(error); };
+    process.on("uncaughtException", onUncaught);
+
+    const auth = new AcpBrowserAuth(spec(), {
+      cli: process.execPath,
+      environment: () => ({ ...process.env, HOME: home }),
+      startupTimeoutMs: 5_000,
+    });
+    try {
+      const started = await auth.start();
+      await expect.poll(async () => (await auth.get(started.flowId!)).phase, soon).toBe("failed");
+      expect(writes).toBeGreaterThan(0);
+      expect(uncaught).toEqual([]);
+    } finally {
+      await auth.dispose();
+      process.off("uncaughtException", onUncaught);
+      spawnSpy.mockRestore();
+      killSpy.mockRestore();
+    }
   });
 });

@@ -140,6 +140,7 @@ export class AcpBrowserAuth {
           ? String((error as { code?: unknown }).code) : undefined);
         return;
       }
+      child.stdin?.on("error", () => {});
       flow.child = child;
       child.once("error", (error) => {
         if (flow.ready || this.flow !== flow) return;
