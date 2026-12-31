@@ -12409,6 +12409,7 @@ ROUTES.push(createAuthSessionRoutes({
   phoneRelay: () => phoneRelay,
   phoneSecretsReady: () => phoneSecrets.ready,
   sessionPersonName,
+  sessionPerson: (auth) => (CLOUD_OWNER_KEY ? actorKey(auth) : lendingPersonKey(auth.session, ownHome.ownServer())),
 }));
 ROUTES.push(createRoomHoldRoutes({
   group: (id) => store.group(id),

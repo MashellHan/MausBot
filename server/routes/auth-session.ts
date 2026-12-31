@@ -37,6 +37,7 @@ export interface AuthSessionRouteDeps {
   } | null;
   phoneSecretsReady(): boolean;
   sessionPersonName(session: SessionRecord): string;
+  sessionPerson(auth: Extract<RequestAuth, { kind: "session" }>): string;
 }
 
 export function createAuthSessionRoutes(deps: AuthSessionRouteDeps): RouteHandler {
@@ -63,6 +64,7 @@ export function createAuthSessionRoutes(deps: AuthSessionRouteDeps): RouteHandle
         expiresAt: auth.session.expiresAt,
         via: auth.via,
         environmentId: deps.environmentId,
+        person: deps.sessionPerson(auth),
         ...(auth.session.email ? { email: auth.session.email } : {}),
         ...(auth.session.owner ? { owner: auth.session.owner } : {}),
         ...(deps.hostedWorkspace ? { hosted: true } : {}),

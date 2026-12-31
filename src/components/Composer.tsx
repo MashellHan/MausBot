@@ -26,6 +26,7 @@ import {
   appendDraftAttachments,
   changeDraftAttachmentPending,
   forgetFailedComposerSend,
+  holdUnsentSend,
   markDraftEdited,
   saveDrafts,
   recoverFailedComposerSend,
@@ -35,13 +36,13 @@ import {
   useComposerDraft,
   useComposerChannelMode,
   useDraftAttachmentPending, useSendOnRequest, keepReadingPlaceFor,
-  useFailedComposerSends,
   type ComposerSendSnapshot,
   type FailedComposerSend,
 } from "@/lib/drafts";
 import { inMentionSections, MentionMenu, teammateChoices, typedSpaceAgain, unmatchedMention, type MentionChoice } from "./MentionMenu"; import { useMentionApps } from "./use-mention-apps"; import { appsField } from "@/lib/app-mentions"; import { useTeammates } from "@/state/team-people"; import { hiddenFromSidebar, useViewerEmail } from "@/lib/default-bot"; import { useMayAct } from "./SharedQueueLine";
 import { SlashCommandMenu } from "./SlashCommandMenu";
 import { MentionTextarea, revealCaret } from "./MentionTextarea";
+import { useUnsentSends } from "./use-unsent-sends";
 import { ComposerAttachments, localPathForFile, pathForFile } from "./ComposerAttachments";
 import { PointedChips } from "./app/PointedChips"; import { SetupRequestChip, setupRequestPlaceholder } from "./SetupOffer";
 import { takePointedChips } from "@/lib/pointed-chips";
@@ -170,7 +171,7 @@ export function Composer({
     !group && bot && !state.config?.team ? `bot:${bot.id}` : undefined,
   );
   const attachmentPending = useDraftAttachmentPending(draftId);
-  const failedSends = useFailedComposerSends(draftId); const picks = mentionPicksFor(draftId);
+  const failedSends = useUnsentSends(draftId, group?.messages ?? bot?.messages); const picks = mentionPicksFor(draftId);
   const [channelMode, setChannelMode] = useComposerChannelMode(draftId);
   const editText = useCallback(
     (next: string) => {
@@ -187,7 +188,7 @@ export function Composer({
     [draftId, setAttachments],
   );
   const restoreDraft = useCallback(
-    /** `keepBeside`: the send's pointed parts no longer fit back into the message box, so it waits beside it. */
+    /** `keepBeside`: its blank chat is off screen or its pointed parts no longer fit back into the message box, so it waits beside it. */
     (sent: ComposerDraftSnapshot, keepBeside = false) => {
       const restored = recoverFailedComposerSend(sent, keepBeside) === "restored";
       if (restored) {
@@ -516,6 +517,7 @@ export function Composer({
       return;
     }
     forgetFailedComposerSend(draftId, failed.id);
+    holdUnsentSend(draftId, failed);
     const retry = {
       sendId: failed.sendId,
       text: failed.requestText,
@@ -572,6 +574,7 @@ export function Composer({
     if (group) {
       const points = effectiveChannelMode === "goal" ? null : takePointedChips(threadId);
       const roomSentDraft = { ...sentDraft, pointed: points?.pointed, pointedChips: points?.chips }; if (fromCiteCard) keepReadingPlaceFor(sentDraft.sendId);
+      holdUnsentSend(draftId, roomSentDraft);
       dispatch({
         type: "sendGroup",
         groupId: group.id,
@@ -591,10 +594,11 @@ export function Composer({
       const pointed = points?.pointed;
       const sending: ComposerDraftSnapshot = { ...sentDraft, ...(pointed ? { pointed } : {}) };
       if (fromCiteCard) keepReadingPlaceFor(sending.sendId);
+      holdUnsentSend(draftId, sending);
       dispatch({
         type: "send", botId: bot.id, text: body, ...(outboxAttachments.length ? { outboxAttachments } : {}), sendId: sending.sendId, replyToId: replyToId ?? undefined, threadId, dataContext, mode: effectiveChannelMode, mentions: sentDraft.mentions,
         ...(pointed ? { pointed } : {}), ...(page ? { openPage: page } : {}), ...(followUp ? { followUp } : {}), ...appsField(body, appChoices, bots),
-        onError: () => { if (restoreDraft(sending, points ? !points.fits() : false)) points?.restore(); },
+        onError: (left) => { if (restoreDraft(sending, left || (points ? !points.fits() : false))) points?.restore(); },
       });
       directMessageSent(state.instances, bot.modelSelection?.instanceId, busy && followUp !== "steer");
     }
