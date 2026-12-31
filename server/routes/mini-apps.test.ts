@@ -1419,4 +1419,300 @@ describe("paired PWA bridge access on Mini App routes", () => {
     state.mockRejectedValueOnce(appFailure(404, "Mini App not found."));
     expect((await call("POST", ownerAuth, {})).status).toBe(404);
   });
+
+  it("piggybacks initialQueries, initialKv, and initialDashboard on POST /bootstrap with revision skipping, budgets, and fail-open guards", async () => {
+    const id = randomUUID();
+    const datasetA = "55555555-5555-4555-8555-555555555555";
+    const datasetB = "66666666-6666-4666-8666-666666666666";
+    const etag = `W/"${id}:4:2:0123456789abcdef"`;
+
+    const bindings = [
+      {
+        id: "bind_a",
+        datasetId: datasetA,
+        source: { schema: "main", table: "ledger" },
+        fields: { id: { column: "id", sourceType: "VARCHAR", as: "text" as const } },
+        queries: {
+          q_open: { kind: "rows" as const, columns: ["id"], parameters: {}, filters: [], orderBy: [], pageSize: 10 },
+          q_param: { kind: "rows" as const, columns: ["id"], parameters: { currency: { type: "text" as const } }, filters: [], orderBy: [], pageSize: 10 },
+          q_fail: { kind: "rows" as const, columns: ["id"], parameters: {}, filters: [], orderBy: [], pageSize: 10 },
+          q_big: { kind: "rows" as const, columns: ["id"], parameters: {}, filters: [], orderBy: [], pageSize: 10 },
+        },
+      },
+      {
+        id: "bind_b",
+        datasetId: datasetB,
+        source: { schema: "main", table: "summary" },
+        fields: { id: { column: "id", sourceType: "VARCHAR", as: "text" as const } },
+        queries: {
+          q_b: { kind: "rows" as const, columns: ["id"], parameters: {}, filters: [], orderBy: [], pageSize: 10 },
+        },
+      },
+    ];
+
+    let appStatus: "active" | "archived" = "active";
+    let dashboardDecl: Record<string, unknown> | null = {
+      kind: "usage",
+      renderer: "html",
+      htmlRole: "primary",
+      editableFields: ["title", "description"],
+      resources: ["usage"],
+    };
+    const makeState = () => ({
+      appId: id,
+      revision: 4,
+      templateVersion: 2,
+      status: appStatus,
+      data: [
+        { datasetId: datasetA, revision: 11 },
+        { datasetId: datasetB, revision: 22 },
+      ],
+    });
+    const makeApp = () => ({
+      id,
+      slug: "demo-initial",
+      title: "Demo Initial",
+      description: "",
+      status: appStatus,
+      revision: 4,
+      templateVersion: 2,
+      publisherBotIds: [],
+      dashboard: dashboardDecl,
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    const makeDoc = () => ({
+      app: makeApp(),
+      html: "<p>hello</p>",
+      bindings,
+      versions: [{ version: 2, createdAt: 1, title: "Demo Initial" }],
+    });
+
+    const { applicationDatabase } = await import("../message-db.ts");
+    const db = applicationDatabase();
+    ensureMiniApps(db);
+    db.prepare(`
+      INSERT OR REPLACE INTO mini_apps (id, owner_id, slug, title, description, status, revision, template_version, publishers, created_at, updated_at)
+      VALUES (?, ?, 'demo-initial', 'Demo Initial', '', 'active', 4, 2, '[]', 1, 1)
+    `).run(id, MINI_APPS_OWNER);
+
+    const state = vi.fn(async () => makeState());
+    const documentMeta = vi.fn(() => ({ app: makeApp(), docId: "0123456789abcdef", etag, bindings }));
+    const document = vi.fn(() => makeDoc());
+    const queryBatch = vi.fn(async (_actor: unknown, _appId: string, raw: { expectedRevision: number; queries: Array<{ queryId: string }> }) => ({
+      appId: id,
+      revision: raw.expectedRevision,
+      results: raw.queries.map((item) => {
+        if (item.queryId === "q_fail") {
+          return { ok: false as const, status: 500, error: "transient query error" };
+        }
+        if (item.queryId === "q_big") {
+          return { ok: true as const, result: { columns: [{ name: "id", type: "text" as const }], rows: [["x".repeat(800 * 1024)]], revision: 11 } };
+        }
+        const rev = item.queryId === "q_b" ? 22 : 11;
+        return { ok: true as const, result: { columns: [{ name: "id", type: "text" as const }], rows: [[item.queryId]], revision: rev } };
+      }),
+    }));
+    const dashboardRead = vi.fn(async (_actor: unknown, _appId: string, raw: { resource: string; expectedRevision: number }) => ({
+      appId: id,
+      revision: raw.expectedRevision,
+      resource: raw.resource,
+      snapshot: { ok: true, resource: raw.resource },
+    }));
+
+    const route = createMiniAppRoutes({
+      localEnabled: () => true,
+      apps: { state, documentMeta, document, queryBatch, dashboardRead } as never,
+    } as unknown as Parameters<typeof createMiniAppRoutes>[0]);
+
+    const ownerAuth: RequestAuth = { kind: "loopback", scopes: ["admin"] };
+    const unauthorizedAuth: RequestAuth = {
+      kind: "session",
+      via: "bearer",
+      scopes: ["admin"],
+      session: {
+        id: "other-initial",
+        tokenHash: "2".repeat(64),
+        label: "Other",
+        scopes: ["admin"],
+        createdAt: 1,
+        lastSeenAt: 1,
+        expiresAt: Date.now() + 60_000,
+      },
+    };
+
+    const call = async (method: string, path: string, auth: RequestAuth, body?: unknown) => {
+      let status = 200;
+      let payload: Record<string, unknown> | undefined;
+      const req = { headers: {}, socket: { remoteAddress: "127.0.0.1" } } as unknown as IncomingMessage;
+      const res = { setHeader() {} } as unknown as ServerResponse;
+      await route({
+        req,
+        res,
+        url: new URL(`http://127.0.0.1${path}`),
+        path,
+        method,
+        auth,
+        json: (_r, code, data) => { status = code; payload = data as Record<string, unknown>; },
+        readBody: async () => body,
+      });
+      return { status, body: payload };
+    };
+
+    // Seed KV entries in both prefs and view-state namespaces.
+    expect((await call("PUT", `/api/mini-apps/${id}/kv`, ownerAuth, { namespace: "prefs", entries: { theme: "dark" }, expectedRevision: 4 })).status).toBe(200);
+    expect((await call("PUT", `/api/mini-apps/${id}/kv`, ownerAuth, { namespace: "view-state", entries: { tab: "summary" }, expectedRevision: 4 })).status).toBe(200);
+
+    // 1. Unauthorized caller stays 403; invalid knownDataRevisions (negative or > 64 keys) stays 400.
+    expect((await call("POST", `/api/mini-apps/${id}/bootstrap`, unauthorizedAuth, { includeInitialData: true })).status).toBe(403);
+    expect((await call("POST", `/api/mini-apps/${id}/bootstrap`, ownerAuth, { knownDataRevisions: { [datasetA]: -1 } })).status).toBe(400);
+    const tooManyRevs = Object.fromEntries(Array.from({ length: 65 }, (_, i) => [`ds-${i}`, i]));
+    expect((await call("POST", `/api/mini-apps/${id}/bootstrap`, ownerAuth, { knownDataRevisions: tooManyRevs })).status).toBe(400);
+
+    // 2. Legacy empty body stays strictly backward-compatible with no new fields.
+    const legacy = await call("POST", `/api/mini-apps/${id}/bootstrap`, ownerAuth, {});
+    expect(legacy.status).toBe(200);
+    expect(legacy.body).not.toHaveProperty("initialQueries");
+    expect(legacy.body).not.toHaveProperty("initialKv");
+    expect(legacy.body).not.toHaveProperty("initialDashboard");
+    expect(queryBatch).not.toHaveBeenCalled();
+    expect(dashboardRead).not.toHaveBeenCalled();
+
+    // 3. Cold open with includeInitialData + includeKv + includeDashboard:
+    //    - executes parameterless queries only (skips q_param),
+    //    - fail-open skips q_fail (error) and q_big (> 768KB budget),
+    //    - returns initialKv (both namespaces) and initialDashboard ("usage").
+    const full = await call("POST", `/api/mini-apps/${id}/bootstrap`, ownerAuth, {
+      includeInitialData: true,
+      includeKv: true,
+      includeDashboard: true,
+    });
+    expect(full.status).toBe(200);
+    expect(full.body?.notModified).toBe(false);
+    expect(queryBatch).toHaveBeenCalledTimes(1);
+    expect(queryBatch.mock.calls[0]?.[2]).toEqual({
+      expectedRevision: 4,
+      queries: [
+        { queryId: "q_open", parameters: {} },
+        { queryId: "q_fail", parameters: {} },
+        { queryId: "q_big", parameters: {} },
+        { queryId: "q_b", parameters: {} },
+      ],
+    });
+    expect(full.body?.initialQueries).toEqual([
+      { queryId: "q_open", datasetId: datasetA, dataRevision: 11, result: { columns: [{ name: "id", type: "text" }], rows: [["q_open"]], revision: 11 } },
+      { queryId: "q_b", datasetId: datasetB, dataRevision: 22, result: { columns: [{ name: "id", type: "text" }], rows: [["q_b"]], revision: 22 } },
+    ]);
+    expect(full.body?.initialKv).toEqual({
+      revision: 4,
+      namespaces: { prefs: { theme: "dark" }, "view-state": { tab: "summary" } },
+    });
+    expect(full.body?.initialDashboard).toEqual({
+      resource: "usage",
+      revision: 4,
+      result: { appId: id, revision: 4, resource: "usage", snapshot: { ok: true, resource: "usage" } },
+    });
+
+    // 4. Document ETag hit (notModified: true) + datasetA unchanged + datasetB changed -> still returns datasetB initialQueries in 1 RTT!
+    queryBatch.mockClear();
+    document.mockClear();
+    const warmDelta = await call("POST", `/api/mini-apps/${id}/bootstrap`, ownerAuth, {
+      knownEtag: etag,
+      includeInitialData: true,
+      knownDataRevisions: { [datasetA]: 11, [datasetB]: 21 },
+    });
+    expect(warmDelta.status).toBe(200);
+    expect(warmDelta.body?.notModified).toBe(true);
+    expect(warmDelta.body?.document).toBeNull();
+    expect(document).not.toHaveBeenCalled();
+    expect(queryBatch).toHaveBeenCalledTimes(1);
+    expect(queryBatch.mock.calls[0]?.[2]).toEqual({
+      expectedRevision: 4,
+      queries: [{ queryId: "q_b", parameters: {} }],
+    });
+    expect(warmDelta.body?.initialQueries).toEqual([
+      { queryId: "q_b", datasetId: datasetB, dataRevision: 22, result: { columns: [{ name: "id", type: "text" }], rows: [["q_b"]], revision: 22 } },
+    ]);
+
+    // 5. All datasets match knownDataRevisions -> skips queryBatch completely and omits initialQueries.
+    queryBatch.mockClear();
+    const allFresh = await call("POST", `/api/mini-apps/${id}/bootstrap`, ownerAuth, {
+      knownEtag: etag,
+      includeInitialData: true,
+      knownDataRevisions: { [datasetA]: 11, [datasetB]: 22 },
+    });
+    expect(allFresh.status).toBe(200);
+    expect(queryBatch).not.toHaveBeenCalled();
+    expect(allFresh.body).not.toHaveProperty("initialQueries");
+
+    // 6. Fail-open when queryBatch throws or dashboardRead throws / exceeds 1.2MB budget, or native renderer.
+    queryBatch.mockRejectedValueOnce(new Error("db busy"));
+    dashboardRead.mockResolvedValueOnce({
+      appId: id,
+      revision: 4,
+      resource: "usage",
+      snapshot: { blob: "z".repeat(1_250_000) },
+    });
+    const oversized = await call("POST", `/api/mini-apps/${id}/bootstrap`, ownerAuth, {
+      knownEtag: etag,
+      includeInitialData: true,
+      includeDashboard: true,
+    });
+    expect(oversized.status).toBe(200);
+    expect(oversized.body).not.toHaveProperty("initialQueries");
+    expect(oversized.body).not.toHaveProperty("initialDashboard");
+
+    // Native renderer dashboard is not piggybacked even when includeDashboard: true.
+    dashboardRead.mockClear();
+    dashboardDecl = {
+      kind: "agent-team",
+      renderer: "native",
+      htmlRole: "fallback-only",
+      editableFields: ["title", "description"],
+      resources: ["teams", "activity"],
+    };
+    const nativeDash = await call("POST", `/api/mini-apps/${id}/bootstrap`, ownerAuth, {
+      knownEtag: etag,
+      includeDashboard: true,
+    });
+    expect(nativeDash.status).toBe(200);
+    expect(dashboardRead).not.toHaveBeenCalled();
+    expect(nativeDash.body).not.toHaveProperty("initialDashboard");
+
+    // HTML agent-team dashboard selects "teams".
+    dashboardDecl = {
+      kind: "agent-team",
+      renderer: "html",
+      htmlRole: "primary",
+      editableFields: ["title", "description"],
+      resources: ["teams", "activity"],
+    };
+    const htmlTeam = await call("POST", `/api/mini-apps/${id}/bootstrap`, ownerAuth, {
+      knownEtag: etag,
+      includeDashboard: true,
+    });
+    expect(htmlTeam.status).toBe(200);
+    expect(htmlTeam.body?.initialDashboard).toEqual({
+      resource: "teams",
+      revision: 4,
+      result: { appId: id, revision: 4, resource: "teams", snapshot: { ok: true, resource: "teams" } },
+    });
+
+    // Archived app omits initialQueries, initialKv, and initialDashboard without failing bootstrap.
+    queryBatch.mockClear();
+    dashboardRead.mockClear();
+    appStatus = "archived";
+    const archived = await call("POST", `/api/mini-apps/${id}/bootstrap`, ownerAuth, {
+      knownEtag: etag,
+      includeInitialData: true,
+      includeKv: true,
+      includeDashboard: true,
+    });
+    expect(archived.status).toBe(200);
+    expect(queryBatch).not.toHaveBeenCalled();
+    expect(dashboardRead).not.toHaveBeenCalled();
+    expect(archived.body).not.toHaveProperty("initialQueries");
+    expect(archived.body).not.toHaveProperty("initialKv");
+    expect(archived.body).not.toHaveProperty("initialDashboard");
+  });
 });
