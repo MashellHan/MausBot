@@ -407,6 +407,26 @@ describe.skipIf(process.platform === "win32")("a test that outlasts one request,
     expect(await Promise.all([before, after].map(async (answer) => ((await (await answer).json()) as { ok: boolean }).ok))).toEqual([true, true]);
     expect(pids()).toHaveLength(2);
   }), 30_000);
+
+  it("cancels an in-flight long test immediately on PUT edit or DELETE removal", () => downloading(async ({ base, cfg, post, started, pids }) => {
+    const editRun = post(TEST, {});
+    await started(1);
+    const updated = await fetch(`${base}/api/mcp/servers/notes`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...(cfg.mcpServers as Record<string, object>).notes, args: ["-y", "updated-mcp"] }),
+    });
+    expect(updated.status).toBe(200);
+    await vi.waitFor(() => expect(running(pids()[0]!)).toBe(false), { timeout: 10_000 });
+    expect((await editRun).status).toBe(200);
+
+    const deleteRun = post(TEST, {});
+    await started(2);
+    const removed = await fetch(`${base}/api/mcp/servers/notes`, { method: "DELETE" });
+    expect(removed.status).toBe(200);
+    await vi.waitFor(() => expect(running(pids()[1]!)).toBe(false), { timeout: 10_000 });
+    expect((await deleteRun).status).toBe(200);
+  }), 30_000);
 });
 
 describe("a phone paired through the companion", () => {

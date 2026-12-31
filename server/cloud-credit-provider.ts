@@ -123,7 +123,9 @@ export class CloudCreditProvider {
         headers: { authorization: `Bearer ${credential.token}`, accept: "application/json" },
         redirect: "error", signal: AbortSignal.timeout(15_000),
       });
+      if (this.closed) return;
       const text = await response.text().catch(() => "");
+      if (this.closed) return;
       const body = (() => { try { return JSON.parse(text) as unknown; } catch { return null; } })();
       const failure = `upstream HTTP ${response.status}: ${httpErrorDetail(text)}`;
       const refused = response.ok ? null : trialCreditFailure(failure);
@@ -136,10 +138,11 @@ export class CloudCreditProvider {
       this.models = models;
       this.save();
       if (changed) await this.load();
+      if (this.closed) return;
       if (before && before !== models[0]!.id) this.options.onDefault?.(before, models[0]!.id);
     } catch (error) {
       // Names only: never the token or what the relay sent.
-      if (this.loaded) return;
+      if (this.closed || this.loaded) return;
       this.options.log?.(`[trial credit] could not list its models yet (${error instanceof Error ? error.name : "error"}); trying again`);
       this.schedule(RETRY_MS[Math.min(this.attempt++, RETRY_MS.length - 1)]!);
     }

@@ -159,7 +159,7 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
           return tested;
         };
         const long = downloads(name);
-        const result = long === null ? await test(controller.signal) : await longTest(long, controller.signal, test);
+        const result = long === null ? await test(controller.signal) : await longTest(long, controller.signal, test, name);
         if (result === "pending") return json(res, 200, { ok: false, reason: "starting", error: STILL_STARTING });
         return answer(res, json, result, list);
       } finally {
@@ -272,6 +272,7 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
       }
       const name = mcpServerRoute[1]!;
       if (method === "DELETE") {
+        longTest.cancel(name);
         const removed = config.remove(name);
         const sent = await committed(res, json, removed, list);
         if (removed.status < 300) deps.connectionHealth?.removed("mcp", name);
@@ -293,6 +294,7 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
       const parsed = parseMcpServerMutation(name, fields, existing.server);
       if (!parsed.ok) return json(res, 400, { error: parsed.error });
       if (pairedDevice && !(isRemoteMcpServer(existing.server) && isRemoteMcpServer(parsed.server))) return json(res, 403, { error: PAIRED_DEVICE_COMMAND });
+      longTest.cancel(name);
       return committed(res, json, config.replace(name, parsed.server, vaultKeys(body)), list);
     }
     return PASS;
