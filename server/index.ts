@@ -6671,7 +6671,7 @@ bus.subscribe((event: RuntimeEvent) => {
       }
       logFailedTurn(event); landParkedFiles(); // above the failure row, which stays the last, retryable line
       pushMessage({ role: "bot", kind: "activity", tool: failedTurnTool(event.message, event) });
-      if (event.setup && bot) setupRecovery.failed(bot.id, event);
+      if (event.setup && bot) setupRecovery.failed(bot.id, event, { deferDead: true });
       break;
     case "thread.token-usage.updated":
       turnUsage.set(event.threadId, { input: event.input, output: event.output, cachedInput: event.cachedInput });
@@ -6759,9 +6759,8 @@ bus.subscribe((event: RuntimeEvent) => {
           }
           releaseTurnResources(resourceOwner);
           if (!isCurrent()) return void peerLimitResend.resend(event.threadId, generation);
-          if (resumeWait || store.taskByThread(bot.id, event.threadId)?.activity !== "dead") {
-            store.setTaskActivity(bot.id, event.threadId, resourceOwner?.computerParkedOn !== undefined ? "parked.computer" : activityAfterSignInBlock(Boolean(resumeWait)), Boolean(resumeWait));
-          }
+          const needsSetup = facts.setup && !clientStopped && !resumeWait;
+          store.setTaskActivity(bot.id, event.threadId, needsSetup ? "dead" : resourceOwner?.computerParkedOn !== undefined ? "parked.computer" : activityAfterSignInBlock(Boolean(resumeWait)), Boolean(resumeWait));
           directTurnBots.delete(event.threadId);
           if (continueComputerSelection(event.threadId, generation, event.ok) || peerLimitResend.resend(event.threadId, generation)) return;
           // An asynchronous screenshot finishes after the bus subscribers that normally drain have run.
@@ -11944,7 +11943,7 @@ async function describeInstances() {
     if (hostedModels) return { ...described, readOnly: true,
       install: undefined, authentication: undefined, cli: undefined, cliCandidates: [],
     };
-    if (cloudCredit?.owns(instance.instanceId)) return { ...described, icon: CLOUD_CREDIT_ICON, readOnly: true, trialCredit: cloudCredit.status(),
+    if (cloudCredit?.owns(instance.instanceId)) return { ...described, icon: CLOUD_CREDIT_ICON, readOnly: true, trialCredit: cloudCredit.status(), ...(cloudCredit.returns() ? { creditReturns: true } : {}),
       install: undefined, authentication: undefined, cli: undefined, cliCandidates: [],
       ...(ownReady && described.snapshot.state === "available" ? { snapshot: { state: "unavailable" as const, reason: TRIAL_CREDIT_OWN_AI } } : {}),
     };
