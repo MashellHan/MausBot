@@ -153,7 +153,7 @@ export type AttachProblem =
   | { kind: "too-large"; name: string; limitMb: number }
   | { kind: "unsupported"; names: string[] }
   | { kind: "image-limit"; names: string[] }
-  | { kind: "upload-failed"; name: string; reason: string; errorKey?: string; errorParams?: unknown };
+  | { kind: "upload-failed"; name: string; reason: string; tooBig?: true; errorKey?: string; errorParams?: unknown };
 
 type TooLarge = Extract<AttachProblem, { kind: "too-large" }>;
 
@@ -892,7 +892,7 @@ export async function intakeFiles<T extends DroppedFile & { type: string }>(
   });
   const failed = (file: T, err: unknown): { uploadError: AttachProblem; uploadErrorText: string } => ({
     uploadError: err instanceof AttachError ? err.problem
-      : { kind: "upload-failed", name: file.name, reason: err instanceof Error ? err.message : "upload failed", ...(typeof (err as { errorKey?: unknown })?.errorKey === "string" ? { errorKey: (err as { errorKey: string }).errorKey, ...((err as { errorParams?: unknown }).errorParams !== undefined ? { errorParams: (err as { errorParams?: unknown }).errorParams } : {}) } : {}) },
+      : { kind: "upload-failed", name: file.name, reason: err instanceof Error ? err.message : "upload failed", ...((err as { tooBig?: unknown } | null)?.tooBig === true ? { tooBig: true as const } : {}), ...(typeof (err as { errorKey?: unknown })?.errorKey === "string" ? { errorKey: (err as { errorKey: string }).errorKey, ...((err as { errorParams?: unknown }).errorParams !== undefined ? { errorParams: (err as { errorParams?: unknown }).errorParams } : {}) } : {}) },
     uploadErrorText: `${file.name}: ${err instanceof Error ? err.message : "upload failed"}`,
   });
   const results = await Promise.all(files.map(async (file): Promise<{
