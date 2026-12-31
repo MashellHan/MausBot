@@ -226,6 +226,7 @@ export function fetchDeepSeekCatalog(
       });
     };
     timer = setTimeout(() => finish({ error: new Error(`dsh timed out after ${catalogTimeoutMs(env)} ms without answering session/new`) }), catalogTimeoutMs(env));
+    timer.unref?.();
     child.once("error", (error) => finish({ error }));
     // A child that already exited makes stdin emit EPIPE, and an unhandled stream 'error' crashes the server.
     child.stdin?.on("error", (error) => finish({ error }));

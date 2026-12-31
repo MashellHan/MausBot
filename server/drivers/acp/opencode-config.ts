@@ -340,6 +340,10 @@ export function disableOpenCodeMcpServers(env: Record<string, string | undefined
   env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...config, mcp });
 }
 
+export function disableOpenCodeMcpServersForMemoryTurn(env: Record<string, string | undefined>, threadId: string): void {
+  if (threadId.startsWith("memory-text-")) disableOpenCodeMcpServers(env);
+}
+
 /** OpenCode 2.6.4 turns on built-in `automation` tools, `/automation` and its scheduler lease unless `automations` is
  * false in OPENCODE_CONFIG_CONTENT; 2.0.14 ignores unknown keys, while 1.x rejects them. */
 export function disableOpenCodeAutomations(env: Record<string, string | undefined>): void {

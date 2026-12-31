@@ -14,7 +14,7 @@ import { decodeInjectId, hostApiKey, localHost, mergeLocalInject } from "../loca
 import { applyStandaloneSpawnEnv } from "../../engine-install.ts";
 import { OPENCODE_STANDALONE } from "./opencode-release.ts";
 import { openCodeBackgroundWork } from "./opencode-background.ts";
-import { applyOpenCodeContextWindow, disableOpenCodeAutomations, disableOpenCodeMcpServers, disableOpenCodeSubagents, enrichOpenCodeCatalog, isOpenCodeV2OrNewer, opencodeConfigDir, openCodeSubagentsRunInBackground, parseJsonc } from "./opencode-config.ts";
+import { applyOpenCodeContextWindow, disableOpenCodeAutomations, disableOpenCodeMcpServers, disableOpenCodeMcpServersForMemoryTurn, disableOpenCodeSubagents, enrichOpenCodeCatalog, isOpenCodeV2OrNewer, opencodeConfigDir, openCodeSubagentsRunInBackground, parseJsonc } from "./opencode-config.ts";
 import { createAcpDriver, type AccountErrorCode, type AcpConfig, type AcpSupport } from "./core.ts";
 import { offeredModels } from "./config-options.ts";
 import { SESSION_STEERING, type AcpRequestSteer } from "./steer.ts";
@@ -39,14 +39,8 @@ import { parseOpenCodeLogLine } from "./quiet-status.ts";
 import type { ModelCatalog, ModelVariantOption, ProviderDriver, ProviderErrorCode } from "../../contracts.ts";
 import { execCliBoxed, resolveCli } from "../../procs.ts";
 import {
-  catalogFromOpenCodeSession,
-  DISCOVERY_TIMEOUT_MS,
-  discoveryDirectory,
-  forgetDiscoveryDirectory,
-  labelForModel,
-  probeOpenCodeSession,
-  providerLabel,
-  validModelSlug,
+  catalogFromOpenCodeSession, DISCOVERY_TIMEOUT_MS, discoveryDirectory, forgetDiscoveryDirectory,
+  labelForModel, probeOpenCodeSession, providerLabel, snapshotOpenCode, validModelSlug,
 } from "./opencode-probe.ts";
 
 export { catalogFromOpenCodeSession, surveyOpenCodeEfforts } from "./opencode-probe.ts";
@@ -765,6 +759,11 @@ const support = (
     if (started === generation && cache === currentCache()) priceCatalog = catalog;
     return catalog;
   };
+  const isAuthenticated: AcpSupport["isAuthenticated"] = async (env, config, instanceId, allowEnv) => {
+    const storedLogin = (await openCodeSignIns(config.cli, env, allowEnv)).any;
+    ownAccess.set(instanceId, ownOpenCodeAccess(env, storedLogin));
+    return Boolean(env.OPENCODE_API_KEY) || storedLogin || await canRunOpenCode(env, config.cli, discover, allowEnv);
+  };
   return {
     disposeCatalog() { if (activeContext) activeContext.superseded = true; },
     driverKind: "opencodeGo",
@@ -829,10 +828,15 @@ const support = (
       if (openCodeSubagentsRunInBackground(version)) disableOpenCodeSubagents(env);
       return { command: config.cli };
     },
+    snapshot: (env, config, instanceId) => snapshotOpenCode(env, config, instanceId, {
+      displayName: "OpenCode", credentialEnv: ["OPENCODE_API_KEY", ...OPENCODE_PROVIDER_ENV],
+      isAuthenticated, allowEnv: preparedContexts.get(env)?.allowEnv ?? [],
+    }),
     modelCatalogContext: (env) => preparedContexts.get(env)!.context,
     spawnFingerprint: (env, config) => openCodeSpawnFingerprint(env, config.cli),
-    applyTurnEnv: (env, { model, requestedModel, contextWindowTokens, fullAuto, botId, cwd }) => {
+    applyTurnEnv: (env, { model, requestedModel, contextWindowTokens, fullAuto, botId, cwd, threadId }) => {
       applyOpenCodeContextWindow(env, model ?? requestedModel, contextWindowTokens);
+      disableOpenCodeMcpServersForMemoryTurn(env, threadId);
       if (openMausOwnsWorkingFolder(cwd)) env.OPENCODE_DISABLE_PROJECT_CONFIG = "1";
       if (!fullAuto) {
         allowOwnedDirectories(env, botId, cwd);
@@ -854,11 +858,7 @@ const support = (
       return readOpenCodeGoUsage(config.cli, usageEnv, allowEnv);
     },
     authFailure: "continue",
-    isAuthenticated: async (env, config, instanceId, allowEnv) => {
-      const storedLogin = (await openCodeSignIns(config.cli, env, allowEnv)).any;
-      ownAccess.set(instanceId, ownOpenCodeAccess(env, storedLogin));
-      return Boolean(env.OPENCODE_API_KEY) || storedLogin || await canRunOpenCode(env, config.cli, discover, allowEnv);
-    },
+    isAuthenticated,
     classifyError: classifyOpenCodeError,
     promptUnreachedModel: openCodePromptUnreachedModel,
     limitFacts: (text, model) => openCodeLimitFacts(text, model, priceCatalog, currentCache()?.lastSuccessfulCatalog),
