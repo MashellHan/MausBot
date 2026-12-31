@@ -529,7 +529,13 @@ export class McpOAuthManager {
     if (refused !== undefined && refused !== record.tokens.access) return "refreshed";
     const renewed = this.renewedAfterRefusal.get(name);
     if (renewed !== undefined && Date.now() - renewed < REFUSED_RENEW_MS) return "again";
-    const { outcome } = await this.renew(name, record, true).done;
+    const result = await this.renew(name, record, true).done;
+    let outcome = result.outcome;
+    // A joined proactive refresh can offer the refused access token; apply the spent-token policy before serving it again.
+    if (outcome === "unreachable" && result.token === record.tokens.access && record.tokens.refresh
+      && this.store.spentRefreshFor(name) === record.tokens.refresh && sameSignIn(this.store.get(name, url), record)) {
+      outcome = (await this.renew(name, record, true).done).outcome;
+    }
     if (outcome === "refreshed") this.renewedAfterRefusal.set(name, Date.now());
     return outcome === "refreshed" ? "refreshed" : outcome === "rejected" || outcome === "expired" ? "ended" : "unknown";
   }
@@ -567,31 +573,30 @@ export class McpOAuthManager {
 
   private async refresh(name: string, record: McpOAuthRecord, forced: boolean, request: TokenRequest): Promise<McpRefreshResult> {
     const tokens = record.tokens!;
-    const stillValid = !forced && tokens.expiresAt !== undefined && tokens.expiresAt > Date.now();
+    const usableAccess = () => (!forced && tokens.expiresAt !== undefined && tokens.expiresAt > Date.now() ? tokens.access : null);
     const client = this.recordClient(name, record);
     if (!tokens.refresh || !record.tokenEndpoint || !client) {
-      if (stillValid) return { token: tokens.access, outcome: null };
-      this.markNeedsSignIn(name, record.url);
-      return { token: null, outcome: "expired" };
+      const access = usableAccess();
+      if (access !== null) return { token: access, outcome: null };
+      this.markNeedsSignIn(name, record.url); return { token: null, outcome: "expired" };
     }
     if (this.store.spentRefreshFor(name) === tokens.refresh) {
-      this.markNeedsSignIn(name, record.url);
-      return { token: null, outcome: "expired" };
+      const access = usableAccess();
+      if (access !== null) return { token: access, outcome: "unreachable" };
+      this.markNeedsSignIn(name, record.url); return { token: null, outcome: "expired" };
     }
     const sent = tokens.refresh;
     this.store.markSpentRefresh(name, sent);
     let answer: Awaited<ReturnType<typeof postForm>>;
     try {
       answer = await postForm(record.tokenEndpoint, {
-        grant_type: "refresh_token",
-        refresh_token: tokens.refresh,
-        ...resourceField(record.issuer, record.url),
+        grant_type: "refresh_token", refresh_token: tokens.refresh, ...resourceField(record.issuer, record.url),
       }, client, this.requestTimeoutMs, fetch, request);
     } catch (error) {
       const unconnected = neverSent(error);
       if (unconnected) this.store.clearSpentRefresh(name, sent);
       if (!sameSignIn(this.store.get(name, record.url), record)) return { token: null, outcome: null };
-      return { token: stillValid ? tokens.access : null, outcome: "unreachable", ...(unconnected ? { unconnected } : {}) };
+      return { token: usableAccess(), outcome: "unreachable", ...(unconnected ? { unconnected } : {}) };
     }
     if (!sameSignIn(this.store.get(name, record.url), record)) return { token: null, outcome: null };
     const next = answer.status >= 200 && answer.status < 300 ? tokensFrom(answer.body, tokens) : null;
@@ -599,11 +604,9 @@ export class McpOAuthManager {
       const dead = (answer.status === 400 || answer.status === 401)
         && (answer.body.error === "invalid_grant" || answer.body.error === "invalid_client");
       if (!dead) {
-        this.store.clearSpentRefresh(name, sent);
-        return { token: stillValid ? tokens.access : null, outcome: "unreachable" };
+        this.store.clearSpentRefresh(name, sent); return { token: usableAccess(), outcome: "unreachable" };
       }
-      this.markNeedsSignIn(name, record.url);
-      return { token: null, outcome: "rejected" };
+      this.markNeedsSignIn(name, record.url); return { token: null, outcome: "rejected" };
     }
     if (next.refresh === sent) this.store.clearSpentRefresh(name, sent);
     this.store.put(name, { ...record, state: "signed-in", tokens: next });

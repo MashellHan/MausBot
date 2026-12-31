@@ -1685,7 +1685,7 @@
   "grokMove.count.files": "Dateien",
   "grokMove.pagesNamed": "Seiten: {names}",
   "grokMove.movedWaiting": "{name}: {pages} Seiten und {files} Dateien sind eingetroffen und kommen ebenfalls mit.",
-  "grokMove.noSetup": "Für {names} sind Seiten oder Dateien eingetroffen, aber nicht die Einrichtung. Bitte den MausBot-Bot in Grok Bot, auch die Einrichtung zu senden, dann kommen sie mit.",
+  "grokMove.noSetup": "Für {names} sind Seiten oder Dateien eingetroffen, aber nicht die Einrichtung. Bitte einen Grok Bot, die Einrichtung über den MausBot-Connector zu senden, dann kommen sie mit.",
   "grokMove.movedBrought": "{name}: {pages} Seiten und {files} Dateien wurden übernommen.",
   "grokMove.broughtWhere": "Seiten öffnen sich im Chat „Pages from Grok Bot“ des jeweiligen Bots. Dateien liegen in seinem Ordner unter from-grok.",
   "grokMove.brought.skipped": "Konnte nicht übernommen werden: {names}",
@@ -1694,7 +1694,7 @@
   "grokMove.movedHandover.comes": "{name}: Die Übergabenotiz wird in seinen Speicher übernommen und ersetzt eine frühere.",
   "grokMove.movedHandover.written": "{name}: Die Übergabenotiz befindet sich jetzt in seinem Speicher.",
   "grokMove.movedHandover.failed": "{name}: Die Übergabenotiz konnte nicht in seinem Speicher gespeichert werden. Übertrage ihn erneut, um es noch einmal zu versuchen.",
-  "grokMove.filesViaLink": "Seiten und Dateien kommen über den Link mit: Bitte den MausBot-Bot in Grok Bot, sie zu senden, und wähle dann erneut Importieren.",
+  "grokMove.filesViaLink": "Seiten und Dateien kommen über den Link mit: Bitte einen Grok Bot, sie über den MausBot-Connector zu senden, und wähle dann erneut Importieren.",
   "grokMove.warning.mergedFields": "Die Teile von {name} stimmten bei Titel, Beschreibung oder Anweisungen nicht überein. Der längere Text wurde behalten; prüfe ihn nach dem Import.",
   "helperIntro.ask.howto": "Wie verbinde ich meine E-Mail?",
   "helperIntro.ask.inbox": "Richte einen Bot für mein Postfach ein",
@@ -5635,5 +5635,6 @@
   "model.resetThreadScope": "Modell und Denkaufwand für diesen Thread zurücksetzen.",
   "automations.run.postedElsewhere": "In einem anderen Chat gepostet",
   "composer.commands.skills": "Skills",
-  "composer.commands.ai": "KI-Befehle"
+  "composer.commands.ai": "KI-Befehle",
+  "grokMove.connect.where": "Öffne in Grok Bot „Connect apps“, wähle unten „Add a custom connector“, benenne ihn „MausBot“, füge dies als Server-URL ein und wähle dann „Add plugin“."
 }

@@ -188,6 +188,11 @@ describe("needsInputQuestion", () => {
     expect(needsInputQuestion("NEEDS INPUT: none.")).toBeUndefined();
     expect(needsInputQuestion("NEEDS INPUT:  NONE! \n\n")).toBeUndefined();
     expect(needsInputQuestion("NEEDS INPUT: none.\nDefault: proceed")).toBeUndefined();
+    expect(needsInputQuestion("Imported all 8 guides.\nNEEDS INPUT: none. Default: keep the plan.")).toBeUndefined();
+    expect(needsInputQuestion("NEEDS INPUT: none." + " ".repeat(40_000) + "Default: keep the plan.")).toBeUndefined();
+    expect(needsInputQuestion("Imported all 8 guides.\nNEEDS INPUT: none needed.")).toBeUndefined();
+    expect(needsInputQuestion("Imported all 8 guides.\nNEEDS INPUT: nothing needed. Default: done.")).toBeUndefined();
+    expect(needsInputQuestion("Imported all 8 guides.\nNEEDS INPUT: no input needed.")).toBeUndefined();
   });
 
   it("preserves actual questions and defaults", () => {
