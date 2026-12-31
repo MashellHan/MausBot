@@ -244,14 +244,19 @@ export function proxyDesktopCompanionApi(req, res, access) {
     accept: String(req.headers.accept ?? "*/*"),
     authorization: `Bearer ${access.token}`,
   };
-  for (const name of ["content-type", "content-length", "last-event-id", "accept-encoding"]) {
+  for (const name of ["content-type", "content-length", "last-event-id", "accept-encoding", "range"]) {
     const value = req.headers[name];
     if (typeof value === "string") headers[name] = value;
   }
+  // A part of a compressed file is not that part of the file, and a proxy on the way may compress.
+  if (headers.range) headers["accept-encoding"] = "identity";
   const upstream = request(target, { method: req.method, headers }, (remote) => {
     upstream.setTimeout(0);
     const responseHeaders = {};
-    for (const name of ["content-type", "content-length", "content-encoding", "content-disposition", "cache-control", "vary"]) {
+    for (const name of [
+      "content-type", "content-length", "content-encoding", "content-disposition", "cache-control", "vary",
+      "content-range", "accept-ranges", "x-openmausbot-folder", "x-openmausbot-kept-original",
+    ]) {
       const value = remote.headers[name];
       if (value !== undefined) responseHeaders[name] = value;
     }
