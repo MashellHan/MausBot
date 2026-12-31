@@ -102,6 +102,8 @@ function fixture(kind: "direct" | "group", threadIds = ["first"]) {
     turnResourceOwners: owners, directTurnGenerationByThread: generations, directTurnBots: directBots, groupSpeakers: speakers,
     activeGroupSpeaker: (groupId: string) => speakers.get(groupId),
     directRequestOwners,
+    compactionControllers: new Map(),
+    directTurnDispatchClaims: new Map(),
     autoVmClaims,
     cancelYourComputerAsks: (threadId: string, generation?: string) => {
       if (generation === undefined || yourComputerAsks.get(threadId) === generation) yourComputerAsks.delete(threadId);
