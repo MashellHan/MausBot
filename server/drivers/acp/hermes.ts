@@ -1,8 +1,8 @@
 // Hermes Agent (Nous Research's `hermes acp`), custom-only. ACP ignores `hermes -m` (cmd_acp does not
 // forward it), and OPENAI_API_KEY makes provider:auto resolve to OpenRouter without its key ("HTTP 401:
 // Missing Authentication header"), so injects write providers.<host> and set_model `custom:<host>:<model>`.
-import { accessSync, chmodSync, constants, existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { accessSync, chmodSync, constants, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { parse as parseYaml } from "yaml";
 
@@ -357,12 +357,15 @@ export async function fetchHermesAcpModels(
   allowEnv: readonly string[] = [],
 ): Promise<{ id: string; label: string; custom: true }[]> {
   return await new Promise((resolve) => {
+    const cwd = mkdtempSync(join(tmpdir(), "omb-hermes-models-"));
+    const removeCwd = () => { try { rmSync(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch {} };
     let child: ReturnType<typeof spawnCli>;
     try {
       // Resolved on the supplied PATH (Windows npm shims), then spawned by spawnCli, which resolves on the app's.
       const resolved = resolveCli(cli, ["acp"], env as NodeJS.ProcessEnv);
-      child = spawnCli(resolved.command, resolved.args, { stdio: ["pipe", "pipe", "ignore"], env: env as NodeJS.ProcessEnv, box: { allowEnv } });
+      child = spawnCli(resolved.command, resolved.args, { cwd, stdio: ["pipe", "pipe", "ignore"], env: env as NodeJS.ProcessEnv, box: { allowEnv } });
     } catch {
+      removeCwd();
       return resolve([]);
     }
     let settled = false;
@@ -372,8 +375,10 @@ export async function fetchHermesAcpModels(
       settled = true;
       if (timer) clearTimeout(timer);
       // Hermes' own children (its MCP servers) go too: spawnCli started it in a group of its own.
-      void killCliTree(child, 1_000);
-      resolve(out);
+      void killCliTree(child, 1_000).finally(() => {
+        removeCwd();
+        resolve(out);
+      });
     };
     timer = setTimeout(() => done([]), hermesAcpModelsTimeoutMs(env));
     child.once("error", () => done([]));
@@ -415,7 +420,7 @@ export async function fetchHermesAcpModels(
         }
         if (msg?.id === initId) {
           if (!msg.result) return done([]);
-          sessionId = send("session/new", { cwd: env.HOME || env.USERPROFILE || homedir(), mcpServers: [] });
+          sessionId = send("session/new", { cwd, mcpServers: [] });
         } else if (sessionId && msg?.id === sessionId) {
           const list = Array.isArray(msg.result?.models?.availableModels)
             ? msg.result.models.availableModels

@@ -43,15 +43,15 @@ import { decodeInjectId, encodeInjectId, hostApiKey, localHost, mergeLocalInject
 import { appendNative } from "./native.ts";
 import { allowsTool, parseToolScope } from "../../shared/tool-scope.ts";
 import { buildMcpServers, piFailedMcpServer, piToolMenu, piToolTitle } from "./pi-mcp-servers.ts";
-import { assertPiAuthReachableInBox, ownPiAgentDir, piAgentDir, piHttpProxy, preparePiAgentConfig, readPiAgentFile, readPiDefaultModel } from "./pi-agent-dir.ts";
+import { assertPiAuthReachableInBox, ownPiAgentDir, piAgentDir, piHttpProxy, preparePiAgentConfig, readPiAgentFile } from "./pi-agent-dir.ts";
 import { connectsItself } from "../mcp-gate-config.ts";
 import { customAmong } from "./team-tools.ts";
 import { noticeFailure } from "../chat-notices.ts";
 
 import { decodePiFrame, PiRpcChunks, piLineReader, readPiPromptImages } from "./pi-rpc.ts";
 import { piMessageUsage, PiRunUsage, type PiUsage, type TurnUsage } from "./pi-usage.ts";
-import { piCatalogFromFrame, piThinkingLevel } from "./pi-catalog.ts";
-export { parsePiCatalog, piThinkingLevel } from "./pi-catalog.ts";
+import { fetchPiModels, piThinkingLevel } from "./pi-catalog.ts";
+export { fetchPiModels, parsePiCatalog, piThinkingLevel } from "./pi-catalog.ts";
 export { decodePiFrame, PiRpcChunks, piLineReader } from "./pi-rpc.ts";
 
 const DRIVER_KIND = "piAgent";
@@ -193,49 +193,6 @@ export function ensurePiInjectModel(
   root.providers = providers;
   writeFileAtomic(path, `${JSON.stringify(root, null, 2)}\n`, { mode: 0o600 });
   return split;
-}
-
-/** Security: Pi loads its extensions from its agent folder on every start, so while the bot box is on its model list runs in
- * the box, as a bot's turn does. `allowEnv`: the keys the instance's own settings put in `env`. */
-export async function fetchPiModels(
-  cli: string,
-  env: Record<string, string | undefined>,
-  allowEnv: readonly string[] = [],
-  agentDir?: string,
-): Promise<ModelCatalog> {
-  if (agentDir) assertPiAuthReachableInBox(agentDir, env, cli);
-  const child = spawnCli(cli, PI_ARGS, { stdio: ["pipe", "pipe", "pipe"], env, box: { allowEnv, engine: DRIVER_KIND, rw: agentDir ? [agentDir] : [] } });
-  return new Promise((resolve) => {
-    let done = false;
-    const fallbackDefault = readPiDefaultModel(env);
-    const finish = (catalog: ModelCatalog) => {
-      if (done) return;
-      done = true;
-      try {
-        killCliTree(child);
-      } catch {}
-      resolve(catalog);
-    };
-    const timer = setTimeout(() => finish({ default: "", options: [] }), 15_000);
-    timer.unref?.();
-    const chunks = new PiRpcChunks();
-    child.stdout.setEncoding("utf8");
-    child.stdout.on("data", piLineReader((line) => {
-      const frame = decodePiFrame(line, chunks);
-      if (frame?.command !== "get_available_models") return false;
-      clearTimeout(timer);
-      finish(piCatalogFromFrame(frame, fallbackDefault) ?? { default: fallbackDefault, options: [] });
-      return true;
-    }));
-    child.on("error", () => finish({ default: "", options: [] }));
-    child.on("close", () => finish({ default: "", options: [] }));
-    try {
-      child.stdin.write(`${JSON.stringify(PI_NEGOTIATE_FRAME)}\n`);
-      child.stdin.write(JSON.stringify({ id: "catalog", type: "get_available_models" }) + "\n");
-    } catch {
-      finish({ default: "", options: [] });
-    }
-  });
 }
 
 export async function updatePiModelCatalog(
@@ -976,7 +933,6 @@ export const PiDriver: ProviderDriver<PiConfig> = {
         provider: DRIVER_KIND,
         capabilities: {
           sessionModelSwitch: "in-session",
-          // pi core has no MCP client of its own.
           agentsMcp: true,
           computerMcp: true,
           composioMcp: true,

@@ -26,9 +26,10 @@ export function backgroundCallArgs(input: {
   const args = ["-p", "--model", input.model, "--output-format", input.outputFormat, "--settings", BACKGROUND_SETTINGS];
   if (input.supports("--tools")) args.push("--tools", "");
   if (input.supports("--no-session-persistence")) args.push("--no-session-persistence");
-  if (input.isolated) {
-    if (input.supports("--strict-mcp-config")) args.push("--strict-mcp-config");
-    if (input.supports("--setting-sources")) args.push("--setting-sources", "project");
+  // Background calls disable built-in tools and never use MCP servers, even when inheriting user auth settings.
+  if (input.supports("--strict-mcp-config")) args.push("--strict-mcp-config");
+  if (input.isolated && input.supports("--setting-sources")) {
+    args.push("--setting-sources", "project");
   }
   return args;
 }

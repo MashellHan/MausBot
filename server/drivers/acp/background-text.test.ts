@@ -84,6 +84,15 @@ describe("ACP memory one-shot (generateMemoryText)", () => {
     expect(argv.slice(0, 2)).toEqual(["--permission-mode", "default"]);
   });
 
+  it("omits --approve-mcps on Cursor one-shot memory and readiness calls", async () => {
+    process.env.FAKE_ACP_TEXT_REPLY = "[]";
+    process.env.FAKE_ACP_DUMP = join(scratch, "cursor-dump.json");
+    await (await create(CursorAgentDriver)).generateMemoryText!("prompt");
+    const { argv } = JSON.parse(readFileSync(process.env.FAKE_ACP_DUMP, "utf8"));
+    expect(argv).not.toContain("--approve-mcps");
+    expect(argv).toContain("acp");
+  });
+
   it("fails closed when the agent reaches for a tool", async () => {
     const engine = await create(GrokAgentDriver);
     // the default fake turn streams text and then a tool call

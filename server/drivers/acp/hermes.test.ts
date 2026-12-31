@@ -415,6 +415,41 @@ process.stdin.on("data", (chunk) => {
     await expect(fetchHermesAcpModels(cli, env)).resolves.toEqual(CATALOG);
   });
 
+  it("probes Hermes models in a throwaway directory instead of HOME", async () => {
+    const recordDir = mkdtempSync(join(tmpdir(), "omb-hermes-cwd-"));
+    dirs.push(recordDir);
+    const seenFile = join(recordDir, "seen.json");
+    const recorderSource = `#!/usr/bin/env node
+import { writeFileSync } from "node:fs";
+let buf = "";
+const reply = (id, result) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\\n");
+process.stdin.on("data", (chunk) => {
+  buf += String(chunk);
+  let nl;
+  while ((nl = buf.indexOf("\\n")) >= 0) {
+    const line = buf.slice(0, nl);
+    buf = buf.slice(nl + 1);
+    let msg;
+    try { msg = JSON.parse(line); } catch { continue; }
+    if (msg.method === "initialize") reply(msg.id, { protocolVersion: 1 });
+    else if (msg.method === "session/new") {
+      writeFileSync(${JSON.stringify(seenFile)}, JSON.stringify({ procCwd: process.cwd(), sessionCwd: msg.params?.cwd, mcpServers: msg.params?.mcpServers }));
+      reply(msg.id, { models: { availableModels: [{ modelId: "openrouter:beta", name: "Beta" }] } });
+    }
+  }
+});
+`;
+    const { cli, env } = fakeCli({ [HERMES_ACP_MODELS_TIMEOUT_ENV]: "2000" }, recorderSource, "fake-hermes-cwd.mjs");
+    await expect(fetchHermesAcpModels(cli, env)).resolves.toEqual([
+      { id: "openrouter:beta", label: "Beta", custom: true },
+    ]);
+    const seen = JSON.parse(readFileSync(seenFile, "utf8")) as { procCwd: string; sessionCwd: string; mcpServers: unknown[] };
+    expect(seen.sessionCwd).toMatch(/omb-hermes-models-/);
+    expect(seen.procCwd).toMatch(/omb-hermes-models-/);
+    expect(seen.sessionCwd).not.toBe(env.HOME);
+    expect(seen.mcpServers).toEqual([]);
+  });
+
   it("finds the catalog CLI on the supplied PATH, including a Windows npm shim", async () => {
     const { cli, env } = fakeCli({ [HERMES_ACP_MODELS_TIMEOUT_ENV]: "2000" });
     const root = dirname(cli);
