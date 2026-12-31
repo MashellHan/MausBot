@@ -22,7 +22,7 @@ import { bumpThreadUpdatedAt, mergeTaskStamps, rewindThreadUpdatedAt } from "./t
 import { prepareThreadSwitch, closeTrayUnlessShown, closeUnpinnedTray, dropPendingSwitch, focusSwitchedWait, openThread, visibleNotificationThread, withRememberedTrayPin } from "./thread-navigation";
 import { patchGroupTask } from "./thread-edits"; import { unreadBeyondFrame, wholeBotFrame } from "./bot-thread-frame";
 import type { EngineInstall } from "./engine-install"; import { useLaunchChat } from "./launch-chat";
-import { leafAfterOptimisticRollback, nextLiveSendNonce, optimisticMessageId, optimisticUserMessage, sendArrived, sendReconciled } from "./optimistic-send"; import { applyDirectSendReceipt, applySteerQueuedReceipt } from "./send-receipt"; import { confirmSend } from "@/lib/drafts"; import { createOptimisticIntake, mergeMessageIntake, type ConcurrentWorkerMeta, type MessageIntake } from "@/lib/progressive-intake-ui";
+import { leafAfterOptimisticRollback, nextLiveSendNonce, optimisticMessageId, optimisticUserMessage, sendArrived, sendReconciled } from "./optimistic-send"; import { applyDirectSendReceipt, applyGroupSendReceipt, applySteerQueuedReceipt } from "./send-receipt"; import { confirmSend } from "@/lib/drafts"; import { createOptimisticIntake, mergeMessageIntake, type ConcurrentWorkerMeta, type MessageIntake } from "@/lib/progressive-intake-ui";
 import { applyRoomSnapshot, patchedGroups, roomAnswers, type GroupSnapshotAction } from "./room-frames";
 import { savedStateAction, type SavedOwner, type SavedSnapshot } from "./saved-state";
 import { createOlderMessagesLoader } from "./older-message-pages";
@@ -2561,39 +2561,33 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               }),
             }), arrived))
             .then((sent) => {
-              confirmSend(sendId); if (!("body" in sent)) return;
-              const body = sent.body;
-              if (body?.message && typeof body.threadId === "string") {
-                rawDispatch({ type: "messageAdded", threadId: body.threadId, message: body.message });
-                rawDispatch({ type: "forkPanelMessage", threadId: body.threadId, message: body.message });
-              }
-              if (
-                body?.queued &&
-                typeof body.threadId === "string" &&
-                typeof body.queueId === "string"
-              ) {
-                rawDispatch({
-                  type: "optimisticMessageRemoved",
-                  threadId: body.threadId,
-                  sendId,
-                });
-                rawDispatch({
-                  type: "pendingQueued",
-                  threadId: body.threadId,
-                  queueId: body.queueId,
-                  text: action.text,
-                  pointedChips: action.pointedChips,
-                  pointed: action.pointed,
-                  mentions: action.mentions,
-                  replyToId: action.replyToId,
-                  channelMode: action.mode,
-                });
+              if (!("body" in sent)) { confirmSend(sendId); return; }
+              let accepted = true;
+              applyGroupSendReceipt({
+                body: sent.body,
+                sendId,
+                text: action.text,
+                pointedChips: action.pointedChips,
+                pointed: action.pointed,
+                mentions: action.mentions,
+                replyToId: action.replyToId,
+                channelMode: action.mode,
+                followUp: action.followUp,
+                arrived,
+                dispatch: rawDispatch as never,
                 // "Sending while a bot works" applies in rooms too: the server decides whether this line is the
                 // queue head and can join the running turn; a steer that cannot be delivered stays queued and says why.
-                if (action.followUp === "steer") {
-                  wrapped({ type: "steerGroupQueued", groupId: action.groupId, threadId: body.threadId, queueId: body.queueId });
-                }
-              }
+                steerQueued: (queuedThreadId, queueId) => {
+                  wrapped({ type: "steerGroupQueued", groupId: action.groupId, threadId: queuedThreadId, queueId });
+                },
+                missing: () => {
+                  accepted = false;
+                  if (threadId) rawDispatch({ type: "optimisticMessageRemoved", threadId, sendId });
+                  showError(new Error(t("composer.error.sendMissing")));
+                  action.onError?.();
+                },
+              });
+              if (accepted) confirmSend(sendId);
             })
             .catch((error) => {
               if (threadId) {

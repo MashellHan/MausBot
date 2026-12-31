@@ -2,6 +2,7 @@
 import type { PwaPairingPayload } from "../../shared/pwa-bridge.ts";
 import { clearMiniAppClientCache } from "../components/mini-apps/mini-app-client-cache.ts";
 import { clearAllMiniAppPwaCache, deleteMiniAppOwnerCache } from "../components/mini-apps/mini-app-pwa-idb.ts";
+import { clearUnsentSends } from "./drafts.ts";
 import { clearAllPwaLastPlacesSync, clearPwaMemoryCaches, deletePwaOwnerCache } from "./pwa-cache.ts";
 import { claimPwaAutoReloadBudget, clearPwaReloadGuard } from "./pwa-reload-guard.ts";
 import {
@@ -504,6 +505,14 @@ export async function setPwaAuth(
     if (persistedInIdb) deleteBackupAuth();
     else writeBackupAuth(record);
   }
+  if (previousOwnerKey && previousOwnerKey !== record.ownerKey && previousEnvId) {
+    const prevStorageKey = `omb-mini-app:${previousEnvId}`;
+    clearMiniAppClientCache(prevStorageKey);
+    try {
+      await deleteMiniAppOwnerCache(prevStorageKey, idbFactory);
+    } catch {
+    }
+  }
   setActivePwaAuth(record, dpopPrivateKey ?? null);
   clearLastPwaAuthResetNotice();
   clearPwaStorageBootAutoHeal();
@@ -513,11 +522,6 @@ export async function setPwaAuth(
   if (previousOwnerKey && previousOwnerKey !== record.ownerKey) {
     void deleteDpopKey(previousOwnerKey, idbFactory).catch(() => undefined);
     void deletePwaOwnerCache(previousOwnerKey, idbFactory).catch(() => undefined);
-    if (previousEnvId) {
-      const prevStorageKey = `omb-mini-app:${previousEnvId}`;
-      clearMiniAppClientCache(prevStorageKey);
-      void deleteMiniAppOwnerCache(prevStorageKey, idbFactory).catch(() => undefined);
-    }
   }
 }
 
@@ -531,6 +535,7 @@ export async function clearPwaAuth(idbFactory?: IDBFactory): Promise<void> {
   revokeMediaBlobCache();
   clearPwaMemoryCaches();
   clearMiniAppClientCache();
+  clearUnsentSends();
   if (idbFactory === undefined) {
     clearAllPwaLastPlacesSync();
     deleteBackupAuth();

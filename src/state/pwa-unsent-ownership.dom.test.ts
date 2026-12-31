@@ -7,7 +7,7 @@ import { holdUnsentSend, confirmSend } from "@/lib/drafts";
 import { makePwaOwnerKey } from "@/lib/pwa-config";
 import { setActivePwaAuth } from "@/lib/pwa-transport";
 import { defaultOutboxManager } from "./pwa-outbox";
-import { initialState, StoreProvider, useStore, type Action } from "./store";
+import { initialState, StoreProvider, useStore, type Action, type AppState } from "./store";
 
 const UNSENT_KEY = "omb-unsent-sends";
 const storedUnsentIds = (): string[] =>
@@ -50,14 +50,17 @@ describe("store unsent-send ownership for Remote PWA outbox and missing receipts
   function mountStore(fetchImpl: typeof fetch) {
     vi.stubGlobal("fetch", fetchImpl);
     let dispatch!: Dispatch<Action>;
+    let latestState!: AppState;
     function Capture() {
-      dispatch = useStore().dispatch;
+      const store = useStore();
+      dispatch = store.dispatch;
+      latestState = store.state;
       return null;
     }
     flushSync(() => {
       root.render(createElement(StoreProvider, null, createElement(Capture)));
     });
-    return dispatch;
+    return { dispatch, getState: () => latestState };
   }
 
   it("clears omb-unsent-sends as soon as Remote PWA outbox takes ownership of bot and group sends", async () => {
@@ -74,7 +77,7 @@ describe("store unsent-send ownership for Remote PWA outbox and missing receipts
       pairedAt: 100,
     });
     vi.stubGlobal("window", Object.assign(window, { ogb: undefined }));
-    const dispatch = mountStore(vi.fn<typeof fetch>(async () => jsonResponse({})));
+    const { dispatch } = mountStore(vi.fn<typeof fetch>(async () => jsonResponse({})));
 
     holdUnsentSend("bot:b1:t1", {
       sendId: "pwa-bot-send-1",
@@ -118,7 +121,7 @@ describe("store unsent-send ownership for Remote PWA outbox and missing receipts
         message: { id: "srv-1", sendId: body.sendId, role: "user", kind: "text", text: "accepted", at: 1 },
       }, 202);
     });
-    const dispatch = mountStore(fetchMock);
+    const { dispatch } = mountStore(fetchMock);
 
     holdUnsentSend("bot:b1:t1", {
       sendId: "direct-missing-1",
@@ -188,7 +191,7 @@ describe("store unsent-send ownership for Remote PWA outbox and missing receipts
       messages: [{ id: "srv-arrived", sendId: "direct-arrived-1", role: "user", kind: "text", text: "already arrived", at: 1 }],
     }];
     const fetchMock = vi.fn<typeof fetch>(async () => jsonResponse({ ok: true }, 200));
-    const dispatch = mountStore(fetchMock);
+    const { dispatch } = mountStore(fetchMock);
     holdUnsentSend("bot:b1:t1", {
       sendId: "direct-arrived-1",
       text: "already arrived",
@@ -206,6 +209,91 @@ describe("store unsent-send ownership for Remote PWA outbox and missing receipts
     });
     await flush();
     expect(onError).not.toHaveBeenCalled();
+    expect(storedUnsentIds()).toEqual([]);
+  });
+
+  it("preserves omb-unsent-sends on a non-PWA missing group-send receipt and clears only on a valid receipt", async () => {
+    initialState.groups = [{
+      id: "g1",
+      threadId: "gt1",
+      name: "Room",
+      memberIds: ["b1"],
+      defaultResponder: { kind: "auto" },
+      bulletin: "",
+      unread: false,
+      createdAt: 1,
+      working: false,
+      busyBotId: null,
+      messages: [],
+    }];
+    let missingAttempts = 0;
+    const fetchMock = vi.fn<typeof fetch>(async (path, init) => {
+      if (path !== "/api/groups/g1/messages") return jsonResponse({});
+      const body = JSON.parse(String(init?.body ?? "{}")) as { sendId?: string };
+      if (body.sendId === "group-missing-1" && missingAttempts === 0) {
+        missingAttempts += 1;
+        return jsonResponse({}, 200);
+      }
+      if (body.sendId === "group-queued-1") {
+        return jsonResponse({ queued: true, threadId: "gt1", queueId: "gq-1" }, 202);
+      }
+      return jsonResponse({
+        threadId: "gt1",
+        message: { id: "gsrv-1", sendId: body.sendId, role: "user", kind: "text", text: "accepted group", at: 1 },
+      }, 202);
+    });
+    const { dispatch, getState } = mountStore(fetchMock);
+
+    holdUnsentSend("group:g1:gt1", {
+      sendId: "group-missing-1",
+      text: "dropped group receipt",
+      requestText: "dropped group receipt",
+      threadId: "gt1",
+    });
+    const missingOnError = vi.fn();
+    flushSync(() => {
+      dispatch({
+        type: "sendGroup",
+        groupId: "g1",
+        threadId: "gt1",
+        text: "dropped group receipt",
+        sendId: "group-missing-1",
+        onError: missingOnError,
+      });
+    });
+    expect(getState().groups.find((g) => g.id === "g1")?.messages.some((m) => m.sendId === "group-missing-1")).toBe(true);
+    await flush();
+    expect(missingOnError).toHaveBeenCalledOnce();
+    expect(storedUnsentIds()).toEqual(["group-missing-1"]);
+    expect(getState().groups.find((g) => g.id === "g1")?.messages.some((m) => m.sendId === "group-missing-1")).toBe(false);
+    expect(getState().error).toBeTruthy();
+
+    // Valid queued receipt clears its own unsent send while leaving the unconfirmed one intact.
+    holdUnsentSend("group:g1:gt1", {
+      sendId: "group-queued-1",
+      text: "queued group receipt",
+      requestText: "queued group receipt",
+      threadId: "gt1",
+    });
+    dispatch({
+      type: "sendGroup",
+      groupId: "g1",
+      threadId: "gt1",
+      text: "queued group receipt",
+      sendId: "group-queued-1",
+    });
+    await flush();
+    expect(storedUnsentIds()).toEqual(["group-missing-1"]);
+
+    // Retrying with a valid message receipt clears the matching sendId.
+    dispatch({
+      type: "sendGroup",
+      groupId: "g1",
+      threadId: "gt1",
+      text: "accepted group",
+      sendId: "group-missing-1",
+    });
+    await flush();
     expect(storedUnsentIds()).toEqual([]);
   });
 });

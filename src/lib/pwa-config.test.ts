@@ -2227,9 +2227,167 @@ describe("pwa pairing lifecycle, IndexedDB persistence, and authenticated fetch"
     );
 
     expect(miniAppClientCache(storageKey).getInventory()).toBeNull();
-    await vi.waitFor(async () => {
-      expect(await readCachedMiniAppInventory(storageKey, idb)).toBeNull();
+    expect(await readCachedMiniAppInventory(storageKey, idb)).toBeNull();
+    clearMiniAppClientCache(storageKey);
+  });
+
+  it("clears omb-unsent-sends in localStorage and failedComposerSends in memory on clearPwaAuth", async () => {
+    const idb = createMemoryIdb();
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => { store.set(k, v); },
+      removeItem: (k: string) => { store.delete(k); },
     });
+    const { failedComposerSends, holdUnsentSend, rememberFailedComposerSend } = await import("./drafts");
+
+    holdUnsentSend("bot:b1:t1", {
+      sendId: "unsent-before-signout",
+      text: "hello",
+      requestText: "hello",
+      threadId: "t1",
+    });
+    rememberFailedComposerSend("bot:b1:t1", {
+      sendId: "failed-before-signout",
+      text: "world",
+      requestText: "world",
+      threadId: "t1",
+    });
+    expect(store.get("omb-unsent-sends")).toContain("unsent-before-signout");
+    expect(failedComposerSends("bot:b1:t1").map((s) => s.sendId)).toEqual(["failed-before-signout"]);
+
+    await clearPwaAuth(idb);
+
+    expect(store.has("omb-unsent-sends")).toBe(false);
+    expect(failedComposerSends("bot:b1:t1")).toEqual([]);
+  });
+
+  it("awaits Mini App IDB owner cache deletion in setPwaAuth before resolving so immediate writes are preserved", async () => {
+    const idb = createMemoryIdb();
+    const { setPwaAuth } = await import("./pwa-config");
+    const { clearMiniAppClientCache } = await import("../components/mini-apps/mini-app-client-cache");
+    const {
+      OMB_PWA_MINIAPP_CACHE_DB_NAME,
+      OMB_PWA_MINIAPP_DOC_STORE,
+      readCachedMiniAppDocument,
+      writeCachedMiniAppDocument,
+    } = await import("../components/mini-apps/mini-app-pwa-idb");
+
+    const envId = "env-await-idb-purge";
+    const storageKey = `omb-mini-app:${envId}`;
+    clearMiniAppClientCache(storageKey);
+
+    await setPwaAuth(
+      {
+        ownerKey: `https://relay.mxhan.com::${envId}::ses-old`,
+        relayUrl: "https://relay.mxhan.com",
+        token: "tok-old",
+        deviceId: "dev-old",
+        environmentId: envId,
+        sessionId: "ses-old",
+        serverName: "Mac",
+        scopes: ["client"],
+        pairedAt: 1_700_000_000_000,
+      },
+      idb,
+    );
+
+    const makeDoc = (title: string, revision: number) => ({
+      app: {
+        id: "app-race",
+        slug: "app-race",
+        title,
+        description: "",
+        status: "active" as const,
+        revision,
+        templateVersion: 1,
+        publisherBotIds: [],
+        createdAt: 1,
+        updatedAt: revision,
+      },
+      html: "<div>race</div>",
+      bindings: [],
+      versions: [],
+    });
+
+    await writeCachedMiniAppDocument(storageKey, makeDoc("Old Session Doc", 1), "\"etag-1\"", idb);
+    expect((await readCachedMiniAppDocument(storageKey, "app-race", idb))?.doc.app.title).toBe("Old Session Doc");
+
+    let releaseDeleteOpen!: () => void;
+    let delayedDeleteOpenStarted = false;
+    const delayedIdb: IDBFactory = {
+      ...idb,
+      open(dbName: string, version?: number) {
+        if (dbName === OMB_PWA_MINIAPP_CACHE_DB_NAME && !delayedDeleteOpenStarted) {
+          delayedDeleteOpenStarted = true;
+          const delayedReq: {
+            result?: IDBDatabase;
+            error?: DOMException | null;
+            onupgradeneeded: ((ev: IDBVersionChangeEvent) => void) | null;
+            onsuccess: ((ev: Event) => void) | null;
+            onerror: ((ev: Event) => void) | null;
+            onblocked: ((ev: Event) => void) | null;
+          } = { onupgradeneeded: null, onsuccess: null, onerror: null, onblocked: null };
+          const realReq = idb.open(dbName, version);
+          let openedDb: IDBDatabase | null = null;
+          const gate = new Promise<void>((resolve) => {
+            releaseDeleteOpen = resolve;
+          });
+          realReq.onupgradeneeded = (ev) => {
+            delayedReq.result = realReq.result;
+            delayedReq.onupgradeneeded?.(ev);
+          };
+          realReq.onsuccess = () => {
+            openedDb = realReq.result;
+            void gate.then(() => {
+              delayedReq.result = openedDb!;
+              delayedReq.onsuccess?.(new Event("success"));
+            });
+          };
+          realReq.onerror = (ev) => {
+            delayedReq.error = realReq.error;
+            delayedReq.onerror?.(ev);
+          };
+          return delayedReq as unknown as IDBOpenDBRequest;
+        }
+        return idb.open(dbName, version);
+      },
+    } as unknown as IDBFactory;
+
+    let setAuthSettled = false;
+    const rePairPromise = setPwaAuth(
+      {
+        ownerKey: `https://relay.mxhan.com::${envId}::ses-new`,
+        relayUrl: "https://relay.mxhan.com",
+        token: "tok-new",
+        deviceId: "dev-new",
+        environmentId: envId,
+        sessionId: "ses-new",
+        serverName: "Mac",
+        scopes: ["client"],
+        pairedAt: 1_700_000_010_000,
+      },
+      delayedIdb,
+    ).then(() => {
+      setAuthSettled = true;
+    });
+
+    await vi.waitFor(() => {
+      expect(delayedDeleteOpenStarted).toBe(true);
+    });
+    expect(setAuthSettled).toBe(false);
+    expect(getPwaAuth()?.sessionId).toBe("ses-old");
+
+    releaseDeleteOpen();
+    await rePairPromise;
+    expect(setAuthSettled).toBe(true);
+    expect(getPwaAuth()?.sessionId).toBe("ses-new");
+
+    await writeCachedMiniAppDocument(storageKey, makeDoc("New Session Doc", 2), "\"etag-2\"", idb);
+    const afterWrite = await readCachedMiniAppDocument(storageKey, "app-race", idb);
+    expect(afterWrite?.doc.app.title).toBe("New Session Doc");
+    expect(afterWrite?.doc.app.revision).toBe(2);
+    expect(OMB_PWA_MINIAPP_DOC_STORE).toBe("documents");
     clearMiniAppClientCache(storageKey);
   });
 });
