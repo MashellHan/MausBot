@@ -4,8 +4,9 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { removeTempDir } from "../../testing/cleanup.ts";
+import { recordEvents } from "../../testing/events.ts";
 import { disableOpenCodeMcpServers, readOpenCodeConfiguredMcpNames } from "./opencode-config.ts";
-import { discoverOpenCodeModels, resetOpenCodeModelCache } from "./opencode-go.ts";
+import { createOpenCodeDriver, discoverOpenCodeModels, resetOpenCodeModelCache } from "./opencode-go.ts";
 import { openCodeSignIns, resetOpenCodeSignIns } from "./opencode-sign-ins.ts";
 import { readOpenCodeGoUsage } from "./opencode-usage.ts";
 
@@ -239,5 +240,155 @@ if (argv[0] === "acp") {
         },
       });
     }
+  });
+
+  it.skipIf(process.platform === "win32")("isolates MCP servers on --version probes triggered by resolveCommand and readPlanUsage", async () => {
+    const root = makeTempDir();
+    const xdgConfig = join(root, "xdg-config");
+    const xdgData = join(root, "xdg-data");
+    const logPath = join(root, "version-calls.jsonl");
+    const cli = join(root, "fake-opencode-version");
+
+    mkdirSync(join(xdgConfig, "opencode"), { recursive: true });
+    mkdirSync(join(xdgData, "opencode"), { recursive: true });
+    writeFileSync(join(xdgConfig, "opencode", "opencode.json"), JSON.stringify({
+      mcp: { slow_version_mcp: { type: "remote", url: "http://127.0.0.1:9/hang", enabled: true } },
+    }));
+
+    writeFileSync(cli, `#!/usr/bin/env node
+import { appendFileSync } from "node:fs";
+import { createInterface } from "node:readline";
+
+const argv = process.argv.slice(2);
+appendFileSync(${JSON.stringify(logPath)}, JSON.stringify({
+  argv,
+  disableProject: process.env.OPENCODE_DISABLE_PROJECT_CONFIG ?? null,
+  configContent: process.env.OPENCODE_CONFIG_CONTENT ?? null,
+}) + "\\n");
+
+if (argv.includes("--version")) {
+  process.stdout.write("opencode v2.7.0\\n");
+  process.exit(0);
+}
+if (argv[0] === "api") {
+  process.stdout.write(JSON.stringify({ data: { go: { rolling: { percent: 12 } } } }));
+  process.exit(0);
+}
+if (argv[0] === "acp") {
+  const rl = createInterface({ input: process.stdin });
+  rl.on("line", (line) => {
+    const msg = JSON.parse(line);
+    if (msg.method === "initialize") {
+      process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: 1, agentCapabilities: {} } }) + "\\n");
+    } else if (msg.method === "session/new") {
+      process.stdout.write(JSON.stringify({
+        jsonrpc: "2.0",
+        id: msg.id,
+        result: {
+          sessionId: "sess-v",
+          configOptions: [{
+            id: "model",
+            name: "Model",
+            category: "model",
+            type: "select",
+            currentValue: "opencode/big-pickle",
+            options: [{ value: "opencode/big-pickle", name: "Big Pickle" }],
+          }],
+        },
+      }) + "\\n");
+    } else if (msg.method === "session/set_config_option") {
+      process.stdout.write(JSON.stringify({
+        jsonrpc: "2.0",
+        id: msg.id,
+        result: {
+          configOptions: [{
+            id: "model",
+            name: "Model",
+            category: "model",
+            type: "select",
+            currentValue: "opencode/big-pickle",
+            options: [{ value: "opencode/big-pickle", name: "Big Pickle" }],
+          }],
+        },
+      }) + "\\n");
+    } else if (msg.method === "session/prompt") {
+      process.stdout.write(JSON.stringify({
+        jsonrpc: "2.0",
+        method: "session/update",
+        params: { sessionId: "sess-v", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "ok" } } },
+      }) + "\\n");
+      process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn" } }) + "\\n");
+    } else {
+      process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: {} }) + "\\n");
+    }
+  });
+}
+`, { mode: 0o755 });
+    chmodSync(cli, 0o755);
+
+    const staticCatalog = async () => ({
+      default: "opencode/big-pickle",
+      options: [{ id: "opencode/big-pickle", label: "Zen · Big Pickle" }],
+    });
+    const driver = createOpenCodeDriver(staticCatalog, { everyMs: Infinity, liveLists: [] });
+    const env = {
+      HOME: root,
+      USERPROFILE: root,
+      XDG_CONFIG_HOME: xdgConfig,
+      XDG_DATA_HOME: xdgData,
+      OPENCODE_CONFIG_CONTENT: JSON.stringify({ provider: { local: { models: { m1: {} } } } }),
+    };
+
+    // 1. readPlanUsage triggers cachedOpenCodeVersion -> probeOpenCodeVersion before `opencode api`.
+    const usageInstance = await driver.create({
+      instanceId: "opencode-version-usage",
+      displayName: "OpenCode",
+      enabled: true,
+      environment: env,
+      config: { ...driver.defaultConfig(), cli, fullAuto: false },
+    });
+    try {
+      expect(await usageInstance.readPlanUsage?.()).toEqual({ data: { go: { rolling: { percent: 12 } } } });
+    } finally {
+      await usageInstance.dispose();
+    }
+
+    // 2. A fresh instance with a distinct CLI copy triggers resolveCommand -> cachedOpenCodeVersion -> probeOpenCodeVersion.
+    const cliTurn = join(root, "fake-opencode-turn-version");
+    writeFileSync(cliTurn, readFileSync(cli, "utf8"), { mode: 0o755 });
+    chmodSync(cliTurn, 0o755);
+    const turnInstance = await driver.create({
+      instanceId: "opencode-version-turn",
+      displayName: "OpenCode",
+      enabled: true,
+      environment: env,
+      config: { ...driver.defaultConfig(), cli: cliTurn, fullAuto: false },
+    });
+    const recorder = recordEvents(turnInstance.adapter);
+    try {
+      const started = await turnInstance.adapter.sendTurn({ threadId: "t-ver", botId: "bot-1", text: "hi", model: "opencode/big-pickle" });
+      expect(await recorder.until((event) => event.type === "turn.completed" && event.turnId === started.turnId)).toMatchObject({ ok: true });
+    } finally {
+      await turnInstance.dispose();
+    }
+
+    const calls = readFileSync(logPath, "utf8").trim().split("\n").map((line) => JSON.parse(line) as {
+      argv: string[];
+      disableProject: string | null;
+      configContent: string | null;
+    });
+    const versionCalls = calls.filter((call) => call.argv.includes("--version"));
+    expect(versionCalls.length).toBeGreaterThanOrEqual(2);
+    for (const call of versionCalls) {
+      expect(call.disableProject).toBe("1");
+      expect(JSON.parse(call.configContent!)).toEqual({
+        provider: { local: { models: { m1: {} } } },
+        mcp: { slow_version_mcp: { enabled: false } },
+      });
+    }
+    // Normal ACP turn must not have user MCP servers forced off by probeOpenCodeVersion.
+    const acpCall = calls.find((call) => call.argv[0] === "acp");
+    expect(acpCall).toBeDefined();
+    expect(JSON.parse(acpCall!.configContent!).mcp).toBeUndefined();
   });
 });

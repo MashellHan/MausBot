@@ -258,6 +258,8 @@ export function readCodexAppServerModelCatalog(
     });
     child.on("error", () => finish(null));
     child.on("close", () => finish(null));
+    child.stdin.on("error", () => finish(null));
+    child.stderr?.resume();
     request("initialize", { clientInfo: { name: "openmausbot", version: "1" } }, "initialize");
   });
 }

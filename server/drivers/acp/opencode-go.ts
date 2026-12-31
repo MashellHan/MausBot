@@ -130,8 +130,10 @@ export function cliBinaryStamp(
 }
 
 function probeOpenCodeVersion(cli: string, env: OpenCodeEnv, allowEnv: readonly string[]): Promise<string | null> {
+  const probeEnv = { ...env };
+  disableOpenCodeMcpServers(probeEnv);
   return new Promise((resolve) => {
-    execCliBoxed(cli, ["--version"], { timeout: VERSION_PROBE_TIMEOUT_MS, env, box: { allowEnv, engine: "opencodeGo" } },
+    execCliBoxed(cli, ["--version"], { timeout: VERSION_PROBE_TIMEOUT_MS, env: probeEnv, box: { allowEnv, engine: "opencodeGo" } },
       (error, stdout, stderr) => resolve(error ? null : versionFromProbe(stdout, stderr)));
   });
 }

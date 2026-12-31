@@ -132,6 +132,7 @@ function probePiModelsOnce(
     }));
     child.on("error", () => finish({ default: "", options: [] }));
     child.on("close", (code) => finish({ default: "", options: [] }, code !== 0 && UNKNOWN_OPTION.test(stderr)));
+    child.stdin.on("error", () => {});
     try {
       child.stdin.write(`${JSON.stringify(PI_NEGOTIATE_FRAME)}\n`);
       child.stdin.write(JSON.stringify({ id: "catalog", type: "get_available_models" }) + "\n");
