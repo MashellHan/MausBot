@@ -49,8 +49,9 @@ vi.mock("./HongguoView", () => ({
 }));
 
 vi.mock("./MiniAppDashboard", () => ({
-  MiniAppDashboard: ({ document }: { document: MiniAppDocument }) =>
-    createElement("div", { "data-testid": "mini-app-dashboard", "data-kind": document.app.dashboard?.kind ?? "" }),
+  MiniAppDashboard: ({ document, onChanged }: { document: MiniAppDocument; onChanged?: () => void }) =>
+    createElement("div", { "data-testid": "mini-app-dashboard", "data-kind": document.app.dashboard?.kind ?? "" },
+      createElement("button", { type: "button", "data-trigger-changed": "", onClick: onChanged }, "Changed")),
 }));
 
 import { PwaMiniAppsView } from "./PwaMiniAppsView";
@@ -783,5 +784,36 @@ describe("PwaMiniAppsView", () => {
     fixture.requestedMiniAppId = appOne.id;
     await renderView();
     expect(container.querySelector('[data-testid="mini-app-frame"] iframe')).not.toBeNull();
+  });
+
+  it("invalidates memory and IDB caches when onChanged fires before reloading bootstrap", async () => {
+    const { miniAppClientCache } = await import("./mini-app-client-cache");
+    const idbMod = await import("./mini-app-pwa-idb");
+    const invalidateSpy = vi.spyOn(idbMod, "invalidateCachedMiniAppInIdb");
+    const bootstrapBodies: Array<Record<string, unknown>> = [];
+    const usageDoc: MiniAppDocument = { app: usageSummary, html: "<html></html>", versions: [], bindings: [] };
+    const usageState: MiniAppState = { appId: usageSummary.id, revision: 5, templateVersion: 1, status: "active", data: [] };
+
+    fixture.api.mockImplementation(async (path: string, init?: { method?: string; body?: string }) => {
+      if (path === "/api/mini-apps") return { apps: [usageSummary] };
+      if (path === `/api/mini-apps/${usageSummary.id}/bootstrap` && init?.method === "POST") {
+        bootstrapBodies.push(JSON.parse(init.body ?? "{}") as Record<string, unknown>);
+        return { state: usageState, document: usageDoc, notModified: false, etag: '"eu5"' };
+      }
+      throw new Error(`Unexpected path: ${path}`);
+    });
+
+    fixture.requestedMiniAppId = usageSummary.id;
+    await renderView();
+
+    const scopeKey = "omb-mini-app:env";
+    expect(miniAppClientCache(scopeKey).getLatestDocument(usageSummary.id)).not.toBeNull();
+
+    const triggerBtn = container.querySelector<HTMLButtonElement>("[data-trigger-changed]")!;
+    await act(async () => triggerBtn.click());
+
+    expect(invalidateSpy).toHaveBeenCalledWith(scopeKey, usageSummary.id);
+    expect(bootstrapBodies).toHaveLength(2);
+    expect(bootstrapBodies[1]).toEqual({});
   });
 });

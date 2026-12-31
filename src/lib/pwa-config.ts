@@ -513,7 +513,7 @@ export async function setPwaAuth(
   if (previousOwnerKey && previousOwnerKey !== record.ownerKey) {
     void deleteDpopKey(previousOwnerKey, idbFactory).catch(() => undefined);
     void deletePwaOwnerCache(previousOwnerKey, idbFactory).catch(() => undefined);
-    if (previousEnvId && previousEnvId !== record.environmentId) {
+    if (previousEnvId) {
       const prevStorageKey = `omb-mini-app:${previousEnvId}`;
       clearMiniAppClientCache(prevStorageKey);
       void deleteMiniAppOwnerCache(prevStorageKey, idbFactory).catch(() => undefined);

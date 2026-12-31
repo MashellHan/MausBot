@@ -56,7 +56,7 @@ const makePage = (revision: number, value: string | number = "12.34"): MiniAppQu
 });
 
 function createHarness(overrides?: {
-  document?: MiniAppDocument; state?: MiniAppState; active?: boolean; storageKey?: string | null; budget?: boolean;
+  document?: MiniAppDocument; state?: MiniAppState; active?: boolean; storageKey?: string | null; getStorageKey?: () => string | null; budget?: boolean;
 }) {
   let doc = overrides?.document ?? makeDocument();
   let state = overrides?.state ?? makeState();
@@ -65,14 +65,15 @@ function createHarness(overrides?: {
   const reply = vi.fn();
   const replyBatch = vi.fn();
   const onRevoked = vi.fn();
-  const controllers = new Map<AbortController, string[]>();
+  const controllers = new Map<AbortController, { kind: "single" | "batch"; ids: string[] }>();
   const untrackCalls = vi.fn();
   const bridge = createMiniAppFrameQueryBridge({
     getDocument: () => doc, getState: () => state, isActive: () => active,
     storageKey: overrides && "storageKey" in overrides ? overrides.storageKey : "owner-scope",
+    ...(overrides?.getStorageKey ? { getStorageKey: overrides.getStorageKey } : {}),
     consumeReadBudget: vi.fn(() => budget),
-    trackController: (controller, ids) => {
-      controllers.set(controller, ids);
+    trackController: (controller, ids, kind) => {
+      controllers.set(controller, { kind, ids });
       return () => { controllers.delete(controller); untrackCalls(); };
     },
     reply, replyBatch, onRevoked,
@@ -380,5 +381,34 @@ describe("createMiniAppFrameQueryBridge query-batch", () => {
     await flushMicrotasks();
     expect(h.replyBatch).toHaveBeenCalledTimes(5);
     expect(mocks.writeCachedMiniAppInitialQuery).not.toHaveBeenCalled();
+  });
+
+  it("replies with an error when app revision changes mid-batch and resolves getStorageKey dynamically", async () => {
+    let dynamicStorageKey: string | null = null;
+    const h = createHarness({ storageKey: null, getStorageKey: () => dynamicStorageKey });
+
+    let resolveBatch!: (value: unknown) => void;
+    mocks.api.mockImplementationOnce(() => new Promise((resolve) => { resolveBatch = resolve; }));
+    h.bridge.handle({ mausMiniApp: 1, type: "query-batch", id: "app-rev-shift", queries: [{ queryId: "summary", parameters: {} }] });
+    const trackedBatch = [...h.controllers.values()][0];
+    expect(trackedBatch).toEqual({ kind: "batch", ids: ["app-rev-shift"] });
+    h.setState(makeState({ revision: 4 }));
+    resolveBatch({ appId: "app/demo 1", revision: 3, results: [{ ok: true, result: makePage(7) }] });
+    await vi.waitFor(() => expect(h.replyBatch).toHaveBeenLastCalledWith(
+      "app-rev-shift", undefined, "Data changed while this report was being read. Refresh and try again.",
+    ));
+
+    h.setState(makeState());
+    dynamicStorageKey = "omb-mini-app:late-env";
+    const resolvedPage = makePage(7, "42.00");
+    mocks.api.mockResolvedValueOnce(resolvedPage);
+    h.bridge.handle({ mausMiniApp: 1, type: "query", id: "late-key-single", queryId: "summary", parameters: {} });
+    await vi.waitFor(() => expect(h.reply).toHaveBeenLastCalledWith("late-key-single", resolvedPage, undefined));
+    expect(mocks.writeCachedMiniAppInitialQuery).toHaveBeenCalledWith(
+      "omb-mini-app:late-env",
+      expect.objectContaining({ queryId: "summary", result: resolvedPage }),
+    );
+    expect(miniAppClientCache("omb-mini-app:late-env").queryCount).toBe(1);
+    expect(miniAppClientCache(null).queryCount).toBe(0);
   });
 });
