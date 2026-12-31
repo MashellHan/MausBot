@@ -233,7 +233,7 @@ function renderBadge(unreadNotifications: number, inverted: boolean) {
       data-pwa-tab-badge={inverted ? undefined : ""}
       aria-hidden="true"
       className={cn(
-        "absolute -end-2.5 -top-1.5 z-20 flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-danger px-1 text-[9.5px] font-semibold leading-none tabular-nums text-[var(--color-danger-ink)] ring-[1.5px]",
+        "absolute -end-2.5 -top-1.5 z-20 flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-danger px-1 text-[10px] font-semibold leading-none tabular-nums text-[var(--color-danger-ink)] ring-[1.5px]",
         inverted ? "ring-accent" : "ring-raised",
       )}
     >
