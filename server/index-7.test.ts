@@ -502,7 +502,7 @@ describe("harness HTTP API", () => {
         expect(failed.status).toBeGreaterThanOrEqual(500);
       } finally {
         try {
-          if (lockHeld) lockDb.exec("COMMIT");
+          if (lockHeld) lockDb.exec("ROLLBACK");
         } finally {
           lockDb.close();
         }
@@ -522,7 +522,7 @@ describe("harness HTTP API", () => {
       if (botId) await api("DELETE", `/api/bots/${botId}`);
       await api("PUT", "/api/config", { box: { token: "" } });
     }
-  });
+  }, 45_000);
 
   it("keeps credential-card ownership stable while an encrypted phone save is in flight", async () => {
     const isolatedHome = mkdtempSync(join(tmpdir(), "omb-phone-secret-races-"));

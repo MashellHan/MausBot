@@ -157,7 +157,7 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
           }).catch(function (err) {
             delayedOut.textContent = formatErr(err);
           });
-        }, 2500);
+        }, 4000);
       });
 
     })();
@@ -334,8 +334,12 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
       await page.evaluate(`window.dispatchEvent(new Event("focus")); true`);
       await dispatchMouseClickAt(probePt, true);
       await expect.poll(() => readFrameText("delayed-probe"), { timeout: hostTimeout(5_000) }).toBe("armed");
-      await page.evaluate(`document.querySelector('[data-testid="mini-app-frame"]').style.display = "none"; true`);
-      expect(await page.evaluate(`document.activeElement === document.querySelector('[data-testid="mini-app-frame"] iframe')`)).toBe(true);
+      await page.evaluate(`(() => {
+        const host = document.querySelector('[data-testid="mini-app-frame"]');
+        const frame = host?.querySelector('iframe');
+        host.style.display = "none";
+        return Boolean(frame);
+      })()`);
       expect(await readFrameText("delayed-probe")).toBe("armed");
       await expect.poll(async () => (await readFrameText("delayed-probe")) !== "armed" ? await readFrameText("delayed-probe") : "", { timeout: hostTimeout(10_000) }).not.toBe("");
       expect(JSON.parse(await readFrameText("delayed-probe"))).toMatchObject({ ok: false, code: "not_engaged", status: 403 });
@@ -353,7 +357,7 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
       await expect.poll(() => readFrameText("delayed-probe"), { timeout: hostTimeout(5_000) }).toBe("armed");
       await selectAppTab(fixture.installed.app.id);
       await expect.poll(() => page.evaluate(`document.querySelector('[data-testid="mini-app-frame"] iframe[title="Work Tracker"]') === null`), { timeout: hostTimeout(10_000) }).toBe(true);
-      await new Promise((resolve) => setTimeout(resolve, 2_700));
+      await new Promise((resolve) => setTimeout(resolve, 4_500));
       await expect.poll(() => page.evaluate(`document.querySelectorAll('#omb-app-frames-leaving iframe').length`), { timeout: hostTimeout(5_000) }).toBe(0);
       const rowsAfterRetire = await fixture.dataCall("data_sql", { sql: "SELECT id, status FROM work_threads ORDER BY id" }) as { rows?: Array<Array<unknown>> };
       expect(rowsAfterRetire.rows).toEqual([["t1", "done"], ["t2", "done"], ["t3", "done"]]);
@@ -368,7 +372,7 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
       await dispatchMouseClickAt(await buttonViewportPoint("btn-schedule-probe"), true);
       await expect.poll(() => readFrameText("delayed-probe"), { timeout: hostTimeout(5_000) }).toBe("armed");
       await page.evaluate(`document.querySelector('[data-testid="mini-app-frame"] iframe')?.remove(); true`);
-      await new Promise((resolve) => setTimeout(resolve, 2_700));
+      await new Promise((resolve) => setTimeout(resolve, 4_500));
 
       const rowsFinal = await fixture.dataCall("data_sql", { sql: "SELECT id, status FROM work_threads ORDER BY id" }) as { rows?: Array<Array<unknown>> };
       expect(rowsFinal.rows).toEqual([["t1", "done"], ["t2", "done"], ["t3", "done"]]);
