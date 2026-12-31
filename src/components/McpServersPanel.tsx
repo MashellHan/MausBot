@@ -44,16 +44,23 @@ export type ProbeResult = McpProbeSnapshot;
  * Off the person saw, so it keeps the server on instead of switching it straight back off. */
 export const SWITCH_SETTLE_MS = 1_500;
 
+const TOOLS_CHECK_MAX_ATTEMPTS = 180;
+
 async function toolsCheck(
   name: string,
   request: (path: string, init?: RequestInit) => Promise<ProbeResult>,
   signal?: AbortSignal,
 ): Promise<ProbeResult> {
   try {
-    for (;;) {
+    let last: ProbeResult | undefined;
+    for (let attempt = 0; attempt < TOOLS_CHECK_MAX_ATTEMPTS; attempt += 1) {
+      if (signal?.aborted) throw new DOMException("aborted", "AbortError");
       const result = await request(`/api/mcp/servers/${encodeURIComponent(name)}/test`, { method: "POST", signal });
+      if (signal?.aborted) throw new DOMException("aborted", "AbortError");
       if (result.reason !== "starting") return result;
+      last = result;
     }
+    return last ? { ...last, reason: "timeout" } : { ok: false, error: "Timed out waiting for MCP server startup.", reason: "timeout" };
   } catch (cause) {
     if (signal?.aborted) throw cause;
     return { ok: false, error: cause instanceof Error ? cause.message : String(cause), reason: "unreachable" };
@@ -118,6 +125,7 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
   const [probe, setProbe] = useState<Record<string, ProbeResult>>({});
   const [signingIn, setSigningIn] = useState<string | null>(null);
   const signInAbort = useRef<AbortController | null>(null);
+  const testAborts = useRef<Map<string, AbortController>>(new Map());
   const signInComplete = useRef<((result: McpSignInStatus) => void) | null>(null);
   const [signInFlow, setSignInFlow] = useState<McpSignInStatus | null>(null);
   const [callbackUrl, setCallbackUrl] = useState("");
@@ -210,21 +218,49 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
     setNotice(null);
   };
 
+  const startTestAbort = (name: string) => {
+    testAborts.current.get(name)?.abort();
+    const controller = new AbortController();
+    testAborts.current.set(name, controller);
+    return controller;
+  };
+  const releaseTestAbort = (name: string, controller: AbortController) => {
+    if (testAborts.current.get(name) === controller) testAborts.current.delete(name);
+  };
+
   /** Tests a server and turns it on when it answers; what it said stays on its row. `saved`: it was just saved. */
   const connect = async (name: string, saved = false): Promise<ProbeResult> => {
+    const controller = startTestAbort(name);
     startTesting(name, "connect");
-    let result: ProbeResult = await toolsCheck(name, api);
-    if (result.ok) {
+    try {
+      let result: ProbeResult;
       try {
-        listed((await api(`/api/mcp/servers/${encodeURIComponent(name)}`, { method: "PATCH", body: JSON.stringify({ enabled: true }) })).servers);
-        switchedOn.current[name] = Date.now();
-      } catch (cause) {
-        result = { ok: false, error: cause instanceof Error ? cause.message : String(cause) };
+        result = await toolsCheck(name, api, controller.signal);
+      } catch {
+        return { ok: false, error: "aborted" };
       }
+      if (controller.signal.aborted || !mounted.current) return result;
+      if (result.ok) {
+        try {
+          const enabled = await api(`/api/mcp/servers/${encodeURIComponent(name)}`, {
+            method: "PATCH",
+            body: JSON.stringify({ enabled: true }),
+            signal: controller.signal,
+          });
+          if (controller.signal.aborted || !mounted.current) return result;
+          listed(enabled.servers);
+          switchedOn.current[name] = Date.now();
+        } catch (cause) {
+          if (controller.signal.aborted || !mounted.current) return result;
+          result = { ok: false, error: cause instanceof Error ? cause.message : String(cause) };
+        }
+      }
+      if (saved) result = { ...result, saved: true };
+      if (!controller.signal.aborted && mounted.current) endTesting(name, result);
+      return result;
+    } finally {
+      releaseTestAbort(name, controller);
     }
-    if (saved) result = { ...result, saved: true };
-    if (mounted.current) endTesting(name, result);
-    return result;
   };
 
   const addServers = async (items: McpServerSubmission[]) => {
@@ -256,6 +292,7 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
     setBusy(null);
     if (added.length) closeEditor();
     for (const name of added) {
+      if (!mounted.current) break;
       const result = await connect(name, true);
       const server = latest.find((each) => each.name === name);
       if (result.auth === "required" && server && added.length === 1 && mounted.current) await signIn(server);
@@ -323,8 +360,16 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
 
   const test = async (server: McpServerListing) => {
     setError(null);
+    const controller = startTestAbort(server.name);
     startTesting(server.name, "test");
-    endTesting(server.name, await toolsCheck(server.name, api));
+    try {
+      const result = await toolsCheck(server.name, api, controller.signal);
+      if (!controller.signal.aborted && mounted.current) endTesting(server.name, result);
+    } catch {
+      // Aborted by unmount or a newer probe for the same server.
+    } finally {
+      releaseTestAbort(server.name, controller);
+    }
   };
 
   async function signIn(server: McpServerListing) {
@@ -470,7 +515,11 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
     }
   };
 
-  useEffect(() => () => signInAbort.current?.abort(), []);
+  useEffect(() => () => {
+    signInAbort.current?.abort();
+    for (const controller of testAborts.current.values()) controller.abort();
+    testAborts.current.clear();
+  }, []);
 
   const remove = async (server: McpServerListing) => {
     if (!window.confirm(t("mcp.removeConfirm", { name: server.name }))) return;
