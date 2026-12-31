@@ -5,10 +5,10 @@ import type { Connect, Plugin } from "vite";
 import { configDefaults, defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { pageFiles } from "./scripts/page-files.ts";
 import { DurationSequencer } from "./scripts/testing/duration-sequencer.ts";
 import { hostE2eOnly, portableE2eFiles } from "./scripts/testing/host-e2e.ts";
 import { hostTimeout } from "./server/testing/host-timeout.ts";
-import { resolveManualChunk } from "./src/lib/build-chunks.ts";
 
 // The About dialog's version, inlined at build time: the preload bridge is
 // absent in dev.
@@ -63,16 +63,10 @@ const include = [
 ];
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), railPage(), pwaCloudflareHeaders()],
+  plugins: [react(), tailwindcss(), railPage(), pwaCloudflareHeaders(), pageFiles()],
   build: {
     rollupOptions: {
       input: { index: page("./index.html"), rail: page("./rail.html") },
-      output: {
-        // A cold page fetched about 200 chunks before its first conversation, half of them under 5 KB: over HTTP/1.1
-        // that is a queue of round trips six at a time. Chunks under this size join a chunk loaded with them.
-        experimentalMinChunkSize: 10_000,
-        manualChunks: resolveManualChunk,
-      },
     },
   },
   define: {
