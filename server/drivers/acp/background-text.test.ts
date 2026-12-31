@@ -358,5 +358,52 @@ describe("ACP memory one-shot (generateMemoryText)", () => {
       });
       expect(fromEofResult).toBe("from eof result");
     });
+
+    it("swallows async EPIPE errors on child.stdin.write and rejects cleanly on close", async () => {
+      const emitter = new EventEmitter();
+      const stdin = new EventEmitter();
+      let writes = 0;
+      const epipe = Object.assign(new Error("write EPIPE"), { code: "EPIPE" });
+      const child = Object.assign(emitter, {
+        stdin: Object.assign(stdin, {
+          write() {
+            writes += 1;
+            queueMicrotask(() => {
+              stdin.emit("error", epipe);
+              emitter.emit("close", 1, null);
+            });
+            return false;
+          },
+        }),
+        stdout: new PassThrough(),
+        stderr: new PassThrough(),
+        exitCode: null as number | null,
+        kill: () => true,
+      });
+
+      const uncaught: Error[] = [];
+      const onUncaught = (error: Error) => { uncaught.push(error); };
+      process.on("uncaughtException", onUncaught);
+      try {
+        await expect(runAcpOneShot({
+          displayName: "Mock ACP",
+          spawn: (() => child) as unknown as typeof procs.spawnCli,
+          kill: async () => true,
+          command: "mock",
+          argv: [],
+          env: {},
+          cwd: scratch,
+          prompt: "summarize",
+          defaultModel: "m",
+          pickAuthMethod: () => null,
+          authRequired: false,
+          loginNote: "sign in",
+        })).rejects.toThrow(/exited 1/);
+      } finally {
+        process.off("uncaughtException", onUncaught);
+      }
+      expect(writes).toBeGreaterThan(0);
+      expect(uncaught).toEqual([]);
+    });
   });
 });

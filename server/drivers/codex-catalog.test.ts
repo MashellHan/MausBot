@@ -818,6 +818,47 @@ name = "oMLX"
     expect(catalog.default).toBe("gpt-5.6-sol");
     expect(catalog.options.every((option) => !option.custom)).toBe(true);
   });
+
+  it("ignores valid JSON null and primitive stdout frames from codex app-server", async () => {
+    const binDir = mkdtempSync(join(tmpdir(), "omb-codex-null-frame-"));
+    scratchDirs.push(binDir);
+    const home = scratchHome({});
+    const script = join(binDir, "fake-codex-null.mjs");
+    writeFileSync(script, [
+      `#!/usr/bin/env node`,
+      `let buf = "";`,
+      `process.stdin.setEncoding("utf8");`,
+      `process.stdin.on("data", (chunk) => {`,
+      `  buf += chunk;`,
+      `  let nl;`,
+      `  while ((nl = buf.indexOf("\\n")) !== -1) {`,
+      `    const line = buf.slice(0, nl);`,
+      `    buf = buf.slice(nl + 1);`,
+      `    if (!line.trim()) continue;`,
+      `    const msg = JSON.parse(line);`,
+      `    if (msg.method === "initialize") {`,
+      `      process.stdout.write("null\\n42\\n\\"hello\\"\\n");`,
+      `      process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { ok: true } }) + "\\n");`,
+      `    } else if (msg.method === "model/list") {`,
+      `      process.stdout.write("null\\ntrue\\n");`,
+      `      process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { data: [{ id: "gpt-null-safe", displayName: "GPT Null Safe", isDefault: true }] } }) + "\\n");`,
+      `    }`,
+      `  }`,
+      `});`,
+    ].join("\n"));
+    chmodSync(script, 0o755);
+
+    const catalog = await readCodexModelCatalog(
+      { HOME: home, PATH: process.env.PATH },
+      fetch,
+      script,
+    );
+
+    expect(catalog).toEqual({
+      default: "gpt-null-safe",
+      options: [{ id: "gpt-null-safe", label: "GPT Null Safe" }],
+    });
+  });
 });
 
 describe("CodexDriver catalog", () => {
