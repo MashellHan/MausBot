@@ -229,7 +229,7 @@ export function NotificationsPanel({ mode = "drawer" }: { mode?: "drawer" | "pag
           ))}
         </Select>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div data-pwa-scroll-container={pageMode ? "" : undefined} className="min-h-0 flex-1 overflow-y-auto">
         {visible.length === 0 && (
           <div className="px-3.5 py-6 text-[13px] text-ink-secondary">{state.notifications.length === 0 ? t("notifications.empty") : t("notifications.emptyForBot")}</div>
         )}

@@ -242,6 +242,16 @@ function renderBadge(unreadNotifications: number, inverted: boolean) {
   );
 }
 
+function isVisibleScrollCandidate(el: HTMLElement): boolean {
+  if (el.closest("[inert], [hidden], [aria-hidden='true']")) return false;
+  if (typeof window === "undefined" || typeof window.getComputedStyle !== "function") return true;
+  for (let node: HTMLElement | null = el; node; node = node.parentElement) {
+    const style = window.getComputedStyle(node);
+    if (style.display === "none" || style.visibility === "hidden") return false;
+  }
+  return true;
+}
+
 /**
  * Scrolls the currently visible primary scroll container back to the top when
  * the user taps the already-active bottom navigation tab.
@@ -249,13 +259,14 @@ function renderBadge(unreadNotifications: number, inverted: boolean) {
 export function scrollActivePwaTabToTop(): void {
   if (typeof document === "undefined") return;
   const behavior: ScrollBehavior = prefersReducedMotion() ? "auto" : "smooth";
-  const candidates = document.querySelectorAll<HTMLElement>(
-    "[data-pwa-scroll-container], main, aside, [role='main']",
-  );
-  for (const el of candidates) {
-    if (el.scrollTop > 0 && typeof el.scrollTo === "function") {
-      el.scrollTo({ top: 0, behavior });
-      return;
+  const selectors = ["[data-pwa-scroll-container]", "main, aside, [role='main']"] as const;
+  for (const selector of selectors) {
+    const candidates = document.querySelectorAll<HTMLElement>(selector);
+    for (const el of candidates) {
+      if (el.scrollTop > 0 && typeof el.scrollTo === "function" && isVisibleScrollCandidate(el)) {
+        el.scrollTo({ top: 0, behavior });
+        return;
+      }
     }
   }
   const scrolling = document.scrollingElement;

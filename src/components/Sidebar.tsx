@@ -1102,7 +1102,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
       {!raw && !collapseToIcons && !phone && <SidebarResizeHandle sizing={sizing} sidebarRef={sidebarRef} avatars={density === "icons"} avatarsWidth={rail ? 92 : 80}
         onAvatars={(avatars) => setSidebarDensity(avatars ? "icons" : "comfortable")} style={windowNoDragStyle} />}
 
-      <GlassScroller {...unpinDrop.props} data-unpin-drop={unpinDrop.over ? "" : undefined}
+      <GlassScroller {...unpinDrop.props} data-pwa-scroll-container="" data-unpin-drop={unpinDrop.over ? "" : undefined}
         className={cn("overscroll-y-none", rail ? "[scrollbar-gutter:stable_both-edges]" : simpleDesk ? "px-3" : "px-2 max-md:px-3", unpinDrop.enabled && DROP_ZONE, unpinDrop.over && "bg-ink/[0.04]")}>
         <div className={cn("flex flex-col", simpleDesk ? cn("gap-0.5 pb-2", !tiles && "pt-2") : advanced ? "gap-0.5 max-md:gap-2.5" : "gap-1 pb-2 pt-2 max-md:gap-2.5", phone && homeLayout === "compact" && "max-md:gap-1")}>
           <SidebarViewNotice viewing={viewing} empty={matchingBots.length === 0 && visibleGroups.length === 0} />

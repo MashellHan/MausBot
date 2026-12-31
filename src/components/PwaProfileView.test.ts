@@ -102,7 +102,7 @@ describe("PwaProfileView", () => {
     expect(view?.textContent).toContain("Push notifications");
     expect(view?.textContent).not.toContain("Choose how bots appear on mobile.");
     expect(view?.textContent).not.toContain("Follows your computer");
-    expect(view?.querySelector('[data-settings-look="simple"][data-pwa-profile-content]')).not.toBeNull();
+    expect(view?.querySelector('[data-settings-look="simple"][data-pwa-profile-content][data-pwa-scroll-container]')).not.toBeNull();
     const layoutSelect = view?.querySelector<HTMLSelectElement>('select[aria-label="Bot home layout"]');
     expect(layoutSelect?.className.split(/\s+/)).not.toContain("w-full");
     expect(layoutSelect?.className).toContain("bg-transparent");

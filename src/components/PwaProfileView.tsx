@@ -74,7 +74,7 @@ export function PwaProfileView({
         </h1>
       </header>
 
-      <div data-settings-look="simple" data-pwa-profile-content="" className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-6">
+      <div data-settings-look="simple" data-pwa-profile-content="" data-pwa-scroll-container="" className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-6">
         <SettingsLook.Provider value={true}>
           <div className="mx-auto flex max-w-xl flex-col gap-5">
             <SettingsGroup block="pwa-account">
