@@ -3,7 +3,7 @@ import { ArrowUp, Check, Copy, LoaderCircle } from "lucide-react";
 import { claudeSignInLink } from "@/components/ClaudeSignIn";
 import { chatgptPlanLink, deviceSignInProvider, type DeviceSignInStatus } from "@/components/DeviceSignIn";
 import { engineReady } from "@/components/EngineLibrary";
-import { needsSignIn } from "@/components/EngineSetup";
+import { downloadLine, needsSignIn, useInstallStep } from "@/components/EngineSetup";
 import { openExternalLink } from "@/lib/app-links";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
@@ -22,6 +22,7 @@ const QUIET_PILL = "ui-button ui-button-pill ui-button-lg w-[288px] max-w-full";
 type Slot =
   | { kind: "start" }
   | { kind: "busy" }
+  | { kind: "installing" }
   | { kind: "waiting"; flowId: string; link: string | null }
   | { kind: "paste"; flowId: string }
   | { kind: "code"; flowId: string; code: string; link: string | null };
@@ -37,8 +38,8 @@ export function pillWay(instance: InstanceInfo | undefined): "install" | "sign-i
 
 /** One AI connected from the first screen's pill: installed (when the app installs it), signed in on the provider's
  * page, and the code pasted or shown in the same place. A finished sign-in refreshes the AIs, where the welcome's test
- * message takes over. */
-export function useSignInPill(instance: InstanceInfo | undefined) {
+ * message takes over (`onSignedIn`). */
+export function useSignInPill(instance: InstanceInfo | undefined, onSignedIn?: (instanceId: string) => void) {
   const { refreshInstances, refreshModels } = useStore();
   const [slot, setSlot] = useState<Slot>({ kind: "start" });
   const [error, setError] = useState<string | null>(null);
@@ -57,8 +58,10 @@ export function useSignInPill(instance: InstanceInfo | undefined) {
       method === "browser-pkce" ? "browser" : method === "paste-code" ? "code" : "device_code");
     try { await refreshInstances(); } catch {}
     try { await refreshModels(id); } catch {}
-    if (live.current) setSlot({ kind: "start" });
-  }, [id, provider, method, refreshInstances, refreshModels]);
+    if (!live.current) return;
+    setSlot({ kind: "start" });
+    onSignedIn?.(id);
+  }, [id, provider, method, refreshInstances, refreshModels, onSignedIn]);
 
   const fail = (cause: unknown) => {
     if (!live.current) return;
@@ -66,8 +69,9 @@ export function useSignInPill(instance: InstanceInfo | undefined) {
     setSlot({ kind: "start" });
   };
 
+  const installing = downloadLine(useInstallStep(instance, slot.kind === "installing")) ?? t("engineSetup.serverInstalling");
   const install = async () => {
-    setSlot({ kind: "busy" });
+    setSlot({ kind: instance?.install?.server?.standalone ? "installing" : "busy" });
     setError(null);
     try {
       await api(`${base}/install`, { method: "POST" });
@@ -157,7 +161,7 @@ export function useSignInPill(instance: InstanceInfo | undefined) {
     };
   }, [polling, base, done, provider]);
 
-  return { slot, error, install, start, submit };
+  return { slot, error, installing, install, start, submit };
 }
 
 type PillState = ReturnType<typeof useSignInPill>;
@@ -193,27 +197,30 @@ function PasteSlot({ name, onSubmit }: { name: string; onSubmit: (code: string) 
 /** The first screen's 288×36 slot while an AI is still to connect: its one button, the field for the code a provider
  * shows, or the code to enter on the provider's page. A `quiet` pill is one of the choices under the first, and one
  * that already works (OpenCode's free backup) is used as it is once picked. */
-export function SignInPill({ pill, instance, name = instance?.displayName ?? "", quiet = false, setUp = false, waiting, onDialog, onPick }: {
+export function SignInPill({ pill, instance, name = instance?.displayName ?? "", quiet = false, setUp = false, failed = false, waiting, onDialog, onPick }: {
   pill: PillState;
   instance: InstanceInfo | undefined;
   name?: string;
   quiet?: boolean;
   /** Its command-line app isn't here yet: the pill says Set up, not Install or Connect. */
   setUp?: boolean;
+  /** Its last try failed and the reason is on screen: an install offers to try again. */
+  failed?: boolean;
   /** The test message after a sign-in is under way: the pill waits with it. */
   waiting: boolean;
   onDialog: () => void;
   /** The person picked this AI. */
   onPick?: () => void;
 }) {
-  const { slot, install, start, submit } = pill;
+  const { slot, installing, install, start, submit } = pill;
   const look = quiet ? QUIET_PILL : PILL;
-  if (waiting || slot.kind === "busy" || slot.kind === "waiting") {
+  if (waiting || slot.kind === "busy" || slot.kind === "installing" || slot.kind === "waiting") {
     const link = slot.kind === "waiting" ? slot.link : null;
     return (
       <button type="button" data-sign-in="waiting" className={look} aria-disabled={!link}
         onClick={() => link && void openExternalLink(link).catch(() => {})}>
-        <LoaderCircle size={14} aria-hidden="true" className="shrink-0 animate-spin" />{t("onboarding.meet.waiting", { name })}
+        <LoaderCircle size={14} aria-hidden="true" className="shrink-0 animate-spin" />
+        {slot.kind === "installing" && !waiting ? installing : t("onboarding.meet.waiting", { name })}
       </button>
     );
   }
@@ -221,7 +228,7 @@ export function SignInPill({ pill, instance, name = instance?.displayName ?? "",
   if (slot.kind === "code") return <CodeSlot code={slot.code} />;
   const way = instance && engineReady(instance) ? "use" : pillWay(instance);
   const label = setUp && (way === "install" || way === "dialog") ? t("onboarding.meet.setUp", { name })
-    : way === "install" ? t("onboarding.meet.install", { name })
+    : way === "install" ? failed ? t("common.tryAgain") : t("onboarding.meet.install", { name })
     : way === "sign-in" ? t("onboarding.meet.signIn", { name })
     : instance ? t("onboarding.meet.connectNamed", { name }) : t("onboarding.meet.connectAi");
   return (

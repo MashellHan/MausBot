@@ -31,7 +31,8 @@ function ValuePoints() {
 
 export function PhoneSetupFlowView({ controller }: { controller: PhoneSetupController }) {
   const c = controller;
-  const actionError = companionAccountActionError(c.account, c.accountError);
+  const waitOnResend = c.codeSent && c.account?.retryAt === c.resendAt;
+  const actionError = companionAccountActionError(waitOnResend ? null : c.account, c.accountError);
   const canSubmitEmail = /^\S+@\S+\.\S+$/.test(c.email.trim());
   const manualCodeMode = phonePairingManualCodeMode(Boolean(c.state?.pairing), c.pairingLink);
   if (c.phase === "qr" && c.state?.e2e?.enabled && c.pairingLink) return <PhonePairingQr c={c} signedIn={Boolean(c.account?.email)} />;

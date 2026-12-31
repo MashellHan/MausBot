@@ -53,6 +53,7 @@ import {
   mutateCompanionBridgeState,
 } from "../lib/companion-state";
 
+import { RESEND_CODE_AFTER_MS } from "./PhoneSetupCodeActions";
 import type { CompanionBridge, CompanionState } from "../lib/companion-types";
 export type { CompanionBridge, CompanionRoute, CompanionState, PhoneDevice } from "../lib/companion-types";
 
@@ -106,6 +107,12 @@ export const companionAccountActionError = (
   return account?.status === "signed-out" ? account.message ?? null : null;
 };
 
+/** The account state, when it words the refusal itself and counts its wait down. */
+const timedRefusal = async (remote: AccountBridge): Promise<CompanionAccountState | null> => {
+  const latest = await remote.state().catch(() => null);
+  return latest?.retryAt ? latest : null;
+};
+
 export interface PhoneSetupController {
   state: CompanionState | null;
   account: CompanionAccountState | null;
@@ -113,6 +120,8 @@ export interface PhoneSetupController {
   email: string;
   code: string;
   codeSent: boolean;
+  /** When the code step may ask for another code. */
+  resendAt: number;
   busy: boolean;
   accountBusy: boolean;
   error: string | null;
@@ -130,6 +139,7 @@ export interface PhoneSetupController {
   setEmail: (email: string) => void;
   setCode: (code: string) => void;
   changeEmail: () => void;
+  haveCode: () => void;
   start: () => void;
   useLocal: () => void;
   useTailscale: () => void;
@@ -151,6 +161,7 @@ export function usePhoneSetupController(profileEmail = ""): PhoneSetupController
   const [email, setEmailState] = useState(profileEmail);
   const [code, setCodeState] = useState("");
   const [codeSent, setCodeSent] = useState(false);
+  const [resendAt, setResendAt] = useState<number | "refusalEnds">(0);
   const [actionBusy, setActionBusy] = useState(false);
   const [pairingBusy, setPairingBusy] = useState(false);
   const [accountBusy, setAccountBusy] = useState(false);
@@ -572,13 +583,15 @@ export function usePhoneSetupController(profileEmail = ""): PhoneSetupController
       .then((next) => {
         if (!mounted.current || setupGeneration.current !== generation) return;
         setAccount(next);
+        setCodeState("");
         setCodeSent(true);
+        setResendAt(Date.now() + RESEND_CODE_AFTER_MS);
       })
-      .catch((cause: unknown) => {
+      .catch(async (cause: unknown) => {
+        const refused = await timedRefusal(remote);
         if (!mounted.current || setupGeneration.current !== generation) return;
-        setAccountError(
-          normalizePhoneSetupActionError(cause, t("phone.error.sendCode")),
-        );
+        if (refused) setAccount(refused);
+        else setAccountError(normalizePhoneSetupActionError(cause, t("phone.error.sendCode")));
       })
       .finally(() => {
         if (mounted.current && setupGeneration.current === generation) setAccountBusy(false);
@@ -590,6 +603,7 @@ export function usePhoneSetupController(profileEmail = ""): PhoneSetupController
     const normalized = email.trim().toLowerCase();
     if (!remote || code.length !== 8) return;
     const generation = setupGeneration.current;
+    setResendAt((at) => (at === "refusalEnds" ? account?.retryAt ?? 0 : at));
     setAccountBusy(true);
     setProvisioning(true);
     setSetupTimedOut(false);
@@ -605,17 +619,17 @@ export function usePhoneSetupController(profileEmail = ""): PhoneSetupController
         setCodeSent(false);
         await openPairing("automatic", next, generation);
       })
-      .catch((cause: unknown) => {
+      .catch(async (cause: unknown) => {
+        const refused = await timedRefusal(remote);
         if (!mounted.current || setupGeneration.current !== generation) return;
         setProvisioning(false);
-        setAccountError(
-          normalizePhoneSetupActionError(cause, t("phone.error.verifyCode")),
-        );
+        if (refused) setAccount(refused);
+        else setAccountError(normalizePhoneSetupActionError(cause, t("phone.error.verifyCode")));
       })
       .finally(() => {
         if (mounted.current && setupGeneration.current === generation) setAccountBusy(false);
       });
-  }, [code, email, openPairing]);
+  }, [account?.retryAt, code, email, openPairing]);
 
   const retryAccount = useCallback(() => {
     const remote = companionAccountBridge();
@@ -832,6 +846,7 @@ export function usePhoneSetupController(profileEmail = ""): PhoneSetupController
     email,
     code,
     codeSent,
+    resendAt: resendAt === "refusalEnds" ? account?.retryAt ?? 0 : resendAt,
     busy: actionBusy || pairingBusy,
     accountBusy,
     error,
@@ -855,6 +870,12 @@ export function usePhoneSetupController(profileEmail = ""): PhoneSetupController
       setCodeState("");
       setCodeSent(false);
       setAccountError(null);
+    },
+    haveCode: () => {
+      setCodeState("");
+      setAccountError(null);
+      setResendAt("refusalEnds");
+      setCodeSent(true);
     },
     start,
     useLocal,

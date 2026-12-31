@@ -5,7 +5,7 @@ import type { DiscoveredTailnetPeer } from "../../../electron/tailnet-peers.mjs"
 import type { TailscaleSetupStatus } from "../../../electron/tailscale-setup.mjs";
 import type { CompanionBridge } from "@/lib/companion-types";
 import { cn } from "@/lib/cn";
-import { blockedProblem, type CloudSignInPhase } from "@/lib/cloud-plan";
+import { blockedProblem, startProblem, type CloudSignInPhase } from "@/lib/cloud-plan";
 import { t } from "@/lib/i18n";
 import { productName } from "@/lib/brand";
 import { BackLink, FIELD, PRIMARY, PRIMARY_WIDE, QUIET, SCREEN, SHEET } from "../cloud-buy/parts";
@@ -136,10 +136,10 @@ export function DeviceSyncScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showSyncStep]);
 
-  const sendCode = () => {
+  const sendCode = (target = email) => {
     if (signInBusy || !cloudAccount?.signInStart) return;
     setSignInBusy(true);
-    void cloudAccount.signInStart(email)
+    void cloudAccount.signInStart(target)
       .then((result) => {
         if (result.outcome === "sent") {
           setPhase({
@@ -156,7 +156,7 @@ export function DeviceSyncScreen({
           setPhase({
             step: "email",
             intent: false,
-            problem: result.outcome === "blocked" ? blockedProblem(result) : result.outcome,
+            ...startProblem(result),
           });
         }
       }, () => setPhase({ step: "email", intent: false, problem: "failed" }))
@@ -254,8 +254,15 @@ export function DeviceSyncScreen({
               busy={signInBusy}
               now={now}
               onBack={onBack}
-              onEmail={setEmail}
-              onSend={sendCode}
+              onEmail={(value) => {
+                setEmail(value);
+                if (phase.step === "email" && phase.problem === "check-email") setPhase(EMAIL_STEP);
+              }}
+              onSend={() => void sendCode()}
+              onSuggestion={(suggested) => {
+                setEmail(suggested);
+                void sendCode(suggested);
+              }}
               onChangeEmail={() => {
                 setPhase(EMAIL_STEP);
                 void cloudAccount?.signInCancel?.().catch(() => {});
@@ -265,7 +272,7 @@ export function DeviceSyncScreen({
                 setCode(digits);
                 if (digits.length === 8 && !signInBusy) verifyCode(digits);
               }}
-              onResend={sendCode}
+              onResend={() => void sendCode()}
               onBrowser={handleBrowserSignIn}
             />
             <div className="flex items-center justify-between gap-3 border-t border-hairline/60 px-6 py-3.5">
