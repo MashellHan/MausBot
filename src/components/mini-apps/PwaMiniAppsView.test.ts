@@ -239,6 +239,7 @@ describe("PwaMiniAppsView", () => {
     expect(pinTwo.className).toContain("focus-visible:outline-focus");
 
     const cardOne = container.querySelector<HTMLElement>(`[data-pwa-mini-app-card="${appOne.id}"]`)!;
+    expect(cardOne.closest("[data-pwa-scroll-container]")).not.toBeNull();
     expect(cardOne.className).not.toContain("shadow-");
     expect(cardOne.className).toContain("motion-reduce:transition-none");
     expect(cardOne.innerHTML).not.toContain("font-bold");

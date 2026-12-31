@@ -1,8 +1,14 @@
 // @vitest-environment happy-dom
-import { act, createElement } from "react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { act, createElement, type HTMLAttributes } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
+import { initialState, StoreContext } from "@/state/store";
+import { GlassBar, GlassScrollFrame, GlassScroller } from "./GlassScrollFrame";
+import { NotificationsPanel } from "./NotificationsPanel";
 import {
   PwaBottomNav,
   resolvePwaBottomTab,
@@ -10,6 +16,7 @@ import {
   unreadNotificationCount,
   type PwaBottomTab,
 } from "./PwaBottomNav";
+import { PwaProfileView } from "./PwaProfileView";
 import {
   createRestMotionState,
   evaluateBottomNavMotion,
@@ -380,5 +387,163 @@ describe("PwaBottomNav", () => {
     } finally {
       scroller.remove();
     }
+  });
+});
+
+describe("scrollActivePwaTabToTop", () => {
+  function mountFixedShell(
+    tag: "aside" | "main",
+    attrs: Record<string, string> = {},
+    innerAttrs: Record<string, string> = {},
+  ) {
+    const shell = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) shell.setAttribute(k, v);
+    shell.scrollTop = 0;
+    const shellScrollTo = vi.fn();
+    shell.scrollTo = shellScrollTo;
+
+    const inner = document.createElement("div");
+    inner.setAttribute("data-pwa-scroll-container", "");
+    for (const [k, v] of Object.entries(innerAttrs)) inner.setAttribute(k, v);
+    inner.scrollTop = 320;
+    const innerScrollTo = vi.fn();
+    inner.scrollTo = innerScrollTo;
+
+    shell.append(inner);
+    document.body.append(shell);
+    return { shell, shellScrollTo, inner, innerScrollTo };
+  }
+
+  it.each<
+    { label: string; tab: PwaBottomTab; shellTag: "aside" | "main"; attrs: Record<string, string> }
+  >([
+    { label: "Home (Sidebar GlassScroller)", tab: "home", shellTag: "aside", attrs: { "data-sidebar": "" } },
+    { label: "Mini Apps (PwaMiniAppsView)", tab: "mini-apps", shellTag: "main", attrs: { "data-testid": "pwa-mini-apps-view" } },
+    { label: "Notifications (NotificationsPanel)", tab: "notifications", shellTag: "main", attrs: { "data-testid": "pwa-notifications-view" } },
+    { label: "Profile (PwaProfileView)", tab: "profile", shellTag: "main", attrs: { "data-testid": "pwa-profile-view" } },
+  ])("re-tapping active tab scrolls the inner container to top for $label", async ({ tab, shellTag, attrs }) => {
+    const { shell, shellScrollTo, innerScrollTo } = mountFixedShell(shellTag, attrs);
+    try {
+      await act(async () =>
+        root.render(
+          createElement(PwaBottomNav, {
+            activeTab: tab,
+            unreadNotifications: 0,
+            onSelectTab: () => {},
+          }),
+        ),
+      );
+      const activeBtn = container.querySelector<HTMLButtonElement>(`[data-pwa-tab="${tab}"]`)!;
+      await act(async () => activeBtn.click());
+      expect(innerScrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0, behavior: "smooth" });
+      expect(shellScrollTo).not.toHaveBeenCalled();
+    } finally {
+      shell.remove();
+    }
+  });
+
+  it("uses behavior: auto under prefers-reduced-motion: reduce", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(prefers-reduced-motion: reduce)",
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const { shell, innerScrollTo } = mountFixedShell("main", { "data-testid": "pwa-profile-view" });
+    try {
+      scrollActivePwaTabToTop();
+      expect(innerScrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0, behavior: "auto" });
+    } finally {
+      shell.remove();
+    }
+  });
+
+  it("prefers [data-pwa-scroll-container] over an earlier outer main/aside shell with scrollTop > 0", () => {
+    const outerAside = document.createElement("aside");
+    outerAside.scrollTop = 180;
+    const outerScrollTo = vi.fn();
+    outerAside.scrollTo = outerScrollTo;
+    document.body.append(outerAside);
+
+    const { shell, innerScrollTo } = mountFixedShell("main", { "data-testid": "pwa-mini-apps-view" });
+    try {
+      scrollActivePwaTabToTop();
+      expect(innerScrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0, behavior: "smooth" });
+      expect(outerScrollTo).not.toHaveBeenCalled();
+    } finally {
+      outerAside.remove();
+      shell.remove();
+    }
+  });
+
+  it("skips inert, hidden, aria-hidden, display: none, and visibility: hidden containers even when earlier in DOM order", () => {
+    const inertSidebar = mountFixedShell("aside", { "data-sidebar": "", inert: "" });
+    const hiddenView = mountFixedShell("main", { hidden: "" });
+    const ariaHiddenView = mountFixedShell("main", { "aria-hidden": "true" });
+    const displayNoneView = mountFixedShell("main", { style: "display: none" });
+    const visibilityHiddenView = mountFixedShell("main", { style: "visibility: hidden" });
+    const activeView = mountFixedShell("main", { "data-testid": "pwa-notifications-view" });
+    try {
+      scrollActivePwaTabToTop();
+      expect(inertSidebar.innerScrollTo).not.toHaveBeenCalled();
+      expect(hiddenView.innerScrollTo).not.toHaveBeenCalled();
+      expect(ariaHiddenView.innerScrollTo).not.toHaveBeenCalled();
+      expect(displayNoneView.innerScrollTo).not.toHaveBeenCalled();
+      expect(visibilityHiddenView.innerScrollTo).not.toHaveBeenCalled();
+      expect(activeView.innerScrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0, behavior: "smooth" });
+    } finally {
+      inertSidebar.shell.remove();
+      hiddenView.shell.remove();
+      ariaHiddenView.shell.remove();
+      displayNoneView.shell.remove();
+      visibilityHiddenView.shell.remove();
+      activeView.shell.remove();
+    }
+  });
+
+  it("emits data-pwa-scroll-container from real PWA view components", () => {
+    const glassProps = { "data-pwa-scroll-container": "", children: "Rows" } as HTMLAttributes<HTMLDivElement> & {
+      children: string;
+    };
+    const glassHtml = renderToStaticMarkup(
+      createElement(GlassScrollFrame, {
+        fade: true,
+        children: [
+          createElement(GlassBar, { key: "bar", edge: "top", children: "Header" }),
+          createElement(GlassScroller, { key: "scroller", ...glassProps }),
+        ],
+      }),
+    );
+    expect(glassHtml).toContain('data-pwa-scroll-container=""');
+    expect(glassHtml).toMatch(/class="h-full overflow-y-auto" data-pwa-scroll-container=""/);
+
+    const sidebarSource = readFileSync(resolve(process.cwd(), "src/components/Sidebar.tsx"), "utf8");
+    expect(sidebarSource).toMatch(/<GlassScroller\b[^>]*data-pwa-scroll-container=""/);
+
+    const notifHtml = renderToStaticMarkup(
+      createElement(
+        StoreContext.Provider,
+        { value: { state: initialState, dispatch: vi.fn() } as never },
+        createElement(NotificationsPanel, { mode: "page" }),
+      ),
+    );
+    expect(notifHtml).toContain('data-testid="pwa-notifications-view"');
+    expect(notifHtml).toMatch(/<div data-pwa-scroll-container="" class="min-h-0 flex-1 overflow-y-auto">/);
+
+    const profileHtml = renderToStaticMarkup(
+      createElement(
+        StoreContext.Provider,
+        { value: { state: initialState, dispatch: vi.fn() } as never },
+        createElement(PwaProfileView),
+      ),
+    );
+    expect(profileHtml).toContain('data-testid="pwa-profile-view"');
+    expect(profileHtml).toContain('data-pwa-profile-content="" data-pwa-scroll-container=""');
+
+    const miniAppsSource = readFileSync(
+      resolve(process.cwd(), "src/components/mini-apps/PwaMiniAppsView.tsx"),
+      "utf8",
+    );
+    expect(miniAppsSource).toContain('<div data-pwa-scroll-container="" className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-4">');
   });
 });

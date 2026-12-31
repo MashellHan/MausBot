@@ -47,6 +47,7 @@ describe("a row in the bell", () => {
       ),
     );
     expect(html).toContain('data-testid="pwa-notifications-view"');
+    expect(html).toContain('data-pwa-scroll-container=""');
     expect(html).not.toContain("bg-black/50");
     expect(html).not.toContain('aria-label="Close notifications"');
     expect(html).not.toContain('aria-label="Pin notifications"');
