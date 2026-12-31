@@ -15,10 +15,10 @@ export function createSetupRecovery(store: Pick<Store, "bot" | "tasks" | "setTas
       if (current?.turnId === turnId && current.instanceId === providerInstanceId) return;
       starts.set(threadId, { turnId, instanceId: providerInstanceId, order: ++order });
     },
-    failed(botId: string, { threadId, providerInstanceId }: TurnRef): void {
+    failed(botId: string, { threadId, providerInstanceId }: TurnRef, { deferDead = false }: { deferDead?: boolean } = {}): void {
       if (providerInstanceId) marks.set(threadId, { instanceId: providerInstanceId, order: ++order });
       else marks.delete(threadId);
-      store.setTaskActivity(botId, threadId, "dead");
+      if (!deferDead) store.setTaskActivity(botId, threadId, "dead");
     },
     completed(botId: string, event: TurnRef & { ok: boolean; stopReason?: string | null }, { replayed, stopped }: { replayed: boolean; stopped: boolean }): void {
       const started = starts.get(event.threadId);
