@@ -13,10 +13,11 @@ import type { ModelPicker } from "./ModelPicker";
 
 const dispatch = vi.hoisted(() => vi.fn());
 const storeBots = vi.hoisted(() => ({ current: [] as Bot[] }));
+const stream = vi.hoisted(() => ({ connected: true }));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, useStore: () => ({
-    state: { ...original.initialState, bots: storeBots.current, config: null, instances: [{ instanceId: "test", driverKind: "claudeAgent", displayName: "Test" } as InstanceInfo] },
+    state: { ...original.initialState, connected: stream.connected, bots: storeBots.current, config: null, instances: [{ instanceId: "test", driverKind: "claudeAgent", displayName: "Test" } as InstanceInfo] },
     dispatch,
   }) };
 });
@@ -45,6 +46,7 @@ vi.mock("./ApprovalModeSelector", () => ({ ApprovalModeSelector: (_props: Compon
 
 const { ChatView } = await import("./ChatView");
 const { noteTurnEvent, resetTurnLive } = await import("@/state/turn-status");
+const { publishMissedFrames } = await import("@/lib/live-events");
 const { useActivityFocus } = await import("@/lib/activity-focus");
 
 const THREAD = "selected";
@@ -87,6 +89,7 @@ beforeEach(() => {
 afterEach(() => {
   mode.advanced = true;
   setLocale("en");
+  stream.connected = true;
   act(() => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
@@ -166,8 +169,85 @@ describe("Simple mode's working line", () => {
     const waiting = busyBot([ask, intro], false);
     render({ ...waiting, waitingForTeammates: true, tasks: waiting.tasks!.map((task) => ({ ...task, waitingForTeammates: true })) });
     expect(statusLine()).toBe("Teammates working");
+    act(() => void vi.advanceTimersByTime(10 * 60_000));
+    expect(statusLine(), "their work is in their own chats, so this one says nothing about silence").toBe("Teammates working");
   });
 
+  it("says how long nothing new has come once a turn goes quiet, and stops saying it when something does", () => {
+    mode.advanced = false;
+    engine({ type: "turn.started" });
+    engine({ type: "content.delta", streamKind: "assistant_text", delta: "I'll build" } as Partial<RuntimeEvent>);
+    render(busyBot([ask]));
+    const silence = () => host.querySelector("[data-turn-silent]")?.textContent;
+    act(() => void vi.advanceTimersByTime(30_000));
+    expect(silence()).toBeUndefined();
+    act(() => void vi.advanceTimersByTime(15_000));
+    expect(silence()).toBe("nothing new for 1 min");
+    act(() => void vi.advanceTimersByTime(9 * 60_000 + 15_000));
+    expect(silence()).toBe("nothing new for 10 min");
+
+    engine({ type: "turn.progress", activity: "write", itemId: "toolu_write", file: "index.html", bytes: 300 } as Partial<RuntimeEvent>);
+    expect(silence()).toBeUndefined();
+  });
+
+  it.each([true, false])("never counts the time before a turn started as silence (advanced: %s)", (advanced) => {
+    mode.advanced = advanced;
+    engine({ type: "turn.completed", ok: true } as Partial<RuntimeEvent>);
+    act(() => void vi.advanceTimersByTime(60 * 60_000));
+    const sent = started + 72_000 + 60 * 60_000;
+    const next: Message = { id: "next", role: "user", kind: "text", at: sent, text: "Add a chart" };
+    const asking = busyBot([ask, intro, next]);
+    render({ ...asking, turnStartedAt: sent, tasks: asking.tasks!.map((task) => ({ ...task, turnStartedAt: sent })) });
+    expect(mascot()).not.toBeNull();
+    expect(host.querySelector("[data-turn-silent]")).toBeNull();
+    act(() => void vi.advanceTimersByTime(3 * 60_000));
+    expect(host.querySelector("[data-turn-silent]")?.textContent).toBe("nothing new for 3 min");
+  });
+
+  it.each([true, false])("says only what the turn waits for while it waits for its place (advanced: %s)", (advanced) => {
+    mode.advanced = advanced;
+    const wait: Message = { id: "wait", role: "bot", kind: "activity", at: started + 72_000, tool: { name: "notice:Waiting for memory on this Cloud. Running now: 2. Ahead of this one: 0." } };
+    render(busyBot([ask, wait]));
+    act(() => void vi.advanceTimersByTime(3 * 60_000));
+    expect(statusLine()).toContain("Waiting for memory on this Cloud.");
+    expect(host.querySelector("[data-turn-silent]")).toBeNull();
+  });
+
+  describe.each([true, false])("a reply after a long pause (advanced: %s)", (advanced) => {
+    const words = (delta: string) => engine({ type: "content.delta", streamKind: "assistant_text", delta } as Partial<RuntimeEvent>);
+    const silence = () => host.querySelector("[data-turn-silent]")?.textContent;
+    beforeEach(() => {
+      mode.advanced = advanced;
+      engine({ type: "turn.started" });
+      words("I'll build");
+      render(busyBot([ask]));
+      act(() => void vi.advanceTimersByTime(5 * 60_000));
+      expect(silence()).toBe("nothing new for 5 min");
+    });
+
+    it("stops saying nothing new came with the next word of the same reply", () => {
+      words(" the dashboard");
+      expect(silence()).toBeUndefined();
+    });
+
+    it("counts again from a reconnect that had to catch up, since what came meanwhile was not seen", () => {
+      act(() => publishMissedFrames());
+      expect(silence()).toBeUndefined();
+      act(() => void vi.advanceTimersByTime(3 * 60_000));
+      expect(silence()).toBe("nothing new for 3 min");
+    });
+
+    it("says nothing about silence while the connection is down, and keeps the count when nothing was missed", () => {
+      stream.connected = false;
+      render(busyBot([ask]));
+      expect(silence()).toBeUndefined();
+      act(() => void vi.advanceTimersByTime(60_000));
+      expect(silence()).toBeUndefined();
+      stream.connected = true;
+      render(busyBot([ask]));
+      expect(silence()).toBe("nothing new for 6 min");
+    });
+  });
   it("hides duplicate Teammates working line when ActiveWorkersStrip already shows active child workers", () => {
     mode.advanced = false;
     const waiting = busyBot([ask, intro], false);

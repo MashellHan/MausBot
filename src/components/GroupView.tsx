@@ -74,7 +74,7 @@ import { pendingApprovals } from "./PendingApproval";
 import { DataResultChip } from "./DataResultChip"; import { PublishedPageCard } from "./PublishedPageCard"; import { LazyTemplateChatCard } from "./lazy-overlays"; import { RoomRichRow } from "./RichMessageRow";
 import { TranscriptAnnouncer } from "./TranscriptAnnouncer";
 import { dayLabel, localDay } from "@/lib/transcript-derivations";
-import { roomThreadRunningIds, roomThreadSpeakerId, roomThreadWorking } from "@/lib/room-threads";
+import { roomThreadAttention, roomThreadRunningIds, roomThreadSpeakerId, roomThreadWorking } from "@/lib/room-threads";
 import { RoomQueueList } from "./RoomQueueList";
 import { JumpToLatestButton } from "./JumpToLatestButton";
 import { isRoomRowVisible } from "./chat-bubble";
@@ -378,6 +378,7 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
   );
   const waiting =
     Boolean(speaker && showWorkingDots(true, group.messages.at(-1), speaker.id, live.ended)) || awaited !== undefined;
+  const waitsOnPerson = roomThreadAttention(group, group.tasks?.find((task) => task.threadId === group.threadId) ?? group, members).waiting;
   const wasWaiting = useRef(false);
   const [popping, setPopping] = useState<{ id: string; botId?: string } | null>(null);
   const poppingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -617,7 +618,7 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
                   />
                 )
               }
-              visible={presenceVisible} threadId={group.threadId}
+              visible={presenceVisible} threadId={waitsOnPerson ? undefined : group.threadId}
               stepCount={advancedMode ? live.toolSteps : undefined}
               phrases={planSummary ? [planSummary.text] : activity?.phrases}
               phase={planSummary?.phase ?? activity?.phase}
