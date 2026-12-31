@@ -1,4 +1,5 @@
 import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign as signBytes, type KeyObject } from "node:crypto";
+import { gunzipSync } from "node:zlib";
 import { mkdtempSync, statSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { createServer as createNetServer, type AddressInfo } from "node:net";
@@ -2084,6 +2085,108 @@ describe("PWA bridge real handleRequest integration", () => {
       expect(head.headers["x-internal-hop"]).toBeUndefined();
       expect((await stream.body).toString("utf8")).toBe("partial-body");
       expect(stream.aborted()).toBe(true);
+    } finally {
+      bridge.stop();
+      await relay.close();
+      removeTempDir(dir);
+    }
+  });
+
+  it("gzips large POST /api/mini-apps/:id/bootstrap JSON replies over the PWA bridge with >70% size reduction", async () => {
+    const relay = await MockBridgeRelay.start();
+    const dir = mkdtempSync(join(tmpdir(), "omb-pwa-bridge-bootstrap-gzip-"));
+    const appId = randomUUID();
+    const largePayload = {
+      state: {
+        appId,
+        revision: 7,
+        templateVersion: 3,
+        status: "active",
+        data: [{ datasetId: randomUUID(), revision: 12 }],
+      },
+      document: {
+        app: { id: appId, slug: "usage-bench", title: "Usage Bench", revision: 7, templateVersion: 3 },
+        html: `<!doctype html><main>${"<section class='card'><h2>Daily usage metrics</h2><p>Tokens and cost summary row</p></section>".repeat(3_200)}</main>`,
+        bindings: [],
+        versions: [{ version: 3, createdAt: 1, title: "Usage Bench" }],
+      },
+      notModified: false,
+      etag: `W/"${appId}:7:3:0123456789abcdef"`,
+      initialQueries: [
+        {
+          queryId: "summary",
+          datasetId: randomUUID(),
+          dataRevision: 12,
+          result: {
+            columns: [{ name: "day", type: "date" }, { name: "tokens", type: "decimal" }],
+            rows: Array.from({ length: 4_000 }, (_, i) => [`2026-12-${String((i % 28) + 1).padStart(2, "0")}`, String(10_000 + i)]),
+            revision: 12,
+          },
+        },
+      ],
+      initialDashboard: {
+        resource: "usage",
+        revision: 7,
+        result: {
+          appId,
+          revision: 7,
+          resource: "usage",
+          snapshot: {
+            series: Array.from({ length: 2_000 }, (_, i) => ({ day: `2026-12-${String((i % 28) + 1).padStart(2, "0")}`, inputTokens: 50_000 + i, outputTokens: 12_000 + i })),
+          },
+        },
+      },
+    };
+    const rawBytes = Buffer.byteLength(JSON.stringify(largePayload), "utf8");
+    expect(rawBytes).toBeGreaterThan(500 * 1024);
+
+    const bridge = startPwaBridge({
+      dataDir: dir,
+      handle: async (req, res) => {
+        const body = await readBody(req, 8192);
+        res.setHeader("cache-control", "private, no-cache");
+        res.setHeader("etag", largePayload.etag);
+        json(res, 200, { ...largePayload, echoedRequest: body });
+      },
+    });
+    if (!bridge) throw new Error("bridge failed to start");
+    try {
+      bridge.applyConfig({
+        enabled: true,
+        relayUrl: relay.url,
+        hostId: "mac-bootstrap-gzip",
+        bridgeSecret: "bridge-gzip-secret-0123456789abcdef",
+        pwaOrigin: "https://mausbot.mxhan.com",
+        defaultBotId: null,
+      });
+      await relay.waitForHost();
+
+      const reqBody = JSON.stringify({ includeInitialData: true, includeKv: true, includeDashboard: true });
+      const stream = relay.openStream({
+        method: "POST",
+        path: `/api/mini-apps/${appId}/bootstrap`,
+        headers: {
+          authorization: "Bearer omb_sess_1234567890",
+          "content-type": "application/json",
+          "accept-encoding": "gzip, deflate, br",
+        },
+        body: reqBody,
+      });
+      const head = await stream.head;
+      const body = await stream.body;
+
+      expect(head.status).toBe(200);
+      expect(head.headers["content-encoding"]).toBe("gzip");
+      expect(String(head.headers.vary ?? "")).toContain("Accept-Encoding");
+      expect(head.headers["cache-control"]).toBe("private, no-cache");
+      expect(head.headers.etag).toBe(largePayload.etag);
+
+      const compressedBytes = body.byteLength;
+      expect(compressedBytes).toBeLessThan(rawBytes * 0.3);
+
+      const inflated = JSON.parse(gunzipSync(body).toString("utf8")) as Record<string, unknown>;
+      expect(inflated.etag).toBe(largePayload.etag);
+      expect(inflated.echoedRequest).toEqual({ includeInitialData: true, includeKv: true, includeDashboard: true });
     } finally {
       bridge.stop();
       await relay.close();

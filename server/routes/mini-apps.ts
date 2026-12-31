@@ -16,6 +16,7 @@ import { botFileSource, canonicalRoots, containedBy, PageBundleError, readContai
 import type { json as sendJson } from "../harness/http.ts";
 import { MINI_APP_TOOL_ROUTES } from "../drivers/agents-mini-app-tools.ts";
 import { MiniApps, MINI_APPS_OWNER, miniAppDocRefs, type MiniAppActor, type MiniAppChangedEvent } from "../mini-apps/registry.ts";
+import { attachBootstrapInitialData } from "../mini-apps/bootstrap-initial.ts";
 import { MiniAppAutoUpdater } from "../mini-apps/auto-updater.ts";
 import { MiniAppKvStore } from "../mini-apps/kv.ts";
 import { KnowledgeBaseVaultStore } from "../mini-apps/knowledge-base-vault.ts";
@@ -60,6 +61,12 @@ const BOOTSTRAP_BODY = z.object({
   knownEtag: z.string().min(1).max(256).optional(),
   knownRevision: z.number().int().min(1).optional(),
   knownTemplateVersion: z.number().int().min(1).optional(),
+  includeInitialData: z.boolean().optional(),
+  knownDataRevisions: z.record(z.string().min(1).max(128), z.number().int().min(0))
+    .refine((value) => Object.keys(value).length <= 64, "At most 64 known data revisions are allowed.")
+    .optional(),
+  includeKv: z.boolean().optional(),
+  includeDashboard: z.boolean().optional(),
 }).strict();
 const INTERNAL_ID = z.object({ app_id: z.uuid() }).strict();
 const CONNECT = z.object({}).strict();
@@ -559,7 +566,7 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
       }
       if (method !== "POST") throw appFailure(405, "Method not allowed.");
       if (action === "bootstrap") {
-        const parsed = BOOTSTRAP_BODY.safeParse((await readBody(req, 4096)) ?? {});
+        const parsed = BOOTSTRAP_BODY.safeParse((await readBody(req, 8192)) ?? {});
         if (!parsed.success) throw appFailure(400, "Invalid Mini App bootstrap request.");
         const { knownEtag, knownRevision, knownTemplateVersion } = parsed.data;
         const state = await deps.apps.state(actor, id);
@@ -571,9 +578,20 @@ export function createMiniAppRoutes(deps: MiniAppRouteDeps): RouteHandler {
             && knownRevision === state.revision && knownTemplateVersion === state.templateVersion;
         res.setHeader("cache-control", "private, no-cache");
         if (etag) res.setHeader("etag", etag);
-        const payload: MiniAppBootstrapResponse = notModified
-          ? { state, document: null, notModified: true, etag }
-          : { state, document: deps.apps.document(actor, id), notModified: false, etag };
+        const doc = notModified ? null : deps.apps.document(actor, id);
+        const basePayload: MiniAppBootstrapResponse = { state, document: doc, notModified, etag };
+        const payload = await attachBootstrapInitialData(basePayload, {
+          actor,
+          appId: id,
+          state,
+          app: meta?.app ?? null,
+          bindings: meta?.bindings ?? null,
+          document: doc,
+          request: parsed.data,
+          queryBatch: typeof deps.apps.queryBatch === "function" ? (a, appId, body) => deps.apps.queryBatch(a, appId, body) : undefined,
+          dashboardRead: typeof deps.apps.dashboardRead === "function" ? (a, appId, body) => deps.apps.dashboardRead(a, appId, body) : undefined,
+          kvStore,
+        });
         return json(res, 200, payload);
       }
       if (action === "dashboard") return json(res, 200, await deps.apps.dashboardRead(actor, id, await readBody(req, 4096)));

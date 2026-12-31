@@ -272,19 +272,51 @@ export interface MiniAppState {
   data: Array<{ datasetId: string; revision: number }>;
 }
 
-/** Optional client cache validators sent to `POST /api/mini-apps/:id/bootstrap` to skip re-sending unchanged documents. */
+/** Optional client cache validators and initial-data flags sent to `POST /api/mini-apps/:id/bootstrap`. */
 export interface MiniAppBootstrapRequest {
   knownEtag?: string;
   knownRevision?: number;
   knownTemplateVersion?: number;
+  /** When true, eagerly execute parameterless bound queries whose dataset revision changed. */
+  includeInitialData?: boolean;
+  /** Client-cached dataset revisions (`datasetId -> revision`) to skip unchanged initial queries. */
+  knownDataRevisions?: Record<string, number>;
+  /** When true, eagerly include the app's KV namespaces (`prefs` and `view-state`) within budget. */
+  includeKv?: boolean;
+  /** When true, eagerly include the primary HTML dashboard snapshot (`teams` or `usage`) within budget. */
+  includeDashboard?: boolean;
 }
 
-/** Combined state and conditional document payload returned by `POST /api/mini-apps/:id/bootstrap`. */
+/** One parameterless query result piggybacked on a `POST /api/mini-apps/:id/bootstrap` response. */
+export interface MiniAppBootstrapInitialQuery {
+  queryId: string;
+  datasetId: string;
+  dataRevision: number;
+  result: MiniAppQueryResult;
+}
+
+/** KV snapshot across namespaces piggybacked on a `POST /api/mini-apps/:id/bootstrap` response. */
+export interface MiniAppBootstrapInitialKv {
+  revision: number;
+  namespaces: Record<string, Record<string, unknown>>;
+}
+
+/** Primary HTML dashboard snapshot piggybacked on a `POST /api/mini-apps/:id/bootstrap` response. */
+export interface MiniAppBootstrapInitialDashboard {
+  resource: "teams" | "usage";
+  revision: number;
+  result: MiniAppDashboardReadResult;
+}
+
+/** Combined state, conditional document, and optional initial data returned by `POST /api/mini-apps/:id/bootstrap`. */
 export interface MiniAppBootstrapResponse {
   state: MiniAppState;
   document: MiniAppDocument | null;
   notModified: boolean;
   etag: string | null;
+  initialQueries?: MiniAppBootstrapInitialQuery[];
+  initialKv?: MiniAppBootstrapInitialKv;
+  initialDashboard?: MiniAppBootstrapInitialDashboard;
 }
 
 /** A new app expects revision zero. Every publication is immutable and idempotent by requestKey and content. */

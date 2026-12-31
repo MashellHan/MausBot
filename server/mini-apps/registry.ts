@@ -345,10 +345,10 @@ export class MiniApps {
     return { app, bindings: parseBindings(version.bindings) };
   }
 
-  documentMeta(actor: MiniAppActor, id: string): { app: MiniAppSummary; docId: string; etag: string } {
+  documentMeta(actor: MiniAppActor, id: string): { app: MiniAppSummary; docId: string; etag: string; bindings: MiniAppDataBinding[] } {
     const app = this.require(actor, id);
     const version = this.version(id, app.templateVersion);
-    return { app, docId: version.doc, etag: `W/"${app.id}:${app.revision}:${app.templateVersion}:${version.doc.slice(0, 16)}"` };
+    return { app, docId: version.doc, etag: `W/"${app.id}:${app.revision}:${app.templateVersion}:${version.doc.slice(0, 16)}"`, bindings: parseBindings(version.bindings) };
   }
 
   document(actor: MiniAppActor, id: string): MiniAppDocument {
