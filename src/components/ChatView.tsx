@@ -83,6 +83,7 @@ import { ChatErrorBanner, ChatNotice } from "./ChatErrorBanner";
 import { ThreadContextWarning } from "./ContextWarning";
 import { UsageAlert, useLimitResetContinue, usePastLimitNotice } from "./EngineUsage";
 import { ChatFindBar } from "./ChatFindBar";
+import { NoAiLine } from "./NoAiLine";
 import { ConnectorCard } from "./ConnectorCard";
 import { SecretRequestCard } from "./SecretRequestCard";
 import { SignInRequestCard } from "./SignInRequestCard";
@@ -1003,6 +1004,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
         />
       )}
       <ActiveWorkersStrip key={`workers:${bot.threadId}`} botId={bot.id} threadId={bot.threadId} canStop={canWrite !== false} />
+      {canWrite !== false && <NoAiLine bot={bot} messages={messages} />}
       <LiveCallBar bot={bot} /><CallOverlay bot={bot} />
       {canWrite === false ? (
         <NewConversationInstead key={`no-write:${bot.id}`} bot={bot} onNew={() => dispatch({ type: "newTask", botId: bot.id })} />

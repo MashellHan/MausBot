@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowUp, Check, Plus } from "lucide-react";
 import { BotAvatar, MausAvatar } from "@/components/Avatar";
 import { engineReady } from "@/components/EngineLibrary";
@@ -11,9 +11,9 @@ import { aiChoices, aiWorks, firstAis, type FirstAiKind } from "@/lib/onboarding
 import type { InstanceInfo } from "@/state/store";
 import { sameFields, useStoreSelector } from "@/state/store-select";
 import { freeFallback } from "../../../shared/ai-ranking";
-import { ConnectAiDialog } from "./ConnectAi";
+import { CheckAgain, ConnectAiDialog } from "./ConnectAi";
 import { PILL, SignInPill, useSignInPill } from "./SignInPill";
-import { aiRuns, useWelcomeAi } from "./welcome-ai";
+import { aiRuns, asTested, useWelcomeAi } from "./welcome-ai";
 
 const MASCOT_SIZE = 72;
 const PLACEHOLDER_MS = 700;
@@ -66,6 +66,16 @@ export function MeetScreen({ hosted, onNext, onSyncDevices }: { hosted: boolean;
   const [chosen, setChosen] = useState<string | null>(null);
   const tested = useWelcomeAi(state.instances, !hosted, chosen);
   const ready = aiWorks(tested);
+  const [retesting, setRetesting] = useState<string | null>(null);
+  const test = useCallback((instanceId: string) => {
+    setChosen(instanceId);
+    setRetesting(instanceId);
+  }, []);
+  useEffect(() => {
+    if (!retesting) return;
+    setRetesting(null);
+    if (tested?.state === "failed" && tested.instance.instanceId === retesting) tested.retry();
+  }, [retesting, tested]);
   const known = state.instances.length > 0;
   const [asking, setAsking] = useState(false);
   useEffect(() => {
@@ -74,14 +84,15 @@ export function MeetScreen({ hosted, onNext, onSyncDevices }: { hosted: boolean;
   const works = (instance: InstanceInfo) => aiRuns(instance) && !freeFallback(instance);
   // Picked and installed, still listing its models: its pill waits until its test message.
   const settling = (instance: InstanceInfo | undefined) => Boolean(instance && instance.instanceId === chosen && engineReady(instance) && !aiRuns(instance));
-  const first = firstAis(state.instances, works).filter(({ instance }) => !works(instance) && (instance.install || engineReady(instance)));
-  const { recommended } = aiChoices(state.instances.filter((instance) => instance.install && !engineReady(instance)));
+  const instances = state.instances.map((instance) => asTested(instance, tested));
+  const first = firstAis(instances, works).filter(({ instance }) => !works(instance) && (instance.install || engineReady(instance)));
+  const { recommended } = aiChoices(instances.filter((instance) => instance.install && !engineReady(instance)));
   const choice = (kind: FirstAiKind) => first.find((entry) => entry.kind === kind)?.instance;
   const lead = first.length ? undefined : recommended;
   const pills = {
-    claude: useSignInPill(choice("claude") ?? lead),
-    chatgpt: useSignInPill(choice("chatgpt")),
-    opencode: useSignInPill(choice("opencode")),
+    claude: useSignInPill(choice("claude") ?? lead, test),
+    chatgpt: useSignInPill(choice("chatgpt"), test),
+    opencode: useSignInPill(choice("opencode"), test),
   };
   const shown = first.length ? first : [{ kind: "claude" as const, instance: lead }];
   const [dialog, setDialog] = useState(false);
@@ -124,11 +135,14 @@ export function MeetScreen({ hosted, onNext, onSyncDevices }: { hosted: boolean;
         {signingIn ? (
           <div data-first-ais="" className="flex flex-col items-center gap-2">
             {shown.map(({ kind, instance }, index) => (
-              <SignInPill key={kind} pill={pills[kind]} instance={instance} quiet={index > 0}
-                name={kind === "chatgpt" ? t("cloudSignIn.codex") : undefined}
-                setUp={kind === "chatgpt" && instance?.snapshot.state !== "available"}
-                waiting={(testing !== null && instance?.instanceId === waitsFor) || settling(instance)}
-                onDialog={() => setDialog(true)} onPick={instance && (() => setChosen(instance.instanceId))} />
+              <Fragment key={kind}>
+                <SignInPill pill={pills[kind]} instance={instance} quiet={index > 0}
+                  name={kind === "chatgpt" ? t("cloudSignIn.codex") : undefined}
+                  setUp={kind === "chatgpt" && instance?.snapshot.state !== "available"} failed={kind === "opencode" && pills[kind].error !== null}
+                  waiting={(testing !== null && instance?.instanceId === waitsFor) || settling(instance)}
+                  onDialog={() => setDialog(true)} onPick={instance && (() => (engineReady(instance) ? test : setChosen)(instance.instanceId))} />
+                {kind === "opencode" && instance && !works(instance) && <p data-free-models="" className="text-[13px] leading-[18px] text-ink-secondary">{t("cloudSignIn.opencodeHint")}</p>}
+              </Fragment>
             ))}
           </div>
         ) : (
@@ -143,7 +157,12 @@ export function MeetScreen({ hosted, onNext, onSyncDevices }: { hosted: boolean;
             <button type="button" data-welcome-later="" onClick={onNext} className="rounded transition-colors hover:text-ink">{t("onboarding.meet.setupLater")}</button>
           </p>
         )}
-        {signingIn && failure && <p role="alert" className="mt-2 text-[13px] leading-[18px] text-danger">{failure}</p>}
+        {signingIn && failure && (
+          <div role="alert" className="mt-2 flex flex-col items-center text-[13px] leading-[18px] text-danger">
+            <p>{failure}</p>
+            {tested?.state === "failed" && <CheckAgain onClick={() => test(tested.instance.instanceId)} />}
+          </div>
+        )}
         {onSyncDevices && !hosted && (
           <p className="mt-3 text-[13px] leading-[18px] text-ink-secondary">
             <button
@@ -157,7 +176,7 @@ export function MeetScreen({ hosted, onNext, onSyncDevices }: { hosted: boolean;
           </p>
         )}
       </div>
-      {dialog && <ConnectAiDialog hosted={hosted} tested={tested} onChoose={setChosen} onClose={() => setDialog(false)} />}
+      {dialog && <ConnectAiDialog hosted={hosted} tested={tested && { ...tested, retry: () => test(tested.instance.instanceId) }} onChoose={setChosen} onClose={() => setDialog(false)} />}
     </div>
   );
 }

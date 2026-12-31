@@ -63,7 +63,7 @@ import { PASS, type RouteHandler } from "./table.ts";
 export interface InstanceRouteDeps {
   store: Pick<Store, "bots" | "tasks">;
   cfg: AppConfig;
-  registry: Pick<ProviderRegistry, "get" | "refreshModels" | "installRuntime" | "cliTarget" | "forgetSnapshots" | "onWrongCli">;
+  registry: Pick<ProviderRegistry, "get" | "refreshModels" | "installRuntime" | "installProgress" | "cliTarget" | "forgetSnapshots" | "onWrongCli">;
   sessions: Pick<SessionRegistry, "isLive">;
   providerAuthSessions: Pick<ProviderAuthSessions, "status" | "start" | "revokeOwner" | "signOut" | "complete" | "cancel">;
   hostedModels: boolean;
@@ -457,7 +457,10 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
     const installStep = /^\/api\/instances\/([\w.-]+)\/install$/.exec(path);
     if (method === "GET" && installStep) {
       res.setHeader("cache-control", "no-store");
-      if (registry.get(installStep[1])?.driverKind !== "antigravityAgent") return json(res, 404, { error: "unknown instance" });
+      if (registry.get(installStep[1])?.driverKind !== "antigravityAgent") {
+        const progress = registry.installProgress(installStep[1]);
+        return progress ? json(res, 200, progress) : json(res, 404, { error: "unknown instance" });
+      }
       return json(res, 200, { installing: antigravityInstallRunning(), ...(antigravityInstallStep() ? { step: antigravityInstallStep() } : {}) });
     }
     const instanceAction = /^\/api\/instances\/([\w.-]+)\/(refresh-models|install|check|auth\/start|auth\/complete|auth\/cancel|auth\/sign-out)$/.exec(path);

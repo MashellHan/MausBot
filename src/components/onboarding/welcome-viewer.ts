@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { createContext, useEffect, useState } from "react";
 import { LOCAL_VIEWER, welcomeViewer, type WelcomeViewer } from "@/lib/onboarding";
 import { api } from "@/state/store";
+
+export const PageViewerContext = createContext<WelcomeViewer | null>(null);
 
 /**
  * Security: a remote page the desktop app loads gets a reduced but truthy window.ogb without remoteClient, and is no

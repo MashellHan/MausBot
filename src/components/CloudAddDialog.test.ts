@@ -54,7 +54,7 @@ const nodes = (value: ReactNode): Node[] => {
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 const label = (node: Node) => text(renderToStaticMarkup(node));
 const button = (tree: Node[], name: string) => tree.find(node => node.type === "button" && (label(node) === name || label(node).startsWith(name) || node.props["aria-label"] === name));
-const actions = (): CloudAddActions => Object.fromEntries(["start", "signIn", "back", "email", "sendCode", "resetSaved", "cancelBrowser", "changeEmail", "code", "resend", "browser", "reopenBrowser",
+const actions = (): CloudAddActions => Object.fromEntries(["start", "signIn", "back", "email", "sendCode", "resetSaved", "cancelBrowser", "takeSuggestion", "changeEmail", "code", "resend", "browser", "reopenBrowser",
   "cancelSignIn", "reopenCheckout", "copyLink", "changePlan", "retry", "name", "color", "openCloud", "openTeam", "notNow", "interest", "close"].map(name => [name, vi.fn()])) as unknown as CloudAddActions;
 const baseUi = (extra: Partial<CloudAddUi> = {}): CloudAddUi => ({ chosen: null, current: null, offerShown: TRIAL, now: NOW, busy: false, openFailed: false, email: EMAIL, code: "", profileEmail: EMAIL,
   look: { typed: "Studio", name: "Studio", color: "teal" }, counting: null, copied: false, payFailed: false, interest: null, ...extra });
@@ -231,6 +231,24 @@ describe("each screen of the sheet says one thing and offers one next step", () 
     expect(text(panel(email("busy")).html)).toContain("Try again in a moment.");
   });
 
+  it("a code that couldn't be sent blames the connection only when nothing answered", () => {
+    const email = (problem: any, suggestion?: string): CloudAddView => ({ kind: "sign-in", phase: { step: "email", intent: false, problem, suggestion } });
+    expect(text(panel(email("unreachable")).html)).toContain("Can't reach MausBot Cloud right now. Check your connection and try again.");
+    const mail = text(panel(email("mail-unavailable")).html);
+    expect(mail).toContain("MausBot Cloud can't send emails right now. Your connection is fine. Try again in a few minutes.");
+    expect(mail).not.toContain("Check your connection");
+    const unknown = panel(email("failed"));
+    expect(text(unknown.html)).toContain("Couldn’t complete sign-in. Continue in browser to finish signing in.");
+    expect(text(unknown.html)).not.toContain("Check your connection");
+    button(unknown.tree, "Continue in browser")!.props.onClick(); expect(unknown.handlers.browser).toHaveBeenCalledOnce();
+    const dead = panel(email("check-email"));
+    expect(text(dead.html)).toContain("That email address doesn't look right. Check it and try again.");
+    expect(button(dead.tree, "Use it and send the code")).toBeUndefined();
+    const typo = panel(email("check-email", "person@gmail.com"));
+    expect(text(typo.html)).toContain("That email address doesn't look right. Did you mean person@gmail.com?");
+    button(typo.tree, "Use it and send the code")!.props.onClick(); expect(typo.handlers.takeSuggestion).toHaveBeenCalledExactlyOnceWith("person@gmail.com");
+  });
+
   it("Sign in: the Admin's answers in plain words, with the one way on", () => {
     const code = (problem: any, triesLeft: number | null = null): CloudAddView => ({ kind: "sign-in", phase: { step: "code", intent: true, email: EMAIL, resendAt: NOW - 1, problem, triesLeft } });
     expect(text(panel(code("wrong-code", 3)).html)).toContain("That code isn't right. 3 tries left.");
@@ -239,7 +257,7 @@ describe("each screen of the sheet says one thing and offers one next step", () 
     expect(text(expired.html)).toContain("That code can't be used any more. Send a new one.");
     button(expired.tree, "Send a new code")!.props.onClick(); expect(expired.handlers.resend).toHaveBeenCalledOnce();
     for (const [problem, line] of [["signup-closed", "New Cloud accounts aren't available yet."], ["device-limit", "Sign one out on your Plan page"],
-      ["rate-limited", "Too many codes were asked for just now."], ["failed", "Couldn't reach MausBot Cloud."]] as const) expect(text(panel(code(problem)).html)).toContain(line);
+      ["rate-limited", "Too many codes were asked for just now."], ["failed", "Couldn’t complete sign-in. Continue in browser to finish signing in."]] as const) expect(text(panel(code(problem)).html)).toContain(line);
     const sso = panel({ kind: "sign-in", phase: { step: "email", intent: true, problem: "sso" } });
     expect(text(sso.html)).toContain("Your organization uses single sign-on. Continue in browser");
     expect(text(sso.html)).not.toContain("Work account with single sign-on?");
@@ -447,6 +465,24 @@ describe("the sheet", () => {
     expect(bridge.resetSaved).toHaveBeenCalledOnce();
     expect(bridge.signInStart).toHaveBeenCalledTimes(2);
     expect(await settle()).toContain(`Enter the 8-digit code sent to ${EMAIL}`);
+  });
+
+  it("a misspelled address: one click puts the suggested one in and sends the code there", async () => {
+    await settle(); await buy("pro");
+    tree().find(node => node.props.id === "cloud-add-email")!.props.onChange({ target: { value: "person@gmial.com" } });
+    bridge.signInStart.mockResolvedValueOnce({ outcome: "check-email", suggestion: "person@gmail.com" });
+    tree().find(node => node.type === "form")!.props.onSubmit({ preventDefault() {} }); await flush();
+    expect(await settle()).toContain("Did you mean person@gmail.com?");
+    tree().find(node => node.props.id === "cloud-add-email")!.props.onChange({ target: { value: "person@gmial.co" } });
+    expect(await settle()).not.toContain("Did you mean");
+    bridge.signInStart.mockResolvedValueOnce({ outcome: "check-email", suggestion: "person@gmail.com" });
+    tree().find(node => node.type === "form")!.props.onSubmit({ preventDefault() {} }); await flush();
+    expect(await settle()).toContain("Did you mean person@gmail.com?");
+    bridge.signInStart.mockResolvedValueOnce({ outcome: "mail-unavailable" });
+    expect(await press("Use it and send the code")).toContain("MausBot Cloud can't send emails right now.");
+    expect(bridge.signInStart).toHaveBeenLastCalledWith("person@gmail.com");
+    expect(tree().find(node => node.props.id === "cloud-add-email")!.props.value).toBe("person@gmail.com");
+    expect(JSON.stringify(vi.mocked(track).mock.calls)).not.toMatch(/gmial|gmail/);
   });
 
   it("the Admin's word that new accounts are closed reaches the code step", async () => {

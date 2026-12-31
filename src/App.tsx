@@ -6,6 +6,7 @@ import { sameFields, useStoreSelector } from "@/state/store-select";
 import { nextShortcutBot, shortcutBots, shownBotIds } from "@/lib/sidebar-shortcut-order";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { useWelcomeViewer } from "@/components/onboarding/WelcomeGate";
+import { PageViewerContext } from "@/components/onboarding/welcome-viewer";
 import { NewBotNameHost } from "@/components/NewBotName";
 import { cloudSignInDue, noEnginesDue, workedEarlier, type WelcomeViewer } from "@/lib/onboarding";
 import { ThreadRefsProvider } from "@/components/ThreadRefs";
@@ -899,11 +900,13 @@ function Application() {
   return (
     <DesktopCapabilitiesProvider>
       <StoreProvider>
-        <ThreadRefsProvider>
-          <Shell viewer={viewer} />
-        </ThreadRefsProvider>
-        <NewBotNameHost />
-        {shouldMountDesktopCloudChrome({ remotePwa }) && <DesktopAndCloudHosts viewer={viewer} />}
+        <PageViewerContext value={viewer}>
+          <ThreadRefsProvider>
+            <Shell viewer={viewer} />
+          </ThreadRefsProvider>
+          <NewBotNameHost />
+          {shouldMountDesktopCloudChrome({ remotePwa }) && <DesktopAndCloudHosts viewer={viewer} />}
+        </PageViewerContext>
       </StoreProvider>
     </DesktopCapabilitiesProvider>
   );

@@ -4,8 +4,8 @@ import { engineReady } from "@/components/EngineLibrary";
 import { welcomeAi } from "@/lib/onboarding";
 import { api, type InstanceInfo } from "@/state/store";
 
-type Answer = { ok?: boolean | null; error?: string } | undefined;
-type Known = { state: AiTestState; error?: string };
+type Answer = { ok?: boolean | null; error?: string; reason?: string } | undefined;
+type Known = { state: AiTestState; error?: string; reason?: string };
 
 const keyOf = (instance: InstanceInfo) => `${instance.instanceId}\n${aiSignInKey(instance.snapshot)}`;
 /** As the new-bot default sees it: an AI that offers no model yet (OpenCode still listing them) can't run a bot. */
@@ -15,9 +15,20 @@ export const aiRuns = (instance: InstanceInfo) =>
 export type WelcomeAiNow = NonNullable<ReturnType<typeof welcomeAi<InstanceInfo>>> & {
   /** The plain reason its test failed, when it gave one (signed out, a used-up limit…). */
   error?: string;
+  /** The same failure as a word from a fixed list (e.g. signed_out, usage_limit, timeout). */
+  reason?: string;
   /** Check again: one more test message. */
   retry(): void;
 };
+
+/** `instance` as its test message showed it. Claude Code and other CLIs report an expired or revoked login as signed in
+ * until a request is refused, so an AI whose test was refused as signed out reads signed out here and gets its sign-in. */
+export function asTested(instance: InstanceInfo, tested: WelcomeAiNow | null): InstanceInfo {
+  const { state, reason } = tested?.instance.instanceId === instance.instanceId ? tested
+    : { state: instance.aiTest, reason: instance.aiTestReason };
+  return state === "failed" && reason === "signed_out"
+    ? { ...instance, snapshot: { ...instance.snapshot, authenticated: false } } : instance;
+}
 
 /** The AI the welcome stands on (welcomeAi), after one tiny test message through the server's check when this sign-in
  * hasn't had one: the server shares a test already under way, and its result also settles the new-bot default. A check
@@ -39,14 +50,14 @@ export function useWelcomeAi(instances: readonly InstanceInfo[], enabled = true,
     const instanceId = key.slice(0, key.indexOf("\n"));
     void api<Answer>(`/api/instances/${encodeURIComponent(instanceId)}/check`, { method: "POST", body: "{}", timeoutMs: 120_000 })
       .then((answer): Known => answer?.ok === true ? { state: "passed" } : answer?.ok === false
-        ? { state: "failed", ...(answer.error ? { error: answer.error } : {}) } : { state: "untestable" }, (): Known => ({ state: "untestable" }))
+        ? { state: "failed", ...(answer.error ? { error: answer.error } : {}), ...(answer.reason ? { reason: answer.reason } : {}) } : { state: "untestable" }, (): Known => ({ state: "untestable" }))
       .then((known) => {
         asked.current.delete(key);
         if (live.current) setAnswers((current) => ({ ...current, [key]: known }));
       });
   }, []);
   const known = (instance: InstanceInfo): Known | undefined => answers[keyOf(instance)]
-    ?? (instance.aiTest && instance.aiTest !== "testing" ? { state: instance.aiTest, ...(instance.aiTestError ? { error: instance.aiTestError } : {}) } : undefined);
+    ?? (instance.aiTest && instance.aiTest !== "testing" ? { state: instance.aiTest, ...(instance.aiTestError ? { error: instance.aiTestError } : {}), ...(instance.aiTestReason ? { reason: instance.aiTestReason } : {}) } : undefined);
   const found = welcomeAi(instances, aiRuns, (instance) => known(instance)?.state, (instance) => instance.instanceId === chosen);
   const asking = enabled && found?.state === "testing" ? keyOf(found.instance) : null;
   useEffect(() => {
@@ -54,10 +65,11 @@ export function useWelcomeAi(instances: readonly InstanceInfo[], enabled = true,
   }, [asking, ask]);
   if (!found) return null;
   const key = keyOf(found.instance);
-  const error = found.state === "failed" ? known(found.instance)?.error : undefined;
+  const failure = found.state === "failed" ? known(found.instance) : undefined;
   return {
     ...found,
-    ...(error ? { error } : {}),
+    ...(failure?.error ? { error: failure.error } : {}),
+    ...(failure?.reason ? { reason: failure.reason } : {}),
     retry: () => {
       if (!enabled) return;
       setAnswers((current) => ({ ...current, [key]: { state: "testing" } }));

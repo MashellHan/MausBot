@@ -40,8 +40,8 @@ import { clearLeftoverTailscaleServe, DEFAULT_HTTPS_SERVE_PORTS, explainTailscal
 import { defaultSetupIo, SetupCancelled, type SetupIo } from "./cli-prompts.ts";
 import { HEADLESS_VERB_NAMES, usage } from "./cli-usage.ts";
 import { normalizePhoneOrigin, phonePairingInstructions, runPhoneSetup } from "./cli-phone-setup.ts";
-import { browserSignInLines, desktopOwnedRefusal, formatSessions, pairingBlock, RELAY_NOT_WITH_TUNNEL, relayPairingBlock, showRelayPairing } from "./cli-pairing.ts";
-import { cliCommand, cliPrefix } from "./cli-invocation.ts"; import { defaultDataDir, type DataHomes } from "./data-dir.ts";
+import { atRunningServer, browserSignInLines, desktopOwnedRefusal, formatSessions, pairingBlock, RELAY_NOT_WITH_TUNNEL, relayPairingBlock, runningElsewhere, showRelayPairing } from "./cli-pairing.ts";
+import { askForSignInCode } from "./cli-sign-in-code.ts"; import { cliCommand, cliPrefix, commandFor, serviceTrustHelp, type ServerPlace } from "./cli-invocation.ts"; import { defaultDataDir, type DataHomes } from "./data-dir.ts";
 import { checkReach, envPublicUrl, lanProblem, localLinkBase, noRouteLines, publicUrlProblem, reachLines, waitForReach, type Route } from "./cli-reach.ts";
 import { lanUrl } from "./lan-address.ts"; import { requireDeclaredNode } from "./old-node.mjs";
 import { isLoopbackHost } from "../electron/server-address.mjs";
@@ -261,8 +261,6 @@ async function api(port: number, path: string, init: { method?: string; body?: s
   return { status: res.status, body };
 }
 
-export const SERVICE_TRUST_HELP = "This server does not treat commands on this computer as its owner (OMB_LOOPBACK_TRUST=service, or a hosted workspace), so it will not pair devices or list sessions for them. Sign in as an admin and use Settings → Phone & devices, let people sign in with their email (openmausbot access add you@example.com), or restart the server with OMB_LOOPBACK_TRUST=owner.";
-
 function refusedAsService(status: number, body: any): boolean {
   return status === 403 && typeof body?.error === "string" && /shared server|Sign in through the workspace portal/.test(body.error);
 }
@@ -311,7 +309,7 @@ export function applyStartupPreferences(options: CliOptions, saved: AppConfig["c
   if (options.local) return { ...options, tunnel: false, tailscale: false, publicUrl: undefined, phone: undefined };
   if (!saved || options.tunnel || options.tailscale || options.publicUrl) return options; if (options.relay && saved.access === "tunnel") throw new Error(RELAY_NOT_WITH_TUNNEL);
   if (saved.access === "public-url" && (!saved.publicUrl || !normalizePhoneOrigin(saved.publicUrl))) {
-    throw new Error(`The saved phone address is not a valid HTTPS origin. Run ${cliCommand("setup")} to correct it, or ${cliCommand("--local")} to start only on this computer.`);
+    throw new Error(`The saved phone address is not a valid HTTPS origin. Run ${commandFor(options)("setup")} to correct it, or ${commandFor(options)("--local")} to start only on this computer.`);
   }
   return {
     ...options,
@@ -333,45 +331,46 @@ function startupPreferences(options: CliOptions): NonNullable<AppConfig["cliStar
 }
 
 async function showPhonePairing(options: CliOptions, origin: string | undefined, log: (line: string) => void): Promise<boolean> {
-  if (options.relay) return showRelayPairing({ tty: process.stdout.isTTY === true, status: async () => (await api(options.port, "/api/auth/pairing")).body?.relay, mint: () => mintPairing(options.port, { client: true, label: options.label ?? (options.phone === "android" ? "Android" : "iPhone / iPad"), phone: options.phone ?? "ios" }), log, prefix: cliPrefix() });
+  if (options.relay) return showRelayPairing({ tty: process.stdout.isTTY === true, status: async () => (await api(options.port, "/api/auth/pairing")).body?.relay, mint: () => mintPairing(options, { client: true, label: options.label ?? (options.phone === "android" ? "Android" : "iPhone / iPad"), phone: options.phone ?? "ios" }), log, command: commandFor(options) });
   const ready = !!origin && await verifyPhoneEndpoint(options.port, origin);
   if (!ready) {
     log("Phone access is not reachable yet. OpenMausBot is ready on this computer; no phone pairing code was created.");
-    log(`Check the HTTPS connection, then run ${cliCommand("pair")} again with the same --data-dir and --port.`);
+    log(`Check the HTTPS connection, then run ${commandFor(options)("pair")} again.`);
     return false;
   }
   for (const line of phonePairingInstructions(options.phone ?? "ios", { origin: origin!, ready })) log(line);
-  log(await mintPairing(options.port, { client: true, label: options.label ?? (options.phone === "android" ? "Android" : "iPhone / iPad"), publicUrl: origin, phone: options.phone }));
+  log(await mintPairing(options, { client: true, label: options.label ?? (options.phone === "android" ? "Android" : "iPhone / iPad"), publicUrl: origin, phone: options.phone }));
   log("Waiting for you to connect on the phone. Keep this terminal and the code private.");
   return true;
 }
 
-async function mintPairing(port: number, options: { label?: string; client?: boolean; publicUrl?: string; phone?: "ios" | "android"; guided?: boolean; ttlMs?: number }): Promise<string> {
+async function mintPairing(server: ServerPlace, options: { label?: string; client?: boolean; publicUrl?: string; phone?: "ios" | "android"; guided?: boolean; ttlMs?: number }): Promise<string> {
   const chatOnly = Boolean(options.client || options.phone);
   const request = { ...(options.label ? { label: options.label } : {}), ...(chatOnly ? { scopes: ["client"] } : {}), ...(options.ttlMs ? { ttlMs: options.ttlMs } : {}) };
-  const { status, body } = await api(port, "/api/auth/pairing", { method: "POST", body: JSON.stringify(request) });
-  const refusal = refusedAsService(status, body) ? SERVICE_TRUST_HELP : desktopOwnedRefusal(status, body);
+  const { status, body } = await api(server.port, "/api/auth/pairing", { method: "POST", body: JSON.stringify(request) });
+  const command = commandFor(server);
+  const refusal = refusedAsService(status, body) ? serviceTrustHelp(command) : desktopOwnedRefusal(status, body);
   if (refusal || status !== 200) throw new Error(refusal ?? `server refused to mint a pairing code: ${typeof body?.error === "string" ? body.error : status}`);
   const reachable = options.publicUrl && !isLoopbackHost(new URL(options.publicUrl).hostname) ? options.publicUrl : null;
   const link = reachable ? `${reachable}/pair#code=${body.code}` : typeof body.url === "string" && !isLoopbackHost(new URL(body.url).hostname) ? body.url : null;
   const invite = (reachable && typeof body.credential === "string" ? phonePairingLink({ address: reachable, token: body.credential, name: typeof body.serverName === "string" ? body.serverName : undefined }) : null) ?? (typeof body.inviteUrl === "string" ? body.inviteUrl : null);
-  const local = localLinkBase(options.publicUrl ?? null, port);
-  if (options.guided) return browserSignInLines(`${local.base}/pair#code=${body.code}`, body.code, body.expiresAt);
-  return relayPairingBlock(body, chatOnly, cliPrefix()) ?? pairingBlock({ code: body.code, expiresAt: body.expiresAt, chatOnly, link, localLink: `${local.base}/pair#code=${body.code}`, localPlace: local.place, inviteUrl: invite, phone: options.phone, prefix: cliPrefix() });
+  const local = localLinkBase(options.publicUrl ?? null, server.port);
+  if (options.guided) return browserSignInLines(`${local.base}/pair#code=${body.code}`, body.code, body.expiresAt, command);
+  return relayPairingBlock(body, chatOnly, command) ?? pairingBlock({ code: body.code, expiresAt: body.expiresAt, chatOnly, link, localLink: `${local.base}/pair#code=${body.code}`, localPlace: local.place, inviteUrl: invite, phone: options.phone, command });
 }
 
 /** Never asks anything: the running server's own address (its routes) goes in the link. */
 export async function runPair(options: CliOptions): Promise<number> {
   if (!(await serverUp(options.port))) {
-    console.error(`No MausBot server is running here. Start it: ${cliCommand("serve")}${options.port !== 8799 ? ` (or name its port: --port ${options.port})` : ""}`);
-    return 1;
+    const { running, text } = await runningElsewhere(options, serverUp); console.error(running ? `${text}, so the code is for that one. For another server, add its --port.` : text);
+    if (running) options = running; else return 1;
   }
   const advertised = await api(options.port, "/api/auth/pairing").catch(() => ({ status: 0, body: {} as any }));
   const origin = options.publicUrl ?? (typeof advertised.body?.publicUrl === "string" ? advertised.body.publicUrl : undefined);
-  console.log(await mintPairing(options.port, { label: options.label, client: options.client, publicUrl: origin, phone: options.phone, ttlMs: options.pairTtlMs }));
+  console.log(await mintPairing(options, { label: options.label, client: options.client, publicUrl: origin, phone: options.phone, ttlMs: options.pairTtlMs }));
   if (origin && origin.startsWith("https:") && !isLoopbackHost(new URL(origin).hostname)) {
     const reach = await checkReach(options.port, origin);
-    if (!reach.ok) for (const line of [...reachLines("public-url", origin, options.port, cliPrefix(), reach), "The code works once the address answers."]) console.log(line);
+    if (!reach.ok) for (const line of [...reachLines("public-url", origin, options.port, commandFor(options), reach), "The code works once the address answers."]) console.log(line);
   }
   return 0;
 }
@@ -384,7 +383,7 @@ export async function runSessions(options: CliOptions): Promise<number> {
   if (options.revoke) {
     const { status, body } = await api(options.port, `/api/auth/sessions/${encodeURIComponent(options.revoke)}`, { method: "DELETE" });
     if (refusedAsService(status, body)) {
-      console.error(SERVICE_TRUST_HELP);
+      console.error(serviceTrustHelp(commandFor(options)));
       return 1;
     }
     if (status !== 200) {
@@ -396,7 +395,7 @@ export async function runSessions(options: CliOptions): Promise<number> {
   }
   const { status, body } = await api(options.port, "/api/auth/sessions");
   if (refusedAsService(status, body)) {
-    console.error(SERVICE_TRUST_HELP);
+    console.error(serviceTrustHelp(commandFor(options)));
     return 1;
   }
   if (status !== 200) {
@@ -409,28 +408,28 @@ export async function runSessions(options: CliOptions): Promise<number> {
     return 0;
   }
   if (!sessions.length) {
-    console.log(`no paired devices yet: run ${cliCommand("pair")}`);
+    console.log(`no paired devices yet: run ${commandFor(options)("pair")}`);
     return 0;
   }
-  console.log(formatSessions(sessions));
+  console.log(formatSessions(sessions, commandFor(options)));
   return 0;
 }
 
 export async function runStatus(options: CliOptions, io: CliIo = defaultIo()): Promise<number> {
   const body: any = await fetch(`http://127.0.0.1:${options.port}/.well-known/openmausbot/environment`, { signal: AbortSignal.timeout(3_000) }).then((r) => r.json()).catch(() => null);
   if (body && options.json) io.log(JSON.stringify(body, null, 2));
-  if (!body) io.error(`No MausBot server is running here. Start it: ${cliCommand("serve")}`);
+  if (!body) { const { running, text } = await runningElsewhere(options, serverUp); io.error(running ? `${text}: ${commandFor(running)("status")}` : text); }
   if (body && !options.json) {
     io.log(`Server "${body.label}"   running · MausBot ${body.version} on ${body.platform}\n  Local        127.0.0.1:${options.port}`);
     const address = await api(options.port, "/api/auth/pairing").then((r) => (typeof r.body?.publicUrl === "string" ? r.body.publicUrl as string : null)).catch(() => null);
     if (!address || isLoopbackHost(new URL(address).hostname)) io.log(`  Address      none: reachable from this machine only. Ways in: ${cliCommand("serve --help")}`);
-    else for (const line of reachLines(address.startsWith("http:") ? "lan" : "public-url", address, options.port, cliPrefix(), address.startsWith("http:") ? undefined : await checkReach(options.port, address))) io.log(`  ${line.replace(/^Reach   /, "Address     ")}`);
+    else for (const line of reachLines(address.startsWith("http:") ? "lan" : "public-url", address, options.port, commandFor(options), address.startsWith("http:") ? undefined : await checkReach(options.port, address))) io.log(`  ${line.replace(/^Reach   /, "Address     ")}`);
     const sessions = await api(options.port, "/api/auth/sessions").catch(() => null);
-    if (Array.isArray(sessions?.body?.sessions)) io.log(`Paired   ${sessions.body.sessions.length} device${sessions.body.sessions.length === 1 ? "" : "s"}   ${cliCommand("devices")}`);
+    if (Array.isArray(sessions?.body?.sessions)) io.log(`Paired   ${sessions.body.sessions.length} device${sessions.body.sessions.length === 1 ? "" : "s"}   ${commandFor(options)("devices")}`);
   }
   const account = options.json ? null : describeTunnelAccount(createTunnelAccount({ dataDir: options.dataDir, version: reportableServerVersion() }).credentials.read());
   if (!options.json && fleetCredential()) io.log(`MausBot web address: managed by the fleet (${FLEET_CREDENTIAL_ENV} is set)`);
-  else if (account?.address) io.log(`MausBot web address: ${account.address} (signed in as ${account.email ?? "?"}; serve it with ${cliCommand("serve --tunnel")})`);
+  else if (account?.address) io.log(`MausBot web address: ${account.address} (signed in as ${account.email ?? "?"}; serve it with ${commandFor(options)("serve --tunnel")})`);
   return body ? 0 : 1;
 }
 
@@ -470,7 +469,7 @@ export async function runAccess(options: CliOptions, io: CliIo = defaultIo()): P
   };
   if (options.accessAction === "list") {
     if (!admins.length && !members.length) {
-      io.log("nobody can sign in with an email yet; pairing codes only. Add someone with: openmausbot access add you@example.com");
+      io.log(`nobody can sign in with an email yet; pairing codes only. Add someone with: ${commandFor(options)("access add you@example.com")}`);
       return 0;
     }
     for (const entry of admins) io.log(`${entry.padEnd(40)} full access`);
@@ -490,7 +489,7 @@ export async function runAccess(options: CliOptions, io: CliIo = defaultIo()): P
       return 1;
     }
     await write({ admins: without(admins), members: without(members) });
-    io.log(`${entry} can no longer sign in (existing sessions stay until they expire or are revoked with ${cliCommand("devices revoke ID")})`);
+    io.log(`${entry} can no longer sign in (existing sessions stay until they expire or are revoked with ${commandFor(options)("devices revoke ID")})`);
     return 0;
   }
   await write(options.chatOnly ? { admins: without(admins), members: [...without(members), entry] } : { admins: [...without(admins), entry], members: without(members) });
@@ -514,16 +513,11 @@ export async function runLogin(options: CliOptions, io: CliIo = defaultIo()): Pr
   if (existing.address) io.log(`already signed in as ${existing.email ?? "?"} (${existing.address}); signing in again refreshes it`);
   const email = (options.email ?? (await io.ask("Email for your OpenMausBot account: "))).trim();
   if (!email) {
-    io.error(`an email address is needed: ${cliCommand("login --email you@example.com")}`);
+    io.error(`an email address is needed: ${commandFor(options)("login --email you@example.com")}`);
     return 1;
   }
-  try {
-    await account.service.requestCode(email);
-  } catch (error) {
-    io.error(`could not send a sign-in code: ${message(error)}`);
-    return 1;
-  }
-  const code = (await io.ask(`Enter the 8-digit code we emailed to ${email}: `)).trim();
+  const code = await askForSignInCode(account.service, email, io);
+  if (code === null) return 1;
   let state;
   try {
     state = await account.service.verifyCode(email, code);
@@ -538,7 +532,7 @@ export async function runLogin(options: CliOptions, io: CliIo = defaultIo()): Pr
   }
   io.log(`Signed in as ${signedIn.email ?? email}.`);
   io.log(signedIn.address ? `This machine's public address: ${signedIn.address}` : "No public address reserved: phones reach this machine through MausBot Relay.");
-  io.log(`Serve there with:  ${cliCommand(signedIn.address ? "serve --tunnel" : "serve --relay")}`);
+  io.log(`Serve there with:  ${commandFor(options)(signedIn.address ? "serve --tunnel" : "serve --relay")}`);
   return 0;
 }
 
@@ -642,18 +636,18 @@ async function planTunnel(options: CliOptions, log: (line: string) => void, reco
     account = createTunnelAccount({ dataDir: options.dataDir, version: reportableServerVersion(), recovery, log: (line) => log(`tunnel: ${line}`) });
     if (account.credentials.status === "unavailable") return fail(`${account.credentials.file} exists but could not be read; fix or remove it`);
     if (!describeTunnelAccount(account.credentials.read()).email) {
-      return fail(`no account on this machine yet: run ${cliCommand("login")} first, then ${cliCommand("serve --tunnel")}`);
+      return fail(`no account on this machine yet: run ${commandFor(options)("login")} first, then ${commandFor(options)("serve --tunnel")}`);
     }
     try {
       const state = await account.service.retry();
       const saved = tunnelAccess(account.credentials.read()) !== null;
-      if (state.status === "signed-out") log(`tunnel: the sign-in on this machine expired; run ${cliCommand("login")} to renew it${saved ? " (serving the saved address until then)" : ""}`);
+      if (state.status === "signed-out") log(`tunnel: the sign-in on this machine expired; run ${commandFor(options)("login")} to renew it${saved ? " (serving the saved address until then)" : ""}`);
       else if (state.message) log(`tunnel: ${state.message}${saved ? " Serving the saved address for now." : ""}`);
     } catch (error) {
       log(`tunnel: control plane not reachable right now (${message(error)}); using the saved address`);
     }
     access = tunnelAccess(account.credentials.read());
-    if (!access) return fail(`this machine has no public address; run ${cliCommand("login")} again`);
+    if (!access) return fail(`this machine has no public address; run ${commandFor(options)("login")} again`);
   }
   let binary: string;
   try {
@@ -667,9 +661,9 @@ async function planTunnel(options: CliOptions, log: (line: string) => void, reco
 }
 
 export async function runServe(options: CliOptions, log: (line: string) => void = console.log): Promise<number> {
-  const { browserEngineStatus, describeBrowserEngine } = await import("./browser-engine.ts");
-  if (await serverUp(options.port)) {
-    console.error(`something already answers on http://127.0.0.1:${options.port}; use ${cliCommand("pair")} against it, or --port for a second server`);
+  const { browserEngineStatus, describeBrowserEngine } = await import("./browser-engine.ts"), running = await atRunningServer(options, serverUp);
+  if (await serverUp(running.port)) {
+    console.error(`something already answers on http://127.0.0.1:${running.port}; use ${commandFor(running)("pair")} against it, or give a second server its own --port and --data-dir`);
     return 1;
   }
   let publicUrl = options.publicUrl ?? (options.local ? undefined : envPublicUrl(process.env, log));
@@ -716,7 +710,7 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
   const webhookPublicUrl = webhookPublicUrlForEdge({ configured: env.OMB_WEBHOOK_PUBLIC_URL, edge: Boolean(plan || options.domain), publicUrl }); if (webhookPublicUrl) env.OMB_WEBHOOK_PUBLIC_URL = webhookPublicUrl; if (options.local) delete env.OMB_PUBLIC_URL;
   // The per-launch secret goes over stdin, not the environment that every engine the server starts inherits.
   const serviceTrust = resolveLoopbackTrust({ env, desktopManaged: false, hostedWorkspace: hostedWorkspaceConfigured(env) }).trust === "service";
-  const ownerToken = serviceTrust ? randomBytes(32).toString("base64url") : undefined;
+  const ownerToken = serviceTrust ? randomBytes(32).toString("base64url") : undefined, command = commandFor(options);
   if (ownerToken) env.OMB_CLI_OWNER_STDIN = "1";
   else delete env.OMB_CLI_OWNER_STDIN;
   if (staticDir) env.OMB_STATIC_DIR = staticDir;
@@ -727,6 +721,8 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
   if (lanRefusal) log(lanRefusal);
   if (options.lan && !lanRefusal) env.OMB_LAN = "1";
   else delete env.OMB_LAN;
+  const interactive = process.stdout.isTTY === true, mintsAtTerminal = options.pair && interactive && !options.phone && !options.relay && (Boolean(publicUrl) || options.tailscale || env.OMB_LAN === "1" || serviceTrust);
+  if ((options.guided && options.pair) || mintsAtTerminal) env.OMB_TERMINAL_START = "1"; else delete env.OMB_TERMINAL_START;
   let logPath: string | undefined;
   let logFd: number | undefined;
   let tailscaleShare: { origin: string; stop(): Promise<void> } | null = null;
@@ -846,7 +842,6 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
       serving.tunnel = tunnel;
       void plan.account?.service.restore().catch(() => undefined);
     }
-    const prefix = cliPrefix();
     const described = await api(options.port, "/.well-known/openmausbot/environment").catch(() => null);
     const route: Route | null = plan ? "tunnel" : options.domain ? "domain" : tailscaleShare ? "tailscale" : publicUrl ? "public-url" : env.OMB_LAN === "1" ? "lan" : null;
     const origin = route === "lan" ? lanUrl(options.port, env) : publicUrl ?? null;
@@ -861,28 +856,28 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
       log(describeBrowserEngine(browserEngineStatus({ dataDir: options.dataDir })));
     }
     const reach = route && origin && route !== "lan" ? await waitForReach(options.port, origin, route === "public-url" ? 3_000 : 15_000) : undefined;
-    if (route && origin) for (const line of reachLines(route, origin, options.port, prefix, reach)) log(line);
-    const interactive = process.stdout.isTTY === true;
+    if (route && origin) for (const line of reachLines(route, origin, options.port, command, reach)) log(line);
     if (options.pair && (options.phone || options.relay)) {
       log("");
       if (!stopping && exited === null) await showPhonePairing(options, publicUrl, log).catch((error: unknown) => log(`no pairing code: ${message(error)}`));
-    } else if (options.pair && (options.guided || ((route || serviceTrust) && interactive))) {
+    } else if (options.guided ? options.pair : mintsAtTerminal) {
       log("");
       try {
-        log(await mintPairing(options.port, { label: options.label ? `${options.label} owner` : undefined, client: options.client, publicUrl: origin ?? undefined, guided: options.guided && !route }));
+        log(await mintPairing(options, { label: options.label ? `${options.label} owner` : undefined, client: options.client, publicUrl: origin ?? undefined, guided: options.guided && !route }));
         if (reach && !reach.ok) log("The code works once the address answers.");
       } catch (error) {
         log(`no pairing code: ${message(error)}`);
       }
-    } else if (!route) {
+    } else if (!options.guided && !route) {
       log("");
-      for (const line of noRouteLines(options.port, prefix)) log(line);
-    } else if (!serviceTrust) {
-      log(`Get a pairing code: ${prefix} pair`);
+      for (const line of noRouteLines(options.port, command, !serviceTrust)) log(line);
+    } else if (!options.guided && !serviceTrust) {
+      log(`Get a pairing code: ${command("pair")}`);
     }
-    if (serviceTrust && !(options.pair && interactive)) log(`This shared server takes no pairing commands from this machine. Let people sign in with their email: ${prefix} access add you@example.com`);
-    if (interactive && !options.guided) log(`New code later   ${prefix} pair\nStop with Ctrl+C`);
-    if (options.guided) log(`\nKeep this terminal open while using your bots. Ctrl+C stops the server, not your saved work.\nNext time: ${prefix} · Change AI or phone setup: ${prefix} setup · Pair another device: ${prefix} pair`);
+    if (serviceTrust && !(options.pair && interactive)) log(`This shared server takes no pairing commands from this machine. Let people sign in with their email: ${command("access add you@example.com")}`);
+    if (interactive && !options.guided && !serviceTrust) log(`New code later   ${command("pair")}\nStop with Ctrl+C`);
+    else if (interactive && !options.guided) log("Stop with Ctrl+C");
+    if (options.guided) log(`\nKeep this terminal open while using your bots. Ctrl+C stops the server, not your saved work.\nNext time: ${command()} · Change AI or phone setup: ${command("setup")} · Pair another device: ${command("pair")}`);
     return await childExit;
   } finally {
     serveOwnerToken = undefined;
@@ -912,7 +907,7 @@ export async function runOnboardingCommand(
 ): Promise<number> {
   const interactive = process.stdin.isTTY === true && process.stdout.isTTY === true;
   if (options.command === "setup" && !interactive) {
-    io.error(`Setup needs an interactive terminal. Run ${cliCommand("setup")} in a terminal, or start unattended with ${cliCommand("serve")}.`);
+    io.error(`Setup needs an interactive terminal. Run ${commandFor(options)("setup")} in a terminal, or start unattended with ${commandFor(options)("serve")}.`);
     return 1;
   }
   process.env.OMB_DATA_DIR = options.dataDir;
@@ -932,7 +927,7 @@ export async function runOnboardingCommand(
   try {
     if (options.command === "setup" || !(await isSetupComplete(options.dataDir))) {
       if (!interactive) {
-        io.error(`No setup yet. Run ${cliCommand("setup")} in an interactive terminal first, or start unattended with ${cliCommand("serve")}.`);
+        io.error(`No setup yet. Run ${commandFor(options)("setup")} in an interactive terminal first, or start unattended with ${commandFor(options)("serve")}.`);
         return 1;
       }
       if (!(await runSetup({ dataDir: options.dataDir, port: options.port }))) {

@@ -1,6 +1,7 @@
 import { ArrowLeft, Mail } from "lucide-react";
 import { t } from "@/lib/i18n";
 import type { PhoneSetupController } from "./PhoneSetupFlow";
+import { PhoneSetupCodeActions, PhoneSetupCodeField, PhoneSetupHaveCode } from "./PhoneSetupCodeActions";
 import { PhoneSetupSignInRoutes } from "./PhoneSetupSignInRoutes";
 
 export function PhoneSignInStep({ c, actionError, canSubmitEmail }: {
@@ -53,24 +54,7 @@ export function PhoneSignInStep({ c, actionError, canSubmitEmail }: {
               className="rounded-lg border border-hairline/50 bg-inset px-3 py-2.5 text-[14px] text-ink outline-none placeholder:text-ink-tertiary focus:border-accent disabled:opacity-50"
             />
           </label>
-          {c.codeSent && (
-            <label className="flex flex-col gap-1.5">
-                <span className="text-[12px] font-medium text-ink-secondary">{t("phone.signIn.emailCode")}</span>
-              <input
-                autoFocus
-                autoComplete="one-time-code"
-                inputMode="numeric"
-                value={c.code}
-                disabled={c.accountBusy}
-                onChange={(event) => c.setCode(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && c.code.length === 8) c.verifyCode();
-                }}
-                placeholder="12345678"
-                className="rounded-lg border border-hairline/50 bg-inset px-3 py-2.5 font-mono text-[16px] tracking-[0.18em] text-ink outline-none placeholder:tracking-normal placeholder:text-ink-tertiary focus:border-accent disabled:opacity-50"
-              />
-            </label>
-          )}
+          {c.codeSent && <PhoneSetupCodeField c={c} />}
           <button
             disabled={c.accountBusy || (!c.codeSent && !canSubmitEmail) || (c.codeSent && c.code.length !== 8)}
             onClick={c.codeSent ? c.verifyCode : c.requestCode}
@@ -78,18 +62,7 @@ export function PhoneSignInStep({ c, actionError, canSubmitEmail }: {
           >
             {c.accountBusy ? t("phone.signIn.working") : c.codeSent ? t("phone.signIn.verify") : t("phone.signIn.sendCode")}
           </button>
-          {c.codeSent && (
-            <button
-              disabled={c.accountBusy}
-              onClick={c.changeEmail}
-              className="text-[12px] text-ink-secondary hover:text-ink disabled:opacity-40"
-            >
-              {t("phone.signIn.otherEmail")}
-            </button>
-          )}
-          {c.codeSent && !actionError && (
-            <p className="text-[12px] text-ink-secondary">{t("phone.signIn.expires")}</p>
-          )}
+          {c.codeSent && <PhoneSetupCodeActions c={c} failed={Boolean(actionError)} />}
         </div>
       )}
 
@@ -103,6 +76,7 @@ export function PhoneSignInStep({ c, actionError, canSubmitEmail }: {
         </button>
       )}
       {actionError && <p role="alert" className="mt-3 text-[13px] text-danger">{actionError}</p>}
+      {!unavailable && !failed && !c.codeSent && c.account?.retryAt && <PhoneSetupHaveCode c={c} disabled={!canSubmitEmail} />}
       <PhoneSetupSignInRoutes c={c} />
     </div>
   );

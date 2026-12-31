@@ -47,6 +47,9 @@ export interface EnvironmentDescriptor {
     selfUpdate: "desktop-managed" | "operator";
     /** For an operator's server: how it was installed, so a client offers the update command that fits it. */
     install?: ServerInstall;
+    /** `openmausbot`, or `serve` with a way in, started this server in a terminal and shows its sign-in code there.
+     * Security: it says how the server was started, never whether a code is open. */
+    terminalStart?: true;
     /** Whether /pair offers "sign in with your email" (an allow-list is set). */
     emailSignIn?: boolean;
     /** GET /api/threads/:id/job answers, long-polled (the headless CLI needs it). */

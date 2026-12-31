@@ -3,7 +3,8 @@ import { closeSync, existsSync, fchmodSync, fstatSync, lstatSync, openSync, writ
 import { isatty } from "node:tty";
 
 import { parseServerInput } from "../../electron/server-address.mjs";
-import { cliCommand } from "../cli-invocation.ts";
+import { cliCommand, commandFor } from "../cli-invocation.ts";
+import { defaultDataDir } from "../data-dir.ts";
 import { EXIT, flag, HeadlessError, usageError } from "./args.ts";
 import { namedServer } from "./client.ts";
 import type { VerbContext, VerbOutcome } from "./context.ts";
@@ -84,7 +85,7 @@ export async function connectVerb(ctx: VerbContext): Promise<VerbOutcome> {
     const minted = await call(origin, "/api/auth/pairing", { method: "POST", body: JSON.stringify({ label, ...(ctx.flags.client ? { scopes: ["client"] } : {}) }) });
     if (minted.status !== 200 || typeof minted.body.code !== "string") {
       throw new HeadlessError(`this server will not mint a pairing code for a command on this computer${minted.body.error ? ` (${minted.body.error})` : ""}`,
-        EXIT.unreachable, `${cliCommand("pair")} in a terminal on this computer, then pass --code CODE`);
+        EXIT.unreachable, `${commandFor({ port: Number(new URL(origin).port || 80), dataDir: defaultDataDir(ctx.env) })("pair")} in a terminal on this computer, then pass --code CODE`);
     }
     code = minted.body.code as string;
   }

@@ -61,6 +61,7 @@ function windowsKnownDirs(): string[] {
     join(appData, "npm"), // npm -g shims: claude, codex
     join(home, ".kimi-code", "bin"), // recover Kimi installs after a GUI launch too
     join(home, ".grok", "bin"), // x.ai installer
+    join(localAppData, "Programs", "OpenAI", "Codex", "bin"), // Codex installer
     join(localAppData, "agy", "bin"), // Antigravity installer
     // Cursor installer: cursor-agent.* and its `agent` copies
     join(localAppData, "cursor-agent"),
@@ -236,6 +237,13 @@ export function findCliCandidates(name: string, path: string = augmentedPath()):
     }
   }
   return out;
+}
+
+/** The copy of `name` a newly opened terminal window runs. Linux opens a non-login shell, which skips the ~/.profile
+ * that Ubuntu adds ~/.local/bin in, so there the login shell's PATH promises too much. */
+export function findCliInNewTerminal(name: string): string | undefined {
+  const path = process.platform === "linux" ? process.env.PATH : loginShellPath ?? process.env.PATH;
+  return findCliCandidates(name, path ?? "")[0];
 }
 
 // Windows: libuv ignores PATHEXT, Node refuses to spawn a .cmd without shell:true since CVE-2024-27980, and there is no #!.

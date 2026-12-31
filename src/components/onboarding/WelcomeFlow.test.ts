@@ -12,8 +12,8 @@ import { saveWelcomeDraft } from "@/lib/welcome-draft";
 import type { InstanceInfo } from "@/state/store";
 
 const f = vi.hoisted(() => ({ state: {} as Record<string, unknown>, dispatch: vi.fn(), api: vi.fn(), landed: vi.fn(), onDone: vi.fn(),
-  checks: [] as string[] }));
-vi.mock("@/state/store", () => ({ useStore: () => ({ state: f.state, dispatch: f.dispatch }), api: f.api }));
+  checks: [] as string[], check: (): Promise<object> => Promise.resolve({ ok: true }), refreshInstances: vi.fn(async () => {}) }));
+vi.mock("@/state/store", () => ({ useStore: () => ({ state: f.state, dispatch: f.dispatch, refreshInstances: f.refreshInstances, refreshModels: async () => {} }), api: f.api, ApiError: class extends Error {} }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn(), setEmailGateDone: vi.fn() }));
 vi.mock("@/components/Avatar", () => ({ BotAvatar: () => null, MausAvatar: () => null }));
 vi.mock("@/components/mascot-clock", () => ({ usePrefersReducedMotion: () => true }));
@@ -82,8 +82,9 @@ beforeEach(() => {
   f.onDone.mockReset();
   f.api.mockReset();
   f.checks = [];
+  f.check = () => Promise.resolve({ ok: true });
   f.api.mockImplementation(async (path: string, init?: { body?: string }) => {
-    if (path.endsWith("/check")) { f.checks.push(path); return { ok: true }; }
+    if (path.endsWith("/check")) { f.checks.push(path); return f.check(); }
     return path === "/api/instances" ? { instances: f.state.instances } : JSON.parse(init?.body ?? "{}");
   });
   f.state = { instances: [claude(true)], config: { onboarding: EMPTY_ONBOARDING, profile: { name: "" } }, bots: [maus], cloudAdd: null };
@@ -251,6 +252,26 @@ describe("with no AI working yet", () => {
     expect(button("Next")!.disabled).toBe(false);
   });
 
+  it("says OpenCode is free before it is picked, how much has downloaded after, and offers to try again when it fails", async () => {
+    let fail!: (cause: Error) => void;
+    f.api.mockImplementation((path: string, init?: { method?: string }) => {
+      if (!path.endsWith("/install")) return Promise.resolve({});
+      if (init?.method === "POST") return new Promise((_, reject) => { fail = reject; });
+      return Promise.resolve({ installing: true, step: { phase: "downloading", bytes: 41_200_000, total: 122_641_607 } });
+    });
+    f.state = { ...f.state, instances: [signIn(), notInstalledOpenCode] };
+    await show();
+    expect(host.querySelector("[data-first-ais]")!.textContent).toContain("Free models, no account needed.");
+    await press("Install OpenCode");
+    expect(button("Downloading… 41 of 123 MB")).toBeDefined();
+    await act(async () => fail(new Error("The OpenCode download stopped partway. Check the internet connection and try again.")));
+    expect(host.querySelector("[role=alert]")?.textContent).toContain("The OpenCode download stopped partway.");
+    await press("Try again");
+    expect(f.api.mock.calls.filter(([path, init]) => path.endsWith("/install") && init?.method === "POST")).toHaveLength(2);
+    expect(button("Downloading… 41 of 123 MB")).toBeDefined();
+    expect(host.querySelector("[role=alert]")).toBeNull();
+  });
+
   it("opens every other way in the Connect an AI dialog, where OpenCode's free model is only a backup", async () => {
     f.state = { ...f.state, instances: [freeOpenCode, claude(false)] };
     await show();
@@ -272,6 +293,59 @@ describe("with no AI working yet", () => {
     expect(host.querySelector("[role=alert]")?.textContent).toContain("Claude");
     await press("Other ways to connect");
     expect(host.querySelector("[data-connect-ai] [data-ai-silent]")).not.toBeNull();
+  });
+
+  describe("after a failed test message", () => {
+    const failed = (aiTestReason: InstanceInfo["aiTestReason"], aiTestError: string): InstanceInfo =>
+      ({ ...claude(true, "failed"), access: "subscription", authentication: { method: "paste-code" }, aiTestReason, aiTestError } as InstanceInfo);
+    const signedOut = "Claude isn't signed in on this computer anymore. Sign in again, then check again.";
+    const alert = () => host.querySelector("[role=alert]")?.textContent ?? "";
+
+    it.each([["usage_limit", "Your Claude usage limit has been reached."], ["timeout", "Claude didn't answer within 90 seconds."]] as const)(
+      "%s: Check again sends a new test message, shows that it waits, and says why again or goes on", async (reason, error) => {
+        f.state = { ...f.state, instances: [failed(reason, error)] };
+        await show();
+        expect(alert()).toContain(error);
+        expect(f.checks).toEqual([]);
+        let answer!: (value: object) => void;
+        f.check = () => new Promise((resolve) => { answer = resolve; });
+        await press("Check again");
+        expect(f.checks).toEqual(["/api/instances/claude/check"]);
+        expect(alert()).toBe("");
+        await act(async () => { answer({ ok: false, reason, error }); });
+        expect(alert()).toContain(error);
+        await press("Check again");
+        await act(async () => { answer({ ok: true }); });
+        expect(f.checks).toHaveLength(2);
+        expect(button("Next")!.disabled).toBe(false);
+      });
+
+    it("signed out: offers the sign-in in place, though the AI list still reads signed in, and tests again after it", async () => {
+      f.state = { ...f.state, instances: [failed("signed_out", signedOut)] };
+      const respond = f.api.getMockImplementation()!;
+      f.api.mockImplementation(async (path: string, init?: { body?: string }) =>
+        path.endsWith("/auth/start") ? { auth: { phase: "waiting", flowId: "one", authorizationUrl: null } } : path.endsWith("/auth/complete") ? { ok: true } : respond(path, init));
+      await show();
+      expect(alert()).toContain(signedOut);
+      await press("Sign in with Claude");
+      expect(f.checks, "no test before the sign-in is done").toEqual([]);
+      const field = host.querySelector<HTMLInputElement>("[data-sign-in=paste] input")!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "the-code");
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => { field.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+      expect(f.api).toHaveBeenCalledWith("/api/instances/claude/auth/complete", { method: "POST", body: JSON.stringify({ flowId: "one", code: "the-code" }) });
+      expect(f.checks).toEqual(["/api/instances/claude/check"]);
+      expect(button("Next")!.disabled).toBe(false);
+    });
+
+    it("signed out: Other ways to connect lists its sign-in too", async () => {
+      f.state = { ...f.state, instances: [failed("signed_out", signedOut)] };
+      await show();
+      await press("Other ways to connect");
+      expect(host.querySelector('[data-connect-ai] [data-engine-setup="claude"]')).not.toBeNull();
+    });
   });
 
   it("leaves the AI out for one that answered the server's own test", async () => {
