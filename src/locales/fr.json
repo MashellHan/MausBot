@@ -1644,7 +1644,7 @@
   "grokMove.count.files": "Fichiers",
   "grokMove.pagesNamed": "Pages : {names}",
   "grokMove.movedWaiting": "{name} : {pages} pages et {files} fichiers sont arrivés et seront aussi importés.",
-  "grokMove.noSetup": "Des pages ou des fichiers sont arrivés pour {names}, mais pas la configuration. Demandez au bot MausBot dans Grok Bot d'envoyer aussi la configuration, puis ils seront importés.",
+  "grokMove.noSetup": "Des pages ou des fichiers sont arrivés pour {names}, mais pas la configuration. Demandez à un Grok Bot d'envoyer la configuration via le connecteur MausBot, puis ils seront importés.",
   "grokMove.movedBrought": "{name} : {pages} pages et {files} fichiers ont été importés.",
   "grokMove.broughtWhere": "Les pages s'ouvrent dans la discussion « Pages from Grok Bot » de chaque bot. Les fichiers se trouvent dans son dossier, sous from-grok.",
   "grokMove.brought.skipped": "Impossible d'importer : {names}",
@@ -1653,7 +1653,7 @@
   "grokMove.movedHandover.comes": "{name} : sa note de passation est ajoutée à sa mémoire, à la place d'une note précédente.",
   "grokMove.movedHandover.written": "{name} : sa note de passation est maintenant dans sa mémoire.",
   "grokMove.movedHandover.failed": "{name} : sa note de passation n'a pas pu être enregistrée dans sa mémoire. Relancez le transfert pour réessayer.",
-  "grokMove.filesViaLink": "Les pages et les fichiers arrivent par le lien : demandez au bot MausBot dans Grok Bot de les envoyer, puis choisissez Importer à nouveau.",
+  "grokMove.filesViaLink": "Les pages et les fichiers arrivent par le lien : demandez à un Grok Bot de les envoyer via le connecteur MausBot, puis choisissez Importer à nouveau.",
   "grokMove.warning.mergedFields": "Les parties de {name} ne concordaient pas sur le titre, la description ou les instructions. Le texte le plus long a été conservé ; vérifiez-le après l’importation.",
   "helperIntro.ask.howto": "Comment connecter mon e-mail ?",
   "helperIntro.ask.inbox": "Configure un bot pour ma boîte mail",
@@ -5337,5 +5337,6 @@
   "model.resetThreadScope": "Réinitialiser le modèle et l’effort de raisonnement pour ce fil.",
   "automations.run.postedElsewhere": "Publié dans une autre discussion",
   "composer.commands.skills": "Skills",
-  "composer.commands.ai": "Commandes IA"
+  "composer.commands.ai": "Commandes IA",
+  "grokMove.connect.where": "Dans Grok Bot, ouvrez Connect apps, choisissez Add a custom connector en bas, nommez-le MausBot, collez ceci comme Server URL, puis choisissez Add plugin."
 }

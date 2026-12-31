@@ -2990,7 +2990,7 @@
   "grokMove.count.files": "Archivos",
   "grokMove.pagesNamed": "Páginas: {names}",
   "grokMove.movedWaiting": "{name}: llegaron {pages} páginas y {files} archivos, y también se traerán.",
-  "grokMove.noSetup": "Llegaron páginas o archivos para {names}, pero no la configuración. Pide al bot de MausBot en Grok Bot que envíe también la configuración y entonces se traerán.",
+  "grokMove.noSetup": "Llegaron páginas o archivos para {names}, pero no la configuración. Pide a un Grok Bot que envíe la configuración mediante el conector de MausBot y entonces se traerán.",
   "grokMove.movedBrought": "{name}: se trajeron {pages} páginas y {files} archivos.",
   "grokMove.broughtWhere": "Las páginas se abren en el chat «Pages from Grok Bot» de cada bot. Los archivos están en su carpeta, dentro de from-grok.",
   "grokMove.brought.skipped": "No se pudo traer: {names}",
@@ -2999,7 +2999,7 @@
   "grokMove.movedHandover.comes": "{name}: su nota de traspaso pasa a su memoria y sustituye a una anterior.",
   "grokMove.movedHandover.written": "{name}: su nota de traspaso ya está en su memoria.",
   "grokMove.movedHandover.failed": "{name}: no se pudo guardar su nota de traspaso en su memoria. Tráelo de nuevo para intentarlo otra vez.",
-  "grokMove.filesViaLink": "Las páginas y archivos se traen mediante el enlace: pide al bot de MausBot en Grok Bot que los envíe y luego elige Importar de nuevo.",
+  "grokMove.filesViaLink": "Las páginas y archivos se traen mediante el enlace: pide a un Grok Bot que los envíe mediante el conector de MausBot y luego elige Importar de nuevo.",
   "grokMove.warning.mergedFields": "Las partes de {name} no coincidían en el título, la descripción ni las instrucciones. Se conservó el texto más largo; revísalo después de importar.",
   "helperIntro.ask.howto": "¿Cómo conecto mi correo?",
   "helperIntro.ask.inbox": "Configura un bot para mi bandeja de entrada",
@@ -7932,5 +7932,6 @@
   "model.resetThreadScope": "Restablece el modelo y el esfuerzo de razonamiento para este hilo.",
   "automations.run.postedElsewhere": "Publicado en otro chat",
   "composer.commands.skills": "Habilidades",
-  "composer.commands.ai": "Comandos de IA"
+  "composer.commands.ai": "Comandos de IA",
+  "grokMove.connect.where": "En Grok Bot, abre Connect apps, elige Add a custom connector abajo, llámalo MausBot, pega esto como Server URL y elige Add plugin."
 }

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DATA_DIR } from "./config.ts";
 import type { ModelCatalog, ProviderDriver, ProviderInstance, SendTurnInput } from "./contracts.ts";
 import { createAcpDriver, type AcpSupport } from "./drivers/acp/core.ts";
+import { GrokAgentDriver } from "./drivers/acp/grok.ts";
 import { acpModelCatalog, acpModelCatalogSource, modelReadBeganAt } from "./drivers/acp/model-catalog.ts";
 import { createOpenCodeDriver } from "./drivers/acp/opencode-go.ts";
 import { keepOpenCodeModelsFresh } from "./drivers/acp/opencode-model-refresh.ts";
@@ -222,6 +223,33 @@ describe("startup model catalogs", () => {
     expect(Object.hasOwn(described[1].models.options[0]!, "loopbackOrigin")).toBe(false);
     expect(JSON.stringify(described)).not.toContain("loopbackOrigin");
     expect(JSON.stringify(described)).not.toContain("127.0.0.1:7474");
+  });
+
+  it("offers Extra high immediately when a fresh Grok cache predates per-model efforts", async () => {
+    seedBots();
+    const instanceId = "saved-grok-efforts";
+    const cached: ModelCatalog = {
+      default: "local",
+      options: [
+        { id: "grok-4.6", label: "Grok 4.6", older: true },
+        { id: "grok-4.7", label: "Grok 4.7", contextWindow: 500_000 },
+        { id: "grok-4.5", label: "Grok 4.5" },
+        { id: "local", label: "Local", custom: true },
+      ],
+    };
+    setStartupModelCacheSource(cached, acpModelCatalogSource("grokAgent", GrokAgentDriver.defaultConfig().cli));
+    writeStartupModelCache(instanceId, cached);
+    const instance = await GrokAgentDriver.create({
+      instanceId, displayName: "Grok", enabled: true, environment: {}, config: GrokAgentDriver.defaultConfig(),
+    });
+    try {
+      expect(instance.startupModelRefresh).toBeUndefined();
+      expect(instance.models.default).toBe("local");
+      expect(instance.models.options.filter((option) => option.effortLevels?.includes("xhigh")).map((option) => option.id))
+        .toEqual(["grok-4.6", "grok-4.7"]);
+    } finally {
+      await instance.dispose();
+    }
   });
 
   it("does not wait for a slow refresh when a later start already has a catalog", async () => {

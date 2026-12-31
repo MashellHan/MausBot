@@ -3351,7 +3351,7 @@
   "grokMove.count.files": "Файлы",
   "grokMove.pagesNamed": "Страницы: {names}",
   "grokMove.movedWaiting": "{name}: получено {pages} страниц и {files} файлов — они тоже перенесутся.",
-  "grokMove.noSetup": "Для {names} пришли страницы или файлы, но нет настроек. Попросите бота MausBot в Grok Bot отправить и настройки, тогда они перенесутся.",
+  "grokMove.noSetup": "Для {names} пришли страницы или файлы, но нет настроек. Попросите Grok Bot отправить настройки через коннектор MausBot, тогда они перенесутся.",
   "grokMove.movedBrought": "{name}: перенесено {pages} страниц и {files} файлов.",
   "grokMove.broughtWhere": "Страницы открываются в чате «Pages from Grok Bot» каждого бота. Файлы находятся в его папке, в каталоге from-grok.",
   "grokMove.brought.skipped": "Не удалось перенести: {names}",
@@ -3360,7 +3360,7 @@
   "grokMove.movedHandover.comes": "{name}: заметка о передаче дел переносится в память бота вместо прежней.",
   "grokMove.movedHandover.written": "{name}: заметка о передаче дел теперь в памяти бота.",
   "grokMove.movedHandover.failed": "{name}: не удалось сохранить заметку о передаче дел в памяти. Перенесите бота ещё раз, чтобы повторить попытку.",
-  "grokMove.filesViaLink": "Страницы и файлы переносятся по ссылке: попросите бота MausBot в Grok Bot отправить их, а затем снова нажмите «Импортировать».",
+  "grokMove.filesViaLink": "Страницы и файлы переносятся по ссылке: попросите Grok Bot отправить их через коннектор MausBot, а затем снова нажмите «Импортировать».",
   "grokMove.warning.mergedFields": "Части {name} расходились в названии, описании или инструкциях. Оставлен более длинный текст; проверьте его после импорта.",
   "helperIntro.ask.howto": "Как подключить мою почту?",
   "helperIntro.ask.inbox": "Настроить бота для моих входящих",
@@ -8678,5 +8678,6 @@
   "model.resetThreadScope": "Сбросить модель и уровень рассуждений для этой беседы.",
   "automations.run.postedElsewhere": "Опубликовано в другом чате",
   "composer.commands.skills": "Навыки",
-  "composer.commands.ai": "Команды ИИ"
+  "composer.commands.ai": "Команды ИИ",
+  "grokMove.connect.where": "В Grok Bot откройте Connect apps, выберите внизу Add a custom connector, назовите его MausBot, вставьте эту ссылку как Server URL и нажмите Add plugin."
 }
