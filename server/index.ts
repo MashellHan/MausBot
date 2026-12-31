@@ -12075,7 +12075,11 @@ async function reloadProviders(before: Record<string, unknown>) {
   // Those engines' processes are about to die: revoke before the first await.
   revokeEngineCapabilities(changed);
   for (const id of changed) detachProvider(id);
-  for (const task of direct) cancelDirectTurnDispatch(task.botId, task.threadId);
+  for (const task of direct) {
+    // Settle the pre-dispatch generation with the reload cause before cancelling its setup claim.
+    settleDirectFollowup(task.owner?.generation, { ok: false, text: stoppedTurnText(task.threadId, liveTurnByThread.get(task.threadId), cause) });
+    cancelDirectTurnDispatch(task.botId, task.threadId);
+  }
   for (const [execThreadId] of rooms) {
     const roomThreadId = publicRoomThreadId(execThreadId);
     const group = store.groupByThread(roomThreadId);
@@ -12091,7 +12095,6 @@ async function reloadProviders(before: Record<string, unknown>) {
   } finally {
     // Teardown can swallow terminal events: settle every exact conversation, so no task stays busy forever.
     for (const { botId, threadId, owner } of direct) {
-      const interrupted = stoppedTurnText(threadId, liveTurnByThread.get(threadId), cause);
       stopScreenPoller(botId, threadId);
       releaseLocalVmThread(threadId);
       releaseTurnResources(owner);
@@ -12111,7 +12114,6 @@ async function reloadProviders(before: Record<string, unknown>) {
         });
         store.setTaskActivity(botId, threadId, "idle");
       }
-      settleDirectFollowup(owner?.generation, { ok: false, text: interrupted });
     }
     for (const [execThreadId, speaker] of rooms) {
       releaseLocalVmThread(execThreadId);

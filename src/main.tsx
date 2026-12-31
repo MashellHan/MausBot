@@ -267,12 +267,13 @@ const brandBoot = pwaBoot.then(async (result) => {
 });
 
 const rootEl = document.getElementById("root")!;
-const root = createRoot(rootEl);
+let root: ReturnType<typeof createRoot> | null = null;
 function draw(page: React.ReactNode): void {
+  root ??= createRoot(rootEl);
   root.render(<StrictMode><PageBoundary frameError={framed}>{page}</PageBoundary></StrictMode>);
 }
 
-function startupNotice(failed: boolean): void {
+function startupNotice(failed: boolean, error?: unknown): void {
   try {
     draw(framed(
       <main className="flex min-h-screen flex-col items-center justify-center gap-3 bg-app p-6 text-center text-sm text-ink">
@@ -286,7 +287,8 @@ function startupNotice(failed: boolean): void {
     wrapper.style.cssText = "min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;font-family:system-ui,sans-serif;";
     const box = document.createElement("div");
     const msg = document.createElement("p");
-    msg.textContent = t(failed ? "page.broken.title" : "cloudWork.longer");
+    const detail = failed && error !== undefined ? (error instanceof Error ? error.message : String(error)).trim() : "";
+    msg.textContent = detail || t(failed ? "page.broken.title" : "cloudWork.longer");
     const btn = document.createElement("button");
     btn.type = "button";
     btn.textContent = t("page.broken.reload");
@@ -313,10 +315,10 @@ void Promise.all([
     pwaPerf.mark("root_render_called");
     draw(page ?? <StorageAutoHealPending />);
   })
-  .catch(() => {
+  .catch((error: unknown) => {
     clearTimeout(slowStart);
     disarmBootRecovery();
-    startupNotice(true);
+    startupNotice(true, error);
   })
   .finally(() => {
     void registerPwaServiceWorker();

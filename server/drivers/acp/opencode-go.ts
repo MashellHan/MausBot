@@ -99,12 +99,13 @@ function resolvedArgsStamp(args: readonly string[]): string[] {
 }
 
 export function cliBinaryStamp(
-  cli: string,
+  cli: string | undefined,
   env: OpenCodeEnv,
   platform: NodeJS.Platform = process.platform,
   resolveSpawn: (command: string) => ResolvedSpawn = (command) => resolveCli(command),
 ): { key: string; strong: boolean } {
-  const resolved = resolveSpawn(cli);
+  const effectiveCli = typeof cli === "string" && cli.trim() ? cli : "opencode";
+  const resolved = resolveSpawn(effectiveCli);
   const envStamp = resolved.env ? JSON.stringify(Object.entries(resolved.env).sort()) : "";
   if (platform === "win32") {
     const explicitPath = isAbsolute(resolved.command) || /[\\/]/.test(resolved.command) || /^[a-zA-Z]:/.test(resolved.command);
@@ -124,7 +125,7 @@ export function cliBinaryStamp(
     }
   });
   const commandStamp = candidate ? fileStamp(candidate) : null;
-  if (!commandStamp) return { key: `${cli}\0${path}`, strong: false };
+  if (!commandStamp) return { key: `${effectiveCli}\0${path}`, strong: false };
   return { key: [commandStamp, ...resolvedArgsStamp(resolved.args), envStamp].join("\0"), strong: true };
 }
 

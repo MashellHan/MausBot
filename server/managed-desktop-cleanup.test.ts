@@ -363,7 +363,10 @@ function reloadFixture() {
     watchdog: { settle() {} }, closeOpenApprovals() {}, directTurnBots: new Map(),
     finalizeDelegationWatch: (_threadId: string, _ok: boolean, _reply: string, why: string) => log.push(`delegation:${why}`),
     routines: { failThread() {} }, failedTurnTool: (name: string) => ({ name, ok: false }),
-    settleDirectFollowup: (generation: string, outcome: { text: string }) => settled.push({ generation, text: outcome.text }),
+    settleDirectFollowup: (generation: string, outcome: { text: string }) => {
+      log.push(`settle:${generation}:${outcome.text}`);
+      settled.push({ generation, text: outcome.text });
+    },
     retryDelegationsWaitingOn() {},
     drainQueuedSends() {},
   });
@@ -407,6 +410,8 @@ it("a changed key replaces only its engine and tells only that engine's requeste
     "message:eli-work:turn interrupted — provider settings changed",
     "room-stop:room-compat:stopped:turn interrupted — provider settings changed:true"]));
   expect(f.settled).toEqual([{ generation: "gen-eli-work", text: "turn interrupted — provider settings changed (eli-work)" }]);
+  expect(f.log.indexOf("settle:gen-eli-work:turn interrupted — provider settings changed (eli-work)"))
+    .toBeLessThan(f.log.indexOf("cancel:eli-work"));
   expect(f.threads.find(thread => thread.threadId === "mira-work")?.busy).toBe(true);
   expect(f.threads.find(thread => thread.threadId === "eli-work")?.busy).toBe(false);
   expect(f.context.providerInstancesChanging.size).toBe(0);
