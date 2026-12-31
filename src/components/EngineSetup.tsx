@@ -356,52 +356,86 @@ function ManagedEngineSetup({ instance, signInOnly }: { instance: InstanceInfo; 
   const [error, setError] = useState<string | null>(null);
   const [flow, setFlow] = useState<GoogleFlow | null>(null);
   const [callbackUrl, setCallbackUrl] = useState("");
+  const mounted = useRef(true);
+  const busyRef = useRef<typeof busy>(null);
   const managed = instance.install!.managed!;
   const remotePlace = useRemoteSignInPlace();
   const step = useInstallStep(instance, !signInOnly && (busy === "install" || instance.snapshot.installing === true));
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   const flowId = flow?.flowId;
   useEffect(() => {
     if (!flowId || instance.snapshot.authenticated) return;
     let live = true;
+    let timer: number | undefined;
+    const controller = new AbortController();
     const ended = (line: string | null) => {
-      if (!live) return;
+      if (!live || controller.signal.aborted || !mounted.current) return;
       setFlow((current) => current?.flowId === flowId ? null : current);
       if (line) setError(line);
     };
+    const schedule = () => {
+      if (!live || controller.signal.aborted) return;
+      timer = window.setTimeout(() => void check(), 2_000);
+    };
     const check = async () => {
+      if (!live || controller.signal.aborted) return;
+      let done = false;
       try {
-        const { auth } = await api(`/api/instances/${encodeURIComponent(instance.instanceId)}/auth/status?flowId=${encodeURIComponent(flowId)}`);
-        if (!live || auth.phase === "waiting" || auth.phase === "verifying") return;
+        const { auth } = await api(
+          `/api/instances/${encodeURIComponent(instance.instanceId)}/auth/status?flowId=${encodeURIComponent(flowId)}`,
+          { signal: controller.signal },
+        );
+        if (!live || controller.signal.aborted) return;
+        if (auth.phase === "waiting" || auth.phase === "verifying") return;
+        done = true;
         if (auth.phase !== "succeeded") return ended(auth.phase === "expired" ? t("engineSetup.googleExpired") : auth.message ?? t("engineSetup.googleFailed"));
         await refreshInstances();
+        if (!live || controller.signal.aborted) return;
         await refreshModels(instance.instanceId);
         ended(null);
       } catch (cause) {
+        if (!live || controller.signal.aborted) return;
         // 404: this sign-in is gone on the server (finished through the pasted redirect, or its session ended).
         if (cause instanceof ApiError && cause.status === 404) {
+          done = true;
           await refreshInstances().catch(() => {});
           ended(null);
         }
+      } finally {
+        if (!done) schedule();
       }
     };
-    const timer = window.setInterval(() => void check(), 2_000);
-    return () => { live = false; window.clearInterval(timer); };
+    schedule();
+    return () => {
+      live = false;
+      if (timer !== undefined) window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [flowId, instance.instanceId, instance.snapshot.authenticated, refreshInstances, refreshModels]);
 
   const run = async (kind: NonNullable<typeof busy>, action: () => Promise<void>) => {
+    if (busyRef.current !== null) return;
+    busyRef.current = kind;
     setBusy(kind);
     setError(null);
     try { await action(); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
-    finally { setBusy(null); }
+    catch (cause) { if (mounted.current) setError(cause instanceof Error ? cause.message : String(cause)); }
+    finally {
+      busyRef.current = null;
+      if (mounted.current) setBusy(null);
+    }
   };
 
   const install = () => run("install", async () => {
     try {
       await api(`/api/instances/${encodeURIComponent(instance.instanceId)}/install`, { method: "POST" });
     } finally {
-      await refreshInstances().catch(() => {});
+      if (mounted.current) await refreshInstances().catch(() => {});
     }
   });
 
@@ -415,8 +449,10 @@ function ManagedEngineSetup({ instance, signInOnly }: { instance: InstanceInfo; 
   const signIn = () => run("signin", async () => {
     if (flow) return openLink(flow.authorizationUrl);
     const { auth } = await api(`/api/instances/${encodeURIComponent(instance.instanceId)}/auth/start`, { method: "POST" });
+    if (!mounted.current) return;
     if (auth.phase === "succeeded") {
       await refreshInstances();
+      if (!mounted.current) return;
       await refreshModels(instance.instanceId);
       return;
     }
@@ -431,13 +467,16 @@ function ManagedEngineSetup({ instance, signInOnly }: { instance: InstanceInfo; 
       method: "POST",
       body: JSON.stringify({ flowId: flow.flowId, callbackUrl }),
     });
+    if (!mounted.current) return;
     setCallbackUrl("");
     await refreshInstances();
+    if (!mounted.current) return;
     await refreshModels(instance.instanceId);
   });
 
   const check = () => run("check", async () => {
     await refreshInstances();
+    if (!mounted.current) return;
     await refreshModels(instance.instanceId);
   });
 

@@ -309,6 +309,37 @@ describe.each(HOSTED_MCP_APPS.filter((app) => "key" in app))("The $label key car
     await act(async () => button(app, `Get a ${app.label} key`).click());
     expect(openExternalLink).toHaveBeenCalledWith(app.key.url);
   });
+
+  it("aborts key-card starting-state polling on unmount and never sends a post-unmount PATCH", async () => {
+    const probes: Array<{ resolve: (value: unknown) => void; signal?: AbortSignal }> = [];
+    const base = fixture.api.getMockImplementation()!;
+    fixture.api.mockImplementation((path: string, init?: RequestInit) => {
+      if (init?.method === "POST" && path === `/api/mcp/servers/${app.id}/test`) {
+        return new Promise((resolve, reject) => {
+          probes.push({ resolve, signal: init.signal ?? undefined });
+          init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+        });
+      }
+      return base(path, init);
+    });
+    await mount();
+    await connectWith("sk-live");
+    expect(probes).toHaveLength(1);
+    expect(probes[0]!.signal?.aborted).toBe(false);
+
+    await act(async () => probes[0]!.resolve({ ok: false, reason: "starting", error: "Still starting." }));
+    await settle();
+    expect(probes).toHaveLength(2);
+    expect(probes[1]!.signal?.aborted).toBe(false);
+
+    await act(async () => root.unmount());
+    await settle();
+    expect(probes[1]!.signal?.aborted).toBe(true);
+    probes[1]!.resolve({ ok: true, tools: [{ name: "any" }] });
+    await settle();
+    expect(probes).toHaveLength(2);
+    expect(calls("PATCH")).toEqual([]);
+  });
 });
 
 describe("the Agentcard tile", () => {

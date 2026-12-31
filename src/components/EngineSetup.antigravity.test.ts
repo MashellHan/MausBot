@@ -30,6 +30,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   flushSync(() => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
@@ -171,4 +172,56 @@ describe("a sign-in whose page ends on a code", () => {
     const sent = (fetched.mock.calls as unknown as Array<[RequestInfo | URL, RequestInit]>).find(([input]) => String(input).includes("/auth/complete"))!;
     expect(JSON.parse(String(sent[1].body))).toEqual({ flowId: "flow-1", callbackUrl: "4/0AbcCode" });
   });
+});
+
+it("serializes /auth/status polls without overlapping slow responses and aborts the in-flight request on unmount", async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("ogb", { platform: "linux", openExternal: vi.fn(async () => {}), remoteClient: { active: false } });
+  const statusPolls: Array<{ resolve: (response: Response) => void; signal?: AbortSignal }> = [];
+  vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).includes("/auth/status")) {
+      return new Promise<Response>((resolve, reject) => {
+        statusPolls.push({ resolve, signal: init?.signal ?? undefined });
+        init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+      });
+    }
+    return Promise.resolve(auth({
+      phase: "waiting",
+      flowId: "flow-1",
+      authorizationUrl: "https://accounts.google.com/o/oauth2/v2/auth?state=s",
+    }));
+  }));
+  const store = {
+    state: { config: {} },
+    dispatch: vi.fn(),
+    refreshInstances: vi.fn(async () => {}),
+    refreshModels: vi.fn(async () => {}),
+  } as unknown as ReturnType<typeof useStore>;
+  flushSync(() => root.render(createElement(BotEditorStore, { value: store, children: createElement(EngineSetup, { instance: antigravity }) })));
+
+  const signInButton = [...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Sign in with Google"))!;
+  signInButton.click();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(host.querySelector("[data-redirect-paste]")).not.toBeNull();
+  expect(statusPolls).toHaveLength(0);
+
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(statusPolls).toHaveLength(1);
+  expect(statusPolls[0]!.signal?.aborted).toBe(false);
+
+  await vi.advanceTimersByTimeAsync(6_000);
+  expect(statusPolls).toHaveLength(1);
+
+  statusPolls[0]!.resolve(auth({ phase: "waiting", flowId: "flow-1" }));
+  await vi.advanceTimersByTimeAsync(1_999);
+  expect(statusPolls).toHaveLength(1);
+
+  await vi.advanceTimersByTimeAsync(1);
+  expect(statusPolls).toHaveLength(2);
+  expect(statusPolls[1]!.signal?.aborted).toBe(false);
+
+  flushSync(() => root.unmount());
+  expect(statusPolls[1]!.signal?.aborted).toBe(true);
+  await vi.advanceTimersByTimeAsync(6_000);
+  expect(statusPolls).toHaveLength(2);
 });
