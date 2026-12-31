@@ -18,8 +18,8 @@ export interface EnvironmentDescriptor {
 export interface TeamSession { id: string; name: string; role: string }
 
 export type SessionState =
-  | { kind: "loopback"; trust?: "service"; speaker?: string }
-  | { kind: "session"; id: string; label: string; email?: string; scopes: string[]; expiresAt: number; cloudGuest?: true; openedThreads?: string[]; reactor?: string; speaker?: string; team?: TeamSession; teamSignIn?: string }
+  | { kind: "loopback"; trust?: "service"; speaker?: string; environmentId?: string }
+  | { kind: "session"; id: string; label: string; person?: string; email?: string; owner?: string; environmentId?: string; scopes: string[]; expiresAt: number; cloudGuest?: true; openedThreads?: string[]; reactor?: string; speaker?: string; team?: TeamSession; teamSignIn?: string }
   | { kind: "unauthenticated"; error: string; errorKey?: string }
   | { kind: "unreachable"; error: string };
 
@@ -114,12 +114,16 @@ export async function readSessionState(
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return { kind: "unreachable", error: "Invalid session response" };
   }
+  const server = typeof record.environmentId === "string" ? { environmentId: record.environmentId } : {};
   if (record.kind === "session" && typeof record.id === "string") {
     return {
       kind: "session",
       id: record.id,
       label: typeof record.label === "string" ? record.label : "",
+      ...server,
+      ...(typeof record.person === "string" ? { person: record.person } : {}),
       ...(typeof record.email === "string" ? { email: record.email } : {}),
+      ...(typeof record.owner === "string" ? { owner: record.owner } : {}),
       scopes: Array.isArray(record.scopes) ? record.scopes.filter((s): s is string => typeof s === "string") : [],
       expiresAt: typeof record.expiresAt === "number" ? record.expiresAt : 0,
       ...(typeof record.reactor === "string" ? { reactor: record.reactor } : {}),
@@ -136,7 +140,7 @@ export async function readSessionState(
     if (isRemotePwaMode()) {
       return { kind: "unreachable", error: "Remote session required" };
     }
-    return record.trust === "service" ? { kind: "loopback", trust: "service" } : { kind: "loopback", ...(typeof record.speaker === "string" ? { speaker: record.speaker } : {}) };
+    return record.trust === "service" ? { kind: "loopback", trust: "service" } : { kind: "loopback", ...server, ...(typeof record.speaker === "string" ? { speaker: record.speaker } : {}) };
   }
   return { kind: "unreachable", error: "Invalid session response" };
 }

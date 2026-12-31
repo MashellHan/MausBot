@@ -3,6 +3,7 @@ import { notificationTrayPinned } from "@/lib/notification-preferences";
 import { openPersonWait, overtakenQuestions, restingOnPerson } from "../../shared/person-wait";
 import { signInWaits } from "../../shared/sign-in-request";
 import { visibleMessages } from "./snapshot-navigation";
+import { reopenUnsentNewChat } from "./new-chat";
 import type { Action, AppState, Bot, Message } from "./store";
 import { openOwnTeamChat, teamChats } from "./team-chats";
 import { teamThreadToOpen } from "./team-side";
@@ -56,7 +57,7 @@ export function openBot(
 }
 
 type BotDestination = Pick<NotificationThreadOwner, "id" | "threadId" | "mainThreadId" | "tasks"> & { yourAccess?: string };
-type BotRow = BotDestination & Partial<Pick<Bot, "activity" | "busy" | "messages" | "activeLeafId" | "hasMore" | "switchingTo">>;
+type BotRow = BotDestination & Partial<Pick<Bot, "activity" | "busy" | "messages" | "activeLeafId" | "hasMore" | "switchingTo" | "projects">>;
 
 function openBotDestination(
   dispatch: (action: Action) => void,
@@ -89,17 +90,19 @@ export function markedThread(bot: Pick<NotificationThreadOwner, "threadId" | "ma
   return marked[0]?.task.threadId ?? null;
 }
 
-/** A click on a bot's row or tile opens the bot's main/current conversation directly (or focuses a waiting step),
- * instead of jumping into an older unread or background thread. On a team a bot's row is the person's own chat. */
+/** A click on a bot's row or tile opens its blank chat when a message sent there still waits to be sent, else the bot's
+ * main/current conversation directly (or focuses a waiting step), instead of jumping into an older unread or background thread.
+ * On a team a bot's row is the person's own chat. */
 export function openBotRow(
   dispatch: (action: Action) => void,
   bot: BotRow,
   threadsShown: boolean,
-  _onScreen: boolean,
+  onScreen: boolean,
 ) {
+  if (!onScreen && reopenUnsentNewChat(dispatch, bot)) return;
   const open = (threadId: string, switchTask: boolean) => openBotThreadFocused(dispatch, bot, threadId, threadsShown, switchTask);
   const waiting = teamChats() ? null : waitingMarkedThread(bot, threadsShown);
-  if (waiting && (waiting !== botOpensTo(bot, threadsShown) || (_onScreen && waiting === bot.threadId))) {
+  if (waiting && (waiting !== botOpensTo(bot, threadsShown) || (onScreen && waiting === bot.threadId))) {
     return open(waiting, waiting !== bot.threadId);
   }
   openBotDestination(dispatch, bot, threadsShown, open);
