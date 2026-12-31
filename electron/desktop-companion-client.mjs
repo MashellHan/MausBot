@@ -244,14 +244,14 @@ export function proxyDesktopCompanionApi(req, res, access) {
     accept: String(req.headers.accept ?? "*/*"),
     authorization: `Bearer ${access.token}`,
   };
-  for (const name of ["content-type", "content-length", "last-event-id"]) {
+  for (const name of ["content-type", "content-length", "last-event-id", "accept-encoding"]) {
     const value = req.headers[name];
     if (typeof value === "string") headers[name] = value;
   }
   const upstream = request(target, { method: req.method, headers }, (remote) => {
     upstream.setTimeout(0);
     const responseHeaders = {};
-    for (const name of ["content-type", "content-length", "content-disposition", "cache-control"]) {
+    for (const name of ["content-type", "content-length", "content-encoding", "content-disposition", "cache-control", "vary"]) {
       const value = remote.headers[name];
       if (value !== undefined) responseHeaders[name] = value;
     }

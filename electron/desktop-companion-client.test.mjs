@@ -4,6 +4,7 @@ import http, { createServer } from "node:http";
 import { createConnection } from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { gunzipSync, gzipSync } from "node:zlib";
 import {
   DESKTOP_COMPANION_FIELD,
   MANAGED_COMPANION_HOST_SUFFIXES,
@@ -308,6 +309,40 @@ describe("desktop companion loopback relay", () => {
       remoteClosedPromise,
       new Promise((_, reject) => setTimeout(() => reject(new Error("outbound SSE stayed open")), 2_000)),
     ])).resolves.toBeUndefined();
+  });
+
+  it("leaves an answer as compressed as the other computer sent it", async () => {
+    const list = JSON.stringify(Array.from({ length: 500 }, (_, id) => ({ id, name: "A bot" })));
+    const companion = createServer((req, res) => {
+      const zipped = req.headers["accept-encoding"] === "gzip";
+      res.writeHead(200, { "content-type": "application/json", vary: "Accept-Encoding", ...(zipped && { "content-encoding": "gzip" }) });
+      res.end(zipped ? gzipSync(list) : list);
+    });
+    servers.push(companion);
+    const companionPort = await new Promise((resolve) =>
+      companion.listen(0, "127.0.0.1", () => resolve(companion.address().port)));
+    const relay = createServer((req, res) => proxyDesktopCompanionApi(
+      req,
+      res,
+      { ...access, endpoint: `http://127.0.0.1:${companionPort}` },
+    ));
+    servers.push(relay);
+    const relayPort = await new Promise((resolve) =>
+      relay.listen(0, "127.0.0.1", () => resolve(relay.address().port)));
+    const get = (headers) => new Promise((resolve, reject) => {
+      http.get({ host: "127.0.0.1", port: relayPort, path: "/api/bots", headers }, async (response) => {
+        const chunks = [];
+        for await (const chunk of response) chunks.push(chunk);
+        resolve({ headers: response.headers, body: Buffer.concat(chunks) });
+      }).on("error", reject);
+    });
+
+    const zipped = await get({ "accept-encoding": "gzip" });
+    expect(zipped.headers).toMatchObject({ "content-encoding": "gzip", vary: "Accept-Encoding" });
+    expect(gunzipSync(zipped.body).toString()).toBe(list);
+    const plain = await get({});
+    expect(plain.headers["content-encoding"]).toBeUndefined();
+    expect(plain.body.toString()).toBe(list);
   });
 
   it("injects the paired bearer into a VPS viewer WebSocket without forwarding browser Origin", async () => {
