@@ -1816,4 +1816,26 @@ describe("PiDriver snapshot", () => {
     expect(snap.reasonCode).toMatchObject({ code: "cli-not-found" });
     await instance.dispose();
   });
+
+  it.skipIf(process.platform === "win32")("handles an immediately exiting legacy CLI during model discovery without uncaught EPIPE", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "omb-pi-epipe-"));
+    try {
+      const cli = join(dir, "legacy-pi");
+      writeFileSync(cli, "#!/bin/sh\necho 'unknown option --no-mcp' >&2\nexit 2\n", { mode: 0o755 });
+      chmodSync(cli, 0o755);
+      const uncaught: unknown[] = [];
+      const onUncaught = (error: unknown) => uncaught.push(error);
+      process.on("uncaughtException", onUncaught);
+      try {
+        const catalog = await fetchPiModels(cli, { PATH: process.env.PATH, HOME: dir });
+        expect(catalog).toEqual({ default: "", options: [] });
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      } finally {
+        process.off("uncaughtException", onUncaught);
+      }
+      expect(uncaught).toEqual([]);
+    } finally {
+      await removeTempDir(dir);
+    }
+  });
 });

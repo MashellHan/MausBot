@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { removeTempDir } from "../testing/cleanup.ts";
+import { readCodexAppServerModelCatalog } from "./codex-catalog.ts";
 import { codexAccountEmail, codexHome, readCodexRateLimits } from "./codex-identity.ts";
 
 const FAKE_CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "testing", "fake-codex-app-server.ts");
@@ -136,5 +137,21 @@ describe("Codex account identity", () => {
     await expect(readCodexRateLimits(FAKE_CLI, env({ FAKE_CODEX_RATE_LIMITS: "hang" }), 1_000)).rejects.toThrow();
     expectStopped();
     await expect(readCodexRateLimits(join(home, "missing-codex"), env())).rejects.toThrow();
+  });
+
+  it.skipIf(process.platform === "win32")("handles an immediately exiting CLI with heavy stderr during model catalog probe without uncaught EPIPE", async () => {
+    const cli = join(home, "immediate-exit-codex");
+    writeFileSync(cli, "#!/bin/sh\nhead -c 131072 /dev/zero | tr '\\0' 'e' >&2\nexit 1\n", { mode: 0o755 });
+    chmodSync(cli, 0o755);
+    const uncaught: unknown[] = [];
+    const onUncaught = (error: unknown) => uncaught.push(error);
+    process.on("uncaughtException", onUncaught);
+    try {
+      expect(await readCodexAppServerModelCatalog(cli, env(), 2_000)).toBeNull();
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    } finally {
+      process.off("uncaughtException", onUncaught);
+    }
+    expect(uncaught).toEqual([]);
   });
 });

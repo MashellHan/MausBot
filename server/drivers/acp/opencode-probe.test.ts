@@ -396,6 +396,16 @@ describe("probeOpenCodeSession", () => {
     expect(killCliTreeMock).toHaveBeenCalledWith(child);
   });
 
+  it("handles async stdin EPIPE errors without throwing an uncaught exception", async () => {
+    const child = new FakeAcpChild();
+    spawnCliMock.mockReturnValueOnce(child);
+    const promise = probeOpenCodeSession("/fake/opencode", {}, 2_000);
+    await new Promise((r) => setTimeout(r, 10));
+    child.stdin.emit("error", Object.assign(new Error("write EPIPE"), { code: "EPIPE" }));
+    await expect(promise).rejects.toThrow("write EPIPE");
+    expect(killCliTreeMock).toHaveBeenCalledWith(child);
+  });
+
   it("rejects on unexpected child exit or JSON-RPC error before listing models", async () => {
     const exitingChild = new FakeAcpChild();
     spawnCliMock.mockReturnValueOnce(exitingChild);

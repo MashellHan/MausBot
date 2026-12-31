@@ -209,6 +209,7 @@ export async function probeOpenCodeSession(
     timer.unref?.();
     child.on("error", (error) => finish(error));
     child.on("close", (code) => finish(new Error(`OpenCode exited ${code} while listing its models`)));
+    child.stdin.on("error", (error) => finish(error));
     child.stderr.resume();
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => {
