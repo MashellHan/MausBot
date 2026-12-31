@@ -24,6 +24,7 @@ vi.mock("@/state/store", () => ({
 vi.mock("@/lib/app-links", () => ({ openExternalLink: vi.fn(async () => {}) }));
 vi.mock("@/lib/mcp-servers", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/mcp-servers")>()), updateMcpServers: vi.fn() }));
 
+import { publishLiveFrame } from "@/lib/live-events";
 import { McpServersPanel, SWITCH_SETTLE_MS } from "./McpServersPanel";
 
 const ID = "id-7f3a9c2e1b.access";
@@ -678,6 +679,83 @@ describe("A saved server's switch", () => {
     await settle();
     expect(probes).toHaveLength(2);
     expect(calls("PATCH", "/api/mcp/servers/notes")).toEqual([]);
+  });
+
+  it("ignores a concurrent mcp.changed refresh that resolves after connect enables the server", async () => {
+    let resolveRefresh!: (value: { servers: Array<Record<string, unknown>> }) => void;
+    let resolveTest!: (value: Record<string, unknown>) => void;
+    const previous = fixture.api.getMockImplementation()!;
+    let getCount = 0;
+    fixture.api.mockImplementation(async (path: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      if (method === "GET" && path === "/api/mcp/servers") {
+        getCount += 1;
+        if (getCount === 1) return new Promise((resolve) => { resolveRefresh = resolve; });
+      }
+      if (method === "POST" && path === "/api/mcp/servers/notes/test") {
+        return new Promise((resolve) => { resolveTest = resolve; });
+      }
+      return previous(path, init);
+    });
+
+    await click("Add server");
+    await type("textarea[aria-label='Server link or setup command']", "npx -y notes-mcp");
+    await click("Add");
+    expect(resolveTest).toBeTypeOf("function");
+
+    publishLiveFrame({ kind: "mcp.changed" });
+    await settle();
+    expect(getCount).toBe(1);
+
+    await act(async () => resolveTest({ ok: true, tools: [{ name: "read_notes" }] }));
+    await settle();
+    expect(host.querySelector('[role="switch"][aria-label="Turn notes off"]')?.getAttribute("aria-checked")).toBe("true");
+
+    await act(async () => resolveRefresh({
+      servers: [{ name: "notes", command: "npx", args: ["-y", "notes-mcp"], envKeys: [], enabled: false }],
+    }));
+    await settle();
+    expect(host.querySelector('[role="switch"][aria-label="Turn notes off"]')?.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("passes an abort signal to PATCH during sign-in and suppresses the connected notice when cancelled", async () => {
+    const hosted = { name: "whop", type: "http", url: "https://mcp.whop.com/mcp", headerKeys: [], enabled: false, auth: "needs-sign-in" };
+    fixture.servers = [hosted];
+    let resolveTest!: (value: Record<string, unknown>) => void;
+    let patchRequest: { resolve: (value: { servers: Array<Record<string, unknown>> }) => void; signal?: AbortSignal } | null = null;
+    const previous = fixture.api.getMockImplementation()!;
+    fixture.api.mockImplementation(async (path: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      if (method === "POST" && path === "/api/mcp/servers/whop/sign-in") {
+        return { auth: { phase: "succeeded", flowId: "00000000-0000-4000-8000-000000000000", authorizationUrl: null } };
+      }
+      if (method === "POST" && path === "/api/mcp/servers/whop/test") {
+        return new Promise((resolve) => { resolveTest = resolve; });
+      }
+      if (method === "PATCH" && path === "/api/mcp/servers/whop") {
+        return new Promise((resolve, reject) => {
+          patchRequest = { resolve, signal: init?.signal ?? undefined };
+          init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+        });
+      }
+      return previous(path, init);
+    });
+
+    await act(async () => host.querySelector<HTMLButtonElement>("[aria-label='Refresh MCP servers']")!.click());
+    await settle();
+    await click("Connect Whop");
+    expect(resolveTest).toBeTypeOf("function");
+
+    await act(async () => resolveTest({ ok: true, tools: [{ name: "search" }] }));
+    await settle();
+    expect(patchRequest).not.toBeNull();
+    expect(patchRequest!.signal?.aborted).toBe(false);
+
+    await click("Cancel");
+    expect(patchRequest!.signal?.aborted).toBe(true);
+    patchRequest!.resolve({ servers: [{ ...hosted, enabled: true, auth: "signed-in" }] });
+    await settle();
+    expect(host.textContent).not.toContain("Whop is connected and enabled");
   });
 
   it("keeps a server a passing test just switched on, on, when a click lands right after", async () => {

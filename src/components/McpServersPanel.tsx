@@ -242,12 +242,14 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
       if (controller.signal.aborted || !mounted.current) return result;
       if (result.ok) {
         try {
+          loadGeneration.current += 1;
           const enabled = await api(`/api/mcp/servers/${encodeURIComponent(name)}`, {
             method: "PATCH",
             body: JSON.stringify({ enabled: true }),
             signal: controller.signal,
           });
           if (controller.signal.aborted || !mounted.current) return result;
+          loadGeneration.current += 1;
           listed(enabled.servers);
           switchedOn.current[name] = Date.now();
         } catch (cause) {
@@ -400,8 +402,14 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
         if (controller.signal.aborted || !mounted.current) return;
         setProbe((current) => ({ ...current, [server.name]: tested }));
         if (!tested.ok) return;
-        const enabled = await api(`/api/mcp/servers/${server.name}`, { method: "PATCH", body: JSON.stringify({ enabled: true }) });
-        if (!mounted.current) return;
+        loadGeneration.current += 1;
+        const enabled = await api(`/api/mcp/servers/${server.name}`, {
+          method: "PATCH",
+          body: JSON.stringify({ enabled: true }),
+          signal: controller.signal,
+        });
+        if (!mounted.current || controller.signal.aborted) return;
+        loadGeneration.current += 1;
         listed(enabled.servers);
         if (hosted) setNotice({ key: "hostedMcp.connected", params: { service: hosted.label } });
       } else if (result.phase !== "cancelled") {
@@ -456,23 +464,39 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
     setCardFailure(null);
     setNotice(null);
     const name = existing?.name ?? hostedServerName(app, servers);
+    const controller = startTestAbort(name);
     forgetProbe(name);
     try {
       const entry = { type: "http", url: app.url, headers: { [HOSTED_KEY_HEADER]: `Bearer ${key}` }, enabled: false };
-      listed((await api(existing ? `/api/mcp/servers/${name}` : "/api/mcp/servers", {
+      const saved = await api(existing ? `/api/mcp/servers/${name}` : "/api/mcp/servers", {
         method: existing ? "PUT" : "POST",
         body: JSON.stringify(existing ? entry : { name, ...entry }),
-      })).servers);
-      const tested = await signedInToolsCheck(name, api, undefined, app.label, "hostedMcp.keyTestFailed");
-      if (!mounted.current) return;
+        signal: controller.signal,
+      });
+      if (!mounted.current || controller.signal.aborted) return;
+      loadGeneration.current += 1;
+      listed(saved.servers);
+      const tested = await signedInToolsCheck(name, api, controller.signal, app.label, "hostedMcp.keyTestFailed");
+      if (!mounted.current || controller.signal.aborted) return;
       setProbe((current) => ({ ...current, [name]: tested.reason === "keys" ? { ...tested, error: t("hostedMcp.keyRefused", { service: app.label }) } : tested }));
       if (!tested.ok) return;
-      listed((await api(`/api/mcp/servers/${name}`, { method: "PATCH", body: JSON.stringify({ enabled: true }) })).servers);
+      loadGeneration.current += 1;
+      const enabled = await api(`/api/mcp/servers/${name}`, {
+        method: "PATCH",
+        body: JSON.stringify({ enabled: true }),
+        signal: controller.signal,
+      });
+      if (!mounted.current || controller.signal.aborted) return;
+      loadGeneration.current += 1;
+      listed(enabled.servers);
       setKeys((current) => ({ ...current, [app.id]: "" }));
       setNotice({ key: "hostedMcp.connected", params: { service: app.label } });
     } catch (cause) {
-      if (mounted.current) setCardFailure({ id: app.id, message: cause instanceof Error ? cause.message : String(cause) });
-    } finally { if (mounted.current) setBusy(null); }
+      if (mounted.current && !controller.signal.aborted) setCardFailure({ id: app.id, message: cause instanceof Error ? cause.message : String(cause) });
+    } finally {
+      releaseTestAbort(name, controller);
+      if (mounted.current && !controller.signal.aborted) setBusy(null);
+    }
   };
 
   const completeSignIn = async () => {
