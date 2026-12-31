@@ -9,6 +9,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { execCliBoxed } from "../../procs.ts";
+import { disableOpenCodeMcpServers } from "./opencode-config.ts";
 
 type Env = Record<string, string | undefined>;
 
@@ -77,11 +78,13 @@ export function openCodeSignIns(cli: string, env: Env, allowEnv: readonly string
   const known = answers.get(place);
   if (known?.stamp === stamp) return known.answer;
   const answer = (async () => {
+    const probeEnv = { ...env };
+    disableOpenCodeMcpServers(probeEnv);
     // The version is asked as the engine's version probe asks it. The listing starts no catalog refetch (whose lock a process
     // that ends early leaves held).
-    if (/^\D*(\d+)\./.exec(await askOpenCode(cli, ["--version"], env, allowEnv) ?? "")?.[1] !== "1") return presentByFile(env);
+    if (/^\D*(\d+)\./.exec(await askOpenCode(cli, ["--version"], probeEnv, allowEnv) ?? "")?.[1] !== "1") return presentByFile(env);
     // Two OpenCode processes starting together in a fresh home race to create its database and one fails: asked once more.
-    const ask = () => askOpenCode(cli, ["auth", "list"], { ...env, OPENCODE_DISABLE_MODELS_FETCH: "1" }, allowEnv);
+    const ask = () => askOpenCode(cli, ["auth", "list"], { ...probeEnv, OPENCODE_DISABLE_MODELS_FETCH: "1" }, allowEnv);
     const said = await ask() ?? await ask();
     return (said !== null ? parseOpenCodeAuthList(said) : null) ?? presentByFile(env);
   })();

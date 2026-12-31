@@ -164,17 +164,10 @@ function mergeProviderBucket(
   }
 }
 
-export function readOpenCodeConfiguredProviders(
+function forEachOpenCodeConfigText(
   env: Record<string, string | undefined>,
-): Map<string, OpenCodeConfiguredProvider> {
-  const result = new Map<string, OpenCodeConfiguredProvider>();
-  const apply = (raw: string | undefined) => {
-    if (!raw?.trim()) return;
-    const parsed = record(parseJsonc(raw));
-    mergeProviderBucket(result, parsed.provider, "options");
-    mergeProviderBucket(result, parsed.providers, "settings");
-  };
-
+  apply: (raw: string | undefined) => void,
+): void {
   const globalDir = opencodeConfigDir(env);
   for (const name of ["config.json", "opencode.json", "opencode.jsonc"]) {
     apply(readText(join(globalDir, name)));
@@ -190,7 +183,33 @@ export function readOpenCodeConfiguredProviders(
     }
   }
   apply(env.OPENCODE_CONFIG_CONTENT);
+}
+
+export function readOpenCodeConfiguredProviders(
+  env: Record<string, string | undefined>,
+): Map<string, OpenCodeConfiguredProvider> {
+  const result = new Map<string, OpenCodeConfiguredProvider>();
+  forEachOpenCodeConfigText(env, (raw) => {
+    if (!raw?.trim()) return;
+    const parsed = record(parseJsonc(raw));
+    mergeProviderBucket(result, parsed.provider, "options");
+    mergeProviderBucket(result, parsed.providers, "settings");
+  });
   return result;
+}
+
+export function readOpenCodeConfiguredMcpNames(
+  env: Record<string, string | undefined>,
+): Set<string> {
+  const names = new Set<string>();
+  forEachOpenCodeConfigText(env, (raw) => {
+    if (!raw?.trim()) return;
+    const parsed = record(parseJsonc(raw));
+    for (const name of Object.keys(record(parsed.mcp))) {
+      if (name && !FORBIDDEN_KEYS.has(name)) names.add(name);
+    }
+  });
+  return names;
 }
 
 export function enrichOpenCodeCatalog(
@@ -299,6 +318,26 @@ export function parseOpenCodeConfigContent(raw: string | undefined): Record<stri
   if (!raw?.trim()) return {};
   const parsed = parseJsonc(raw);
   return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
+}
+
+/** OpenCode 2.7.0 starts MCP servers declared in user and project configs even on `models`, `auth list`, `api` and
+ * `acp` `session/new { mcpServers: [] }` probes; disable every configured MCP and project config for non-turn probes. */
+export function disableOpenCodeMcpServers(env: Record<string, string | undefined>): void {
+  env.OPENCODE_DISABLE_PROJECT_CONFIG = "1";
+  const names = readOpenCodeConfiguredMcpNames(env);
+  if (!names.size) return;
+  const config = parseOpenCodeConfigContent(env.OPENCODE_CONFIG_CONTENT);
+  if (!config) return;
+  const mcp: Record<string, unknown> = {};
+  for (const [name, entry] of Object.entries(record(config.mcp))) {
+    if (!name || FORBIDDEN_KEYS.has(name)) continue;
+    mcp[name] = entry;
+  }
+  for (const name of names) {
+    const existing = Object.hasOwn(mcp, name) ? record(mcp[name]) : {};
+    mcp[name] = { ...existing, enabled: false };
+  }
+  env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...config, mcp });
 }
 
 /** OpenCode 2.6.4 turns on built-in `automation` tools, `/automation` and its scheduler lease unless `automations` is

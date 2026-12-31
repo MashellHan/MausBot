@@ -227,10 +227,16 @@ export function classifyDeliveryChanges(
   };
 }
 
+export function readInstalledLockfileSha(rootDir) {
+  const installedLock = join(rootDir, "node_modules", ".pnpm", "lock.yaml");
+  return existsSync(installedLock) ? sha256File(installedLock) : null;
+}
+
 export function canReuseResidentWorktree({
   exists,
   hasNodeModules,
   lockfileSha,
+  installedLockfileSha,
   expectedLockfileSha,
   forceFresh = false,
 }) {
@@ -239,6 +245,9 @@ export function canReuseResidentWorktree({
   if (!hasNodeModules) return { reuse: false, reason: "node-modules-missing" };
   if (!lockfileSha || !expectedLockfileSha || lockfileSha !== expectedLockfileSha) {
     return { reuse: false, reason: "lockfile-hash-mismatch" };
+  }
+  if (installedLockfileSha !== undefined && installedLockfileSha !== expectedLockfileSha) {
+    return { reuse: false, reason: "installed-lockfile-hash-mismatch" };
   }
   return { reuse: true, reason: "persistent-node-modules-valid" };
 }
@@ -373,10 +382,12 @@ export function syncResidentWorktree({ repo, worktree, targetCommit, donor = nul
   const lockBytes = execFileSync("/usr/bin/git", ["show", `${targetCommit}:pnpm-lock.yaml`], { cwd: repo });
   const targetLockSha = createHash("sha256").update(lockBytes).digest("hex");
   const currentLockSha = existsSync(join(worktree, "pnpm-lock.yaml")) ? sha256File(join(worktree, "pnpm-lock.yaml")) : null;
+  const installedLockSha = readInstalledLockfileSha(worktree);
   const check = canReuseResidentWorktree({
     exists: existsSync(join(worktree, ".git")),
     hasNodeModules: existsSync(join(worktree, "node_modules")),
     lockfileSha: currentLockSha,
+    installedLockfileSha: installedLockSha,
     expectedLockfileSha: targetLockSha,
     forceFresh,
   });
@@ -392,7 +403,8 @@ export function syncResidentWorktree({ repo, worktree, targetCommit, donor = nul
 
   if (!check.reuse) {
     const donorLock = donor && existsSync(join(donor, "pnpm-lock.yaml")) ? sha256File(join(donor, "pnpm-lock.yaml")) : null;
-    if (donor && donorLock === targetLockSha) {
+    const donorInstalledLock = donor ? readInstalledLockfileSha(donor) : null;
+    if (donor && donorLock === targetLockSha && donorInstalledLock === targetLockSha) {
       for (const rel of RETAINED_WORKTREE_PATHS) {
         const src = join(donor, rel);
         const dest = join(worktree, rel);
