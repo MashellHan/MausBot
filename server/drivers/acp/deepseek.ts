@@ -23,7 +23,7 @@
 // Picker ids are `<provider>/<model>` so bot settings, badges and config.json
 // stay readable; resolveTurnModel turns them into dsh's wire pair just before
 // the core selects the model.
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
@@ -206,7 +206,7 @@ export function fetchDeepSeekCatalog(
     try {
       // Security: while the bot box is on, dsh runs in it, as a bot's turn does: it reads ~/.dsh, which a bot can write.
       const resolved = resolveCli(cli, ["--profile", "acp"], env as NodeJS.ProcessEnv);
-      child = spawnCli(resolved.command, resolved.args, { stdio: ["pipe", "pipe", "ignore"], env: { ...env, ...resolved.env }, box: { allowEnv, engine: "deepseekAgent" } });
+      child = spawnCli(resolved.command, resolved.args, { cwd, stdio: ["pipe", "pipe", "ignore"], env: { ...env, ...resolved.env }, box: { allowEnv, engine: "deepseekAgent" } });
     } catch (error) {
       return reject(error instanceof Error ? error : new Error(String(error)));
     }
@@ -220,9 +220,10 @@ export function fetchDeepSeekCatalog(
         child.stdin?.end();
       } catch {}
       // dsh's own children (its MCP servers) go too: spawnCli started it in a group of its own.
-      void killCliTree(child, 1_000);
-      if ("catalog" in outcome) resolve(outcome.catalog);
-      else reject(outcome.error);
+      void killCliTree(child, 1_000).finally(() => {
+        if ("catalog" in outcome) resolve(outcome.catalog);
+        else reject(outcome.error);
+      });
     };
     timer = setTimeout(() => finish({ error: new Error(`dsh timed out after ${catalogTimeoutMs(env)} ms without answering session/new`) }), catalogTimeoutMs(env));
     child.once("error", (error) => finish({ error }));
@@ -343,7 +344,14 @@ export const deepseekSupport: AcpSupport = {
   // ("session is already active"), so a turn with new tools needs a new process.
   restartOnMcpChange: true,
   // Refresh only: a fresh profile boot can take long, and startup must not wait on it.
-  resolveModels: (env, config, _instanceId, _fresh, allowEnv) => fetchDeepSeekCatalog(config.cli || "dsh", env, tmpdir(), allowEnv),
+  resolveModels: async (env, config, _instanceId, _fresh, allowEnv) => {
+    const cwd = mkdtempSync(join(tmpdir(), "omb-dsh-models-"));
+    try {
+      return await fetchDeepSeekCatalog(config.cli || "dsh", env, cwd, allowEnv);
+    } finally {
+      try { rmSync(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch {}
+    }
+  },
   resolveModelsOnCreate: false,
 
   // initialize advertises no auth methods; the key rides in the child env or
