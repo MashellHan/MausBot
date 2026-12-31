@@ -87,7 +87,7 @@ export const wrongPairing = (at, headers = {}) => {
   return visit(at, "POST", PAIRING, { body: signed.body, headers: { ...signed.headers, ...headers } }).then((answer) => answer.status);
 };
 
-const UPGRADE = { connection: "Upgrade", upgrade: "websocket", "sec-websocket-version": "13", "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==" };
+const UPGRADE = { connection: "Upgrade", upgrade: "websocket", "sec-websocket-version": "13", "sec-websocket-key": Buffer.from("the sample nonce").toString("base64") };
 
 /** Every kind of visit, through the proxy at `port`. Throws with what went wrong; returns what it saw. */
 export async function visitThroughProxy({ port, name, secret }) {

@@ -600,7 +600,7 @@ jobs:
           run_home() { # name port [docker run options...]
             local name=$1 port=$2; shift 2
             docker run -d --name "$name" --init --stop-timeout 30 -p "127.0.0.1:$port:8080" "${contract[@]}" "$@" omb-cloud-home:ci >/dev/null
-            for i in $(seq 1 45); do curl -sf --max-time 2 "http://127.0.0.1:$port/api/health" | grep -q openmausbot && return 0; sleep 2; done
+            for _ in $(seq 1 45); do curl -sf --max-time 2 "http://127.0.0.1:$port/api/health" | grep -q openmausbot && return 0; sleep 2; done
             docker logs "$name" 2>&1 | tail -20; echo "$name never became healthy"; return 1
           }
           code() { curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$@"; }
