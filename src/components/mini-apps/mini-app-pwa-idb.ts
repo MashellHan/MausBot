@@ -1,17 +1,38 @@
-import type { MiniAppDocument, MiniAppQueryResult, MiniAppState, MiniAppSummary } from "../../../shared/mini-apps.ts";
+import type {
+  MiniAppDashboardReadResult,
+  MiniAppDocument,
+  MiniAppQueryResult,
+  MiniAppState,
+  MiniAppSummary,
+} from "../../../shared/mini-apps.ts";
 import type { MiniAppClientCache } from "./mini-app-client-cache.ts";
 
 export const OMB_PWA_MINIAPP_CACHE_DB_NAME = "omb-pwa-miniapp-cache-v1";
-export const OMB_PWA_MINIAPP_CACHE_DB_VERSION = 1;
+export const OMB_PWA_MINIAPP_CACHE_DB_VERSION = 2;
 export const OMB_PWA_MINIAPP_INVENTORY_STORE = "inventory";
 export const OMB_PWA_MINIAPP_DOC_STORE = "documents";
 export const OMB_PWA_MINIAPP_STATE_STORE = "states";
 export const OMB_PWA_MINIAPP_QUERY_STORE = "queries";
+export const OMB_PWA_MINIAPP_KV_STORE = "kv";
+export const OMB_PWA_MINIAPP_DASHBOARD_STORE = "dashboard";
+
+const ALL_STORES = [
+  OMB_PWA_MINIAPP_INVENTORY_STORE,
+  OMB_PWA_MINIAPP_DOC_STORE,
+  OMB_PWA_MINIAPP_STATE_STORE,
+  OMB_PWA_MINIAPP_QUERY_STORE,
+  OMB_PWA_MINIAPP_KV_STORE,
+  OMB_PWA_MINIAPP_DASHBOARD_STORE,
+] as const;
 
 export const MINIAPP_IDB_MAX_DOCS = 12;
 export const MINIAPP_IDB_MAX_DOC_BYTES = 8 * 1024 * 1024;
 export const MINIAPP_IDB_MAX_QUERY_BYTES = 4 * 1024 * 1024;
 export const MINIAPP_IDB_MAX_QUERY_ENTRY_BYTES = 512 * 1024;
+export const MINIAPP_IDB_MAX_KV_BYTES = 256 * 1024;
+export const MINIAPP_IDB_MAX_KV_ENTRY_BYTES = 64 * 1024;
+export const MINIAPP_IDB_MAX_DASHBOARD_BYTES = 4 * 1024 * 1024;
+export const MINIAPP_IDB_MAX_DASHBOARD_ENTRY_BYTES = 1_500_000;
 const IDB_OP_TIMEOUT_MS = 2_000;
 
 export interface CachedMiniAppInventory {
@@ -54,12 +75,74 @@ export interface CachedMiniAppQuery {
   savedAt: number;
 }
 
+export interface CachedMiniAppKv {
+  key: string;
+  ownerKey: string;
+  appId: string;
+  revision: number;
+  namespace: string;
+  entries: Record<string, unknown>;
+  bytes: number;
+  savedAt: number;
+}
+
+export interface CachedMiniAppDashboard {
+  key: string;
+  ownerKey: string;
+  appId: string;
+  revision: number;
+  resource: string;
+  result: MiniAppDashboardReadResult;
+  bytes: number;
+  savedAt: number;
+}
+
+export interface CachedMiniAppBundle {
+  inventory: MiniAppSummary[] | null;
+  document: { doc: MiniAppDocument; etag: string | null; savedAt: number } | null;
+  state: MiniAppState | null;
+  queries: CachedMiniAppQuery[];
+  kv: CachedMiniAppKv[];
+  dashboards: CachedMiniAppDashboard[];
+}
+
+interface SingletonEntry {
+  db: IDBDatabase | null;
+  opening: Promise<IDBDatabase | null> | null;
+}
+
+const singletonByFactory = new WeakMap<IDBFactory, SingletonEntry>();
+
 function resolveIdbFactory(idbFactory?: IDBFactory): IDBFactory | null {
   if (idbFactory) return idbFactory;
   try {
     return typeof indexedDB !== "undefined" ? indexedDB : null;
   } catch {
     return null;
+  }
+}
+
+function getSingletonEntry(factory: IDBFactory): SingletonEntry {
+  let entry = singletonByFactory.get(factory);
+  if (!entry) {
+    entry = { db: null, opening: null };
+    singletonByFactory.set(factory, entry);
+  }
+  return entry;
+}
+
+export function closeMiniAppCacheDb(idbFactory?: IDBFactory): void {
+  const factory = resolveIdbFactory(idbFactory);
+  if (!factory) return;
+  const entry = singletonByFactory.get(factory);
+  if (!entry) return;
+  const db = entry.db;
+  entry.db = null;
+  entry.opening = null;
+  if (db) {
+    try {
+      db.close?.();
+    } catch {}
   }
 }
 
@@ -94,25 +177,51 @@ function approxBytes(value: unknown): number {
   }
 }
 
+function attachSingletonListeners(factory: IDBFactory, db: IDBDatabase): void {
+  const reset = () => {
+    const entry = singletonByFactory.get(factory);
+    if (entry && entry.db === db) entry.db = null;
+  };
+  try {
+    db.onclose = reset;
+    db.onerror = reset;
+    db.onversionchange = () => {
+      reset();
+      try {
+        db.close?.();
+      } catch {}
+    };
+  } catch {}
+}
+
+function ensureStores(db: IDBDatabase): void {
+  if (!db.objectStoreNames.contains(OMB_PWA_MINIAPP_INVENTORY_STORE)) {
+    db.createObjectStore(OMB_PWA_MINIAPP_INVENTORY_STORE, { keyPath: "ownerKey" });
+  }
+  for (const storeName of [
+    OMB_PWA_MINIAPP_DOC_STORE,
+    OMB_PWA_MINIAPP_STATE_STORE,
+    OMB_PWA_MINIAPP_QUERY_STORE,
+    OMB_PWA_MINIAPP_KV_STORE,
+    OMB_PWA_MINIAPP_DASHBOARD_STORE,
+  ]) {
+    if (!db.objectStoreNames.contains(storeName)) {
+      db.createObjectStore(storeName, { keyPath: "key" });
+    }
+  }
+}
+
 export function openMiniAppCacheDb(idbFactory?: IDBFactory): Promise<IDBDatabase | null> {
   const factory = resolveIdbFactory(idbFactory);
   if (!factory || typeof factory.open !== "function") return Promise.resolve(null);
-  return withTimeout<IDBDatabase | null>(null, (finish) => {
+  const entry = getSingletonEntry(factory);
+  if (entry.db) return Promise.resolve(entry.db);
+  if (entry.opening) return entry.opening;
+
+  const opening = withTimeout<IDBDatabase | null>(null, (finish) => {
     const req = factory.open(OMB_PWA_MINIAPP_CACHE_DB_NAME, OMB_PWA_MINIAPP_CACHE_DB_VERSION);
     req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(OMB_PWA_MINIAPP_INVENTORY_STORE)) {
-        db.createObjectStore(OMB_PWA_MINIAPP_INVENTORY_STORE, { keyPath: "ownerKey" });
-      }
-      if (!db.objectStoreNames.contains(OMB_PWA_MINIAPP_DOC_STORE)) {
-        db.createObjectStore(OMB_PWA_MINIAPP_DOC_STORE, { keyPath: "key" });
-      }
-      if (!db.objectStoreNames.contains(OMB_PWA_MINIAPP_STATE_STORE)) {
-        db.createObjectStore(OMB_PWA_MINIAPP_STATE_STORE, { keyPath: "key" });
-      }
-      if (!db.objectStoreNames.contains(OMB_PWA_MINIAPP_QUERY_STORE)) {
-        db.createObjectStore(OMB_PWA_MINIAPP_QUERY_STORE, { keyPath: "key" });
-      }
+      ensureStores(req.result);
     };
     req.onsuccess = () => {
       const db = req.result;
@@ -120,11 +229,21 @@ export function openMiniAppCacheDb(idbFactory?: IDBFactory): Promise<IDBDatabase
         try {
           db?.close?.();
         } catch {}
+        return;
+      }
+      if (db) {
+        entry.db = db;
+        attachSingletonListeners(factory, db);
       }
     };
     req.onerror = () => finish(null);
     req.onblocked = () => finish(null);
+  }).finally(() => {
+    if (entry.opening === opening) entry.opening = null;
   });
+
+  entry.opening = opening;
+  return opening;
 }
 
 async function runTx<T>(
@@ -134,18 +253,20 @@ async function runTx<T>(
   idbFactory: IDBFactory | undefined,
   work: (store: IDBObjectStore, tx: IDBTransaction, finish: (value: T) => void) => void,
 ): Promise<T> {
+  const factory = resolveIdbFactory(idbFactory);
   const db = await openMiniAppCacheDb(idbFactory);
   if (!db) return fallback;
+  if (!db.objectStoreNames.contains(storeName)) return fallback;
   try {
-    if (!db.objectStoreNames.contains(storeName)) return fallback;
     return await withTimeout(fallback, (finish) => {
       const tx = db.transaction(storeName, mode);
       tx.onerror = () => finish(fallback);
       tx.onabort = () => finish(fallback);
       work(tx.objectStore(storeName), tx, finish);
     });
-  } finally {
-    db.close();
+  } catch {
+    if (factory) closeMiniAppCacheDb(factory);
+    return fallback;
   }
 }
 
@@ -172,6 +293,143 @@ function getAllFromStore<T>(store: IDBObjectStore, cb: (rows: T[]) => void): voi
     cursor.continue();
   };
   req.onerror = () => cb(rows);
+}
+
+export async function readCachedMiniAppBundle(
+  ownerKey: string | null | undefined,
+  appId: string,
+  idbFactory?: IDBFactory,
+): Promise<CachedMiniAppBundle> {
+  const empty: CachedMiniAppBundle = {
+    inventory: null,
+    document: null,
+    state: null,
+    queries: [],
+    kv: [],
+    dashboards: [],
+  };
+  if (!ownerKey || !appId) return empty;
+  const factory = resolveIdbFactory(idbFactory);
+  const db = await openMiniAppCacheDb(idbFactory);
+  if (!db) return empty;
+  const presentStores = ALL_STORES.filter((name) => db.objectStoreNames.contains(name));
+  if (presentStores.length === 0) return empty;
+  const appKey = entryKey(ownerKey, appId);
+
+  try {
+    return await withTimeout<CachedMiniAppBundle>(empty, (finish) => {
+      const result: CachedMiniAppBundle = {
+        inventory: null,
+        document: null,
+        state: null,
+        queries: [],
+        kv: [],
+        dashboards: [],
+      };
+      let remaining = presentStores.length;
+      const stepDone = () => {
+        remaining -= 1;
+        if (remaining <= 0) finish(result);
+      };
+      const tx = db.transaction([...presentStores], "readonly");
+      tx.onerror = () => finish(result);
+      tx.onabort = () => finish(result);
+
+      if (presentStores.includes(OMB_PWA_MINIAPP_INVENTORY_STORE)) {
+        const req = tx.objectStore(OMB_PWA_MINIAPP_INVENTORY_STORE).get(ownerKey);
+        req.onsuccess = () => {
+          const rec = req.result as CachedMiniAppInventory | undefined;
+          if (rec && rec.ownerKey === ownerKey && Array.isArray(rec.apps)) result.inventory = rec.apps;
+          stepDone();
+        };
+        req.onerror = () => stepDone();
+      }
+      if (presentStores.includes(OMB_PWA_MINIAPP_DOC_STORE)) {
+        const req = tx.objectStore(OMB_PWA_MINIAPP_DOC_STORE).get(appKey);
+        req.onsuccess = () => {
+          const rec = req.result as CachedMiniAppDocument | undefined;
+          if (rec && rec.ownerKey === ownerKey && rec.appId === appId && rec.doc?.app?.id === appId) {
+            result.document = { doc: rec.doc, etag: rec.etag ?? null, savedAt: rec.savedAt };
+          }
+          stepDone();
+        };
+        req.onerror = () => stepDone();
+      }
+      if (presentStores.includes(OMB_PWA_MINIAPP_STATE_STORE)) {
+        const req = tx.objectStore(OMB_PWA_MINIAPP_STATE_STORE).get(appKey);
+        req.onsuccess = () => {
+          const rec = req.result as CachedMiniAppState | undefined;
+          if (rec && rec.ownerKey === ownerKey && rec.appId === appId && rec.state?.appId === appId) {
+            result.state = rec.state;
+          }
+          stepDone();
+        };
+        req.onerror = () => stepDone();
+      }
+      if (presentStores.includes(OMB_PWA_MINIAPP_QUERY_STORE)) {
+        getAllFromStore<CachedMiniAppQuery>(tx.objectStore(OMB_PWA_MINIAPP_QUERY_STORE), (rows) => {
+          result.queries = rows.filter((row) => row.ownerKey === ownerKey && row.appId === appId);
+          stepDone();
+        });
+      }
+      if (presentStores.includes(OMB_PWA_MINIAPP_KV_STORE)) {
+        getAllFromStore<CachedMiniAppKv>(tx.objectStore(OMB_PWA_MINIAPP_KV_STORE), (rows) => {
+          result.kv = rows.filter((row) => row.ownerKey === ownerKey && row.appId === appId);
+          stepDone();
+        });
+      }
+      if (presentStores.includes(OMB_PWA_MINIAPP_DASHBOARD_STORE)) {
+        getAllFromStore<CachedMiniAppDashboard>(tx.objectStore(OMB_PWA_MINIAPP_DASHBOARD_STORE), (rows) => {
+          result.dashboards = rows.filter((row) => row.ownerKey === ownerKey && row.appId === appId);
+          stepDone();
+        });
+      }
+    });
+  } catch {
+    if (factory) closeMiniAppCacheDb(factory);
+    return empty;
+  }
+}
+
+export function hydrateMiniAppBundleIntoCache(
+  bundle: CachedMiniAppBundle,
+  appId: string,
+  state: MiniAppState,
+  targetCache: MiniAppClientCache,
+): { queries: number; kv: number; dashboards: number } {
+  const datasetRevs = new Map(state.data.map((entry) => [entry.datasetId, entry.revision]));
+  let queries = 0;
+  for (const row of bundle.queries) {
+    if (row.appId !== appId || row.appRevision !== state.revision) continue;
+    if (datasetRevs.get(row.datasetId) !== row.dataRevision) continue;
+    const prefix = `${row.appId}:${row.appRevision}:${row.datasetId}:${row.dataRevision}:${row.queryId}:`;
+    if (!row.cacheKey.startsWith(prefix) || !row.cacheKey.endsWith(":")) continue;
+    if (targetCache.getQuery(row.cacheKey) === null) {
+      targetCache.setQuery(
+        row.cacheKey,
+        { appId: row.appId, appRevision: row.appRevision, datasetId: row.datasetId, dataRevision: row.dataRevision },
+        row.result,
+      );
+    }
+    queries += 1;
+  }
+  let kv = 0;
+  for (const row of bundle.kv) {
+    if (row.appId !== appId || row.revision !== state.revision) continue;
+    if (targetCache.getKv(appId, state.revision, row.namespace) === null) {
+      targetCache.setKvNamespace(appId, state.revision, row.namespace, row.entries);
+    }
+    kv += 1;
+  }
+  let dashboards = 0;
+  for (const row of bundle.dashboards) {
+    if (row.appId !== appId || row.revision !== state.revision) continue;
+    if (targetCache.getDashboard(appId, state.revision, row.resource) === null) {
+      targetCache.setDashboard(appId, state.revision, row.resource, row.result);
+    }
+    dashboards += 1;
+  }
+  return { queries, kv, dashboards };
 }
 
 export async function readCachedMiniAppInventory(
@@ -378,6 +636,120 @@ export async function writeCachedMiniAppInitialQuery(
   });
 }
 
+export async function writeCachedMiniAppKv(
+  ownerKey: string | null | undefined,
+  input: { appId: string; revision: number; namespace: string; entries: Record<string, unknown> },
+  idbFactory?: IDBFactory,
+): Promise<void> {
+  if (!ownerKey || !input.appId || !input.namespace) return;
+  const bytes = approxBytes(input.entries);
+  if (!Number.isFinite(bytes) || bytes > MINIAPP_IDB_MAX_KV_ENTRY_BYTES || bytes > MINIAPP_IDB_MAX_KV_BYTES) return;
+  const key = entryKey(ownerKey, `${input.appId}:${input.namespace}`);
+  const record: CachedMiniAppKv = {
+    key,
+    ownerKey,
+    appId: input.appId,
+    revision: input.revision,
+    namespace: input.namespace,
+    entries: input.entries,
+    bytes,
+    savedAt: Date.now(),
+  };
+  await runTx<void>(OMB_PWA_MINIAPP_KV_STORE, "readwrite", undefined, idbFactory, (store, tx, finish) => {
+    getAllFromStore<CachedMiniAppKv>(store, (rows) => {
+      const others = rows
+        .filter((row) => row.key !== key)
+        .sort((a, b) => (a.savedAt ?? 0) - (b.savedAt ?? 0));
+      let totalBytes = bytes + others.reduce((sum, row) => sum + (row.bytes || 0), 0);
+      for (const candidate of others) {
+        if (totalBytes <= MINIAPP_IDB_MAX_KV_BYTES) break;
+        store.delete(candidate.key);
+        totalBytes = Math.max(0, totalBytes - (candidate.bytes || 0));
+      }
+      store.put(record);
+    });
+    tx.oncomplete = () => finish(undefined);
+  });
+}
+
+export async function deleteCachedMiniAppKv(
+  ownerKey: string | null | undefined,
+  appId: string,
+  namespace?: string,
+  idbFactory?: IDBFactory,
+): Promise<void> {
+  if (!ownerKey || !appId) return;
+  await runTx<void>(OMB_PWA_MINIAPP_KV_STORE, "readwrite", undefined, idbFactory, (store, tx, finish) => {
+    if (namespace) {
+      store.delete(entryKey(ownerKey, `${appId}:${namespace}`));
+    } else {
+      getAllFromStore<CachedMiniAppKv>(store, (rows) => {
+        for (const row of rows) {
+          if (row.ownerKey === ownerKey && row.appId === appId) store.delete(row.key);
+        }
+      });
+    }
+    tx.oncomplete = () => finish(undefined);
+  });
+}
+
+export async function writeCachedMiniAppDashboard(
+  ownerKey: string | null | undefined,
+  input: { appId: string; revision: number; resource: string; result: MiniAppDashboardReadResult },
+  idbFactory?: IDBFactory,
+): Promise<void> {
+  if (!ownerKey || !input.appId || !input.resource) return;
+  const bytes = approxBytes(input.result);
+  if (!Number.isFinite(bytes) || bytes > MINIAPP_IDB_MAX_DASHBOARD_ENTRY_BYTES || bytes > MINIAPP_IDB_MAX_DASHBOARD_BYTES) return;
+  const key = entryKey(ownerKey, `${input.appId}:${input.resource}`);
+  const record: CachedMiniAppDashboard = {
+    key,
+    ownerKey,
+    appId: input.appId,
+    revision: input.revision,
+    resource: input.resource,
+    result: input.result,
+    bytes,
+    savedAt: Date.now(),
+  };
+  await runTx<void>(OMB_PWA_MINIAPP_DASHBOARD_STORE, "readwrite", undefined, idbFactory, (store, tx, finish) => {
+    getAllFromStore<CachedMiniAppDashboard>(store, (rows) => {
+      const others = rows
+        .filter((row) => row.key !== key)
+        .sort((a, b) => (a.savedAt ?? 0) - (b.savedAt ?? 0));
+      let totalBytes = bytes + others.reduce((sum, row) => sum + (row.bytes || 0), 0);
+      for (const candidate of others) {
+        if (totalBytes <= MINIAPP_IDB_MAX_DASHBOARD_BYTES) break;
+        store.delete(candidate.key);
+        totalBytes = Math.max(0, totalBytes - (candidate.bytes || 0));
+      }
+      store.put(record);
+    });
+    tx.oncomplete = () => finish(undefined);
+  });
+}
+
+export async function deleteCachedMiniAppDashboard(
+  ownerKey: string | null | undefined,
+  appId: string,
+  resource?: string,
+  idbFactory?: IDBFactory,
+): Promise<void> {
+  if (!ownerKey || !appId) return;
+  await runTx<void>(OMB_PWA_MINIAPP_DASHBOARD_STORE, "readwrite", undefined, idbFactory, (store, tx, finish) => {
+    if (resource) {
+      store.delete(entryKey(ownerKey, `${appId}:${resource}`));
+    } else {
+      getAllFromStore<CachedMiniAppDashboard>(store, (rows) => {
+        for (const row of rows) {
+          if (row.ownerKey === ownerKey && row.appId === appId) store.delete(row.key);
+        }
+      });
+    }
+    tx.oncomplete = () => finish(undefined);
+  });
+}
+
 export async function hydrateCachedMiniAppQueries(
   ownerKey: string | null | undefined,
   appId: string,
@@ -400,17 +772,14 @@ export async function hydrateCachedMiniAppQueries(
   for (const row of rows) {
     if (row.ownerKey !== ownerKey || row.appId !== appId || row.appRevision !== state.revision) continue;
     if (datasetRevs.get(row.datasetId) !== row.dataRevision) continue;
-    const expectedKey = targetCache.queryKey({
-      appId: row.appId,
-      appRevision: row.appRevision,
-      datasetId: row.datasetId,
-      dataRevision: row.dataRevision,
-      queryId: row.queryId,
-      parameters: {},
-    });
-    if (row.cacheKey !== expectedKey) continue;
-    if (targetCache.getQuery(expectedKey) === null) {
-      targetCache.setQuery(expectedKey, { appId: row.appId, datasetId: row.datasetId, dataRevision: row.dataRevision }, row.result);
+    const prefix = `${row.appId}:${row.appRevision}:${row.datasetId}:${row.dataRevision}:${row.queryId}:`;
+    if (!row.cacheKey.startsWith(prefix) || !row.cacheKey.endsWith(":")) continue;
+    if (targetCache.getQuery(row.cacheKey) === null) {
+      targetCache.setQuery(
+        row.cacheKey,
+        { appId: row.appId, appRevision: row.appRevision, datasetId: row.datasetId, dataRevision: row.dataRevision },
+        row.result,
+      );
     }
     hydrated += 1;
   }
@@ -423,25 +792,34 @@ export async function invalidateCachedMiniAppInIdb(
   idbFactory?: IDBFactory,
 ): Promise<void> {
   if (!ownerKey || !appId) return;
+  const db = await openMiniAppCacheDb(idbFactory);
+  if (!db) return;
   const key = entryKey(ownerKey, appId);
-  await Promise.all([
-    runTx<void>(OMB_PWA_MINIAPP_DOC_STORE, "readwrite", undefined, idbFactory, (store, tx, finish) => {
-      store.delete(key);
-      tx.oncomplete = () => finish(undefined);
-    }),
-    runTx<void>(OMB_PWA_MINIAPP_STATE_STORE, "readwrite", undefined, idbFactory, (store, tx, finish) => {
-      store.delete(key);
-      tx.oncomplete = () => finish(undefined);
-    }),
-    runTx<void>(OMB_PWA_MINIAPP_QUERY_STORE, "readwrite", undefined, idbFactory, (store, tx, finish) => {
-      getAllFromStore<CachedMiniAppQuery>(store, (rows) => {
+  const stores = [
+    OMB_PWA_MINIAPP_DOC_STORE,
+    OMB_PWA_MINIAPP_STATE_STORE,
+    OMB_PWA_MINIAPP_QUERY_STORE,
+    OMB_PWA_MINIAPP_KV_STORE,
+    OMB_PWA_MINIAPP_DASHBOARD_STORE,
+  ].filter((name) => db.objectStoreNames.contains(name));
+  if (stores.length === 0) return;
+  await withTimeout<void>(undefined, (finish) => {
+    const tx = db.transaction(stores, "readwrite");
+    tx.oncomplete = () => finish(undefined);
+    tx.onerror = () => finish(undefined);
+    tx.onabort = () => finish(undefined);
+    if (stores.includes(OMB_PWA_MINIAPP_DOC_STORE)) tx.objectStore(OMB_PWA_MINIAPP_DOC_STORE).delete(key);
+    if (stores.includes(OMB_PWA_MINIAPP_STATE_STORE)) tx.objectStore(OMB_PWA_MINIAPP_STATE_STORE).delete(key);
+    for (const storeName of [OMB_PWA_MINIAPP_QUERY_STORE, OMB_PWA_MINIAPP_KV_STORE, OMB_PWA_MINIAPP_DASHBOARD_STORE]) {
+      if (!stores.includes(storeName)) continue;
+      const store = tx.objectStore(storeName);
+      getAllFromStore<{ key?: string; ownerKey?: string; appId?: string }>(store, (rows) => {
         for (const row of rows) {
-          if (row.ownerKey === ownerKey && row.appId === appId) store.delete(row.key);
+          if (row.ownerKey === ownerKey && row.appId === appId && typeof row.key === "string") store.delete(row.key);
         }
       });
-      tx.oncomplete = () => finish(undefined);
-    }),
-  ]);
+    }
+  });
 }
 
 export async function deleteMiniAppOwnerCache(
@@ -451,19 +829,14 @@ export async function deleteMiniAppOwnerCache(
   if (!ownerKey) return;
   const db = await openMiniAppCacheDb(idbFactory);
   if (!db) return;
-  const stores = [
-    OMB_PWA_MINIAPP_INVENTORY_STORE,
-    OMB_PWA_MINIAPP_DOC_STORE,
-    OMB_PWA_MINIAPP_STATE_STORE,
-    OMB_PWA_MINIAPP_QUERY_STORE,
-  ].filter((name) => db.objectStoreNames.contains(name));
+  const stores = ALL_STORES.filter((name) => db.objectStoreNames.contains(name));
   if (stores.length === 0) {
-    db.close();
+    closeMiniAppCacheDb(idbFactory);
     return;
   }
   try {
     await withTimeout<void>(undefined, (finish) => {
-      const tx = db.transaction(stores, "readwrite");
+      const tx = db.transaction([...stores], "readwrite");
       tx.oncomplete = () => finish(undefined);
       tx.onerror = () => finish(undefined);
       tx.onabort = () => finish(undefined);
@@ -481,26 +854,21 @@ export async function deleteMiniAppOwnerCache(
       }
     });
   } finally {
-    db.close();
+    closeMiniAppCacheDb(idbFactory);
   }
 }
 
 export async function clearAllMiniAppPwaCache(idbFactory?: IDBFactory): Promise<void> {
   const db = await openMiniAppCacheDb(idbFactory);
   if (!db) return;
-  const stores = [
-    OMB_PWA_MINIAPP_INVENTORY_STORE,
-    OMB_PWA_MINIAPP_DOC_STORE,
-    OMB_PWA_MINIAPP_STATE_STORE,
-    OMB_PWA_MINIAPP_QUERY_STORE,
-  ].filter((name) => db.objectStoreNames.contains(name));
+  const stores = ALL_STORES.filter((name) => db.objectStoreNames.contains(name));
   if (stores.length === 0) {
-    db.close();
+    closeMiniAppCacheDb(idbFactory);
     return;
   }
   try {
     await withTimeout<void>(undefined, (finish) => {
-      const tx = db.transaction(stores, "readwrite");
+      const tx = db.transaction([...stores], "readwrite");
       tx.oncomplete = () => finish(undefined);
       tx.onerror = () => finish(undefined);
       tx.onabort = () => finish(undefined);
@@ -512,6 +880,6 @@ export async function clearAllMiniAppPwaCache(idbFactory?: IDBFactory): Promise<
       }
     });
   } finally {
-    db.close();
+    closeMiniAppCacheDb(idbFactory);
   }
 }

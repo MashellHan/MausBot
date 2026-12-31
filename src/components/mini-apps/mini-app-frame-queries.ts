@@ -108,7 +108,7 @@ export function createMiniAppFrameQueryBridge(options: {
   const resolveStorageKey = (): string | null =>
     options.getStorageKey ? options.getStorageKey() : (options.storageKey ?? null);
 
-  const persistInitialQueryIfEligible = (
+  const persistQueryIfEligible = (
     cacheKey: string,
     meta: {
       appId: string;
@@ -122,7 +122,7 @@ export function createMiniAppFrameQueryBridge(options: {
     result: MiniAppQueryResult,
   ) => {
     const storageKey = resolveStorageKey();
-    if (!storageKey || meta.cursor || Object.keys(meta.parameters).length > 0) return;
+    if (!storageKey || meta.cursor) return;
     void writeCachedMiniAppInitialQuery(storageKey, {
       appId: meta.appId,
       appRevision: meta.appRevision,
@@ -310,10 +310,10 @@ export function createMiniAppFrameQueryBridge(options: {
           }
           liveCache.setQuery(
             cacheKeys[idx]!,
-            { appId: document.app.id, datasetId: item.datasetId, dataRevision: item.expectedDataRevision },
+            { appId: document.app.id, appRevision: revision, datasetId: item.datasetId, dataRevision: item.expectedDataRevision },
             entry.result,
           );
-          persistInitialQueryIfEligible(
+          persistQueryIfEligible(
             cacheKeys[idx]!,
             {
               appId: document.app.id,
@@ -411,10 +411,10 @@ export function createMiniAppFrameQueryBridge(options: {
         if (result && !error) {
           miniAppClientCache(resolveStorageKey()).setQuery(
             cacheKey,
-            { appId: document.app.id, datasetId: binding.datasetId, dataRevision },
+            { appId: document.app.id, appRevision: revision, datasetId: binding.datasetId, dataRevision },
             result,
           );
-          persistInitialQueryIfEligible(
+          persistQueryIfEligible(
             cacheKey,
             {
               appId: document.app.id,

@@ -4,22 +4,31 @@ import { clearAllStoredPwaData } from "@/lib/pwa-auth-store";
 import { MiniAppClientCache, miniAppClientCache } from "./mini-app-client-cache";
 import {
   clearAllMiniAppPwaCache,
+  closeMiniAppCacheDb,
+  deleteCachedMiniAppDashboard,
+  deleteCachedMiniAppKv,
   deleteMiniAppOwnerCache,
   hydrateCachedMiniAppQueries,
+  hydrateMiniAppBundleIntoCache,
   MINIAPP_IDB_MAX_DOCS,
   OMB_PWA_MINIAPP_CACHE_DB_NAME,
   openMiniAppCacheDb,
+  readCachedMiniAppBundle,
   readCachedMiniAppDocument,
   readCachedMiniAppInventory,
   readCachedMiniAppState,
+  writeCachedMiniAppDashboard,
   writeCachedMiniAppDocument,
   writeCachedMiniAppInitialQuery,
   writeCachedMiniAppInventory,
+  writeCachedMiniAppKv,
   writeCachedMiniAppState,
 } from "./mini-app-pwa-idb";
 
 function createFakeIdbFactory() {
   const databases = new Map<string, Map<string, Map<string, unknown>>>();
+  let openCount = 0;
+  let txCount = 0;
 
   const makeStore = (map: Map<string, unknown>, keyPath: string) => {
     const req = <T,>(value: T) => {
@@ -48,6 +57,7 @@ function createFakeIdbFactory() {
 
   const factory = {
     open(name: string) {
+      openCount += 1;
       const isNew = !databases.has(name);
       if (isNew) databases.set(name, new Map());
       const stores = databases.get(name)!;
@@ -62,6 +72,7 @@ function createFakeIdbFactory() {
           return makeStore(stores.get(storeName)!, opts?.keyPath ?? "key");
         },
         transaction(storeNames: string | string[]) {
+          txCount += 1;
           const names = Array.isArray(storeNames) ? storeNames : [storeNames];
           const tx: Record<string, unknown> = {
             oncomplete: null,
@@ -94,7 +105,7 @@ function createFakeIdbFactory() {
     },
   } as unknown as IDBFactory;
 
-  return { factory, databases };
+  return { factory, databases, getOpenCount: () => openCount, getTxCount: () => txCount };
 }
 
 const makeSummary = (id: string, revision = 1): MiniAppSummary => ({
@@ -236,5 +247,70 @@ describe("mini-app-pwa-idb", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("reuses a singleton IDB connection, reads full bundle in one transaction, and persists parameterized queries, KV, and dashboards", async () => {
+    const { factory, getOpenCount, getTxCount } = createFakeIdbFactory();
+    const owner = "omb-mini-app:env-singleton";
+    const state = makeState("app-p", 2, 9);
+    const cache = new MiniAppClientCache();
+    const paramKey = cache.queryKey({
+      appId: "app-p",
+      appRevision: 2,
+      datasetId: "ds_1",
+      dataRevision: 9,
+      queryId: "entries",
+      parameters: { range: "30d", currency: "CNY" },
+    });
+    const dashResult = {
+      appId: "app-p",
+      revision: 2,
+      resource: "usage" as const,
+      snapshot: { status: "ready" },
+    } as unknown as Parameters<typeof writeCachedMiniAppDashboard>[1]["result"];
+
+    await writeCachedMiniAppInventory(owner, [makeSummary("app-p", 2)], factory);
+    await writeCachedMiniAppDocument(owner, makeDoc("app-p", 2), '"etag-p"', factory);
+    await writeCachedMiniAppState(owner, state, factory);
+    await writeCachedMiniAppInitialQuery(
+      owner,
+      {
+        appId: "app-p",
+        appRevision: 2,
+        datasetId: "ds_1",
+        dataRevision: 9,
+        queryId: "entries",
+        cacheKey: paramKey,
+        result: makeResult(9, 123),
+      },
+      factory,
+    );
+    await writeCachedMiniAppKv(owner, { appId: "app-p", revision: 2, namespace: "prefs", entries: { tab: "summary" } }, factory);
+    await writeCachedMiniAppDashboard(owner, { appId: "app-p", revision: 2, resource: "usage", result: dashResult }, factory);
+
+    // All writes reused the exact same singleton open handle.
+    expect(getOpenCount()).toBe(1);
+
+    const txBefore = getTxCount();
+    const bundle = await readCachedMiniAppBundle(owner, "app-p", factory);
+    expect(getTxCount() - txBefore).toBe(1);
+    expect(getOpenCount()).toBe(1);
+    expect(bundle.inventory?.map((a) => a.id)).toEqual(["app-p"]);
+    expect(bundle.document?.etag).toBe('"etag-p"');
+    expect(bundle.state?.revision).toBe(2);
+
+    const hydrated = hydrateMiniAppBundleIntoCache(bundle, "app-p", state, cache);
+    expect(hydrated).toEqual({ queries: 1, kv: 1, dashboards: 1 });
+    expect(cache.getQuery(paramKey)?.rows).toEqual([[123]]);
+    expect(cache.getKv("app-p", 2, "prefs")).toEqual({ tab: "summary" });
+    expect(cache.getDashboard("app-p", 2, "usage")).toEqual(dashResult);
+
+    await deleteCachedMiniAppKv(owner, "app-p", "prefs", factory);
+    await deleteCachedMiniAppDashboard(owner, "app-p", "usage", factory);
+    const afterDelete = await readCachedMiniAppBundle(owner, "app-p", factory);
+    expect(afterDelete.kv).toEqual([]);
+    expect(afterDelete.dashboards).toEqual([]);
+
+    closeMiniAppCacheDb(factory);
   });
 });

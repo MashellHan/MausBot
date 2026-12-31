@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import { initialState, StoreContext } from "@/state/store";
 import { GlassBar, GlassScrollFrame, GlassScroller } from "./GlassScrollFrame";
+import { PwaMiniAppsView } from "./lazy-screens";
 import { NotificationsPanel } from "./NotificationsPanel";
 import {
   PwaBottomNav,
@@ -387,6 +388,30 @@ describe("PwaBottomNav", () => {
     } finally {
       scroller.remove();
     }
+  });
+
+  it("preloads PwaMiniAppsView on pointerDown and touchStart of the Mini Apps bottom tab", async () => {
+    const preloadSpy = vi.spyOn(PwaMiniAppsView, "preload").mockResolvedValue(() => null);
+    await act(async () =>
+      root.render(
+        createElement(PwaBottomNav, {
+          activeTab: "home",
+          unreadNotifications: 0,
+          onSelectTab: () => {},
+        }),
+      ),
+    );
+    const miniAppsTab = container.querySelector<HTMLButtonElement>('[data-pwa-tab="mini-apps"]')!;
+    const homeTab = container.querySelector<HTMLButtonElement>('[data-pwa-tab="home"]')!;
+    await act(async () => {
+      homeTab.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    });
+    expect(preloadSpy).not.toHaveBeenCalled();
+    await act(async () => {
+      miniAppsTab.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      miniAppsTab.dispatchEvent(new Event("touchstart", { bubbles: true }));
+    });
+    expect(preloadSpy).toHaveBeenCalledTimes(2);
   });
 });
 

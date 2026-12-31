@@ -3,10 +3,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MiniAppDocument, MiniAppState } from "../../../shared/mini-apps";
 import { MiniAppClientCache } from "./mini-app-client-cache";
 
-const { apiMock, writeDocMock, writeStateMock } = vi.hoisted(() => ({
+const {
+  apiMock,
+  writeDocMock,
+  writeStateMock,
+  writeQueryMock,
+  writeKvMock,
+  writeDashboardMock,
+  readBundleMock,
+  hydrateBundleMock,
+} = vi.hoisted(() => ({
   apiMock: vi.fn(),
   writeDocMock: vi.fn(async () => undefined),
   writeStateMock: vi.fn(async () => undefined),
+  writeQueryMock: vi.fn(async () => undefined),
+  writeKvMock: vi.fn(async () => undefined),
+  writeDashboardMock: vi.fn(async () => undefined),
+  readBundleMock: vi.fn(async () => null),
+  hydrateBundleMock: vi.fn(() => ({ queries: 0, kv: 0, dashboards: 0 })),
 }));
 
 vi.mock("@/state/store", async () => {
@@ -17,10 +31,16 @@ vi.mock("@/state/store", async () => {
 vi.mock("./mini-app-pwa-idb", () => ({
   writeCachedMiniAppDocument: writeDocMock,
   writeCachedMiniAppState: writeStateMock,
+  writeCachedMiniAppInitialQuery: writeQueryMock,
+  writeCachedMiniAppKv: writeKvMock,
+  writeCachedMiniAppDashboard: writeDashboardMock,
+  readCachedMiniAppBundle: readBundleMock,
+  hydrateMiniAppBundleIntoCache: hydrateBundleMock,
 }));
 
 import { ApiError } from "@/state/store";
 import {
+  applyMiniAppBootstrapInitialData,
   createMiniAppBootstrapPrefetcher,
   fetchMiniAppBootstrap,
   miniAppStateChanged,
@@ -303,7 +323,14 @@ describe("src/components/mini-apps/mini-app-bootstrap", () => {
 
       expect(apiMock).toHaveBeenNthCalledWith(2, "/api/mini-apps/app-1/bootstrap", expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ knownEtag: "etag-v3", knownRevision: 3, knownTemplateVersion: 2 }),
+        body: JSON.stringify({
+          knownEtag: "etag-v3",
+          knownRevision: 3,
+          knownTemplateVersion: 2,
+          includeInitialData: true,
+          includeKv: true,
+          includeDashboard: true,
+        }),
       }));
       expect(cache.getState("app-1")).toEqual(state2);
       expect(cache.getLatestDocument("app-1")).toEqual({ doc: doc1, etag: "etag-v3" });
@@ -379,6 +406,86 @@ describe("src/components/mini-apps/mini-app-bootstrap", () => {
       expect(cache.getState("app-1")).toBeNull();
       expect(writeDocMock).not.toHaveBeenCalled();
       expect(writeStateMock).not.toHaveBeenCalled();
+    });
+
+    it("populates initialQueries, initialKv, and initialDashboard into memory cache and IDB", async () => {
+      const cache = new MiniAppClientCache();
+      const state = makeState({ revision: 3, data: [{ datasetId: "ds-1", revision: 10 }] });
+      const queryResult = { columns: [{ name: "v", type: "decimal" as const }], rows: [[12]], revision: 10 };
+      const dashResult = { appId: "app-1", revision: 3, resource: "usage" as const, snapshot: { status: "ready" } } as unknown as MiniAppBootstrapResponse["initialDashboard"] extends { result: infer R } ? R : never;
+
+      applyMiniAppBootstrapInitialData({
+        appId: "app-1",
+        state,
+        bootstrap: {
+          initialQueries: [{ queryId: "summary", datasetId: "ds-1", dataRevision: 10, result: queryResult }],
+          initialKv: { revision: 3, namespaces: { prefs: { currency: "USD" } } },
+          initialDashboard: { resource: "usage", revision: 3, result: dashResult },
+        },
+        cache,
+        scopeKey: "scope-init",
+      });
+
+      const key = cache.queryKey({
+        appId: "app-1",
+        appRevision: 3,
+        datasetId: "ds-1",
+        dataRevision: 10,
+        queryId: "summary",
+        parameters: {},
+      });
+      expect(cache.getQuery(key)).toEqual(queryResult);
+      expect(cache.getKv("app-1", 3, "prefs")).toEqual({ currency: "USD" });
+      expect(cache.getDashboard("app-1", 3, "usage")).toEqual(dashResult);
+      expect(writeQueryMock).toHaveBeenCalledWith("scope-init", expect.objectContaining({ queryId: "summary", cacheKey: key }));
+      expect(writeKvMock).toHaveBeenCalledWith("scope-init", { appId: "app-1", revision: 3, namespace: "prefs", entries: { currency: "USD" } });
+      expect(writeDashboardMock).toHaveBeenCalledWith("scope-init", { appId: "app-1", revision: 3, resource: "usage", result: dashResult });
+    });
+
+    it("warms top 3 active non-Hongguo apps sequentially (concurrency=1) on warmGrid and aborts immediately on cancelPolite", async () => {
+      const cache = new MiniAppClientCache();
+      let resolveFirst!: (value: MiniAppBootstrapResponse) => void;
+      let firstSignal: AbortSignal | undefined;
+      apiMock
+        .mockImplementationOnce((_url: string, init?: { signal?: AbortSignal }) => {
+          firstSignal = init?.signal;
+          return new Promise<MiniAppBootstrapResponse>((resolve) => { resolveFirst = resolve; });
+        })
+        .mockResolvedValue({
+          state: makeState({ appId: "app-2", revision: 1, templateVersion: 1 }),
+          document: makeDoc({ id: "app-2", revision: 1, templateVersion: 1 }),
+          notModified: false,
+          etag: "e2",
+        });
+
+      const prefetcher = createMiniAppBootstrapPrefetcher({
+        getStorageKey: () => "scope-grid",
+        getCache: () => cache,
+      });
+
+      const apps = [
+        { ...makeDoc({ id: "app-1", revision: 3, templateVersion: 2 }).app },
+        { ...makeDoc({ id: "hongguo", revision: 1, templateVersion: 1, nativeIdentity: "hongguo" }).app },
+        { ...makeDoc({ id: "app-2", revision: 1, templateVersion: 1 }).app },
+        { ...makeDoc({ id: "app-3", revision: 1, templateVersion: 1 }).app },
+        { ...makeDoc({ id: "app-4", revision: 1, templateVersion: 1 }).app },
+      ];
+
+      prefetcher.warmGrid(apps);
+      await flushMicrotasks();
+      expect(apiMock).toHaveBeenCalledTimes(1);
+      expect(apiMock).toHaveBeenLastCalledWith("/api/mini-apps/app-1/bootstrap", expect.objectContaining({
+        method: "POST",
+        background: true,
+      }));
+      expect(firstSignal?.aborted).toBe(false);
+
+      // Cancel polite warm while app-1 is in flight: aborts app-1 and never warms app-2/app-3/app-4.
+      prefetcher.cancelPolite();
+      expect(firstSignal?.aborted).toBe(true);
+      resolveFirst({ state: makeState(), document: makeDoc(), notModified: false, etag: "e1" });
+      await flushMicrotasks();
+      expect(apiMock).toHaveBeenCalledTimes(1);
     });
   });
 });

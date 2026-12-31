@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "omb-pwa-shell-";
-const CACHE_NAME = `${CACHE_PREFIX}v31`;
+const CACHE_NAME = `${CACHE_PREFIX}v32`;
 const MINI_APP_FRAME_SHELL_KEY = "/mini-app-frame.html";
 const ASSET_CACHE_PREFIX = "omb-pwa-assets-";
 const ASSET_CACHE_NAME = `${ASSET_CACHE_PREFIX}v4`;
@@ -10,6 +10,7 @@ let lastStaleAssetHealAt = 0;
 let assetPruneInFlight = null;
 const APP_SHELL_URLS = [
   "/",
+  "/mini-app-frame.html",
   "/boot-theme.js",
   "/manifest.webmanifest",
   "/app-icon.svg",
@@ -65,6 +66,25 @@ function isMiniAppFrameShellPath(rawPathname) {
   return pathname === "/mini-app-frame" || pathname === "/mini-app-frame.html";
 }
 
+function hasIsolatedMiniAppFrameCsp(response) {
+  const csp = response && response.headers ? String(response.headers.get("content-security-policy") || "") : "";
+  return /(?:^|;)\s*default-src\s+'none'(?:\s*;|$)/i.test(csp)
+    && /(?:^|;)\s*connect-src\s+'none'(?:\s*;|$)/i.test(csp);
+}
+
+function isValidCachedMiniAppFrameShell(response) {
+  return Boolean(
+    response
+    && response.ok
+    && isHtmlResponse(response)
+    && hasIsolatedMiniAppFrameCsp(response),
+  );
+}
+
+function isCacheableMiniAppFrameShell(response) {
+  return Boolean(response && response.type === "basic" && isValidCachedMiniAppFrameShell(response));
+}
+
 function isApiOrDynamicPath(rawPathname) {
   const pathname = String(rawPathname || "").toLowerCase();
   return (
@@ -99,6 +119,11 @@ async function precacheShell() {
       const response = await fetch(path, { cache: "no-cache" });
       if (!response || !response.ok || response.type !== "basic") {
         throw new Error(`Failed to precache ${path}: ${response ? response.status : "network error"}`);
+      }
+      if (isMiniAppFrameShellPath(path)) {
+        if (!isCacheableMiniAppFrameShell(response)) return;
+        await cache.put(MINI_APP_FRAME_SHELL_KEY, await cleanResponse(response));
+        return;
       }
       await cache.put(path, await cleanResponse(response));
     }),
@@ -144,7 +169,7 @@ self.addEventListener("fetch", (event) => {
         const cached = await cache.match(MINI_APP_FRAME_SHELL_KEY);
         const networkUpdate = fetch(MINI_APP_FRAME_SHELL_KEY, { cache: "no-cache" })
           .then(async (response) => {
-            if (response && response.ok && response.type === "basic" && !response.redirected && isHtmlResponse(response)) {
+            if (isCacheableMiniAppFrameShell(response)) {
               const clean = await cleanResponse(response);
               void cache.put(MINI_APP_FRAME_SHELL_KEY, clean.clone());
               return clean;
@@ -152,7 +177,7 @@ self.addEventListener("fetch", (event) => {
             return response ? cleanResponse(response) : null;
           })
           .catch(() => null);
-        if (cached && isHtmlResponse(cached)) {
+        if (cached && isValidCachedMiniAppFrameShell(cached)) {
           event.waitUntil(networkUpdate);
           return cached.redirected ? cleanResponse(cached) : cached;
         }

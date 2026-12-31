@@ -60,6 +60,8 @@ function buildMiniAppSdkSource(
   var parent = window.parent;
   var root = document.documentElement;
   var pending = new Map();
+  var queuedQueries = [];
+  var queryFlushScheduled = false;
   var listeners = new Set();
   var selectionListeners = new Set();
   var githubViewListeners = new Set();
@@ -164,9 +166,90 @@ function buildMiniAppSdkSource(
       if (name.slice(0, 2) === "--" && typeof variables[name] === "string") root.style.setProperty(name, variables[name]);
     });
   }
+  function flushQueuedQueries() {
+    queryFlushScheduled = false;
+    var items = queuedQueries;
+    queuedQueries = [];
+    if (!items.length) return;
+    if (closed) {
+      items.forEach(function (entry) { entry.reject(makeAppError("This app was closed.", "CLOSED")); });
+      return;
+    }
+    if (items.length === 1) {
+      var single = items[0];
+      request({
+        mausMiniApp: 1,
+        type: "query",
+        queryId: single.queryId,
+        parameters: single.parameters,
+        options: single.options
+      }).then(single.resolve, single.reject);
+      return;
+    }
+    for (var start = 0; start < items.length; start += 16) {
+      (function (slice) {
+        if (slice.length === 1) {
+          var solo = slice[0];
+          request({
+            mausMiniApp: 1,
+            type: "query",
+            queryId: solo.queryId,
+            parameters: solo.parameters,
+            options: solo.options
+          }).then(solo.resolve, solo.reject);
+          return;
+        }
+        request({
+          mausMiniApp: 1,
+          type: "query-batch",
+          queries: slice.map(function (entry) {
+            return {
+              queryId: entry.queryId,
+              parameters: entry.parameters !== undefined ? entry.parameters : {},
+              options: entry.options
+            };
+          })
+        }).then(function (results) {
+          if (!Array.isArray(results)) {
+            var invalid = new Error("The data read failed. Try again.");
+            slice.forEach(function (entry) { entry.reject(invalid); });
+            return;
+          }
+          slice.forEach(function (entry, idx) {
+            var row = results[idx];
+            if (row && typeof row === "object" && row.ok === false && typeof row.error === "string") {
+              entry.reject(new Error(row.error));
+            } else if (row && typeof row === "object" && row.ok === true && "result" in row) {
+              entry.resolve(row.result);
+            } else if (row === undefined) {
+              entry.reject(new Error("The data read failed. Try again."));
+            } else {
+              entry.resolve(row);
+            }
+          });
+        }, function (err) {
+          slice.forEach(function (entry) { entry.reject(err); });
+        });
+      })(items.slice(start, start + 16));
+    }
+  }
+  function enqueueQuery(queryId, parameters, options) {
+    if (closed) return Promise.reject(makeAppError("This app was closed.", "CLOSED"));
+    return new Promise(function (resolve, reject) {
+      queuedQueries.push({ queryId: queryId, parameters: parameters, options: options, resolve: resolve, reject: reject });
+      if (!queryFlushScheduled) {
+        queryFlushScheduled = true;
+        Promise.resolve().then(flushQueuedQueries);
+      }
+    });
+  }
   function close() {
     if (closed) return;
     closed = true;
+    var dropped = queuedQueries;
+    queuedQueries = [];
+    queryFlushScheduled = false;
+    dropped.forEach(function (entry) { entry.reject(new Error("This app was closed.")); });
     pending.forEach(function (entry) { entry.reject(new Error("This app was closed.")); });
     pending.clear();
     listeners.clear();
@@ -417,7 +500,7 @@ function buildMiniAppSdkSource(
     sdkVersion: 2,
     rpc: rpc,
     query: function (queryId, parameters, options) {
-      return ready.then(function () { return request({ mausMiniApp: 1, type: "query", queryId: queryId, parameters: parameters, options: options }); });
+      return ready.then(function () { return enqueueQuery(queryId, parameters, options); });
     },
     queryBatch: function (items) {
       if (!Array.isArray(items)) return Promise.reject(new TypeError("An array of queries is required."));

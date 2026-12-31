@@ -18,6 +18,7 @@ import { isCustomLocalMiniApp, miniAppFrameDocument } from "./mini-app-document"
 import { handleSignpostFrameMessage, handleVaultFrameMessage } from "./signpost-frame-bridge";
 import { createMiniAppSitePresentation, managedMiniAppSites, normalizeManagedMiniAppSites, resolveAllowedMiniAppSites, sameManagedMiniAppSites, type MiniAppSite, type MiniAppSiteView } from "./mini-app-site";
 import { createMiniAppFrameQueryBridge } from "./mini-app-frame-queries";
+import { createMiniAppFrameKvDashboardBridge } from "./mini-app-frame-kv-dashboard";
 import { canRunMiniAppFrame, isLocalDesktopMiniAppOwner, isTrustedDesktopMiniAppPage, miniAppNativeFrameGuard } from "./native-frame-guard";
 import { miniAppPerfTelemetry } from "./mini-app-telemetry";
 import { useMiniAppBridgeChannel } from "./extensions/host";
@@ -28,7 +29,6 @@ import {
   buildMausRpcError,
   buildMausRpcSuccess,
   isMausRpcEnvelope,
-  mapStatusToMausErrorCode,
   parseMausRpcNotification,
   parseMausRpcRequest,
   type MausAppErrorCode,
@@ -279,6 +279,27 @@ export function mountMiniAppFrame(options: {
     if (!active) return;
     host?.iframe.contentWindow?.postMessage({ mausMiniApp: 1, type: "kv-result", id, ...(error ? { error } : { result }) }, "*");
   };
+  const resolveStorageKey = () => (options.getStorageKey ? options.getStorageKey() : (options.storageKey ?? null));
+  const kvDashboardBridge = createMiniAppFrameKvDashboardBridge({
+    getDocument: () => document,
+    getState: () => state,
+    isActive: () => active,
+    isUsageFrame: () => usageFrame,
+    resolveStorageKey,
+    acceptsDashboardRequest,
+    consumeReadBudget,
+    maxResultBytes: MAX_RESULT_BYTES,
+    trackDashboardController: (controller, entry) => {
+      dashboardControllers.set(controller, entry);
+      return () => { dashboardControllers.delete(controller); };
+    },
+    replyKv,
+    replyDashboard,
+    replyRpcSuccess,
+    replyRpcError,
+    onRevoked: options.onRevoked,
+    onChanged: options.onChanged,
+  });
   const replyAction = (id: string, result?: unknown, error?: string, code?: string, status?: number) => {
     if (!active) return;
     host?.iframe.contentWindow?.postMessage({
@@ -345,32 +366,7 @@ export function mountMiniAppFrame(options: {
       if (rpcReq.method === "maus/dashboard.read") {
         const legacy = parseFrameDashboard({ mausMiniApp: 1, type: "dashboard-read", id: rpcReq.id, selection: rpcReq.params.selection });
         if (!legacy) return replyRpcError(rpcReq.id, "INVALID_REQUEST", "This dashboard resource or its parameters are unavailable.");
-        if (!acceptsDashboardRequest(legacy.selection.resource)) {
-          return replyRpcError(rpcReq.id, "UNAVAILABLE", "This dashboard is unavailable. Refresh and try again.");
-        }
-        const now = Date.now();
-        recentReads = recentReads.filter((at) => now - at < 60_000);
-        if (recentReads.length >= MAX_READS_PER_MINUTE) return replyRpcError(rpcReq.id, "RATE_LIMITED", "Too many reads. Wait a minute and try again.", 429);
-        recentReads.push(now);
-        const controller = new AbortController();
-        dashboardControllers.set(controller, { kind: "rpc", id: rpcReq.id });
-        const revision = state.revision;
-        void api<MiniAppDashboardReadResult>(`/api/mini-apps/${encodeURIComponent(document.app.id)}/dashboard`, {
-          method: "POST", body: JSON.stringify({ ...legacy.selection, expectedRevision: revision }), signal: controller.signal, timeoutMs: 15_000,
-        }).then((result) => {
-          if (!active || state.revision !== revision || controller.signal.aborted) return;
-          if (!acceptsDashboardRequest(legacy.selection.resource) || result.appId !== document.app.id || result.revision !== revision
-            || result.resource !== legacy.selection.resource || utf8Bytes(JSON.stringify(result)) > MAX_RESULT_BYTES) {
-            return replyRpcError(rpcReq.id, "REVISION_CONFLICT", "This dashboard changed while its data was being read.", 409);
-          }
-          replyRpcSuccess(rpcReq.id, result);
-        }).catch((error: unknown) => {
-          if (!active || controller.signal.aborted) return;
-          const status = error instanceof ApiError ? error.status : undefined;
-          if (status === 401 || status === 403 || (usageFrame && status === 404)) options.onRevoked();
-          else if (usageFrame && status === 409) options.onChanged?.();
-          replyRpcError(rpcReq.id, mapStatusToMausErrorCode(status), error instanceof Error ? error.message : "The dashboard read failed. Try again.", status);
-        }).finally(() => dashboardControllers.delete(controller));
+        kvDashboardBridge.handleDashboardRead("rpc", rpcReq.id, legacy.selection);
         return;
       }
       return replyRpcError(rpcReq.id, "UNAVAILABLE", `Method '${rpcReq.method}' is not enabled for this Mini App.`);
@@ -381,51 +377,7 @@ export function mountMiniAppFrame(options: {
       onRevoked: options.onRevoked,
     };
     if (handleSignpostFrameMessage(bridgeOpts) || handleVaultFrameMessage(bridgeOpts)) return;
-    if (record(event.data) && event.data.mausMiniApp === 1 && (event.data.type === "kv-get" || event.data.type === "kv-set" || event.data.type === "kv-delete")) {
-      const id = typeof event.data.id === "string" && event.data.id.length <= 100 ? event.data.id : "";
-      if (!id) return;
-      if (event.origin !== "null" || !canRunMiniAppFrame() || state.status !== "active" || document.app.status !== "active" || state.revision !== document.app.revision) {
-        return replyKv(id, undefined, "Preferences storage is unavailable.");
-      }
-      const namespace = event.data.namespace === "view-state" ? "view-state" : "prefs";
-      const appUrl = `/api/mini-apps/${encodeURIComponent(document.app.id)}/kv`;
-      if (event.data.type === "kv-get") {
-        const params = new URLSearchParams({ namespace });
-        if (Array.isArray(event.data.keys)) params.set("keys", event.data.keys.filter((k): k is string => typeof k === "string").join(","));
-        void api<{ entries: Record<string, unknown> }>(`${appUrl}?${params.toString()}`, { method: "GET", timeoutMs: 10_000 })
-          .then((res) => replyKv(id, res.entries))
-          .catch((err: unknown) => {
-            if (err instanceof ApiError && (err.status === 401 || err.status === 403)) options.onRevoked();
-            replyKv(id, undefined, err instanceof Error ? err.message : "Failed to read preferences.");
-          });
-        return;
-      }
-      if (event.data.type === "kv-set") {
-        const entries = record(event.data.entries) ? event.data.entries : null;
-        if (!entries) return replyKv(id, undefined, "KV entries must be an object.");
-        void api<{ entries: Record<string, unknown> }>(appUrl, {
-          method: "PUT",
-          body: JSON.stringify({ namespace, entries, expectedRevision: state.revision }),
-          timeoutMs: 10_000,
-        }).then(() => replyKv(id, undefined))
-          .catch((err: unknown) => {
-            if (err instanceof ApiError && (err.status === 401 || err.status === 403)) options.onRevoked();
-            replyKv(id, undefined, err instanceof Error ? err.message : "Failed to save preferences.");
-          });
-        return;
-      }
-      const keys = Array.isArray(event.data.keys) ? event.data.keys.filter((k): k is string => typeof k === "string") : [];
-      void api<{ entries: Record<string, unknown> }>(appUrl, {
-        method: "DELETE",
-        body: JSON.stringify({ namespace, keys, expectedRevision: state.revision }),
-        timeoutMs: 10_000,
-      }).then(() => replyKv(id, undefined))
-        .catch((err: unknown) => {
-          if (err instanceof ApiError && (err.status === 401 || err.status === 403)) options.onRevoked();
-          replyKv(id, undefined, err instanceof Error ? err.message : "Failed to delete preferences.");
-        });
-      return;
-    }
+    if (record(event.data) && kvDashboardBridge.handleKvMessage(event.data, event.origin, canRunMiniAppFrame())) return;
     if (record(event.data) && event.data.mausMiniApp === 1 && event.data.type === "clipboard-write") {
       const id = typeof event.data.id === "string" && event.data.id && event.data.id.length <= 100 ? event.data.id : "";
       if (!id) return;
@@ -589,33 +541,7 @@ export function mountMiniAppFrame(options: {
         if (typeof event.data.id === "string") replyDashboard(event.data.id, undefined, "This dashboard resource or its parameters are unavailable.");
         return;
       }
-      if (!acceptsDashboardRequest(request.selection.resource)) {
-        return replyDashboard(request.id, undefined, "This dashboard is unavailable. Refresh and try again.");
-      }
-      const now = Date.now();
-      recentReads = recentReads.filter((at) => now - at < 60_000);
-      if (recentReads.length >= MAX_READS_PER_MINUTE) return replyDashboard(request.id, undefined, "Too many reads. Wait a minute and try again.");
-      recentReads.push(now);
-      const controller = new AbortController();
-      dashboardControllers.set(controller, { kind: "legacy", id: request.id });
-      const revision = state.revision;
-      void api<MiniAppDashboardReadResult>(`/api/mini-apps/${encodeURIComponent(document.app.id)}/dashboard`, {
-        method: "POST", body: JSON.stringify({ ...request.selection, expectedRevision: revision }), signal: controller.signal, timeoutMs: 15_000,
-      }).then((result) => {
-        if (!active || state.revision !== revision || controller.signal.aborted) return;
-        if (!acceptsDashboardRequest(request.selection.resource) || result.appId !== document.app.id || result.revision !== revision
-          || result.resource !== request.selection.resource || utf8Bytes(JSON.stringify(result)) > MAX_RESULT_BYTES) {
-          return replyDashboard(request.id, undefined, "This dashboard changed while its data was being read.");
-        }
-        replyDashboard(request.id, result);
-      }).catch((error: unknown) => {
-        if (!active || controller.signal.aborted) return;
-        if (error instanceof ApiError) {
-          if (error.status === 401 || error.status === 403 || (usageFrame && error.status === 404)) options.onRevoked();
-          else if (usageFrame && error.status === 409) options.onChanged?.();
-        }
-        replyDashboard(request.id, undefined, error instanceof Error ? error.message : "The dashboard read failed. Try again.");
-      }).finally(() => dashboardControllers.delete(controller));
+      kvDashboardBridge.handleDashboardRead("legacy", request.id, request.selection);
       return;
     }
     queryBridge.handle(event.data);
@@ -700,6 +626,7 @@ export function mountMiniAppFrame(options: {
       sitePresentation?.checkCurrent();
       hongguoMount?.update({ visible: true, refreshKey });
       if (!stateChanged) return;
+      kvDashboardBridge.invalidateDashboard();
       queryBridge.clear("Data changed while this report was being read. Refresh and try again.");
       cancelQueryReads("Data changed while this report was being read. Refresh and try again.");
       cancelDashboardReads("This dashboard changed. Refresh and try again.", "REVISION_CONFLICT", 409);
@@ -721,12 +648,14 @@ export function mountMiniAppFrame(options: {
     refresh(next) {
       if (next === refreshKey) return;
       refreshKey = next;
+      kvDashboardBridge.invalidateDashboard();
       hongguoMount?.update({ visible: true, refreshKey });
       if (active && frameInitialized && !hongguo) {
         host?.iframe.contentWindow?.postMessage({ mausMiniApp: 1, type: "data-changed" }, "*");
       }
     },
     agentRoleChanged() {
+      kvDashboardBridge.invalidateDashboard();
       if (roleEditor && scopeCurrent()) host?.iframe.contentWindow?.postMessage({ mausMiniApp: 1, type: "data-changed" }, "*");
     },
     retire() {

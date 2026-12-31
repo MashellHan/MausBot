@@ -223,7 +223,11 @@ describe("createMiniAppFrameQueryBridge single queries", () => {
         ],
       }),
     }));
-    expect(mocks.writeCachedMiniAppInitialQuery).toHaveBeenCalledTimes(1);
+    expect(mocks.writeCachedMiniAppInitialQuery).toHaveBeenCalledTimes(2);
+    expect(mocks.writeCachedMiniAppInitialQuery).toHaveBeenLastCalledWith(
+      "owner-scope",
+      expect.objectContaining({ queryId: "entries", datasetId: "ds_ledger", dataRevision: 7 }),
+    );
   });
 
   it("drops stale, cleared, inactive, or unguarded single completions and revokes cache on 401/403", async () => {
@@ -237,8 +241,7 @@ describe("createMiniAppFrameQueryBridge single queries", () => {
     let resolveInflight!: (value: MiniAppQueryResult) => void;
     mocks.api.mockImplementationOnce(() => new Promise<MiniAppQueryResult>((resolve) => { resolveInflight = resolve; }));
     h.bridge.handle({ mausMiniApp: 1, type: "query", id: "stale", queryId: "summary", parameters: {} });
-    await flushMicrotasks();
-    expect(h.controllers.size).toBe(1);
+    await vi.waitFor(() => expect(h.controllers.size).toBe(1));
     h.setState(makeState({ data: [{ datasetId: "ds_ledger", revision: 8 }, { datasetId: "ds_budget", revision: 11 }] }));
     resolveInflight(makePage(7));
     await flushMicrotasks();
@@ -248,7 +251,7 @@ describe("createMiniAppFrameQueryBridge single queries", () => {
     h.setState(makeState());
     mocks.api.mockImplementationOnce(() => new Promise<MiniAppQueryResult>((resolve) => { resolveInflight = resolve; }));
     h.bridge.handle({ mausMiniApp: 1, type: "query", id: "unguarded", queryId: "summary", parameters: {} });
-    await flushMicrotasks();
+    await vi.waitFor(() => expect(h.controllers.size).toBe(1));
     mocks.canRunMiniAppFrame.mockReturnValue(false);
     resolveInflight(makePage(7));
     await vi.waitFor(() => expect(h.reply).toHaveBeenLastCalledWith("unguarded", undefined, "This Mini App requires the guarded desktop window."));

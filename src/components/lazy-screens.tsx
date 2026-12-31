@@ -118,6 +118,7 @@ if (typeof location !== "undefined" && new URLSearchParams(location.search).has(
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 const SLOW_NETWORK_TYPES = new Set(["slow-2g", "2g", "3g"]);
 const REMOTE_PRELOAD_AFTER_MS = 5_000;
+const REMOTE_PWA_MINIAPPS_PRELOAD_AFTER_MS = 1_500;
 
 export interface BackgroundPreloadEnv {
   hostname: string;
@@ -133,6 +134,14 @@ export function shouldPreloadBackgroundScreens(env: BackgroundPreloadEnv): boole
   if (env.saveData) return false;
   if (env.effectiveType && SLOW_NETWORK_TYPES.has(env.effectiveType.toLowerCase())) return false;
   if (env.coarsePointer) return false;
+  return true;
+}
+
+export function shouldPreloadRemotePwaMiniApps(env: BackgroundPreloadEnv): boolean {
+  if (LOCAL_HOSTS.has(env.hostname)) return false;
+  if (!env.remotePwa) return false;
+  if (env.saveData) return false;
+  if (env.effectiveType && SLOW_NETWORK_TYPES.has(env.effectiveType.toLowerCase())) return false;
   return true;
 }
 
@@ -162,7 +171,32 @@ export function preloadOverNetwork(screen: { preload: () => Promise<unknown> }, 
   void screen.preload().catch(() => {});
 }
 export function preloadScreens(hostname = location.hostname): () => void {
-  if (!shouldPreloadBackgroundScreens(detectBackgroundPreloadEnv(hostname))) return () => {};
+  const env = detectBackgroundPreloadEnv(hostname);
+  if (shouldPreloadRemotePwaMiniApps(env)) {
+    let stopped = false;
+    let cancelWait = () => {};
+    const schedule = () => {
+      if (stopped) return;
+      if (typeof requestIdleCallback === "function") {
+        const handle = requestIdleCallback(() => {
+          if (!stopped) void PwaMiniAppsView.preload().catch(() => {});
+        }, { timeout: 2_000 });
+        cancelWait = () => cancelIdleCallback(handle);
+      } else {
+        const timer = setTimeout(() => {
+          if (!stopped) void PwaMiniAppsView.preload().catch(() => {});
+        }, 500);
+        cancelWait = () => clearTimeout(timer);
+      }
+    };
+    const start = setTimeout(schedule, REMOTE_PWA_MINIAPPS_PRELOAD_AFTER_MS);
+    cancelWait = () => clearTimeout(start);
+    return () => {
+      stopped = true;
+      cancelWait();
+    };
+  }
+  if (!shouldPreloadBackgroundScreens(env)) return () => {};
   let stopped = false;
   let cancelWait = () => {};
   const whenIdle = (run: () => void) => {
