@@ -347,10 +347,42 @@ describe("PiDriver catalog (fake CLI)", () => {
       const refresh = readFileSync(dump, "utf8").trim().split("\n").map((line) => JSON.parse(line));
       expect(refresh.map((entry) => entry.argv)).toEqual([
         ["update", "--models", "--no-approve"],
-        ["--mode", "rpc", "--no-session"],
+        ["--mode", "rpc", "--no-session", "--no-mcp", "--no-extensions"],
       ]);
     } finally {
       await instance.dispose();
+    }
+  });
+
+  it("falls back when an older Pi CLI rejects --no-mcp or --no-extensions during discovery", async () => {
+    const root = mkdtempSync(join(tmpdir(), "omb-pi-legacy-discovery-"));
+    const log = join(root, "invocations.jsonl");
+    const cli = join(root, "legacy-pi.mjs");
+    writeFileSync(cli, [
+      "#!/usr/bin/env node",
+      'import { appendFileSync } from "node:fs";',
+      `const argv = process.argv.slice(2);`,
+      `appendFileSync(${JSON.stringify(log)}, JSON.stringify({ argv, cwd: process.cwd() }) + "\\n");`,
+      'if (argv.includes("--no-mcp") || argv.includes("--no-extensions")) {',
+      '  process.stderr.write("error: unknown option --no-mcp\\n");',
+      "  process.exit(2);",
+      "}",
+      'process.stdout.write(\'{"type":"response","command":"get_available_models","success":true,"data":{"models":[{"provider":"openai","id":"gpt-4o","name":"GPT-4o"}]}}\\n\');',
+    ].join("\n"), { mode: 0o755 });
+    try {
+      const catalog = await fetchPiModels(cli, { PATH: process.env.PATH ?? "", HOME: root });
+      expect(catalog.options).toEqual([{ id: "openai/gpt-4o", label: "GPT-4o", custom: true, provider: "openai" }]);
+      const seen = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { argv: string[]; cwd: string });
+      expect(seen.map((entry) => entry.argv)).toEqual([
+        ["--mode", "rpc", "--no-session", "--no-mcp", "--no-extensions"],
+        ["--mode", "rpc", "--no-session"],
+      ]);
+      for (const entry of seen) {
+        expect(entry.cwd).toMatch(/omb-pi-models-/);
+        expect(existsSync(entry.cwd)).toBe(false);
+      }
+    } finally {
+      await removeTempDir(root);
     }
   });
 

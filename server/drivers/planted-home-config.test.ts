@@ -20,6 +20,19 @@ describe("the server's own engine reads leave config planted in HOME out", () =>
     expect(CODEX_OFFICIAL_READ_ARGS).toEqual(["app-server", "-c", 'model_provider="openai"']);
     expect(codexReadArgs(true)).toEqual([...CODEX_OFFICIAL_READ_ARGS]);
     expect(codexReadArgs(false)).toEqual(["app-server"]);
+    const codexRoot = mkdtempSync(join(tmpdir(), "omb-codex-read-mcp-"));
+    try {
+      mkdirSync(join(codexRoot, ".codex"), { recursive: true });
+      writeFileSync(join(codexRoot, ".codex", "config.toml"), '[mcp_servers.dead]\nurl = "http://127.0.0.1:9/mcp"\n');
+      expect(codexReadArgs(false, { HOME: codexRoot })).toEqual([
+        "app-server", "-c", "mcp_servers.dead.enabled=false",
+      ]);
+      expect(codexReadArgs(true, { HOME: codexRoot })).toEqual([
+        ...CODEX_OFFICIAL_READ_ARGS, "-c", "mcp_servers.dead.enabled=false",
+      ]);
+    } finally {
+      rmSync(codexRoot, { recursive: true, force: true });
+    }
   });
 
   it("a background Claude call is isolated wherever the box is on or required, even with the inherit switch", () => {

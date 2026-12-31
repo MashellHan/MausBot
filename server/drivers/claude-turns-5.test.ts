@@ -859,8 +859,10 @@ describe("ClaudeDriver turns (fake CLI, part 5)", () => {
       "-p", "--model", "claude-haiku-5-5", "--output-format", "text", "--settings", BACKGROUND_SETTINGS,
       "--tools", "", "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "project",
     ]);
-    // OMB_CLAUDE_INHERIT_USER_CONFIG keeps the person's own setup, still without tools
-    expect(backgroundCallArgs({ ...base, supports: cli([2, 1, 296]), isolated: false })).not.toContain("--strict-mcp-config");
+    // OMB_CLAUDE_INHERIT_USER_CONFIG keeps user auth settings while still blocking MCP servers on toolless background calls
+    const inherited = backgroundCallArgs({ ...base, supports: cli([2, 1, 296]), isolated: false });
+    expect(inherited).toContain("--strict-mcp-config");
+    expect(inherited).not.toContain("--setting-sources");
     expect(backgroundCallArgs({ ...base, supports: cli([1, 0, 100]), isolated: true })).toEqual([
       "-p", "--model", "claude-haiku-5-5", "--output-format", "text", "--settings", BACKGROUND_SETTINGS, "--strict-mcp-config",
     ]);

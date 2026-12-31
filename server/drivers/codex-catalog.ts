@@ -2,7 +2,6 @@
 // tagged `custom`. `codex app-server` thread/start takes `model` and `modelProvider` separately.
 import { execFile } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
 
 import { isEffortLevel, type EffortLevel } from "../../shared/model-selection.ts";
@@ -10,7 +9,7 @@ import type { ModelCatalog } from "../contracts.ts";
 import { qualifiedModelLabel } from "../contracts.ts";
 import { killCliTree, spawnCli } from "../procs.ts";
 import { isLoopback } from "../provider-key-check.ts";
-import { codexHome, codexReadArgs } from "./codex-identity.ts";
+import { codexHome, codexReadArgs, codexReadCwd } from "./codex-identity.ts";
 import { codexLaunch } from "./codex-process.ts";
 import { MODEL_ID, SEP, TIERED_ID, codexTierOf } from "./codex-tier.ts";
 import { unconfirmedModelCatalog } from "../startup-model-catalog.ts";
@@ -150,24 +149,23 @@ export function readCodexAppServerModelCatalog(
   timeoutMs = 8_000,
 ): Promise<ModelCatalog | null> {
   return new Promise((resolve) => {
-    const child = spawnCli(...codexLaunch(cli, codexReadArgs()), {
-      cwd: homedir(),
-      env,
-      stdio: ["pipe", "pipe", "pipe"],
-    });
-    let settled = false;
-    let buffer = "";
-    let nextId = 1;
-    const models: CodexAppServerModel[] = [];
-    const cursors = new Set<string>();
+    const { cwd, removeCwd } = codexReadCwd("omb-codex-catalog-");
+    let child: ReturnType<typeof spawnCli>;
+    try {
+      child = spawnCli(...codexLaunch(cli, codexReadArgs(undefined, env)), { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
+    } catch { removeCwd(); resolve(null); return; }
+    let settled = false, buffer = "", nextId = 1;
+    const models: CodexAppServerModel[] = [], cursors = new Set<string>();
     const pending = new Map<number, "initialize" | "models">();
 
     const finish = (catalog: ModelCatalog | null) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      killCliTree(child);
-      resolve(catalog);
+      void killCliTree(child).finally(() => {
+        removeCwd();
+        resolve(catalog);
+      });
     };
     const request = (method: string, params: unknown, kind: "initialize" | "models") => {
       const id = nextId++;

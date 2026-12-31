@@ -1,10 +1,12 @@
 // Codex resolves its own effective account (keyring included): reading auth.json directly can label an
 // API-key or keyring login with an old file's email. Only the protocol's display email leaves here.
-import { homedir } from "node:os";
+import { mkdtempSync, rmSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { userHome } from "../env-path.ts";
 import { botBox } from "../bot-box/box.ts";
 import { killCliTree, spawnCli } from "../procs.ts";
+import { codexConfigMcp, codexMcpDisableArgs } from "./codex-mcp-names.ts";
 import { codexLaunch } from "./codex-process.ts";
 
 const MAX_OUTPUT = 16_384;
@@ -27,8 +29,18 @@ export function codexHome(env: Record<string, string | undefined>): string | nul
  */
 export const CODEX_OFFICIAL_READ_ARGS: readonly string[] = ["app-server", "-c", 'model_provider="openai"'];
 
-export function codexReadArgs(boxOn = botBox.hardensServerReads()): string[] {
-  return boxOn ? [...CODEX_OFFICIAL_READ_ARGS] : ["app-server"];
+export function codexReadArgs(
+  boxOn = botBox.hardensServerReads(),
+  env?: Record<string, string | undefined>,
+): string[] {
+  const base = boxOn ? [...CODEX_OFFICIAL_READ_ARGS] : ["app-server"];
+  return env ? [...base, ...codexMcpDisableArgs(codexConfigMcp(env).names)] : base;
+}
+
+/** Creates an empty throwaway directory for read-only Codex probes and returns a cleanup callback. */
+export function codexReadCwd(prefix: string): { cwd: string; removeCwd: () => void } {
+  const cwd = mkdtempSync(join(tmpdir(), prefix));
+  return { cwd, removeCwd: () => { try { rmSync(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch {} } };
 }
 
 /** Unsupported CLIs and uncertain answers stay unnamed; never fall back to a possibly inactive credential file. */
@@ -82,13 +94,17 @@ async function askCodexAppServer(
   timeoutMs: number,
   maxOutput: number,
 ): Promise<{ result: unknown } | { error: unknown } | null | undefined> {
-  const cwd = env.HOME || env.USERPROFILE || homedir();
-  if (!isAbsolute(cwd) || !codexHome(env)) return undefined;
+  const home = env.HOME || env.USERPROFILE || homedir();
+  if (!isAbsolute(home) || !codexHome(env)) return undefined;
   return new Promise((resolveAnswer) => {
+    let removeCwd = () => {};
     let child: ReturnType<typeof spawnCli>;
     try {
-      child = spawnCli(...codexLaunch(cli, codexReadArgs()), { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
+      const probe = codexReadCwd("omb-codex-read-");
+      removeCwd = probe.removeCwd;
+      child = spawnCli(...codexLaunch(cli, codexReadArgs(undefined, env)), { cwd: probe.cwd, env, stdio: ["pipe", "pipe", "pipe"] });
     } catch {
+      removeCwd();
       resolveAnswer(null);
       return;
     }
@@ -110,6 +126,7 @@ async function askCodexAppServer(
         }
         stopped = await killCliTree(child, 1_000);
       }
+      removeCwd();
       resolveAnswer(stopped ? answer : null);
     };
     const timer = setTimeout(() => { void finish(null); }, timeoutMs);

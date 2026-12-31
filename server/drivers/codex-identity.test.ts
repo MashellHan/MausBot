@@ -112,6 +112,20 @@ describe("Codex account identity", () => {
     expectStopped();
   });
 
+  it("disables configured MCP servers and runs app-server probes in a throwaway directory", async () => {
+    writeFileSync(
+      join(home, ".codex", "config.toml"),
+      '[mcp_servers.broken_remote]\nurl = "http://127.0.0.1:9/mcp"\n[mcp_servers."dotted.srv"]\ncommand = "sh"\n',
+    );
+    expect(await codexAccountEmail(FAKE_CLI, env())).toBe("ada@example.test");
+    expect(calls().argv).toEqual([
+      "app-server",
+      "-c",
+      'mcp_servers={ "broken_remote" = { enabled = false }, "dotted.srv" = { enabled = false } }',
+    ]);
+    expectStopped();
+  });
+
   it("reads no rate limits from a CLI without the method, an API-key login or no home, and fails on a failed fetch or no answer", async () => {
     expect(await readCodexRateLimits(FAKE_CLI, env({ FAKE_CODEX_RATE_LIMITS: "unsupported" }))).toBeNull();
     expectStopped();
