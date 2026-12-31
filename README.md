@@ -324,7 +324,7 @@ npm install -g openmausbot
 openmausbot
 ```
 
-For an always-on VPS or home server, run `npx openmausbot serve` with `--tailscale`, `--domain`, `--public-url`, `--lan`, or `--tunnel`. See [docs/self-hosting.md](docs/self-hosting.md) and [docs/deploy-vps.md](docs/deploy-vps.md).
+Or use `npx openmausbot` without a global install (supports signing in, pasting an API key, or picking OpenCode for free models with no account needed). For an always-on VPS or home server, run `npx openmausbot serve` with `--tailscale`, `--domain`, `--public-url`, `--lan`, or `--tunnel`. See [docs/self-hosting.md](docs/self-hosting.md) and [docs/deploy-vps.md](docs/deploy-vps.md).
 
 ### Desktop capability status
 

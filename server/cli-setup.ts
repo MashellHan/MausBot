@@ -8,35 +8,46 @@ import {
   DATA_DIR, instanceConfigs, loadConfig, parseStoredConfig, saveConfig,
   stripCredentialEnv, stripWorkspaceCredentialEnv, PROVIDER_CREDENTIAL_ENV, type AppConfig,
 } from "./config.ts";
-import type { InstanceConfig, ModelCatalog, ProviderSnapshot } from "./contracts.ts";
+import type { InstanceConfig, ModelCatalog, ProviderSnapshot, StandaloneRelease } from "./contracts.ts";
 import { acquireDataDirLease } from "./data-dir-lease.ts";
+import { registerStandaloneBinDirs, standaloneAssetFor } from "./engine-standalone.ts";
 import { augmentedPath, resetPathCache } from "./env-path.ts";
 import { resolveCli } from "./procs.ts";
-import { ProviderRegistry } from "./harness/registry.ts";
+import { ProviderRegistry, type InstallResult } from "./harness/registry.ts";
+import { OPENCODE_STANDALONE } from "./drivers/acp/opencode-release.ts";
 import { BUILT_IN_DRIVERS } from "./drivers/builtIn.ts";
 import { defaultSetupIo, SetupCancelled, type SetupIo } from "./cli-prompts.ts";
 import { API_ENDPOINTS, fetchSetupModels, normalizeApiUrl, verifySetupCompletion } from "./cli-api-setup.ts";
 
 type Inspection = { snapshot: ProviderSnapshot; models: ModelCatalog };
 interface SetupDependencies {
-  inspect(id: string, entry: InstanceConfig): Promise<Inspection>;
+  /** `freshModels` also has the program fetch its current model list. */
+  inspect(id: string, entry: InstanceConfig, freshModels?: boolean): Promise<Inspection>;
+  install(id: string, entry: InstanceConfig): Promise<InstallResult | false>;
   runCli(cli: string, args: string[], environment?: Record<string, string>): Promise<void>;
   models: typeof fetchSetupModels;
   verify: typeof verifySetupCompletion;
 }
 
-async function inspect(id: string, entry: InstanceConfig): Promise<Inspection> {
+async function withRegistry<T>(id: string, entry: InstanceConfig, use: (registry: ProviderRegistry) => Promise<T>): Promise<T> {
   const registry = new ProviderRegistry(BUILT_IN_DRIVERS);
   try {
     await registry.load({ [id]: entry });
-    const provider = registry.get(id);
-    if (!provider) throw new Error("This provider configuration could not be loaded. Check it in app Settings.");
-    const snapshot = await provider.snapshot();
-    return { snapshot, models: provider.models };
+    return await use(registry);
   } finally {
     await registry.disposeAll();
   }
 }
+
+const inspect: SetupDependencies["inspect"] = (id, entry, freshModels) => withRegistry(id, entry, async (registry) => {
+  const provider = registry.get(id);
+  if (!provider) throw new Error("This provider configuration could not be loaded. Check it in app Settings.");
+  if (freshModels) await registry.refreshModels(id);
+  const snapshot = await provider.snapshot();
+  return { snapshot, models: provider.models };
+});
+
+const install: SetupDependencies["install"] = (id, entry) => withRegistry(id, entry, (registry) => registry.installRuntime(id));
 
 /** Native CLIs own their OAuth flow; no tokens pass through our prompts. */
 export async function runSetupCli(cli: string, args: string[], environment: Record<string, string> = {}): Promise<void> {
@@ -58,7 +69,7 @@ export async function runSetupCli(cli: string, args: string[], environment: Reco
   resetPathCache();
 }
 
-const dependencies: SetupDependencies = { inspect, runCli: runSetupCli, models: fetchSetupModels, verify: verifySetupCompletion };
+const dependencies: SetupDependencies = { inspect, install, runCli: runSetupCli, models: fetchSetupModels, verify: verifySetupCompletion };
 
 function assertDataDir(dataDir: string): void {
   if (resolve(dataDir) !== resolve(DATA_DIR)) throw new Error("Setup data directory mismatch. Restart the CLI with --data-dir.");
@@ -126,7 +137,9 @@ interface NativeChoice {
   driver: string;
   label: string;
   cli: string;
-  pkg: string;
+  /** Its npm package, or the build the app downloads itself. */
+  pkg: string | StandaloneRelease;
+  /** One with neither `login` nor `key` needs no account. */
   login?: readonly string[];
   key?: { env: string; url: string };
   note?: string;
@@ -149,6 +162,7 @@ const NATIVE: readonly NativeChoice[] = [
     id: "deepseek", driver: "deepseekAgent", label: "DeepSeek Harness — DeepSeek API key", cli: "dsh", pkg: "@deepseek-ai/dsh",
     key: { env: "DEEPSEEK_API_KEY", url: "https://platform.deepseek.com/api_keys" },
   },
+  { id: "opencodeGo", driver: "opencodeGo", label: "OpenCode — free models, no account needed", cli: "opencode", pkg: OPENCODE_STANDALONE },
 ];
 
 const NATIVE_DRIVERS = new Set(NATIVE.map((n) => n.driver));
@@ -157,18 +171,38 @@ async function connectNative(
   choice: NativeChoice, id: string, entry: InstanceConfig, io: SetupIo, deps: SetupDependencies,
 ): Promise<ModelCatalog> {
   const cli = typeof rawObject(entry.config).cli === "string" ? rawObject(entry.config).cli as string : choice.cli;
-  io.log("Connecting your account…");
-  io.log(choice.key
-    ? "Your API key goes only to this engine. Usage is billed to your API account."
-    : "Sign-in stays with your provider. Its account limits apply; OpenMausBot never asks for your password.");
+  const name = choice.label.split(" — ")[0]!;
+  const needsNoAccount = !choice.login && !choice.key;
+  if (!needsNoAccount) {
+    io.log("Connecting your account…");
+    io.log(choice.key
+      ? "Your API key goes only to this engine. Usage is billed to your API account."
+      : "Sign-in stays with your provider. Its account limits apply; OpenMausBot never asks for your password.");
+  }
   if (choice.note) io.log(choice.note);
   let state = await deps.inspect(id, entry);
   if (state.snapshot.state !== "available") {
     if (cli !== choice.cli) throw new Error("Your custom CLI path is unavailable. Fix that path in Settings before running setup again.");
-    if (!await io.confirm(`Install ${choice.cli} with npm install -g ${choice.pkg}?`, true)) throw new SetupCancelled();
-    await deps.runCli("npm", ["install", "-g", choice.pkg]);
+    if (typeof choice.pkg === "string") {
+      if (!await io.confirm(`Install ${choice.cli} with npm install -g ${choice.pkg}?`, true)) throw new SetupCancelled();
+      await deps.runCli("npm", ["install", "-g", choice.pkg]);
+    } else {
+      const bytes = standaloneAssetFor(choice.pkg)?.approxBytes;
+      const size = bytes ? ` (${Math.round(bytes / 1_000_000)} MB)` : "";
+      if (!await io.confirm(`${name} is not on this computer. Download it now${size}?`, true)) throw new SetupCancelled();
+      io.log(`Downloading ${name}${size}…`);
+      const installed = await deps.install(id, entry);
+      if (!installed) throw new Error(`${name} has no download for this computer.`);
+      if (installed !== true) entry.config = { ...rawObject(entry.config), cli: installed.useCli };
+    }
     state = await deps.inspect(id, entry);
-    if (state.snapshot.state !== "available") throw new Error(`${choice.cli} is still unavailable. Check the installation output and try again.`);
+    if (state.snapshot.state !== "available") throw new Error(`${typeof choice.pkg === "string" ? choice.cli : name} is still unavailable. Check the installation output and try again.`);
+  }
+  if (needsNoAccount) {
+    // OpenCode 2.3.2 first lists the models it shipped with, some of them withdrawn since; the server offers only today's.
+    io.log("Reading the list of models…");
+    state = await deps.inspect(id, entry, true);
+    if (!state.snapshot.authenticated) throw new Error(`${name} is installed, but its models could not be read. Check the internet connection, then try again.`);
   }
   if (!state.snapshot.authenticated) {
     if (choice.key) {
@@ -192,12 +226,12 @@ async function connectNative(
     if (state.snapshot.state !== "available" || !state.snapshot.authenticated) {
       throw new Error("Sign-in was not confirmed. Your OpenMausBot settings are unchanged; complete provider sign-in and try again.");
     }
-  } else {
+  } else if (!needsNoAccount) {
     io.log("Existing sign-in found — you do not need to sign in again.");
   }
   const update = state.snapshot.update;
   if (update) io.log(`${update.title}: ${update.command ?? update.message}`);
-  io.log("Sign-in confirmed. Model access is checked by the provider when you send your first message.");
+  io.log(`${needsNoAccount ? `${name} is ready` : "Sign-in confirmed"}. Model access is checked by the provider when you send your first message.`);
   return state.models;
 }
 
@@ -210,6 +244,7 @@ export async function runSetup(
   const lease = acquireDataDirLease(options.dataDir);
   try {
     checkStoredConfig(options.dataDir);
+    registerStandaloneBinDirs(options.dataDir, [OPENCODE_STANDALONE]);
     const cfg = loadConfig();
     const runtime = instanceConfigs(cfg);
     const existing = Object.entries(runtime).filter(([id, entry]) =>

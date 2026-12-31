@@ -213,7 +213,8 @@ test("the network coming back, tailnet returning, the app in front and a wake ea
   let tick = null, online = false, tailnet = false;
   const status = { sync: () => calls.push("sync"), retry: (id, options) => calls.push(["retry", id, options?.force === true]), list: () => [] };
   const on = (name, fn) => events.set(name, fn);
-  installServerStatus({ ipcMain: { handle: (channel, fn) => handlers.set(channel, fn) }, guard: (_channel, fn) => fn, status, app: { on }, powerMonitor: { on }, online: () => online, tailnet: () => tailnet, setInterval: (fn) => { tick = fn; return {}; } });
+  let also = 0;
+  installServerStatus({ ipcMain: { handle: (channel, fn) => handlers.set(channel, fn) }, guard: (_channel, fn) => fn, status, app: { on }, powerMonitor: { on }, online: () => online, tailnet: () => tailnet, alsoRetry: () => { also++; }, setInterval: (fn) => { tick = fn; return {}; } });
   assert.deepEqual(await handlers.get("environments:status")(), []);
   handlers.get("environments:retry")({}, "vps");
   handlers.get("environments:retry")({}, { id: "x" });
@@ -237,4 +238,5 @@ test("the network coming back, tailnet returning, the app in front and a wake ea
     ["retry", undefined, true],
     ["retry", undefined, true],
   ]);
+  assert.equal(also, 3, "the app in front, the wake and the network coming back; never the page's own Retry");
 });
