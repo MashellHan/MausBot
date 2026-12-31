@@ -648,6 +648,38 @@ describe("A saved server's switch", () => {
     expect(calls("PATCH", "/api/mcp/servers/notes"), "Test alone switches nothing on").toEqual([]);
   });
 
+  it("aborts starting-state test polling on unmount and never sends a post-unmount PATCH to enable the server", async () => {
+    const probes: Array<{ resolve: (result: Record<string, unknown>) => void; signal?: AbortSignal }> = [];
+    const previous = fixture.api.getMockImplementation()!;
+    fixture.api.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (init?.method === "POST" && path === "/api/mcp/servers/notes/test") {
+        return new Promise((resolve, reject) => {
+          probes.push({ resolve, signal: init.signal ?? undefined });
+          init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+        });
+      }
+      return previous(path, init);
+    });
+    await click("Add server");
+    await type("textarea[aria-label='Server link or setup command']", "npx -y notes-mcp");
+    await click("Add");
+    expect(probes).toHaveLength(1);
+    expect(probes[0]!.signal?.aborted).toBe(false);
+
+    await act(async () => probes[0]!.resolve({ ok: false, reason: "starting", error: "It is still starting." }));
+    await settle();
+    expect(probes).toHaveLength(2);
+    expect(probes[1]!.signal?.aborted).toBe(false);
+
+    await act(async () => root.unmount());
+    await settle();
+    expect(probes[1]!.signal?.aborted).toBe(true);
+    probes[1]!.resolve({ ok: true, tools: [{ name: "read_notes" }] });
+    await settle();
+    expect(probes).toHaveLength(2);
+    expect(calls("PATCH", "/api/mcp/servers/notes")).toEqual([]);
+  });
+
   it("keeps a server a passing test just switched on, on, when a click lands right after", async () => {
     const now = vi.spyOn(Date, "now");
     try {

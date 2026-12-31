@@ -1,12 +1,21 @@
-import { createElement } from "react";
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { EngineSetup, EngineUpdateNotice, installCommandFor, needsCli, needsSignIn } from "./EngineSetup";
+import { setLocale } from "@/lib/i18n";
+import { downloadLine, EngineSetup, EngineUpdateNotice, installCommandFor, needsCli, needsSignIn, useInstallStep } from "./EngineSetup";
 import { engineStatus } from "./ModelPickerFull";
-import { StoreProvider, type InstanceInfo } from "@/state/store";
+import { BotEditorStore, initialState, StoreProvider, type InstanceInfo, type useStore } from "@/state/store";
 
-afterEach(() => vi.unstubAllGlobals());
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  setLocale("en");
+});
 
 it("chooses the server installer when the client OS differs (remote or browser)", () => {
   vi.stubGlobal("window", { ogb: { platform: "win32", remoteClient: { active: true }, openInstallTerminal: async () => true } });
@@ -426,6 +435,145 @@ describe("a Team Cloud member's own Claude sign-in", () => {
     const engine: InstanceInfo = { ...instance({ state: "available", authenticated: false }), readOnly: true };
     const markup = renderToStaticMarkup(createElement(StoreProvider, null, createElement(EngineSetup, { instance: engine })));
     expect(markup).toContain("not available on this machine");
+  });
+});
+
+describe("downloadLine", () => {
+  it("formats decimal megabytes, clamps done bytes into [0, total], and ignores missing or non-positive totals", () => {
+    expect(downloadLine(null)).toBeNull();
+    expect(downloadLine({ phase: "checking" })).toBeNull();
+    expect(downloadLine({ phase: "downloading", bytes: 10_000_000, total: null })).toBeNull();
+    expect(downloadLine({ phase: "downloading", bytes: 10_000_000, total: 0 })).toBeNull();
+    expect(downloadLine({ phase: "downloading", bytes: 10_000_000, total: -50 })).toBeNull();
+    expect(downloadLine({ phase: "downloading", bytes: 30_000_000, total: 79_667_571 })).toBe("Downloading… 30 of 80 MB");
+    expect(downloadLine({ phase: "downloading", bytes: -5_000_000, total: 79_667_571 })).toBe("Downloading… 0 of 80 MB");
+    expect(downloadLine({ phase: "downloading", bytes: 120_000_000, total: 79_667_571 })).toBe("Downloading… 80 of 80 MB");
+  });
+});
+
+describe("useInstallStep and ServerEngineInstall polling lifecycle", () => {
+  const standaloneEngine = (): InstanceInfo => ({
+    ...instance({ state: "unavailable", reason: "`opencode` CLI not found" }),
+    instanceId: "opencode",
+    driverKind: "opencodeGo",
+    displayName: "OpenCode",
+    install: {
+      platform: "linux",
+      server: { standalone: { version: "1.19.4", downloadBytes: 79_667_571 } },
+    },
+  });
+
+  function createDomHost() {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root: Root = createRoot(host);
+    return {
+      host,
+      root,
+      cleanup: () => {
+        act(() => root.unmount());
+        host.remove();
+      },
+    };
+  }
+
+  it("serializes GET /install polls without overlapping slow responses and aborts on unmount", async () => {
+    vi.useFakeTimers();
+    const polls: Array<{ resolve: (response: Response) => void; signal?: AbortSignal }> = [];
+    vi.stubGlobal("fetch", vi.fn((_input: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((resolve, reject) => {
+      polls.push({ resolve, signal: init?.signal ?? undefined });
+      init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+    })));
+
+    const engine = standaloneEngine();
+    function Probe({ installing }: { installing: boolean }) {
+      const step = useInstallStep(engine, installing);
+      return createElement("div", { "data-step": "" }, downloadLine(step) ?? step?.phase ?? "none");
+    }
+
+    const dom = createDomHost();
+    try {
+      await act(async () => dom.root.render(createElement(Probe, { installing: true })));
+      expect(polls).toHaveLength(1);
+      expect(polls[0]!.signal?.aborted).toBe(false);
+
+      // Slow first poll: advancing several seconds must not overlap a second request.
+      await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+      expect(polls).toHaveLength(1);
+
+      await act(async () => {
+        polls[0]!.resolve(new Response(JSON.stringify({ step: { phase: "downloading", bytes: 24_000_000, total: 79_667_571 } })));
+      });
+      expect(dom.host.querySelector("[data-step]")?.textContent).toBe("Downloading… 24 of 80 MB");
+
+      // Next poll starts only 1s after the prior poll settled.
+      await act(async () => { await vi.advanceTimersByTimeAsync(999); });
+      expect(polls).toHaveLength(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+      expect(polls).toHaveLength(2);
+      expect(polls[1]!.signal?.aborted).toBe(false);
+
+      // Unmounting aborts the in-flight poll and schedules no further polls.
+      await act(async () => dom.root.unmount());
+      expect(polls[1]!.signal?.aborted).toBe(true);
+      await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+      expect(polls).toHaveLength(2);
+    } finally {
+      dom.host.remove();
+    }
+  });
+
+  it("shows standalone download progress, surfaces a Try again button on failure, and skips post-unmount state updates", async () => {
+    const engine = standaloneEngine();
+    const ready: InstanceInfo = { ...engine, snapshot: { state: "available", authenticated: true } };
+    const dispatch = vi.fn();
+    const refreshModels = vi.fn().mockResolvedValue(undefined);
+    const store = {
+      state: initialState,
+      dispatch,
+      refreshInstances: vi.fn().mockResolvedValue(undefined),
+      refreshModels,
+    } as unknown as ReturnType<typeof useStore>;
+
+    const postResolvers: Array<(response: Response) => void> = [];
+    const getSignals: Array<AbortSignal | undefined> = [];
+    vi.stubGlobal("fetch", vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        return new Promise<Response>((resolve) => { postResolvers.push(resolve); });
+      }
+      getSignals.push(init?.signal ?? undefined);
+      return Promise.resolve(new Response(JSON.stringify({
+        step: { phase: "downloading", bytes: 40_000_000, total: 79_667_571 },
+      })));
+    }));
+
+    const dom = createDomHost();
+    const button = (label: string) => [...dom.host.querySelectorAll("button")].find((node) => node.textContent?.includes(label));
+    try {
+      await act(async () => dom.root.render(createElement(BotEditorStore, {
+        value: store,
+        children: createElement(EngineSetup, { instance: engine }),
+      })));
+
+      await act(async () => button("Install OpenCode here")!.click());
+      await act(async () => {});
+      expect(dom.host.textContent).toContain("Downloading… 40 of 80 MB");
+
+      await act(async () => postResolvers[0]!(new Response(JSON.stringify({ error: "Download interrupted." }), { status: 500 })));
+      expect([...dom.host.querySelectorAll('[role="alert"]')].map((node) => node.textContent)).toContain("Download interrupted.");
+      expect(button("Try again")).toBeDefined();
+
+      // Retry succeeds after a second POST; then verify unmount before settlement does not throw or leak polls.
+      await act(async () => button("Try again")!.click());
+      await act(async () => {});
+      expect(postResolvers).toHaveLength(2);
+      await act(async () => dom.root.unmount());
+      expect(getSignals.at(-1)?.aborted).toBe(true);
+      await act(async () => postResolvers[1]!(new Response(JSON.stringify({ instances: [ready] }))));
+      expect(dispatch).toHaveBeenCalledWith({ type: "instances", instances: [ready] });
+    } finally {
+      dom.host.remove();
+    }
   });
 });
 

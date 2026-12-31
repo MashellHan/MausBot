@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, Copy, Download, ExternalLink, KeyRound, Loader2, LogIn, TerminalSquare, X } from "lucide-react";
 import { api, ApiError, type InstanceInfo } from "@/state/store";
 import { useStoreActions, useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -170,10 +170,16 @@ function ServerEngineInstall({ instance, mode, command, quiet = false }: { insta
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const mounted = useRef(true);
   const standalone = instance.install?.server?.standalone;
   const step = useInstallStep(instance, busy);
   // The app installs its own build without npm; the npm command only helps when the server has npm.
   const terminalCommand = standalone && !instance.install?.server?.package ? null : command;
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   const run = async () => {
     if (busy) return;
@@ -190,12 +196,12 @@ function ServerEngineInstall({ instance, mode, command, quiet = false }: { insta
           reason: localizedEngineReason(installed?.snapshot) ?? t("engineSetup.noReason"),
         }));
       }
-      setDone(true);
+      if (mounted.current) setDone(true);
       await refreshModels(instance.instanceId).catch(() => {});
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      if (mounted.current) setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   };
 
@@ -300,23 +306,41 @@ function installsAntigravityCli(instance: InstanceInfo): boolean {
 }
 
 type InstallStep = { phase: "downloading"; bytes: number; total: number | null } | { phase: "checking" };
-const megabytes = (bytes: number) => String(Math.round(bytes / 1_000_000));
-export const downloadLine = (step: InstallStep | null) => step?.phase === "downloading" && step.total
-  ? t("engineSetup.installDownloading", { done: megabytes(step.bytes), total: megabytes(step.total) }) : null;
+const megabytes = (bytes: number) => String(Math.max(0, Math.round(bytes / 1_000_000)));
+export const downloadLine = (step: InstallStep | null) => {
+  if (step?.phase !== "downloading" || typeof step.total !== "number" || !Number.isFinite(step.total) || step.total <= 0) {
+    return null;
+  }
+  const doneBytes = Number.isFinite(step.bytes) ? Math.min(Math.max(0, step.bytes), step.total) : 0;
+  return t("engineSetup.installDownloading", { done: megabytes(doneBytes), total: megabytes(step.total) });
+};
 
-/** Where the server's install of this engine is, read every second while it runs. */
+/** Where the server's install of this engine is, read one second after each poll settles while it runs. */
 export function useInstallStep(instance: InstanceInfo | undefined, installing: boolean): InstallStep | null {
   const [step, setStep] = useState<InstallStep | null>(null);
   const id = instance?.instanceId ?? "";
   const reported = instance?.driverKind === "antigravityAgent" || Boolean(instance?.install?.server?.standalone);
   useEffect(() => {
-    if (!installing || !reported) { setStep(null); return; }
+    if (!installing || !reported || !id) { setStep(null); return; }
     let live = true;
-    const read = () => void api<{ step?: InstallStep }>(`/api/instances/${encodeURIComponent(id)}/install`)
-      .then((answer) => { if (live) setStep(answer.step ?? null); }, () => {});
+    let timer: number | undefined;
+    const controller = new AbortController();
+    const schedule = () => {
+      if (!live || controller.signal.aborted) return;
+      timer = window.setTimeout(read, 1_000);
+    };
+    const read = () => {
+      if (!live || controller.signal.aborted) return;
+      void api<{ step?: InstallStep }>(`/api/instances/${encodeURIComponent(id)}/install`, { signal: controller.signal })
+        .then((answer) => { if (live && !controller.signal.aborted) setStep(answer.step ?? null); }, () => {})
+        .finally(schedule);
+    };
     read();
-    const timer = window.setInterval(read, 1_000);
-    return () => { live = false; window.clearInterval(timer); };
+    return () => {
+      live = false;
+      if (timer !== undefined) window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [installing, id, reported]);
   return step;
 }
