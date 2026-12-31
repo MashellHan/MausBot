@@ -327,10 +327,43 @@ describe("injected mausApp runtime SDK", () => {
 
     const queryPromise = mausApp.query("list-entries", { limit: 10 });
     await Promise.resolve();
+    await Promise.resolve();
     const queryMsg = posted.at(-1)!.message;
     expect(queryMsg).toMatchObject({ mausMiniApp: 1, type: "query", queryId: "list-entries", parameters: { limit: 10 } });
     sendFromHost({ mausMiniApp: 1, type: "query-result", id: queryMsg.id, result: { rows: [1, 2] } });
     expect(await queryPromise).toEqual({ rows: [1, 2] });
+
+    // Multiple same-tick mausApp.query() calls coalesce into one query-batch postMessage and preserve per-item errors.
+    const batchBefore = posted.length;
+    const pA = mausApp.query("q-a", { range: "7d" });
+    const pB = mausApp.query("q-b", { range: "30d" });
+    const pC = mausApp.query("q-c");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(posted.length - batchBefore).toBe(1);
+    const batchMsg = posted.at(-1)!.message;
+    expect(batchMsg).toMatchObject({
+      mausMiniApp: 1,
+      type: "query-batch",
+      queries: [
+        { queryId: "q-a", parameters: { range: "7d" }, options: undefined },
+        { queryId: "q-b", parameters: { range: "30d" }, options: undefined },
+        { queryId: "q-c", parameters: {}, options: undefined },
+      ],
+    });
+    sendFromHost({
+      mausMiniApp: 1,
+      type: "query-batch-result",
+      id: batchMsg.id,
+      result: [
+        { rows: [["a"]] },
+        { ok: false, error: "bad filter" },
+        { ok: true, result: { rows: [["c"]] } },
+      ],
+    });
+    expect(await pA).toEqual({ rows: [["a"]] });
+    await expect(pB).rejects.toThrow("bad filter");
+    expect(await pC).toEqual({ rows: [["c"]] });
 
     const kvPromise = mausApp.storage.set({ theme: "compact" });
     await Promise.resolve();

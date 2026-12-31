@@ -19,6 +19,7 @@ import { ApiError } from "@/state/store";
 import { setActivePwaAuth } from "@/lib/pwa-transport";
 import { AgentRoleEditor } from "./AgentRoleEditor";
 import { MiniAppFrame, mountMiniAppFrame } from "./MiniAppFrame";
+import { clearMiniAppClientCache } from "./mini-app-client-cache";
 import { miniAppFrameDocument, MINI_APP_CSP } from "./mini-app-document";
 import { AppDocs } from "../../../server/app-docs";
 import { MiniApps } from "../../../server/mini-apps/registry";
@@ -56,13 +57,14 @@ function send(view: Window, data: unknown) {
 }
 
 beforeEach(() => {
+  clearMiniAppClientCache();
   vi.stubGlobal("ogb", { platform: "darwin", app: { version: "fixture", ownPage: true, blocksOpaqueFrameNavigation: true } });
   fixture.api.mockReset().mockResolvedValue(page);
   container = window.document.createElement("div");
   window.document.body.append(container);
 });
 
-afterEach(() => { setActivePwaAuth(null); container.remove(); window.document.body.innerHTML = ""; vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { clearMiniAppClientCache(); setActivePwaAuth(null); container.remove(); window.document.body.innerHTML = ""; vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("persistent Mini App frame", () => {
   it("opens the native Agent MD editor from the current managed frame and accepts only its exact member target", () => {
@@ -630,8 +632,7 @@ describe("persistent Mini App frame", () => {
     const view = mount.iframe.contentWindow!;
     const posted = vi.spyOn(view, "postMessage");
     send(view, { mausMiniApp: 1, type: "query", id: "old", queryId: "summary", parameters: {} });
-    await Promise.resolve();
-    expect(fixture.api).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(fixture.api).toHaveBeenCalledTimes(1));
     mount.update({ ...state, revision: 4, data: [{ datasetId: "dataset_demo", revision: 8 }] });
     expect(posted.mock.calls.some(([answer]) => (answer as { type?: string }).type === "data-changed")).toBe(true);
     expect(posted.mock.calls.find(([answer]) => (answer as { id?: string }).id === "old")?.[0]).toMatchObject({ error: expect.stringContaining("Data changed") });
@@ -651,7 +652,7 @@ describe("persistent Mini App frame", () => {
     const view = mount.iframe.contentWindow!;
     const posted = vi.spyOn(view, "postMessage");
     send(view, { mausMiniApp: 1, type: "query", id: "pending", queryId: "summary", parameters: {} });
-    await Promise.resolve();
+    await vi.waitFor(() => expect(fixture.api).toHaveBeenCalledTimes(1));
     mount.retire();
     expect(posted.mock.calls.find(([answer]) => (answer as { id?: string }).id === "pending")?.[0]).toMatchObject({ error: "This app was closed." });
     resolve(page);
@@ -833,7 +834,7 @@ describe("persistent Mini App frame", () => {
     const view = mount.iframe.contentWindow!;
     const posted = vi.spyOn(view, "postMessage");
     send(view, { mausMiniApp: 1, type: "query", id: "guarded", queryId: "summary", parameters: {} });
-    await Promise.resolve();
+    await vi.waitFor(() => expect(fixture.api).toHaveBeenCalledTimes(1));
     vi.stubGlobal("ogb", undefined);
     resolve(page);
     await vi.waitFor(() => expect(posted.mock.calls.some(([answer]) => (answer as { id?: string }).id === "guarded")).toBe(true));
@@ -2212,10 +2213,9 @@ describe("persistent Mini App frame", () => {
     const posted = vi.spyOn(view, "postMessage");
     try {
       send(view, { mausMiniApp: 1, type: "query", id: "single-1", queryId: "summary", parameters: {} });
-      await Promise.resolve();
+      await vi.waitFor(() => expect(fixture.api).toHaveBeenCalledTimes(1));
       send(view, { mausMiniApp: 1, type: "query-batch", id: "batch-1", queries: [{ queryId: "summary", parameters: {} }] });
-      await Promise.resolve();
-      expect(fixture.api).toHaveBeenCalledTimes(2);
+      await vi.waitFor(() => expect(fixture.api).toHaveBeenCalledTimes(2));
 
       // Rapid back-to-back state updates followed by retire must emit exactly one matching error per request.
       mount.update({ ...state, revision: 4, data: [{ datasetId: "dataset_demo", revision: 8 }] });

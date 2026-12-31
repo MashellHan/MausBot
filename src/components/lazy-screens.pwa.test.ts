@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { preloadScreens, shouldPreloadBackgroundScreens } from "./lazy-screens";
+import { setActivePwaAuth } from "@/lib/pwa-transport";
+import * as lazyScreens from "./lazy-screens";
+import { preloadScreens, shouldPreloadBackgroundScreens, shouldPreloadRemotePwaMiniApps } from "./lazy-screens";
 
 describe("shouldPreloadBackgroundScreens & preloadScreens mobile/PWA guard", () => {
   afterEach(() => {
+    setActivePwaAuth(null);
     vi.useRealTimers();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -33,6 +37,41 @@ describe("shouldPreloadBackgroundScreens & preloadScreens mobile/PWA guard", () 
     vi.useFakeTimers();
     const stop = preloadScreens("127.0.0.1");
     expect(vi.getTimerCount()).toBe(0);
+    stop();
+  });
+
+  it("preloads only PwaMiniAppsView on Remote PWA idle without preloading desktop screens", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("requestIdleCallback", undefined);
+    setActivePwaAuth({
+      ownerKey: "owner-1",
+      relayUrl: "https://relay.mxhan.com",
+      token: "tok-1",
+      deviceId: "dev-1",
+      environmentId: "env-1",
+      sessionId: "sess-1",
+      serverName: "Mac Mini",
+      scopes: ["mini-apps:read"],
+      pairedAt: 1,
+    });
+
+    expect(shouldPreloadRemotePwaMiniApps({ hostname: "mausbot.mxhan.com", remotePwa: true })).toBe(true);
+    expect(shouldPreloadRemotePwaMiniApps({ hostname: "mausbot.mxhan.com", remotePwa: true, saveData: true })).toBe(false);
+    expect(shouldPreloadRemotePwaMiniApps({ hostname: "mausbot.mxhan.com", remotePwa: true, effectiveType: "2g" })).toBe(false);
+    expect(shouldPreloadRemotePwaMiniApps({ hostname: "mausbot.mxhan.com", remotePwa: false })).toBe(false);
+
+    const pwaPreload = vi.spyOn(lazyScreens.PwaMiniAppsView, "preload").mockResolvedValue(() => null);
+    const settingsPreload = vi.spyOn(lazyScreens.SettingsModal, "preload").mockResolvedValue(() => null);
+    const pluginsPreload = vi.spyOn(lazyScreens.PluginsPanel, "preload").mockResolvedValue(() => null);
+
+    const stop = preloadScreens("mausbot.mxhan.com");
+    await vi.advanceTimersByTimeAsync(1_499);
+    expect(pwaPreload).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(pwaPreload).toHaveBeenCalledTimes(1);
+    expect(settingsPreload).not.toHaveBeenCalled();
+    expect(pluginsPreload).not.toHaveBeenCalled();
     stop();
   });
 });

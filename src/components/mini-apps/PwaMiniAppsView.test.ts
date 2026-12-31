@@ -727,7 +727,7 @@ describe("PwaMiniAppsView", () => {
     });
 
     expect(container.querySelector('[data-testid="mini-app-frame"] iframe')).not.toBeNull();
-    expect(bootstrapBodies).toEqual([{}]);
+    expect(bootstrapBodies).toEqual([{ includeInitialData: true, includeKv: true, includeDashboard: true }]);
     expect(fixture.api.mock.calls.some(([p]) => p === "/.well-known/openmausbot/environment")).toBe(false);
 
     releaseInventory();
@@ -744,6 +744,9 @@ describe("PwaMiniAppsView", () => {
       knownEtag: '"etag-v4"',
       knownRevision: appOne.revision,
       knownTemplateVersion: appOne.templateVersion,
+      includeInitialData: true,
+      includeKv: true,
+      includeDashboard: true,
     });
   });
 
@@ -815,7 +818,7 @@ describe("PwaMiniAppsView", () => {
 
     expect(invalidateSpy).toHaveBeenCalledWith(scopeKey, usageSummary.id);
     expect(bootstrapBodies).toHaveLength(2);
-    expect(bootstrapBodies[1]).toEqual({});
+    expect(bootstrapBodies[1]).toEqual({ includeInitialData: true, includeKv: true, includeDashboard: true });
   });
 
   it("aborts in-flight hover prefetch on 401 revocation or app update so stale responses never repopulate cache or IDB", async () => {
@@ -954,7 +957,7 @@ describe("PwaMiniAppsView", () => {
     const idbMod = await import("./mini-app-pwa-idb");
     const writeDocSpy = vi.spyOn(idbMod, "writeCachedMiniAppDocument");
     const writeStateSpy = vi.spyOn(idbMod, "writeCachedMiniAppState");
-    const readDocSpy = vi.spyOn(idbMod, "readCachedMiniAppDocument");
+    const readBundleSpy = vi.spyOn(idbMod, "readCachedMiniAppBundle");
 
     setActivePwaAuth(null);
     let resolveEnv!: (value: { environmentId: string }) => void;
@@ -991,7 +994,7 @@ describe("PwaMiniAppsView", () => {
     });
 
     const resolvedKey = "omb-mini-app:late-env";
-    expect(readDocSpy).toHaveBeenCalledWith(resolvedKey, appOne.id);
+    expect(readBundleSpy).toHaveBeenCalledWith(resolvedKey, appOne.id);
     expect(miniAppClientCache(resolvedKey).getLatestDocument(appOne.id)?.doc.app.id).toBe(appOne.id);
     expect(miniAppClientCache(resolvedKey).getState(appOne.id)?.revision).toBe(stateOne.revision);
     expect(writeDocSpy).toHaveBeenCalledWith(resolvedKey, docOne, '"e1"');

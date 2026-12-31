@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { PwaMiniAppsView } from "./lazy-screens";
 import {
   createRestMotionState,
   evaluateBottomNavMotion,
@@ -488,6 +489,8 @@ export function PwaBottomNav({
                 aria-current={active ? "page" : undefined}
                 aria-label={ariaLabel}
                 title={ariaLabel}
+                onPointerDown={tab.id === "mini-apps" ? () => { void PwaMiniAppsView.preload().catch(() => {}); } : undefined}
+                onTouchStart={tab.id === "mini-apps" ? () => { void PwaMiniAppsView.preload().catch(() => {}); } : undefined}
                 onClick={() => handleTabClick(tab.id)}
                 className="relative flex min-h-12 min-w-12 cursor-pointer items-center justify-center gap-2 overflow-hidden rounded-full bg-transparent px-2.5 text-ink-secondary touch-pan-y focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
               >

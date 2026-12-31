@@ -2,6 +2,7 @@ import { utf8Bytes } from "../../../shared/app";
 import type { MiniAppQueryBatchItem, MiniAppQueryBatchRequest, MiniAppQueryBatchResult, MiniAppQueryResult } from "../../../shared/mini-apps";
 
 export const MINI_APP_QUERY_BATCH_MAX = 16;
+export const MINI_APP_QUERY_BATCH_WINDOW_MS = 8;
 
 export interface QueuedFrameQuery {
   requestId: string;
@@ -16,6 +17,7 @@ export interface QueuedFrameQuery {
 export function createMicrotaskQueryBatcher(options: {
   maxResultBytes: number;
   maxBatchSize?: number;
+  windowMs?: number;
   sendSingle: (item: QueuedFrameQuery, revision: number, signal: AbortSignal) => Promise<MiniAppQueryResult>;
   sendBatch: (body: MiniAppQueryBatchRequest, signal: AbortSignal) => Promise<MiniAppQueryBatchResult>;
   isStillValid: (revision: number, datasetId: string, dataRevision: number) => boolean;
@@ -23,8 +25,9 @@ export function createMicrotaskQueryBatcher(options: {
   trackController: (controller: AbortController, ids: string[]) => () => void;
 }) {
   const maxBatchSize = options.maxBatchSize ?? MINI_APP_QUERY_BATCH_MAX;
+  const windowMs = Math.max(0, options.windowMs ?? MINI_APP_QUERY_BATCH_WINDOW_MS);
   let pending: Array<{ revision: number; item: QueuedFrameQuery }> = [];
-  let scheduled = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
 
   const validateResult = (result: MiniAppQueryResult, dataRevision: number): string | null => {
     if (!Array.isArray(result.columns) || !Array.isArray(result.rows) || result.rows.length > 100 || result.revision !== dataRevision
@@ -35,7 +38,7 @@ export function createMicrotaskQueryBatcher(options: {
   };
 
   const flush = () => {
-    scheduled = false;
+    timer = null;
     const batch = pending;
     pending = [];
     if (!batch.length) return;
@@ -102,15 +105,17 @@ export function createMicrotaskQueryBatcher(options: {
   return {
     enqueue(revision: number, item: QueuedFrameQuery): void {
       pending.push({ revision, item });
-      if (!scheduled) {
-        scheduled = true;
-        queueMicrotask(flush);
+      if (timer === null) {
+        timer = setTimeout(flush, windowMs);
       }
     },
     clear(error?: string): void {
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
       const dropped = pending;
       pending = [];
-      scheduled = false;
       if (error) {
         for (const entry of dropped) entry.item.reply(undefined, error);
       }

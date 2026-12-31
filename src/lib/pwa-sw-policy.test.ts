@@ -172,7 +172,7 @@ describe("public/sw.js bounded asset cache & font protection", () => {
     const harness = createSwHarness(async () => makeBasicResponse("<html>fallback</html>", "text/html"));
     const shell = makeMockCache();
     await shell.put("/", makeBasicResponse("<html>old</html>", "text/html"));
-    harness.storeMap.set("omb-pwa-shell-v31", shell);
+    harness.storeMap.set("omb-pwa-shell-v32", shell);
 
     const res = await harness.dispatchFetch(new Request("https://mausbot.mxhan.com/assets/deleted-hash.js"));
     expect(res?.status).toBe(404);
@@ -218,7 +218,7 @@ describe("public/sw.js bounded asset cache & font protection", () => {
 
     const shell = makeMockCache();
     await shell.put("/", makeBasicResponse("<html>spa-shell</html>", "text/html"));
-    harness.storeMap.set("omb-pwa-shell-v31", shell);
+    harness.storeMap.set("omb-pwa-shell-v32", shell);
 
     // Cold offline request for /mini-app-frame.html MUST NOT fall back to cached '/' SPA shell.
     offline = true;
@@ -256,5 +256,65 @@ describe("public/sw.js bounded asset cache & font protection", () => {
     expect(await shell.entries.get("/mini-app-frame.html")?.clone().text()).toContain("frame-v3");
     // '/' SPA shell remains untouched and separate.
     expect(await shell.entries.get("/")?.clone().text()).toBe("<html>spa-shell</html>");
+  });
+
+  it("precaches /mini-app-frame.html on install, strips redirected flag on 308 responses with isolated CSP, and rejects responses missing isolated CSP", async () => {
+    const frameCsp =
+      "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; frame-ancestors 'self'";
+    const harness = createSwHarness(async (req) => {
+      const url = typeof req === "string" ? req : req.url;
+      if (url.endsWith("/mini-app-frame.html")) {
+        const res = new Response("<!doctype html><html><body>redirected-frame</body></html>", {
+          status: 200,
+          headers: {
+            "content-type": "text/html; charset=utf-8",
+            "content-security-policy": frameCsp,
+            "x-frame-options": "SAMEORIGIN",
+          },
+        });
+        Object.defineProperty(res, "type", { value: "basic" });
+        Object.defineProperty(res, "redirected", { value: true });
+        return res;
+      }
+      return makeBasicResponse("ok", url === "/" ? "text/html" : "application/octet-stream");
+    });
+
+    await harness.dispatchLifecycle("install");
+    const shell = harness.storeMap.get("omb-pwa-shell-v32")!;
+    expect(shell.entries.has("/mini-app-frame.html")).toBe(true);
+    const precached = shell.entries.get("/mini-app-frame.html")!;
+    expect(precached.redirected).toBe(false);
+    expect(precached.headers.get("content-security-policy")).toBe(frameCsp);
+    expect(precached.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+
+    // Pretty URL /mini-app-frame hits the normalized dedicated cache key with redirected === false.
+    const prettyRes = await harness.dispatchFetch({
+      method: "GET",
+      mode: "navigate",
+      url: "https://mausbot.mxhan.com/mini-app-frame",
+    } as Request);
+    expect(prettyRes?.status).toBe(200);
+    expect(prettyRes?.redirected).toBe(false);
+    expect(prettyRes?.headers.get("content-security-policy")).toBe(frameCsp);
+
+    // A response missing the isolated CSP directives must never be cached under /mini-app-frame.html.
+    const unsafeHarness = createSwHarness(async () => {
+      const res = new Response("<html><body>no-csp</body></html>", {
+        status: 200,
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "content-security-policy": "default-src 'self'",
+        },
+      });
+      Object.defineProperty(res, "type", { value: "basic" });
+      return res;
+    });
+    const unsafeRes = await unsafeHarness.dispatchFetch({
+      method: "GET",
+      mode: "navigate",
+      url: "https://mausbot.mxhan.com/mini-app-frame.html",
+    } as Request);
+    expect(unsafeRes?.status).toBe(200);
+    expect(unsafeHarness.storeMap.get("omb-pwa-shell-v32")?.entries.has("/mini-app-frame.html")).toBe(false);
   });
 });
