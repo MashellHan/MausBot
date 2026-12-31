@@ -285,4 +285,112 @@ describe("ModelSettingsPanel", () => {
     await click(host.querySelector<HTMLButtonElement>("[data-model-settings-refresh]"));
     expect(onRefreshModels).toHaveBeenLastCalledWith(emptyReady);
   });
+
+  it("hides Refresh models when previewed or active engine is readOnly, trialCredit, or not ready even if another ready engine exists", async () => {
+    const readyOther = makeInstance("inst-ready", "opencodeGo", "OpenCode", [
+      { id: "oc-1", label: "OC 1", providerRoute: { id: "r-oc", label: "OpenCode", provenance: "configured", connectionGroup: "grp-oc" } },
+    ]);
+    const readOnlyInst = makeInstance("inst-ro", "claudeAgent", "ReadOnly Claude", [
+      { id: "ro-1", label: "RO 1", providerRoute: { id: "r-ro", label: "ReadOnly", provenance: "configured", connectionGroup: "grp-ro" } },
+    ], { readOnly: true });
+    const trialInst = makeInstance("inst-trial", "claudeAgent", "Trial Claude", [
+      { id: "tr-1", label: "TR 1", providerRoute: { id: "r-tr", label: "Trial", provenance: "configured", connectionGroup: "grp-tr" } },
+    ], { trialCredit: "active" });
+    const unreadyInst = makeInstance("inst-unready", "codex", "Signed-out Codex", [
+      { id: "ur-1", label: "UR 1", providerRoute: { id: "r-ur", label: "Signed-out", provenance: "configured", connectionGroup: "grp-ur" } },
+    ], { snapshot: { state: "available", version: "1.0.0", authenticated: false } });
+    const onRefreshModels = vi.fn();
+
+    // Active is readOnly/trialCredit/unready (and previewInstance matches it) -> hides button instead of falling back to readyOther.
+    for (const [instance, model] of [[readOnlyInst, "ro-1"], [trialInst, "tr-1"], [unreadyInst, "ur-1"]] as const) {
+      await renderPanel(makeProps({
+        bot: makeBot({ modelSelection: { instanceId: instance.instanceId, model } }),
+        instances: [instance, readyOther],
+        onRefreshModels,
+      }));
+      expect(host.querySelector("[data-model-settings-refresh]")).toBeNull();
+    }
+
+    // Active has 0 models (no previewInstance) and is readOnly/trialCredit/unready -> hides button instead of falling back to readyOther.
+    const emptyReadOnly = makeInstance("empty-ro", "claudeAgent", "Empty RO", [], { readOnly: true });
+    const emptyTrial = makeInstance("empty-trial", "claudeAgent", "Empty Trial", [], { trialCredit: "active" });
+    const emptyUnready = makeInstance("empty-unready", "codex", "Empty Unready", [], { snapshot: { state: "unavailable", authenticated: false } });
+    for (const instance of [emptyReadOnly, emptyTrial, emptyUnready]) {
+      await renderPanel(makeProps({
+        bot: makeBot({ modelSelection: { instanceId: instance.instanceId, model: "missing" } }),
+        instances: [instance, readyOther],
+        onRefreshModels,
+      }));
+      expect(host.querySelector("[data-model-settings-refresh]")).toBeNull();
+    }
+
+    // Active is ready, then user previews readOnly, trialCredit, or unready provider -> hides button; previewing ready provider shows it.
+    await renderPanel(makeProps({
+      bot: makeBot({ modelSelection: { instanceId: "inst-ready", model: "oc-1" } }),
+      instances: [readyOther, readOnlyInst, trialInst, unreadyInst],
+      onRefreshModels,
+    }));
+    expect(host.querySelector("[data-model-settings-refresh]")).not.toBeNull();
+
+    for (const groupKey of ["grp-ro", "grp-tr", "grp-ur"]) {
+      await selectValue(selectByLabel("model.source"), groupKey);
+      expect(host.querySelector("[data-model-settings-refresh]")).toBeNull();
+    }
+    await selectValue(selectByLabel("model.source"), "grp-oc");
+    expect(host.querySelector("[data-model-settings-refresh]")).not.toBeNull();
+  });
+
+  it("falls back only to an eligible refreshable engine when neither previewInstance nor active is set", async () => {
+    const readOnlyEmpty = makeInstance("ro-empty", "opencodeGo", "RO", [], { readOnly: true });
+    const trialEmpty = makeInstance("trial-empty", "opencodeGo", "Trial", [], { trialCredit: "active" });
+    const unreadyEmpty = makeInstance("unready-empty", "opencodeGo", "Unready", [], { snapshot: { state: "available", authenticated: false } });
+    const eligibleEmpty = makeInstance("eligible-empty", "opencodeGo", "Eligible OpenCode", []);
+    const onRefreshModels = vi.fn();
+
+    await renderPanel(makeProps({
+      bot: makeBot({ modelSelection: { instanceId: "missing", model: "none" } }),
+      instances: [readOnlyEmpty, trialEmpty, unreadyEmpty],
+      onRefreshModels,
+    }));
+    expect(host.querySelector("[data-model-settings-refresh]")).toBeNull();
+
+    await renderPanel(makeProps({
+      bot: makeBot({ modelSelection: { instanceId: "missing", model: "none" } }),
+      instances: [readOnlyEmpty, trialEmpty, unreadyEmpty, eligibleEmpty],
+      onRefreshModels,
+    }));
+    await click(host.querySelector<HTMLButtonElement>("[data-model-settings-refresh]"));
+    expect(onRefreshModels).toHaveBeenCalledExactlyOnceWith(eligibleEmpty);
+  });
+
+  it("displays an inline role=alert error when explicit Refresh models fails and clears it on target change or retry", async () => {
+    const instA = makeInstance("inst-a", "opencodeGo", "OpenCode", [
+      { id: "oc-1", label: "OC 1", providerRoute: { id: "r-a", label: "OpenCode", provenance: "configured", connectionGroup: "grp-a" } },
+    ]);
+    const instB = makeInstance("inst-b", "codex", "Codex", [
+      { id: "cx-1", label: "CX 1", providerRoute: { id: "r-b", label: "Codex", provenance: "configured", connectionGroup: "grp-b" } },
+    ]);
+    const onRefreshModels = vi.fn()
+      .mockRejectedValueOnce(new Error("Upstream catalog unavailable"))
+      .mockResolvedValueOnce(undefined);
+
+    await renderPanel(makeProps({
+      bot: makeBot({ modelSelection: { instanceId: "inst-a", model: "oc-1" } }),
+      instances: [instA, instB],
+      onRefreshModels,
+    }));
+
+    await click(host.querySelector<HTMLButtonElement>("[data-model-settings-refresh]"));
+    const alert = host.querySelector('[role="alert"]');
+    expect(alert?.textContent).toBe("Upstream catalog unavailable");
+
+    // Switching preview target clears stale error.
+    await selectValue(selectByLabel("model.source"), "grp-b");
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+
+    // Switching back and succeeding leaves no error.
+    await selectValue(selectByLabel("model.source"), "grp-a");
+    await click(host.querySelector<HTMLButtonElement>("[data-model-settings-refresh]"));
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
 });

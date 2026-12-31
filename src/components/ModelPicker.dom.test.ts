@@ -1320,6 +1320,38 @@ describe("inline overview model settings", () => {
     expect(manage.className).toContain("text-accent");
     expect(manage.className).toContain("underline");
   });
+
+  it("surfaces inline and global errors for explicit Refresh models on non-Claude endpoints while keeping auto-open refresh silent", async () => {
+    const emptyOpenCode: InstanceInfo = {
+      instanceId: "opencode",
+      driverKind: "opencodeGo",
+      displayName: "OpenCode",
+      access: "subscription",
+      snapshot: { state: "available", version: "1.19.4", authenticated: true },
+      models: { default: "", options: [] },
+    };
+    fixture.instances = [emptyOpenCode];
+    fixture.refreshModels.mockClear();
+    fixture.refreshModels.mockRejectedValueOnce(new Error("Background probe failed"));
+    const onOpenCode: Bot = { ...scout(), modelSelection: { instanceId: "opencode", model: "" } };
+
+    // Background auto-open refresh fails silently (no alert, no store error dispatch).
+    render(onOpenCode, options);
+    await settle();
+    expect(fixture.refreshModels).toHaveBeenCalledExactlyOnceWith("opencode");
+    expect(fixture.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "error" }));
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+
+    // Explicit click on inline Refresh models for non-claudeEndpoint surfaces both inline alert and store error.
+    fixture.refreshModels.mockRejectedValueOnce(new Error("OpenCode catalog timeout"));
+    const refreshBtn = host.querySelector<HTMLButtonElement>("[data-model-settings-refresh]")!;
+    expect(refreshBtn).not.toBeNull();
+    flushSync(() => refreshBtn.click());
+    await settle();
+    expect(fixture.refreshModels).toHaveBeenLastCalledWith("opencode");
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "error", message: "OpenCode catalog timeout" });
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe("OpenCode catalog timeout");
+  });
 });
 
 describe("starring a model", () => {
