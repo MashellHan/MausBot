@@ -14,7 +14,7 @@ import { decodeInjectId, hostApiKey, localHost, mergeLocalInject } from "../loca
 import { applyStandaloneSpawnEnv } from "../../engine-install.ts";
 import { OPENCODE_STANDALONE } from "./opencode-release.ts";
 import { openCodeBackgroundWork } from "./opencode-background.ts";
-import { applyOpenCodeContextWindow, disableOpenCodeAutomations, disableOpenCodeSubagents, enrichOpenCodeCatalog, isOpenCodeV2OrNewer, opencodeConfigDir, openCodeSubagentsRunInBackground, parseJsonc } from "./opencode-config.ts";
+import { applyOpenCodeContextWindow, disableOpenCodeAutomations, disableOpenCodeMcpServers, disableOpenCodeSubagents, enrichOpenCodeCatalog, isOpenCodeV2OrNewer, opencodeConfigDir, openCodeSubagentsRunInBackground, parseJsonc } from "./opencode-config.ts";
 import { createAcpDriver, type AccountErrorCode, type AcpConfig, type AcpSupport } from "./core.ts";
 import { offeredModels } from "./config-options.ts";
 import { SESSION_STEERING, type AcpRequestSteer } from "./steer.ts";
@@ -373,16 +373,18 @@ export async function discoverOpenCodeModels(
   const allowEnv = options.allowEnv ?? [];
   const { context, cache } = discoveryState(environment, cli, allowEnv);
   if (context.superseded || context.cache !== cache) return NO_MODELS;
+  const probeEnv = { ...environment };
+  disableOpenCodeMcpServers(probeEnv);
   const [refreshed, version] = await Promise.all([
-    options.refresh ? refreshOpenCodeModelCache(cli, environment, allowEnv) : Promise.resolve(false),
-    probeOpenCodeVersion(cli, environment, allowEnv),
+    options.refresh ? refreshOpenCodeModelCache(cli, probeEnv, allowEnv) : Promise.resolve(false),
+    probeOpenCodeVersion(cli, probeEnv, allowEnv),
   ]);
   if (context.superseded || context.cache !== cache) return NO_MODELS;
   const settleMs = options.refresh && !refreshed
     ? options.settleMs ?? SELF_REFRESH_SETTLE_MS
     : 0;
   // A listing ends long before a catalog refetch would: it reads the cache, unless it waits for OpenCode 2's own refetch.
-  const listing = settleMs ? { ...environment } : { ...environment, OPENCODE_DISABLE_MODELS_FETCH: "1" };
+  const listing = settleMs ? { ...probeEnv } : { ...probeEnv, OPENCODE_DISABLE_MODELS_FETCH: "1" };
   if (isOpenCodeV2OrNewer(version)) disableOpenCodeAutomations(listing);
   const probeSession = () => probeOpenCodeSession(cli, listing, DISCOVERY_TIMEOUT_MS, settleMs, allowEnv);
   const readMetadata = () => runOpenCodeModelsVerbose(cli, listing, allowEnv).then(parseOpenCodeModels);
