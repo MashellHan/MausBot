@@ -816,4 +816,192 @@ describe("PwaMiniAppsView", () => {
     expect(bootstrapBodies).toHaveLength(2);
     expect(bootstrapBodies[1]).toEqual({});
   });
+
+  it("aborts in-flight hover prefetch on 401 revocation or app update so stale responses never repopulate cache or IDB", async () => {
+    const { ApiError } = await import("@/state/store");
+    const { miniAppClientCache } = await import("./mini-app-client-cache");
+    const idbMod = await import("./mini-app-pwa-idb");
+    const writeDocSpy = vi.spyOn(idbMod, "writeCachedMiniAppDocument");
+    const writeStateSpy = vi.spyOn(idbMod, "writeCachedMiniAppState");
+    const scopeKey = "omb-mini-app:env";
+
+    // Case 1: 401 revocation cancels in-flight hover prefetch before it resolves.
+    let resolveHover1!: (value: unknown) => void;
+    let hoverSignal1: AbortSignal | undefined;
+    let failInventory = false;
+    fixture.api.mockImplementation(async (path: string, init?: { method?: string; signal?: AbortSignal }) => {
+      if (path === "/api/mini-apps") {
+        if (failInventory) throw new ApiError("Unauthorized", 401);
+        return { apps: [appOne, appTwo] };
+      }
+      if (path === `/api/mini-apps/${appOne.id}/bootstrap` && init?.method === "POST") {
+        hoverSignal1 = init.signal;
+        return new Promise((resolve) => { resolveHover1 = resolve; });
+      }
+      throw new Error(`Unexpected path: ${path}`);
+    });
+
+    await renderView();
+    const openOne = container.querySelector<HTMLButtonElement>(`[data-pwa-mini-app-open="${appOne.id}"]`)!;
+    await act(async () => {
+      openOne.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+      await Promise.resolve();
+    });
+    expect(hoverSignal1).toBeDefined();
+    expect(hoverSignal1?.aborted).toBe(false);
+
+    writeDocSpy.mockClear();
+    writeStateSpy.mockClear();
+    failInventory = true;
+    await act(async () => {
+      fixture.liveHandler?.onAppChanged({ appId: appOne.id, revision: 4, templateVersion: 1, status: "active" });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(hoverSignal1?.aborted).toBe(true);
+
+    resolveHover1({ state: stateOne, document: docOne, notModified: false, etag: '"stale-1"' });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(miniAppClientCache(scopeKey).getLatestDocument(appOne.id)).toBeNull();
+    expect(miniAppClientCache(scopeKey).getState(appOne.id)).toBeNull();
+    expect(writeDocSpy).not.toHaveBeenCalled();
+    expect(writeStateSpy).not.toHaveBeenCalled();
+
+    // Case 2: applyAppUpdate cancels an in-flight prefetch for that app so its stale doc/state never overwrites cache.
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    clearMiniAppClientCache();
+    writeDocSpy.mockClear();
+    writeStateSpy.mockClear();
+
+    const updatedApp: MiniAppSummary = { ...appOne, revision: 5, templateVersion: 2 };
+    const updatedState: MiniAppState = { ...stateOne, revision: 5, templateVersion: 2 };
+    const updatedDoc: MiniAppDocument = {
+      ...docOne,
+      app: updatedApp,
+      html: "<!DOCTYPE html><html><body><p>Portfolio v2</p></body></html>",
+    };
+    let updated = false;
+    let resolveHover2!: (value: unknown) => void;
+    let hoverSignal2: AbortSignal | undefined;
+    let bootstrapCall = 0;
+    fixture.api.mockImplementation(async (path: string, init?: { method?: string; signal?: AbortSignal }) => {
+      if (path === "/api/mini-apps") return { apps: [updated ? updatedApp : appOne, appTwo] };
+      if (path === `/api/mini-apps/${appOne.id}/bootstrap` && init?.method === "POST") {
+        bootstrapCall += 1;
+        if (bootstrapCall === 1) {
+          hoverSignal2 = init.signal;
+          return new Promise((resolve) => { resolveHover2 = resolve; });
+        }
+        return {
+          state: updated ? updatedState : stateOne,
+          document: updated ? updatedDoc : docOne,
+          notModified: false,
+          etag: updated ? '"e5"' : '"e4"',
+        };
+      }
+      if (path === `/api/mini-apps/${appOne.id}/update` && init?.method === "POST") {
+        updated = true;
+        return { app: updatedApp };
+      }
+      if (path === `/api/mini-apps/${appOne.id}/update`) {
+        return {
+          installedVersion: "1.0.0",
+          status: "available",
+          available: { appVersion: "1.1.0", sourceCommit: "abc1234" },
+        };
+      }
+      throw new Error(`Unexpected path: ${path}`);
+    });
+
+    await renderView();
+    // Start hover prefetch on appOne, then open appOne and apply an update while the hover prefetch is still pending.
+    const cardOneBtn = container.querySelector<HTMLButtonElement>(`[data-pwa-mini-app-open="${appOne.id}"]`)!;
+    await act(async () => {
+      cardOneBtn.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+      await Promise.resolve();
+    });
+    expect(hoverSignal2).toBeDefined();
+    expect(hoverSignal2?.aborted).toBe(false);
+
+    await act(async () => cardOneBtn.click());
+    await act(async () => container.querySelector<HTMLButtonElement>("[data-pwa-mini-app-check-update]")!.click());
+    await act(async () => container.querySelector<HTMLButtonElement>("[data-mini-app-update-action]")!.click());
+
+    expect(hoverSignal2?.aborted).toBe(true);
+    expect(miniAppClientCache(scopeKey).getLatestDocument(appOne.id)?.doc.app.revision).toBe(5);
+
+    writeDocSpy.mockClear();
+    writeStateSpy.mockClear();
+    resolveHover2({ state: stateOne, document: docOne, notModified: false, etag: '"e4-stale"' });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(miniAppClientCache(scopeKey).getLatestDocument(appOne.id)?.doc.app.revision).toBe(5);
+    expect(miniAppClientCache(scopeKey).getState(appOne.id)?.revision).toBe(5);
+    expect(writeDocSpy).not.toHaveBeenCalled();
+    expect(writeStateSpy).not.toHaveBeenCalled();
+  });
+
+  it("re-runs sync under the resolved environment scopeKey after late resolution and clears __default__ on revocation", async () => {
+    const { ApiError } = await import("@/state/store");
+    const { miniAppClientCache } = await import("./mini-app-client-cache");
+    const idbMod = await import("./mini-app-pwa-idb");
+    const writeDocSpy = vi.spyOn(idbMod, "writeCachedMiniAppDocument");
+    const writeStateSpy = vi.spyOn(idbMod, "writeCachedMiniAppState");
+    const readDocSpy = vi.spyOn(idbMod, "readCachedMiniAppDocument");
+
+    setActivePwaAuth(null);
+    let resolveEnv!: (value: { environmentId: string }) => void;
+    let failAuth = false;
+    fixture.api.mockImplementation(async (path: string, init?: { method?: string }) => {
+      if (path === "/.well-known/openmausbot/environment") {
+        return new Promise((resolve) => { resolveEnv = resolve; });
+      }
+      if (path === "/api/mini-apps") {
+        if (failAuth) throw new ApiError("Unauthorized", 401);
+        return { apps: [appOne] };
+      }
+      if (path === `/api/mini-apps/${appOne.id}/bootstrap` && init?.method === "POST") {
+        if (failAuth) throw new ApiError("Unauthorized", 401);
+        return { state: stateOne, document: docOne, notModified: false, etag: '"e1"' };
+      }
+      throw new Error(`Unexpected path: ${path}`);
+    });
+
+    fixture.requestedMiniAppId = appOne.id;
+    await renderView();
+
+    // Before environment resolves, sync wrote to the fallback "__default__" scope.
+    expect(miniAppClientCache(null).getLatestDocument(appOne.id)?.doc.app.id).toBe(appOne.id);
+    expect(miniAppClientCache("omb-mini-app:late-env").getLatestDocument(appOne.id)).toBeNull();
+    expect(writeDocSpy).not.toHaveBeenCalled();
+
+    // Resolving /.well-known/openmausbot/environment immediately re-triggers sync under "omb-mini-app:late-env".
+    await act(async () => {
+      resolveEnv({ environmentId: "late-env" });
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const resolvedKey = "omb-mini-app:late-env";
+    expect(readDocSpy).toHaveBeenCalledWith(resolvedKey, appOne.id);
+    expect(miniAppClientCache(resolvedKey).getLatestDocument(appOne.id)?.doc.app.id).toBe(appOne.id);
+    expect(miniAppClientCache(resolvedKey).getState(appOne.id)?.revision).toBe(stateOne.revision);
+    expect(writeDocSpy).toHaveBeenCalledWith(resolvedKey, docOne, '"e1"');
+    expect(writeStateSpy).toHaveBeenCalledWith(resolvedKey, stateOne);
+
+    // Revocation clears both the resolved scope and any early "__default__" entries.
+    failAuth = true;
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>("[data-pwa-mini-app-refresh]")!.click();
+    });
+    expect(miniAppClientCache(resolvedKey).docCount).toBe(0);
+    expect(miniAppClientCache(null).docCount).toBe(0);
+  });
 });

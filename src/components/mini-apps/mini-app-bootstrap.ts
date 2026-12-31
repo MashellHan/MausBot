@@ -135,10 +135,24 @@ export function createMiniAppBootstrapPrefetcher(options: {
       });
   };
 
-  const dispose = (): void => {
+  const cancel = (appId?: string): void => {
+    if (appId !== undefined) {
+      const controller = inflight.get(appId);
+      if (controller) {
+        inflight.delete(appId);
+        controller.abort();
+      }
+      lastFetchedAt.delete(appId);
+      return;
+    }
     for (const controller of inflight.values()) controller.abort();
     inflight.clear();
+    lastFetchedAt.clear();
   };
 
-  return { warm, dispose };
+  const dispose = (): void => {
+    cancel();
+  };
+
+  return { warm, cancel, dispose };
 }

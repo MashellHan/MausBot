@@ -153,7 +153,7 @@ export function mountMiniAppFrame(options: {
     && document.app.id === installed.id && document.app.revision === installed.revision && document.app.templateVersion === installed.templateVersion
     && sameManagedMiniAppSites(managedMiniAppSites(document), allowedSites);
   const controllers = new Map<AbortController, { kind: "single" | "batch"; ids: string[] }>();
-  const dashboardControllers = new Map<AbortController, string>();
+  const dashboardControllers = new Map<AbortController, { kind: "legacy"; id: string } | { kind: "rpc"; id: string }>();
   const mediaControllers = new Map<AbortController, string>();
   const usageFrame = document.app.dashboard?.kind === "usage" && document.app.dashboard.renderer === "html";
   const usageFrameVisible = () => container.ownerDocument.visibilityState === "visible"
@@ -240,15 +240,24 @@ export function mountMiniAppFrame(options: {
     if (!active) return;
     host?.iframe.contentWindow?.postMessage({ mausMiniApp: 1, type: "dashboard-result", id, ...(error ? { error } : { result }) }, "*");
   };
-  const cancelDashboardReads = (error: string) => {
-    for (const [controller, id] of dashboardControllers) {
+  const replyRpcSuccess = (id: string, result: unknown) => {
+    if (!active) return;
+    host?.iframe.contentWindow?.postMessage(buildMausRpcSuccess(id, result), "*");
+  };
+  const replyRpcError = (id: string, code: MausAppErrorCode, message: string, status?: number) => {
+    if (!active) return;
+    host?.iframe.contentWindow?.postMessage(buildMausRpcError(id, code, message, status), "*");
+  };
+  const cancelDashboardReads = (error: string, rpcCode: MausAppErrorCode = "UNAVAILABLE", rpcStatus?: number) => {
+    for (const [controller, entry] of dashboardControllers) {
       dashboardControllers.delete(controller);
       controller.abort();
-      replyDashboard(id, undefined, error);
+      if (entry.kind === "rpc") replyRpcError(entry.id, rpcCode, error, rpcStatus);
+      else replyDashboard(entry.id, undefined, error);
     }
   };
   const cancelHiddenUsageReads = () => {
-    if (!usageFrameVisible()) cancelDashboardReads("This Activities frame is hidden.");
+    if (!usageFrameVisible()) cancelDashboardReads("This Activities frame is hidden.", "UNAVAILABLE");
   };
   const usageFrameSize = usageFrame && typeof ResizeObserver !== "undefined" ? new ResizeObserver(cancelHiddenUsageReads) : null;
   if (usageFrame) {
@@ -265,14 +274,6 @@ export function mountMiniAppFrame(options: {
       controller.abort();
       replyMedia(id, undefined, error);
     }
-  };
-  const replyRpcSuccess = (id: string, result: unknown) => {
-    if (!active) return;
-    host?.iframe.contentWindow?.postMessage(buildMausRpcSuccess(id, result), "*");
-  };
-  const replyRpcError = (id: string, code: MausAppErrorCode, message: string, status?: number) => {
-    if (!active) return;
-    host?.iframe.contentWindow?.postMessage(buildMausRpcError(id, code, message, status), "*");
   };
   const replyKv = (id: string, result?: unknown, error?: string) => {
     if (!active) return;
@@ -352,7 +353,7 @@ export function mountMiniAppFrame(options: {
         if (recentReads.length >= MAX_READS_PER_MINUTE) return replyRpcError(rpcReq.id, "RATE_LIMITED", "Too many reads. Wait a minute and try again.", 429);
         recentReads.push(now);
         const controller = new AbortController();
-        dashboardControllers.set(controller, rpcReq.id);
+        dashboardControllers.set(controller, { kind: "rpc", id: rpcReq.id });
         const revision = state.revision;
         void api<MiniAppDashboardReadResult>(`/api/mini-apps/${encodeURIComponent(document.app.id)}/dashboard`, {
           method: "POST", body: JSON.stringify({ ...legacy.selection, expectedRevision: revision }), signal: controller.signal, timeoutMs: 15_000,
@@ -596,7 +597,7 @@ export function mountMiniAppFrame(options: {
       if (recentReads.length >= MAX_READS_PER_MINUTE) return replyDashboard(request.id, undefined, "Too many reads. Wait a minute and try again.");
       recentReads.push(now);
       const controller = new AbortController();
-      dashboardControllers.set(controller, request.id);
+      dashboardControllers.set(controller, { kind: "legacy", id: request.id });
       const revision = state.revision;
       void api<MiniAppDashboardReadResult>(`/api/mini-apps/${encodeURIComponent(document.app.id)}/dashboard`, {
         method: "POST", body: JSON.stringify({ ...request.selection, expectedRevision: revision }), signal: controller.signal, timeoutMs: 15_000,
@@ -701,7 +702,7 @@ export function mountMiniAppFrame(options: {
       if (!stateChanged) return;
       queryBridge.clear("Data changed while this report was being read. Refresh and try again.");
       cancelQueryReads("Data changed while this report was being read. Refresh and try again.");
-      cancelDashboardReads("This dashboard changed. Refresh and try again.");
+      cancelDashboardReads("This dashboard changed. Refresh and try again.", "REVISION_CONFLICT", 409);
       cancelMediaReads("Data changed while this media was being read. Refresh and try again.");
       host?.iframe.contentWindow?.postMessage({ mausMiniApp: 1, type: "data-changed" }, "*");
     },
@@ -734,7 +735,7 @@ export function mountMiniAppFrame(options: {
       bridgeHandle?.dispose?.();
       retireScoped();
       cancelQueryReads("This app was closed.");
-      cancelDashboardReads("This app was closed.");
+      cancelDashboardReads("This app was closed.", "CLOSED");
       usageFrameSize?.disconnect();
       if (usageFrame) container.ownerDocument.removeEventListener("visibilitychange", cancelHiddenUsageReads);
       cancelMediaReads("This app was closed.");

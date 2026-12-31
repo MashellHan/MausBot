@@ -2277,4 +2277,88 @@ describe("persistent Mini App frame", () => {
       await act(async () => root.unmount());
     }
   });
+
+  it("replies with JSON-RPC error envelopes when cancelling in-flight maus/dashboard.read requests while preserving legacy dashboard-result errors", async () => {
+    vi.spyOn(container, "clientWidth", "get").mockReturnValue(400);
+    vi.spyOn(container, "clientHeight", "get").mockReturnValue(720);
+    const visibility = vi.spyOn(container.ownerDocument, "visibilityState", "get").mockReturnValue("visible");
+    const resolvers: Array<(value: unknown) => void> = [];
+    fixture.api.mockImplementation(() => new Promise((done) => { resolvers.push(done); }));
+
+    const mount = mountMiniAppFrame({ container, document: usageDocument, state: usageState, onRevoked: vi.fn() });
+    const view = mount.iframe.contentWindow!;
+    const posted = vi.spyOn(view, "postMessage");
+    const sendOpaque = (data: unknown) => window.dispatchEvent(new MessageEvent("message", {
+      source: view as unknown as MessageEventSource,
+      origin: "null",
+      data,
+    }));
+
+    try {
+      sendOpaque({ jsonrpc: "2.0", method: "ui/notifications/initialized" });
+
+      // 1. Frame hide cancels both in-flight RPC and legacy dashboard reads with their matching protocols.
+      sendOpaque({ jsonrpc: "2.0", id: "rpc-hide", method: "maus/dashboard.read", params: { selection: { resource: "usage" } } });
+      sendOpaque({ mausMiniApp: 1, type: "dashboard-read", id: "legacy-hide", selection: { resource: "usage" } });
+      expect(fixture.api).toHaveBeenCalledTimes(2);
+      const hideSignalRpc = fixture.api.mock.calls[0]?.[1].signal as AbortSignal;
+      const hideSignalLegacy = fixture.api.mock.calls[1]?.[1].signal as AbortSignal;
+
+      visibility.mockReturnValue("hidden");
+      container.ownerDocument.dispatchEvent(new Event("visibilitychange"));
+      expect(hideSignalRpc.aborted).toBe(true);
+      expect(hideSignalLegacy.aborted).toBe(true);
+
+      const rpcHideReply = posted.mock.calls.find(([m]) => (m as { id?: string }).id === "rpc-hide")?.[0];
+      expect(rpcHideReply).toEqual({
+        jsonrpc: "2.0",
+        id: "rpc-hide",
+        error: {
+          code: -32053,
+          message: "This Activities frame is hidden.",
+          data: { errorCode: "UNAVAILABLE" },
+        },
+      });
+      const legacyHideReply = posted.mock.calls.find(([m]) => (m as { id?: string }).id === "legacy-hide")?.[0];
+      expect(legacyHideReply).toEqual({
+        mausMiniApp: 1,
+        type: "dashboard-result",
+        id: "legacy-hide",
+        error: "This Activities frame is hidden.",
+      });
+
+      // Late resolution after abort must not emit any follow-up reply.
+      resolvers.splice(0).forEach((resolve) => resolve({ appId: app.id, revision: 3, resource: "usage", snapshot: { status: "ready" } }));
+      await Promise.resolve();
+      expect(posted.mock.calls.filter(([m]) => (m as { id?: string }).id === "rpc-hide")).toHaveLength(1);
+      expect(posted.mock.calls.filter(([m]) => (m as { id?: string }).id === "legacy-hide")).toHaveLength(1);
+
+      // 2. Revision change via mount.update(...) cancels both RPC (REVISION_CONFLICT / 409) and legacy reads.
+      visibility.mockReturnValue("visible");
+      sendOpaque({ jsonrpc: "2.0", id: "rpc-rev", method: "maus/dashboard.read", params: { selection: { resource: "usage" } } });
+      sendOpaque({ mausMiniApp: 1, type: "dashboard-read", id: "legacy-rev", selection: { resource: "usage" } });
+      expect(fixture.api).toHaveBeenCalledTimes(4);
+
+      mount.update({ ...usageState, revision: 4 });
+      const rpcRevReply = posted.mock.calls.find(([m]) => (m as { id?: string }).id === "rpc-rev")?.[0];
+      expect(rpcRevReply).toEqual({
+        jsonrpc: "2.0",
+        id: "rpc-rev",
+        error: {
+          code: -32009,
+          message: "This dashboard changed. Refresh and try again.",
+          data: { errorCode: "REVISION_CONFLICT", status: 409 },
+        },
+      });
+      const legacyRevReply = posted.mock.calls.find(([m]) => (m as { id?: string }).id === "legacy-rev")?.[0];
+      expect(legacyRevReply).toEqual({
+        mausMiniApp: 1,
+        type: "dashboard-result",
+        id: "legacy-rev",
+        error: "This dashboard changed. Refresh and try again.",
+      });
+    } finally {
+      mount.retire();
+    }
+  });
 });
