@@ -396,10 +396,61 @@ export function lmStudioV1Catalog(
   return { ids, loaded, windows };
 }
 
-export async function probeLocalInjects(
-  env: Record<string, string | undefined> = process.env,
-  fetchImpl: typeof fetch = fetch,
-  platform: NodeJS.Platform = process.platform,
+const LOCAL_INJECT_PROBE_TTL_MS = 2_000;
+
+interface ProbeCacheEntry {
+  expiresAt: number;
+  models: readonly InjectedModel[];
+}
+
+const inFlightProbes = new Map<string, Promise<readonly InjectedModel[]>>();
+const completedProbes = new Map<string, ProbeCacheEntry>();
+const fetchIds = new WeakMap<typeof fetch, number>();
+let nextFetchId = 1;
+
+function fetchCacheToken(fetchImpl: typeof fetch): number {
+  let id = fetchIds.get(fetchImpl);
+  if (id === undefined) {
+    id = nextFetchId++;
+    fetchIds.set(fetchImpl, id);
+  }
+  return id;
+}
+
+function probeCacheKey(
+  env: Record<string, string | undefined>,
+  fetchImpl: typeof fetch,
+  platform: NodeJS.Platform,
+): string {
+  return JSON.stringify([
+    fetchCacheToken(fetchImpl),
+    platform,
+    env.HOME ?? "",
+    env.USERPROFILE ?? "",
+    env.UNSLOTH_STUDIO_AUTH_TOKEN ?? "",
+    env.RAPID_MLX_API_KEY ?? "",
+  ]);
+}
+
+function pruneExpiredProbes(now: number): void {
+  for (const [key, entry] of completedProbes) {
+    if (entry.expiresAt <= now) completedProbes.delete(key);
+  }
+}
+
+function cloneInjectedModels(models: readonly InjectedModel[]): InjectedModel[] {
+  return models.map((model) => ({ ...model }));
+}
+
+export function resetLocalInjectProbeCacheForTests(): void {
+  inFlightProbes.clear();
+  completedProbes.clear();
+}
+
+async function runLocalInjectProbe(
+  env: Record<string, string | undefined>,
+  fetchImpl: typeof fetch,
+  platform: NodeJS.Platform,
 ): Promise<InjectedModel[]> {
   const seenHosts = new Set<string>();
   const hosts = LOCAL_HOSTS.filter((host) => {
@@ -448,6 +499,44 @@ export async function probeLocalInjects(
     }
   }
   return found;
+}
+
+export async function probeLocalInjects(
+  env: Record<string, string | undefined> = process.env,
+  fetchImpl: typeof fetch = fetch,
+  platform: NodeJS.Platform = process.platform,
+): Promise<InjectedModel[]> {
+  const key = probeCacheKey(env, fetchImpl, platform);
+  const now = Date.now();
+  const cached = completedProbes.get(key);
+  if (cached && cached.expiresAt > now) {
+    return cloneInjectedModels(cached.models);
+  }
+  if (cached) completedProbes.delete(key);
+
+  const running = inFlightProbes.get(key);
+  if (running) {
+    return cloneInjectedModels(await running);
+  }
+
+  const probe = runLocalInjectProbe(env, fetchImpl, platform);
+  inFlightProbes.set(key, probe);
+  try {
+    const models = await probe;
+    if (inFlightProbes.get(key) === probe) {
+      const settledAt = Date.now();
+      pruneExpiredProbes(settledAt);
+      completedProbes.set(key, {
+        expiresAt: settledAt + LOCAL_INJECT_PROBE_TTL_MS,
+        models,
+      });
+    }
+    return cloneInjectedModels(models);
+  } finally {
+    if (inFlightProbes.get(key) === probe) {
+      inFlightProbes.delete(key);
+    }
+  }
 }
 
 export async function mergeLocalInject(
