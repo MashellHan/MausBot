@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { confirmSend } from "@/lib/drafts";
 import { t } from "@/lib/i18n";
 import { randomUuid } from "@/lib/random-uuid";
 import {
@@ -278,11 +279,13 @@ export function createOutboxManager(initialDeps: OutboxRuntimeDeps = {}) {
 
   const reconcileAcceptedBody = (record: OutboxRecord, body: any) => {
     if (body?.message && typeof body.threadId === "string") {
+      confirmSend(record.sendId);
       dispatchStore({ type: "messageAdded", threadId: body.threadId, message: body.message });
       dispatchStore({ type: "forkPanelMessage", threadId: body.threadId, message: body.message });
       return true;
     }
     if (body?.queued && typeof body.threadId === "string" && typeof body.queueId === "string") {
+      confirmSend(record.sendId);
       dispatchStore({ type: "optimisticMessageRemoved", threadId: body.threadId, sendId: record.sendId });
       dispatchStore({
         type: "pendingQueued",
@@ -628,6 +631,7 @@ export function createOutboxManager(initialDeps: OutboxRuntimeDeps = {}) {
   };
 
   const discardSend = async (sendId: string): Promise<void> => {
+    confirmSend(sendId);
     if (inFlightOpsBySendId.has(sendId)) discardedSendIds.add(sendId);
     const record = activeRecords.get(sendId) ?? priorRecords.get(sendId);
     discardUploadedOutboxAttachments(record);
@@ -659,6 +663,7 @@ export function createOutboxManager(initialDeps: OutboxRuntimeDeps = {}) {
   };
 
   const noteArrived = async (sendId: string): Promise<void> => {
+    confirmSend(sendId);
     const record = activeRecords.get(sendId);
     if (!record) return;
     const db = await openDb().catch(() => null);
@@ -930,17 +935,9 @@ export async function readOwnerOutboxRecords(ownerKey: string, idbFactory?: IDBF
   }
 }
 
-export function setBootPwaOutboxRecords(ownerKey: string, records: OutboxRecord[]): void {
-  defaultOutboxManager.setBootRecords(ownerKey, records);
-}
-
-export function overlayPwaOutboxOnState(state: AppState): AppState {
-  return defaultOutboxManager.overlayOnState(state);
-}
-
-export function noteOutboxSendArrived(_threadId: string, sendId: string): void {
-  void defaultOutboxManager.noteArrived(sendId);
-}
+export function setBootPwaOutboxRecords(ownerKey: string, records: OutboxRecord[]): void { defaultOutboxManager.setBootRecords(ownerKey, records); }
+export function overlayPwaOutboxOnState(state: AppState): AppState { return defaultOutboxManager.overlayOnState(state); }
+export function noteOutboxSendArrived(_threadId: string, sendId: string): void { void defaultOutboxManager.noteArrived(sendId); }
 
 export function enqueuePwaBotSend(
   input: Omit<EnqueueOutboxInput, "ownerKey" | "targetKind">,
@@ -960,25 +957,11 @@ export function enqueuePwaGroupSend(
   return defaultOutboxManager.enqueueAndDrain({ ...input, ownerKey: auth.ownerKey, targetKind: "group" }, waitReady);
 }
 
-export function retryOutboxSend(sendId: string): Promise<void> {
-  return defaultOutboxManager.retrySend(sendId);
-}
-
-export function retryAllOutboxSends(): Promise<void> {
-  return defaultOutboxManager.retryAll();
-}
-
-export function discardOutboxSend(sendId: string): Promise<void> {
-  return defaultOutboxManager.discardSend(sendId);
-}
-
-export function importPriorSessionOutbox(): Promise<number> {
-  return defaultOutboxManager.importPriorSession();
-}
-
-export function discardPriorSessionOutbox(): Promise<number> {
-  return defaultOutboxManager.discardPriorSession();
-}
+export function retryOutboxSend(sendId: string): Promise<void> { return defaultOutboxManager.retrySend(sendId); }
+export function retryAllOutboxSends(): Promise<void> { return defaultOutboxManager.retryAll(); }
+export function discardOutboxSend(sendId: string): Promise<void> { return defaultOutboxManager.discardSend(sendId); }
+export function importPriorSessionOutbox(): Promise<number> { return defaultOutboxManager.importPriorSession(); }
+export function discardPriorSessionOutbox(): Promise<number> { return defaultOutboxManager.discardPriorSession(); }
 
 export function useOutboxRecord(sendId: string | undefined): OutboxRecord | undefined {
   return useSyncExternalStore(

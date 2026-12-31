@@ -2289,7 +2289,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const threadId =
             action.threadId ?? stateRef.current.bots.find((bot) => bot.id === action.botId)?.threadId;
           const sendId = action.sendId ?? randomUuid();
-          if (threadId && isRemotePwaMode() && getPwaAuth() && enqueuePwaBotSend({ sendId, threadId, targetId: action.botId, text: action.text, ...(action.outboxAttachments?.length ? { rawText: action.text, attachments: action.outboxAttachments } : {}), replyToId: action.replyToId, dataContext: action.dataContext, pointed: action.pointed, openPage: action.openPage, mode: action.mode, followUp: action.followUp, mentions: action.mentions }, () => waitForExecutionSettings(botBeforeSend ? [botBeforeSend] : [], threadId))) break;
+          const pwaBotSend = threadId && isRemotePwaMode() && getPwaAuth()
+            ? enqueuePwaBotSend({ sendId, threadId, targetId: action.botId, text: action.text, ...(action.outboxAttachments?.length ? { rawText: action.text, attachments: action.outboxAttachments } : {}), replyToId: action.replyToId, dataContext: action.dataContext, pointed: action.pointed, openPage: action.openPage, mode: action.mode, followUp: action.followUp, mentions: action.mentions }, () => waitForExecutionSettings(botBeforeSend ? [botBeforeSend] : [], threadId))
+            : null;
+          if (pwaBotSend) { void pwaBotSend.then(() => confirmSend(sendId), () => {}); break; }
           const arrived = () => {
             const panel = stateRef.current.forkPanel;
             return sendArrived(panel?.kind === "bot" && panel.ownerId === action.botId && panel.threadId === threadId
@@ -2301,16 +2304,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                 body: JSON.stringify({ text: action.text, replyToId: action.replyToId, threadId, sendId, ...(action.dataContext ? { dataContext: action.dataContext } : {}), ...(action.pointed?.length ? { pointed: action.pointed } : {}), ...(action.openPage ? { openPage: action.openPage } : {}), ...(action.mode === "goal" ? { mode: "goal" } : {}), ...(action.followUp ? { followUp: action.followUp } : {}), ...(action.mentions?.length ? { mentions: action.mentions } : {}), ...(action.apps?.length ? { apps: action.apps } : {}) }),
               }), arrived))
             .then((sent) => {
-              confirmSend(sendId); if (!("body" in sent)) return;
+              if (!("body" in sent)) { confirmSend(sendId); return; }
+              let accepted = true;
               applyDirectSendReceipt({
                 body: sent.body, sendId, text: action.text, followUp: action.followUp, held: t("composer.queued.steerHeld"), arrived,
                 dispatch: rawDispatch as never, notice: wrapped as never,
                 missing: () => {
+                  accepted = false;
                   if (threadId) rawDispatch({ type: "optimisticMessageRemoved", threadId, sendId });
                   showError(new Error(t("composer.error.sendMissing")));
                   action.onError?.();
                 },
               });
+              if (accepted) confirmSend(sendId);
             })
             .catch((error) => {
               if (threadId) {
@@ -2534,7 +2540,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const threadId =
             action.threadId ?? stateRef.current.groups.find((group) => group.id === action.groupId)?.threadId;
           const sendId = action.sendId ?? randomUuid();
-          if (threadId && isRemotePwaMode() && getPwaAuth() && enqueuePwaGroupSend({ sendId, threadId, targetId: action.groupId, text: action.text, ...(action.outboxAttachments?.length ? { rawText: action.text, attachments: action.outboxAttachments } : {}), replyToId: action.replyToId, mode: action.mode, mentions: action.mentions, pointed: action.pointed, pointedChips: action.pointedChips }, () => waitForExecutionSettings(executionBotsBeforeAction))) break;
+          const pwaGroupSend = threadId && isRemotePwaMode() && getPwaAuth()
+            ? enqueuePwaGroupSend({ sendId, threadId, targetId: action.groupId, text: action.text, ...(action.outboxAttachments?.length ? { rawText: action.text, attachments: action.outboxAttachments } : {}), replyToId: action.replyToId, mode: action.mode, mentions: action.mentions, pointed: action.pointed, pointedChips: action.pointedChips }, () => waitForExecutionSettings(executionBotsBeforeAction))
+            : null;
+          if (pwaGroupSend) { void pwaGroupSend.then(() => confirmSend(sendId), () => {}); break; }
           const arrived = () => {
             const panel = stateRef.current.forkPanel;
             return sendArrived(panel?.kind === "group" && panel.ownerId === action.groupId && panel.threadId === threadId

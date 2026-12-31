@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { holdUnsentSend } from "@/lib/drafts";
 import { ApiError } from "./api";
 import {
   OMB_PWA_OUTBOX_LEASES_STORE,
@@ -880,6 +881,63 @@ describe("pwa-outbox", () => {
     expect(uploadCounts.get("u-6")).toBe(2);
     for (let i = 1; i <= 10; i += 1) {
       expect(deliveredText).toContain(`/data/attachments/u-${i}.webp`);
+    }
+  });
+
+  it("clears lingering omb-unsent-sends entries on accepted delivery, queued delivery, discardSend, and noteArrived", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => { storage.set(key, value); },
+      removeItem: (key: string) => { storage.delete(key); },
+      clear: () => { storage.clear(); },
+    });
+    const storedUnsent = () =>
+      (JSON.parse(storage.get("omb-unsent-sends") ?? "[]") as Array<{ sendId: string }>).map((entry) => entry.sendId);
+
+    const idb = createFakeIdb();
+    const ownerKey = makePwaOwnerKey("https://relay.mxhan.com", "env-1", "ses-1");
+    const mgr = createOutboxManager({
+      idbFactory: idb.factory,
+      locks: null,
+      createBroadcastChannel: () => null,
+      getOwnerKey: () => ownerKey,
+      isOnline: () => true,
+      apiRequest: (async (_path, init) => {
+        const body = JSON.parse(String(init?.body ?? "{}")) as { sendId: string; threadId: string; text: string };
+        if (body.sendId === "s-queued") {
+          return { queued: true, threadId: body.threadId, queueId: "q-1" };
+        }
+        return {
+          threadId: body.threadId,
+          message: { id: `srv-${body.sendId}`, sendId: body.sendId, role: "user", kind: "text", text: body.text, at: 1 },
+        };
+      }) as NonNullable<Parameters<typeof createOutboxManager>[0]>["apiRequest"],
+    });
+
+    try {
+      for (const sendId of ["s-delivered", "s-queued", "s-discarded", "s-arrived"]) {
+        holdUnsentSend("bot:b1:t1", { sendId, text: sendId, requestText: sendId, threadId: "t1" });
+      }
+      expect(storedUnsent()).toEqual(["s-delivered", "s-queued", "s-discarded", "s-arrived"]);
+
+      await mgr.enqueue({ ownerKey, sendId: "s-delivered", threadId: "t1", targetKind: "bot", targetId: "b1", text: "s-delivered" });
+      await mgr.drainThread(ownerKey, "t1");
+      expect(storedUnsent()).toEqual(["s-queued", "s-discarded", "s-arrived"]);
+
+      await mgr.enqueue({ ownerKey, sendId: "s-queued", threadId: "t1", targetKind: "bot", targetId: "b1", text: "s-queued" });
+      await mgr.drainThread(ownerKey, "t1");
+      expect(storedUnsent()).toEqual(["s-discarded", "s-arrived"]);
+
+      await mgr.enqueue({ ownerKey, sendId: "s-discarded", threadId: "t1", targetKind: "bot", targetId: "b1", text: "s-discarded" });
+      await mgr.discardSend("s-discarded");
+      expect(storedUnsent()).toEqual(["s-arrived"]);
+
+      await mgr.enqueue({ ownerKey, sendId: "s-arrived", threadId: "t1", targetKind: "bot", targetId: "b1", text: "s-arrived" });
+      await mgr.noteArrived("s-arrived");
+      expect(storedUnsent()).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });
