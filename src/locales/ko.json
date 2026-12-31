@@ -3509,7 +3509,7 @@
   "grokMove.count.files": "파일",
   "grokMove.pagesNamed": "페이지: {names}",
   "grokMove.movedWaiting": "{name}: 페이지 {pages}개와 파일 {files}개가 도착했으며 함께 가져옵니다.",
-  "grokMove.noSetup": "{names}의 페이지나 파일은 도착했지만 설정이 아직 오지 않았습니다. Grok Bot의 MausBot 봇에게 설정도 함께 보내 달라고 요청하면 함께 가져옵니다.",
+  "grokMove.noSetup": "{names}의 페이지나 파일은 도착했지만 설정이 아직 오지 않았습니다. Grok Bot에게 MausBot 커넥터를 통해 설정을 보내 달라고 요청하면 함께 가져옵니다.",
   "grokMove.movedBrought": "{name}: 페이지 {pages}개와 파일 {files}개를 가져왔습니다.",
   "grokMove.broughtWhere": "페이지는 각 봇의 “Pages from Grok Bot” 대화에서 열립니다. 파일은 봇 폴더의 from-grok 아래에 있습니다.",
   "grokMove.brought.skipped": "가져오지 못한 항목: {names}",
@@ -3518,7 +3518,7 @@
   "grokMove.movedHandover.comes": "{name}: 이전 메모 대신 새 인수인계 메모가 메모리에 들어갑니다.",
   "grokMove.movedHandover.written": "{name}: 인수인계 메모가 이제 메모리에 저장되었습니다.",
   "grokMove.movedHandover.failed": "{name}: 인수인계 메모를 메모리에 저장하지 못했습니다. 다시 옮겨서 한 번 더 시도해 주세요.",
-  "grokMove.filesViaLink": "페이지와 파일은 링크를 통해 가져옵니다. Grok Bot의 MausBot 봇에게 보내 달라고 요청한 뒤 가져오기를 다시 선택하세요.",
+  "grokMove.filesViaLink": "페이지와 파일은 링크를 통해 가져옵니다. Grok Bot에게 MausBot 커넥터를 통해 보내 달라고 요청한 뒤 가져오기를 다시 선택하세요.",
   "grokMove.warning.mergedFields": "{name}의 각 부분이 제목, 설명, 지시에서 서로 달랐어요. 더 긴 텍스트를 남겼으니 가져온 뒤에 확인하세요.",
   "helperIntro.ask.howto": "이메일은 어떻게 연결해?",
   "helperIntro.ask.inbox": "받은편지함을 맡을 봇을 만들어 줘",
@@ -9154,5 +9154,6 @@
   "model.resetThreadScope": "이 스레드의 모델과 추론 수준을 초기화합니다.",
   "automations.run.postedElsewhere": "다른 채팅에 게시됨",
   "composer.commands.skills": "스킬",
-  "composer.commands.ai": "AI 명령"
+  "composer.commands.ai": "AI 명령",
+  "grokMove.connect.where": "Grok Bot에서 Connect apps를 열고 아래의 Add a custom connector를 선택한 뒤 이름을 MausBot으로 지정하고, 이 링크를 Server URL에 붙여 넣은 다음 Add plugin을 선택하세요."
 }

@@ -808,6 +808,22 @@ describe("private document intake", () => {
     }
   });
 
+  it.each([
+    ["a host's own page", "<html><title>413</title></html>", { reason: "upload failed", tooBig: true }],
+    ["a host's own JSON", JSON.stringify({ status: 413 }), { reason: "upload failed", tooBig: true }],
+    ["this server", JSON.stringify({ error: "file exceeds 104857600 bytes" }), { reason: "file exceeds 104857600 bytes" }],
+  ])("asks once and names the size when %s answers 413", async (_, body, problem) => {
+    // HTTP/2 has no status text.
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(body, { status: 413, statusText: "" }));
+    try {
+      const out = await intakeFiles([new File(["x"], "big.zip", { type: "application/zip" })], { allowImages: false, getPath: () => "", uploadImage: async () => null });
+      expect(out.problems).toEqual([{ kind: "upload-failed", name: "big.zip", ...problem }]);
+      expect(fetch).toHaveBeenCalledTimes(1);
+    } finally {
+      fetch.mockRestore();
+    }
+  });
+
   it("sends a file over the preview size: the composer takes what the server keeps", async () => {
     const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
       path: "/private/attachments/big.pdf", name: "Scan.pdf", bytes: PREVIEW_MAX_BYTES + 1,

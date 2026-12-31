@@ -146,6 +146,39 @@ it("never presents a refresh token it already sent, so a rotating server does no
   expect(manager.authState("docs", resource)).toBe("needs-sign-in");
 });
 
+it("ends the refused sign-in when a joined proactive refresh loses its reply", async () => {
+  manager.adopt("docs", resource, record("short", Date.now() + 30_000), () => true);
+  const first = manager.accessToken("docs", resource);
+  const request = await nextRequest();
+  const refused = manager.tokenRefused("docs", resource, "short-access");
+  request.response.destroy();
+  await first;
+  expect(await refused).toBe("ended");
+  expect(manager.authState("docs", resource)).toBe("needs-sign-in");
+  expect(await manager.accessToken("docs", resource)).toBeNull();
+  expect(requests).toHaveLength(0);
+});
+
+it("keeps using an unexpired access token after losing the refresh response", async () => {
+  manager.adopt("docs", resource, record("short", Date.now() + 30_000), () => true);
+  const first = manager.accessToken("docs", resource);
+  const request = await nextRequest();
+  expect(request.form.get("refresh_token")).toBe("short-refresh");
+  request.response.destroy();
+  expect(await first).toBe("short-access");
+
+  const restarted = new McpOAuthManager({ file: join(directory, "oauth.json") });
+  try {
+    expect(await restarted.accessToken("docs", resource)).toBe("short-access");
+    expect(restarted.authState("docs", resource)).toBe("signed-in");
+    expect(await restarted.tokenRefused("docs", resource, "short-access")).toBe("ended");
+    expect(restarted.authState("docs", resource)).toBe("needs-sign-in");
+    expect(requests).toHaveLength(0);
+  } finally {
+    restarted.dispose();
+  }
+});
+
 it("does not present a spent refresh token again after a restart", async () => {
   // The mark of a spent token lives in the store, not in memory: a manager that starts again reads it from the file
   // and must not present that token, or a rotating server revokes the grant.

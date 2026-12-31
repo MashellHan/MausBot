@@ -1582,7 +1582,7 @@
   "grokMove.count.files": "फ़ाइलें",
   "grokMove.pagesNamed": "पेज: {names}",
   "grokMove.movedWaiting": "{name}: {pages} पेज और {files} फ़ाइलें आ गई हैं, और वे भी साथ आएंगी।",
-  "grokMove.noSetup": "{names} के लिए पेज या फ़ाइलें आ गई हैं, लेकिन सेटअप नहीं आया। Grok Bot में MausBot बॉट से सेटअप भी भेजने को कहें, फिर वे साथ आ जाएंगी।",
+  "grokMove.noSetup": "{names} के लिए पेज या फ़ाइलें आ गई हैं, लेकिन सेटअप नहीं आया। किसी Grok Bot से MausBot कनेक्टर के ज़रिए सेटअप भेजने को कहें, फिर वे साथ आ जाएंगी।",
   "grokMove.movedBrought": "{name}: {pages} पेज और {files} फ़ाइलें आ गईं।",
   "grokMove.broughtWhere": "पेज हर बॉट की “Pages from Grok Bot” चैट में खुलते हैं। फ़ाइलें उसके फ़ोल्डर में from-grok के अंदर हैं।",
   "grokMove.brought.skipped": "इन्हें नहीं लाया जा सका: {names}",
@@ -1591,7 +1591,7 @@
   "grokMove.movedHandover.comes": "{name}: इसका हैंडओवर नोट पहले वाले नोट की जगह इसकी मेमोरी में आ जाएगा।",
   "grokMove.movedHandover.written": "{name}: इसका हैंडओवर नोट अब इसकी मेमोरी में है।",
   "grokMove.movedHandover.failed": "{name}: इसका हैंडओवर नोट इसकी मेमोरी में सेव नहीं हो सका। एक बार फिर कोशिश करने के लिए इसे दोबारा लाएं।",
-  "grokMove.filesViaLink": "पेज और फ़ाइलें लिंक के ज़रिए आती हैं: Grok Bot में MausBot बॉट से उन्हें भेजने को कहें, फिर दोबारा आयात करें चुनें।",
+  "grokMove.filesViaLink": "पेज और फ़ाइलें लिंक के ज़रिए आती हैं: किसी Grok Bot से MausBot कनेक्टर के ज़रिए उन्हें भेजने को कहें, फिर दोबारा आयात करें चुनें।",
   "grokMove.warning.mergedFields": "{name} के हिस्से शीर्षक, विवरण या निर्देशों पर आपस में मेल नहीं खाते थे। लंबा टेक्स्ट रखा गया है; आयात के बाद उसे जाँचें।",
   "helperIntro.ask.howto": "मैं अपना ईमेल कैसे जोड़ूँ?",
   "helperIntro.ask.inbox": "मेरे इनबॉक्स के लिए एक बॉट सेट करो",
@@ -5196,5 +5196,6 @@
   "model.resetThreadScope": "इस थ्रेड के लिए मॉडल और तर्क का स्तर रीसेट करें।",
   "automations.run.postedElsewhere": "किसी अन्य चैट में पोस्ट किया गया",
   "composer.commands.skills": "स्किल्स",
-  "composer.commands.ai": "AI कमांड"
+  "composer.commands.ai": "AI कमांड",
+  "grokMove.connect.where": "Grok Bot में Connect apps खोलें, नीचे Add a custom connector चुनें, इसे MausBot नाम दें, इसे Server URL के रूप में पेस्ट करें, फिर Add plugin चुनें।"
 }
