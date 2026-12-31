@@ -916,7 +916,7 @@ describe("PiDriver turns (fake CLI)", () => {
       .trim()
       .split("\n")
       .map((line) => JSON.parse(line) as { argv: string[]; envConfigured: string[] });
-    expect(rows.some((row) => row.argv.join(" ") === "--mode rpc --no-session")).toBe(true);
+    expect(rows.some((row) => row.argv.join(" ") === "--mode rpc --no-session --no-mcp --no-extensions")).toBe(true);
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) {
       expect(row.envConfigured).toContain("PATH");
