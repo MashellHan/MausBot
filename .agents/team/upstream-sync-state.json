@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "6e2d3007095c7a46b51ff75f464e630357959550",
-  "lastSyncedUpstreamTag": "v0.1.225-265-g6e2d300709",
-  "lastSyncedAt": "2026-12-30",
+  "lastSyncedUpstreamSha": "e1db4f961b5a0969170d47a5d55ca2e862620e99",
+  "lastSyncedUpstreamTag": "v0.1.227-377-ge1db4f961b",
+  "lastSyncedAt": "2026-12-31",
   "lastSyncPrs": [
     "#2073",
     "#2074",
@@ -449,7 +449,17 @@
     "#3351",
     "#3352",
     "#3353",
-    "#3354"
+    "#3354",
+    "#3386",
+    "#3387",
+    "#3390",
+    "#3393",
+    "#3394",
+    "#3395",
+    "#3396",
+    "#3397",
+    "#3398",
+    "#3399"
   ],
   "explicitDispositions": [
     {
@@ -12973,6 +12983,282 @@
         "#3341"
       ],
       "reason": "Batch 30 P01: verify memory writes against saved revision (memory-store & workspace; thread-notes absent on fork)."
+    },
+    {
+      "upstreamPrs": [
+        "#11146"
+      ],
+      "upstreamSha": "a1e944dd8c",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3387"
+      ],
+      "reason": "Batch 31 P01: keep paired computer responses compressed."
+    },
+    {
+      "upstreamPrs": [
+        "#11150"
+      ],
+      "upstreamSha": "4e0eaa5563",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3395"
+      ],
+      "reason": "Batch 31 P04: hand-off test flake fix in server/comms.test.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#11147"
+      ],
+      "upstreamSha": "cbde665500",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "My Cloud / cross-device bot move suite; deferred per Daily Scrum 2026-12-31 dispatch awaiting product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#11177"
+      ],
+      "upstreamSha": "66d232cf8c",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3387"
+      ],
+      "reason": "Batch 31 P01: paired desktop audio/video playback, voice-note seek, folder listing."
+    },
+    {
+      "upstreamPrs": [
+        "#11128"
+      ],
+      "upstreamSha": "7e525df276",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "My Cloud / Move everything suite; deferred per Daily Scrum 2026-12-31 dispatch awaiting product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#11187"
+      ],
+      "upstreamSha": "73fa7c3fa1",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "My Cloud / cross-device bot move suite; deferred per Daily Scrum 2026-12-31 dispatch awaiting product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#11189"
+      ],
+      "upstreamSha": "3a54f654d5",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3387"
+      ],
+      "reason": "Batch 31 P01: open app with 23 files instead of 143 via pageFiles Vite plugin adapted to fork index/rail entries."
+    },
+    {
+      "upstreamPrs": [
+        "#11178"
+      ],
+      "upstreamSha": "be32f3b72e",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "Cross-device move / one-home / move-code suite; depends on absent cloud-send-halfway/one-home-lines/move-code and deferred per Daily Scrum 2026-12-31 dispatch."
+    },
+    {
+      "upstreamPrs": [
+        "#11142"
+      ],
+      "upstreamSha": "99d21ab69a",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "In-chat MausBot Cloud promo card; deferred per Daily Scrum 2026-12-31 dispatch awaiting product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#11173"
+      ],
+      "upstreamSha": "74432123a3",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3395"
+      ],
+      "reason": "Batch 31 P04: simple mode quiet-turn duration; skipped absent place-chat*, preserved fork 45s SILENCE_SHOWN_MS & forgetTurnLive."
+    },
+    {
+      "upstreamPrs": [
+        "#11174"
+      ],
+      "upstreamSha": "3fc854bfeb",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3395"
+      ],
+      "reason": "Batch 31 P04: remind owner about once a day while bot routines cannot run."
+    },
+    {
+      "upstreamPrs": [
+        "#11163"
+      ],
+      "upstreamSha": "1f92e8601c",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3396"
+      ],
+      "reason": "Batch 31 P05: offer fix when plan Claude credit runs out and stop calling exhausted credit; FailedTurnRow adapted into ChatView.tsx, absent server/platform/failure.* omitted."
+    },
+    {
+      "upstreamPrs": [
+        "#11170"
+      ],
+      "upstreamSha": "6f1a7c5673",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3394"
+      ],
+      "reason": "Batch 31 P03: keep unconfirmed messages across reload/relaunch; sessionPerson wired in routes/auth-session.ts, useUnsentSends extracted, absent room-feed/start-thread.* omitted."
+    },
+    {
+      "upstreamPrs": [
+        "#11216"
+      ],
+      "upstreamSha": "24e3de4d61",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "My Cloud / cross-device bot move suite; deferred per Daily Scrum 2026-12-31 dispatch awaiting product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#11219"
+      ],
+      "upstreamSha": "2af22dbcc1",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3395"
+      ],
+      "reason": "Batch 31 P04: let bot carry on after connecting an app and leaving the chat."
+    },
+    {
+      "upstreamPrs": [
+        "#11144"
+      ],
+      "upstreamSha": "ba745692dc",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "harness-lab; explicitly deferred per Daily Scrum 2026-12-31 dispatch awaiting product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#11225"
+      ],
+      "upstreamSha": "c33ad4e8ba",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3390"
+      ],
+      "reason": "Batch 31 P02: trust verified Chrome Web Store extension ID for desktop pairing; absent extension-link.test.ts omitted."
+    },
+    {
+      "upstreamPrs": [
+        "#11223"
+      ],
+      "upstreamSha": "0468ec1f42",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3390"
+      ],
+      "reason": "Batch 31 P02: clear file-too-large message on reverse-proxy HTTP 413; adapted upload-retry.ts and TeamFilesPage.tsx."
+    },
+    {
+      "upstreamPrs": [
+        "#11190"
+      ],
+      "upstreamSha": "51f5dcb471",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "My Cloud / cross-device bot move-back suite; deferred per Daily Scrum 2026-12-31 dispatch awaiting product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#11000"
+      ],
+      "upstreamSha": "5750fe7e38",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "feat/bot-suggestions; explicitly deferred per Daily Scrum 2026-12-31 dispatch awaiting product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#11188"
+      ],
+      "upstreamSha": "05fb0295f8",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "My Cloud / cross-device bot move permission; deferred per Daily Scrum 2026-12-31 dispatch awaiting product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#11228"
+      ],
+      "upstreamSha": "8680081893",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3393",
+        "#3399"
+      ],
+      "reason": "Batch 31 P06 + P10 i18n: Dec 30 runtime fixes bundle — Grok 500k/Extra high, MCP OAuth refresh/budgets, coordinator NEEDS INPUT, recall, phone-push, x-research X Articles, SubagentActivity deferred mount, backup-upload-parts resume, Grok Bot connector steps."
+    },
+    {
+      "upstreamPrs": [
+        "#9484"
+      ],
+      "upstreamSha": "6273511a45",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "feat/self-improving-loop; explicitly deferred per Daily Scrum 2026-12-31 dispatch awaiting product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#11227"
+      ],
+      "upstreamSha": "93569526ae",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3390"
+      ],
+      "reason": "Batch 31 P02: cloud home edge behind Host-rewriting proxy; mapped deploy/fly -> infra/deploy/fly."
+    },
+    {
+      "upstreamPrs": [
+        "#11233"
+      ],
+      "upstreamSha": "08c0cbfeeb",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3386"
+      ],
+      "reason": "Batch 31 P07: Dec 30 driver update — bundled macOS/Windows @trycua/cua-driver 0.88.1 + Windows get_screen_size physical-pixel fallback, preserving Linux 0.63.3 SBOM & Local VM 0.58.1."
+    },
+    {
+      "upstreamPrs": [
+        "#11235"
+      ],
+      "upstreamSha": "5200171ddf",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3398",
+        "#3397",
+        "#3399"
+      ],
+      "reason": "Batch 31 P08 + P09 + P10 i18n: Dec 30 setup bundle — sign-in failure/resend + control-plane OTP rate limit, welcome AI retest, no-AI notice, Node-free Claude/Codex setup, OpenCode free/progress, CLI old-Node guard, MCP first-download 8s/2m window + credential masking, connected-apps startup retry."
+    },
+    {
+      "upstreamPrs": [
+        "#11199"
+      ],
+      "upstreamSha": "e1db4f961b",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "My Cloud / cross-device bot move suite; deferred per Daily Scrum 2026-12-31 dispatch awaiting product decision."
     }
   ],
   "historicalGapBackfill": {
