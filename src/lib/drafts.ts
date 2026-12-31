@@ -660,7 +660,7 @@ export function rememberFailedComposerSend(
 ): FailedComposerSend {
   const newChat = input.newChat ?? storedUnsentSends().find((send) => send.sendId === input.sendId)?.newChat;
   const failed = { ...input, newChat, id: `${Date.now().toString(36)}-${++failedSendSequence}` };
-  failedSends.set(id, [...failedComposerSends(id), failed]);
+  failedSends.set(id, [...failedComposerSends(id).filter((send) => send.sendId !== input.sendId), failed]);
   holdUnsentSend(id, failed);
   publishFailedSends(id);
   return failed;
