@@ -153,6 +153,7 @@ export class CloudCreditProvider {
   }
 
   private async refuse(reason: TrialCreditEnd, failure: string): Promise<void> {
+    if (this.closed) return;
     const comesBack = creditComesBack(failure);
     if (this.refused === reason && this.comesBack === comesBack) return;
     this.refused = reason;
@@ -161,7 +162,9 @@ export class CloudCreditProvider {
     this.ranOut = true;
     clearTimeout(this.timer);
     if (comesBack) this.schedule(PLAN_REFUSAL_MS, () => {
+      if (this.closed) return;
       this.refused = null;
+      this.comesBack = false;
       this.options.onChange?.([CLOUD_CREDIT_INSTANCE]);
       void this.ask();
     });

@@ -6,7 +6,10 @@ const KEEP_RESULT_MS = 10_000;
 
 export async function orPending<T>(work: Promise<T>): Promise<T | "pending"> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<"pending">((resolve) => { timer = setTimeout(resolve, ANSWER_WITHIN_MS, "pending"); });
+  const late = new Promise<"pending">((resolve) => {
+    timer = setTimeout(resolve, ANSWER_WITHIN_MS, "pending");
+    timer.unref?.();
+  });
   try {
     return await Promise.race([work, late]);
   } finally {
@@ -17,14 +20,22 @@ export async function orPending<T>(work: Promise<T>): Promise<T | "pending"> {
 /** Tests that outlast one request. The next request with the same `key` joins the test instead of starting another, and a
  * test stops when the connection of the only request waiting for it closes. */
 export function createLongTests<T>() {
-  const runs = new Map<string, { result: Promise<T>; waiting: number; stop: AbortController }>();
+  const runs = new Map<string, { result: Promise<T>; waiting: number; stop: AbortController; keepTimer?: ReturnType<typeof setTimeout> }>();
   return async (key: string, closed: AbortSignal, start: (signal: AbortSignal) => Promise<T>): Promise<T | "pending"> => {
+    if (closed.aborted) return "pending";
     const stop = new AbortController();
     const run = runs.get(key) ?? { result: start(stop.signal), waiting: 0, stop };
-    const forget = () => { if (runs.get(key) === run) runs.delete(key); };
+    const forget = () => {
+      clearTimeout(run.keepTimer);
+      if (runs.get(key) === run) runs.delete(key);
+    };
     if (run.stop === stop) {
       runs.set(key, run);
-      const keep = () => { setTimeout(forget, KEEP_RESULT_MS).unref(); };
+      const keep = () => {
+        if (runs.get(key) !== run) return;
+        run.keepTimer = setTimeout(forget, KEEP_RESULT_MS);
+        run.keepTimer.unref?.();
+      };
       run.result.then(keep, keep);
     }
     run.waiting += 1;
@@ -39,6 +50,9 @@ export function createLongTests<T>() {
       const answer = await orPending(run.result);
       if (answer !== "pending") forget();
       return answer;
+    } catch (error) {
+      forget();
+      throw error;
     } finally {
       closed.removeEventListener("abort", leave);
       if (!closed.aborted) run.waiting -= 1;
