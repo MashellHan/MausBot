@@ -1,11 +1,11 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ArrowUpRight, Loader2, RefreshCw } from "lucide-react";
 import type { Bot, InstanceInfo } from "@/state/store";
 import { engineDisplayName, isCustomOnly } from "@/lib/engine-rail";
 import { agentTypeLabel, cleanModelOptionLabel } from "@/lib/model-display";
 import { modelName } from "@/lib/simple-model-menu";
 import { t } from "@/lib/i18n";
-import { engineReady } from "./EngineLibrary";
+import { canRefreshEngine } from "./EngineLibrary";
 import { needsCli, needsSignIn } from "./EngineSetup";
 import { Select } from "./Select";
 
@@ -61,7 +61,7 @@ export function ModelSettingsPanel({ bot, instances, disabled, refreshing = fals
   busyReason?: string;
   reasoningWhileBusy: boolean;
   onPick: (instance: InstanceInfo, model: string, variant?: string) => void;
-  onRefreshModels?: (instance: InstanceInfo) => void;
+  onRefreshModels?: (instance: InstanceInfo) => void | Promise<void>;
   onManage?: () => void;
   children: ReactNode;
 }) {
@@ -71,7 +71,17 @@ export function ModelSettingsPanel({ bot, instances, disabled, refreshing = fals
   const selectedOption = active?.models.options.find((option) => option.id === selection.model);
   const savedKey = active && selectedOption ? connectionKey(active, selectedOption.providerRoute) : "current";
   const [preview, setPreview] = useState({ provider: savedKey, instanceId: selection.instanceId });
+  const [refreshError, setRefreshError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  const refreshGenRef = useRef(0);
   const busyReasonId = useId();
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      refreshGenRef.current += 1;
+    };
+  }, []);
   useEffect(() => setPreview({ provider: savedKey, instanceId: selection.instanceId }), [bot.id, bot.threadId, savedKey, selection.instanceId, selection.model]);
   const group = groups.find((candidate) => candidate.key === preview.provider);
   const sources = group?.sources ?? [];
@@ -116,8 +126,29 @@ export function ModelSettingsPanel({ bot, instances, disabled, refreshing = fals
       label: unique ? agentTypeName(instance.driverKind) : `${agentTypeName(instance.driverKind)} · ${account(instance)}${suffix}` };
   });
 
-  const refreshTarget = previewInstance ?? active ?? instances.find(engineReady);
+  const candidateTarget = previewInstance ?? active;
+  const refreshTarget = candidateTarget
+    ? (canRefreshEngine(candidateTarget) ? candidateTarget : undefined)
+    : instances.find(canRefreshEngine);
   const canRefresh = Boolean(onRefreshModels && refreshTarget);
+  const refreshTargetId = refreshTarget?.instanceId ?? null;
+
+  useEffect(() => {
+    refreshGenRef.current += 1;
+    setRefreshError(null);
+  }, [bot.id, bot.threadId, refreshTargetId]);
+
+  const handleRefresh = async (target: InstanceInfo) => {
+    if (!onRefreshModels) return;
+    const gen = ++refreshGenRef.current;
+    setRefreshError(null);
+    try {
+      await onRefreshModels(target);
+    } catch (cause) {
+      if (!mountedRef.current || gen !== refreshGenRef.current) return;
+      setRefreshError(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
 
   return <div data-model-settings className="space-y-3">
     <label className="flex items-center justify-between gap-3">
@@ -168,25 +199,28 @@ export function ModelSettingsPanel({ bot, instances, disabled, refreshing = fals
       </legend>}
       {children}
     </fieldset>
-    {(canRefresh || onManage) && <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 pt-1">
-      {canRefresh && refreshTarget && <button type="button" data-model-settings-refresh
-        disabled={disabled || refreshing}
-        onClick={() => onRefreshModels?.(refreshTarget)}
-        aria-label={refreshing
-          ? t("model.refreshing", { name: engineDisplayName(refreshTarget) })
-          : t("model.refresh", { name: engineDisplayName(refreshTarget) })}
-        title={t("model.refreshTitle")}
-        className="inline-flex cursor-pointer items-center gap-1 rounded-sm text-[12px] font-medium text-ink-secondary hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50">
-        {refreshing
-          ? <Loader2 size={12} className="animate-spin" aria-hidden="true" />
-          : <RefreshCw size={12} aria-hidden="true" />}
-        {t("model.refreshTitle")}
-      </button>}
-      {onManage && <button type="button" onClick={onManage}
-        className="text-accent underline underline-offset-4 hover:opacity-80 cursor-pointer inline-flex items-center gap-1 rounded-sm text-[12px] font-medium focus-visible:outline-2 focus-visible:outline-accent">
-        {t("model.simple.manage")}
-        <ArrowUpRight size={13} aria-hidden="true" />
-      </button>}
+    {(canRefresh || onManage) && <div className="space-y-1 pt-1">
+      <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+        {canRefresh && refreshTarget && <button type="button" data-model-settings-refresh
+          disabled={disabled || refreshing}
+          onClick={() => void handleRefresh(refreshTarget)}
+          aria-label={refreshing
+            ? t("model.refreshing", { name: engineDisplayName(refreshTarget) })
+            : t("model.refresh", { name: engineDisplayName(refreshTarget) })}
+          title={t("model.refreshTitle")}
+          className="inline-flex cursor-pointer items-center gap-1 rounded-sm text-[12px] font-medium text-ink-secondary hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50">
+          {refreshing
+            ? <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+            : <RefreshCw size={12} aria-hidden="true" />}
+          {t("model.refreshTitle")}
+        </button>}
+        {onManage && <button type="button" onClick={onManage}
+          className="text-accent underline underline-offset-4 hover:opacity-80 cursor-pointer inline-flex items-center gap-1 rounded-sm text-[12px] font-medium focus-visible:outline-2 focus-visible:outline-accent">
+          {t("model.simple.manage")}
+          <ArrowUpRight size={13} aria-hidden="true" />
+        </button>}
+      </div>
+      {refreshError && <p role="alert" data-model-settings-refresh-error className="text-right text-[12px] text-danger">{refreshError}</p>}
     </div>}
   </div>;
 }

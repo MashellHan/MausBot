@@ -199,14 +199,18 @@ export function ModelPicker({
       });
   }, [refreshInstances]);
 
-  const refreshModels = (instanceId: string | undefined, discover = false) => {
-    if (refreshingRef.current || !instanceId || isRemotePwaMode()) return;
+  const refreshModels = (
+    instanceId: string | undefined,
+    { discover = false, reportError = false, rethrow = false }: { discover?: boolean; reportError?: boolean; rethrow?: boolean } = {},
+  ): Promise<void> => {
+    if (refreshingRef.current || !instanceId || isRemotePwaMode()) return Promise.resolve();
     refreshingRef.current = true;
     setRefreshingId(instanceId);
-    void refreshInstances()
-      .then(() => discover ? refreshInstanceModels(instanceId, true) : refreshInstanceModels(instanceId))
+    return refreshInstances()
+      .then(() => (discover ? refreshInstanceModels(instanceId, true) : refreshInstanceModels(instanceId)))
       .catch((error) => {
-        if (discover) storeDispatch({ type: "error", message: error instanceof Error ? error.message : String(error) });
+        if (discover || reportError) storeDispatch({ type: "error", message: error instanceof Error ? error.message : String(error) });
+        if (rethrow) throw error;
       })
       .finally(() => {
         refreshingRef.current = false;
@@ -588,7 +592,7 @@ export function ModelPicker({
                       type="button"
                       data-model-refresh
                       disabled={loadingInstances || refreshingId !== null}
-                      onClick={() => refreshModels(railInstance.instanceId, Boolean(railInstance.claudeEndpoint))}
+                      onClick={() => void refreshModels(railInstance.instanceId, { discover: Boolean(railInstance.claudeEndpoint), reportError: true })}
                       aria-label={
                         loadingInstances || refreshingId !== null
                           ? t("model.refreshing", { name: engineDisplayName(railInstance) })
@@ -848,7 +852,7 @@ export function ModelPicker({
             if (opening) lookForLocalIn(instance);
           }}
           onSetUp={openFull}
-          onCheckAgain={(instance) => refreshModels(instance.instanceId)}
+          onCheckAgain={(instance) => void refreshModels(instance.instanceId, { reportError: true })}
           onManage={remote ? undefined : openEngines}
           onResetVariant={resetVariant}
         />
@@ -864,7 +868,8 @@ export function ModelPicker({
         disabled={locked || loadingInstances || refreshingId !== null}
         refreshing={loadingInstances || refreshingId !== null}
         onPick={pick}
-        onRefreshModels={isRemotePwaMode() ? undefined : (instance) => refreshModels(instance.instanceId, Boolean(instance.claudeEndpoint))}
+        onRefreshModels={isRemotePwaMode() ? undefined : (instance) =>
+          refreshModels(instance.instanceId, { discover: Boolean(instance.claudeEndpoint), reportError: true, rethrow: true })}
         onManage={remote ? undefined : openEngines}>
         <EffortRow compact wide bot={shown} threadId={threadId}
           updateBotDefault={!threadId}

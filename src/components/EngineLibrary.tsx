@@ -118,11 +118,13 @@ export function EngineSections({ instances, renderEngine, isReady = engineReady 
   </div>;
 }
 
+export function canRefreshEngine(instance: InstanceInfo): boolean {
+  return !instance.readOnly && !instance.trialCredit && engineReady(instance);
+}
+
 export function EngineRefreshModels({ instances }: { instances: readonly InstanceInfo[] }) {
   const { refreshModels } = useStoreActions();
-  const targets = instances.filter((instance) =>
-    !instance.readOnly && !instance.trialCredit && instance.driverKind !== "freehandAgent" && engineReady(instance),
-  );
+  const targets = instances.filter((instance) => canRefreshEngine(instance) && instance.driverKind !== "freehandAgent");
   const [refreshing, setRefreshing] = useState(false);
   const [refreshed, setRefreshed] = useState(false);
   const [error, setError] = useState<string | null>(null);
