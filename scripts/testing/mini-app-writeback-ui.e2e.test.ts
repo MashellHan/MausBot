@@ -144,9 +144,12 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
         }
       });
 
+      var delayedTimer = null;
       document.getElementById("btn-schedule-probe").addEventListener("click", function () {
+        if (delayedTimer !== null) clearTimeout(delayedTimer);
         delayedOut.textContent = "armed";
-        setTimeout(function () {
+        delayedTimer = setTimeout(function () {
+          delayedTimer = null;
           mausApp.actions.invoke({
             kind: "update-record",
             table: "work_threads",
@@ -174,6 +177,8 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
     let preview: MountedPreview | undefined;
     let chrome: ChromeProcess | undefined;
     let browser: CdpBrowser | undefined;
+    let page: Awaited<ReturnType<CdpBrowser["newPage"]>> | undefined;
+    let appFrameId = "";
 
     try {
       stage = "seedWorkThreads";
@@ -218,20 +223,45 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
       const executablePath = discoveredBrowser ?? await fixtureChrome();
       chrome = await launchChrome({ executablePath, userDataDir: join(scratchDir, "profile"), mode: "headless", host: "desktop", sandbox: process.env.OMB_BROWSER_SANDBOX !== "0" });
       browser = await CdpBrowser.connect(chrome.transport, { identity: null, viewport: { width: 1280, height: 860 }, ownTabsOnly: true });
-      const page = await browser.newPage("about:blank", { timeoutMs: hostTimeout(30_000) });
+      const activePage = await browser.newPage("about:blank", { timeoutMs: hostTimeout(30_000) });
+      page = activePage;
       stage = "navigate";
-      await page.navigate(new URL("/__mini-apps-desktop.html", preview.previewUrl).href, {
+      await activePage.navigate(new URL("/__mini-apps-desktop.html", preview.previewUrl).href, {
         readiness: "none",
         timeoutMs: hostTimeout(45_000),
       });
 
       stage = "locateWorkTrackerFrame";
+      const waitHostRaf = (frames = 1) => activePage.evaluate(
+        `new Promise((resolve) => {
+          let left = ${frames};
+          const tick = () => {
+            left -= 1;
+            if (left <= 0) resolve(true);
+            else requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        })`,
+      );
+      // Chromium Viz commits OOPIF hit-test regions asynchronously after DOM layout;
+      // sync two compositor frames in the host and two in the OOPIF before dispatching CDP input.
+      const waitForFramePainted = async (frameId: string) => {
+        await waitHostRaf(2);
+        await expect.poll(
+          () => activePage.evaluate(`window.innerWidth > 0 && window.innerHeight > 0`, { frameId }).catch(() => false),
+          { timeout: hostTimeout(10_000) },
+        ).toBe(true);
+        await activePage.evaluate(
+          `new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))`,
+          { frameId },
+        );
+      };
       const selectAppTab = async (appId: string) => {
         const selector = `[data-testid="mini-apps-panel"] [role="tab"][data-app-id="${appId}"]`;
         try {
-          await expect.poll(() => page.evaluate(`Boolean(document.querySelector(${JSON.stringify(selector)}))`), { timeout: hostTimeout(90_000) }).toBe(true);
+          await expect.poll(() => activePage.evaluate(`Boolean(document.querySelector(${JSON.stringify(selector)}))`), { timeout: hostTimeout(90_000) }).toBe(true);
         } catch (error) {
-          const diagnostics = await page.evaluate(`(() => {
+          const diagnostics = await activePage.evaluate(`(() => {
             const rootText = (document.getElementById("root")?.textContent ?? "").replace(/\\s+/g, " ").trim().slice(0, 400);
             const alerts = [...document.querySelectorAll('[role="alert"]')].map((el) => (el.textContent ?? "").trim()).filter(Boolean);
             const tabs = [...document.querySelectorAll('[data-testid="mini-apps-panel"] [role="tab"]')].map((el) => el.getAttribute("data-app-id"));
@@ -242,28 +272,29 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
             { cause: error },
           );
         }
-        await page.evaluate(`document.querySelector(${JSON.stringify(selector)}).click(); true`);
+        await activePage.evaluate(`document.querySelector(${JSON.stringify(selector)}).click(); true`);
       };
       const locateWorkTrackerFrame = async () => {
-        await expect.poll(() => page.evaluate(`Boolean(document.querySelector('[data-testid="mini-app-frame"] iframe[title="Work Tracker"]'))`), { timeout: hostTimeout(20_000) }).toBe(true);
+        await expect.poll(() => activePage.evaluate(`Boolean(document.querySelector('[data-testid="mini-app-frame"] iframe[title="Work Tracker"]'))`), { timeout: hostTimeout(20_000) }).toBe(true);
         let id = "";
         await expect.poll(async () => {
-          for (const frame of page.frames.all()) {
-            if (frame.id === page.frames.mainFrameId) continue;
-            if (await page.evaluate(`Boolean(document.getElementById("btn-single")) && window.innerWidth > 0 && window.innerHeight > 0`, { frameId: frame.id }).catch(() => false)) {
+          for (const frame of activePage.frames.all()) {
+            if (frame.id === activePage.frames.mainFrameId) continue;
+            if (await activePage.evaluate(`Boolean(document.getElementById("btn-single")) && window.innerWidth > 0 && window.innerHeight > 0`, { frameId: frame.id }).catch(() => false)) {
               id = frame.id;
               return true;
             }
           }
           return false;
         }, { timeout: hostTimeout(20_000) }).toBe(true);
+        await waitForFramePainted(id);
         return id;
       };
       await selectAppTab(published.app.id);
-      let appFrameId = await locateWorkTrackerFrame();
+      appFrameId = await locateWorkTrackerFrame();
 
       const readFrameText = (id: string) =>
-        page.evaluate(`document.getElementById(${JSON.stringify(id)})?.textContent ?? ""`, { frameId: appFrameId }) as Promise<string>;
+        activePage.evaluate(`document.getElementById(${JSON.stringify(id)})?.textContent ?? ""`, { frameId: appFrameId }) as Promise<string>;
 
       const assertBootAndSpoofProbesRejected = async () => {
         await expect.poll(async () => (await readFrameText("boot-probe")) !== "pending" ? await readFrameText("boot-probe") : "", { timeout: hostTimeout(10_000) }).not.toBe("");
@@ -273,10 +304,10 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
       };
 
       const buttonViewportPoint = async (id: string) => {
-        const hostRect = await page.evaluate(
+        const hostRect = await activePage.evaluate(
           `(() => { const r = document.querySelector('[data-testid="mini-app-frame"] iframe').getBoundingClientRect(); return { left: r.left, top: r.top }; })()`,
         ) as { left: number; top: number };
-        const btnRect = await page.evaluate(
+        const btnRect = await activePage.evaluate(
           `(() => { const r = document.getElementById(${JSON.stringify(id)}).getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`,
           { frameId: appFrameId },
         ) as { left: number; top: number; width: number; height: number };
@@ -288,9 +319,9 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
       };
 
       const dispatchMouseClickAt = async (pt: { x: number; y: number }, moveFirst = true) => {
-        if (moveFirst) await page.session.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: pt.x, y: pt.y, button: "none", buttons: 0, clickCount: 0 });
-        await page.session.send("Input.dispatchMouseEvent", { type: "mousePressed", x: pt.x, y: pt.y, button: "left", buttons: 1, clickCount: 1 });
-        await page.session.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: pt.x, y: pt.y, button: "left", buttons: 0, clickCount: 1 });
+        if (moveFirst) await activePage.session.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: pt.x, y: pt.y, button: "none", buttons: 0, clickCount: 0 });
+        await activePage.session.send("Input.dispatchMouseEvent", { type: "mousePressed", x: pt.x, y: pt.y, button: "left", buttons: 1, clickCount: 1 });
+        await activePage.session.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: pt.x, y: pt.y, button: "left", buttons: 0, clickCount: 1 });
       };
 
       // 1. Negative boundaries: unengaged boot-time invocation & forged userActivated postMessage must fail with not_engaged (403).
@@ -300,12 +331,13 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
       // 2. Host window blur -> pointer moves across host edge onto iframe -> window focus reactivation -> direct click inside srcdoc iframe.
       stage = "focusHoverClick";
       const singlePt = await buttonViewportPoint("btn-single");
-      await page.session.send("Emulation.setFocusEmulationEnabled", { enabled: false });
-      await page.evaluate(`window.dispatchEvent(new Event("blur")); true`);
-      await page.session.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: Math.max(1, Math.round(singlePt.hostLeft - 8)), y: singlePt.y, button: "none", buttons: 0, clickCount: 0 });
-      await page.session.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: singlePt.x, y: singlePt.y, button: "none", buttons: 0, clickCount: 0 });
-      await page.session.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-      await page.evaluate(`window.dispatchEvent(new Event("focus")); true`);
+      await activePage.session.send("Emulation.setFocusEmulationEnabled", { enabled: false });
+      await activePage.evaluate(`window.dispatchEvent(new Event("blur")); true`);
+      await activePage.session.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: Math.max(1, Math.round(singlePt.hostLeft - 8)), y: singlePt.y, button: "none", buttons: 0, clickCount: 0 });
+      await activePage.session.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: singlePt.x, y: singlePt.y, button: "none", buttons: 0, clickCount: 0 });
+      await activePage.session.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+      await activePage.evaluate(`window.dispatchEvent(new Event("focus")); true`);
+      await waitHostRaf(1);
       await dispatchMouseClickAt(singlePt, false);
 
       await expect.poll(async () => {
@@ -335,19 +367,20 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
       const probePt = await buttonViewportPoint("btn-schedule-probe");
       await dispatchMouseClickAt(probePt, true);
       await expect.poll(() => readFrameText("delayed-probe"), { timeout: hostTimeout(5_000) }).toBe("armed");
-      await page.session.send("Emulation.setFocusEmulationEnabled", { enabled: false });
-      await page.evaluate(`document.querySelector('[data-testid="mini-apps-panel"] [role="tab"]')?.focus(); window.dispatchEvent(new Event("blur")); true`);
+      await activePage.session.send("Emulation.setFocusEmulationEnabled", { enabled: false });
+      await activePage.evaluate(`document.querySelector('[data-testid="mini-apps-panel"] [role="tab"]')?.focus(); window.dispatchEvent(new Event("blur")); true`);
       expect(await readFrameText("delayed-probe")).toBe("armed");
       await expect.poll(async () => (await readFrameText("delayed-probe")) !== "armed" ? await readFrameText("delayed-probe") : "", { timeout: hostTimeout(10_000) }).not.toBe("");
       expect(JSON.parse(await readFrameText("delayed-probe"))).toMatchObject({ ok: false, code: "not_engaged", status: 403 });
 
       // 4b. Hidden iframe (display: none while activeElement === iframe) must reject with not_engaged (403).
       stage = "hiddenDisplayNoneNegative";
-      await page.session.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-      await page.evaluate(`window.dispatchEvent(new Event("focus")); true`);
-      await dispatchMouseClickAt(probePt, true);
+      await activePage.session.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+      await activePage.evaluate(`window.dispatchEvent(new Event("focus")); true`);
+      await waitHostRaf(1);
+      await dispatchMouseClickAt(await buttonViewportPoint("btn-schedule-probe"), true);
       await expect.poll(() => readFrameText("delayed-probe"), { timeout: hostTimeout(5_000) }).toBe("armed");
-      await page.evaluate(`(() => {
+      await activePage.evaluate(`(() => {
         const host = document.querySelector('[data-testid="mini-app-frame"]');
         const frame = host?.querySelector('iframe');
         host.style.display = "none";
@@ -356,22 +389,23 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
       expect(await readFrameText("delayed-probe")).toBe("armed");
       await expect.poll(async () => (await readFrameText("delayed-probe")) !== "armed" ? await readFrameText("delayed-probe") : "", { timeout: hostTimeout(10_000) }).not.toBe("");
       expect(JSON.parse(await readFrameText("delayed-probe"))).toMatchObject({ ok: false, code: "not_engaged", status: 403 });
-      await page.evaluate(`document.querySelector('[data-testid="mini-app-frame"]').style.display = ""; true`);
-      await expect.poll(() => page.evaluate(`(() => {
+      await activePage.evaluate(`document.querySelector('[data-testid="mini-app-frame"]').style.display = ""; true`);
+      await expect.poll(() => activePage.evaluate(`(() => {
         const frame = document.querySelector('[data-testid="mini-app-frame"] iframe');
         if (!frame) return false;
         const r = frame.getBoundingClientRect();
         return r.width > 0 && r.height > 0;
       })()`), { timeout: hostTimeout(5_000) }).toBe(true);
+      await waitForFramePainted(appFrameId);
 
       // 4c. Switching away to another Mini App tab retires/hides the frame and blocks delayed writeback.
       stage = "retiredTabNegative";
       await dispatchMouseClickAt(await buttonViewportPoint("btn-schedule-probe"), true);
       await expect.poll(() => readFrameText("delayed-probe"), { timeout: hostTimeout(5_000) }).toBe("armed");
       await selectAppTab(fixture.installed.app.id);
-      await expect.poll(() => page.evaluate(`document.querySelector('[data-testid="mini-app-frame"] iframe[title="Work Tracker"]') === null`), { timeout: hostTimeout(10_000) }).toBe(true);
+      await expect.poll(() => activePage.evaluate(`document.querySelector('[data-testid="mini-app-frame"] iframe[title="Work Tracker"]') === null`), { timeout: hostTimeout(10_000) }).toBe(true);
       await new Promise((resolve) => setTimeout(resolve, 4_500));
-      await expect.poll(() => page.evaluate(`document.querySelectorAll('#omb-app-frames-leaving iframe').length`), { timeout: hostTimeout(5_000) }).toBe(0);
+      await expect.poll(() => activePage.evaluate(`document.querySelectorAll('#omb-app-frames-leaving iframe').length`), { timeout: hostTimeout(5_000) }).toBe(0);
       const rowsAfterRetire = await fixture.dataCall("data_sql", { sql: "SELECT id, status FROM work_threads ORDER BY id" }) as { rows?: Array<Array<unknown>> };
       expect(rowsAfterRetire.rows).toEqual([["t1", "done"], ["t2", "done"], ["t3", "done"]]);
 
@@ -384,13 +418,34 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
       await assertBootAndSpoofProbesRejected();
       await dispatchMouseClickAt(await buttonViewportPoint("btn-schedule-probe"), true);
       await expect.poll(() => readFrameText("delayed-probe"), { timeout: hostTimeout(5_000) }).toBe("armed");
-      await page.evaluate(`document.querySelector('[data-testid="mini-app-frame"] iframe')?.remove(); true`);
+      await activePage.evaluate(`document.querySelector('[data-testid="mini-app-frame"] iframe')?.remove(); true`);
       await new Promise((resolve) => setTimeout(resolve, 4_500));
 
       const rowsFinal = await fixture.dataCall("data_sql", { sql: "SELECT id, status FROM work_threads ORDER BY id" }) as { rows?: Array<Array<unknown>> };
       expect(rowsFinal.rows).toEqual([["t1", "done"], ["t2", "done"], ["t3", "done"]]);
     } catch (error) {
-      throw new Error(`[stage=${stage}] ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+      let snapshot = "";
+      if (page) {
+        const hostDiag = await page.evaluate(`(() => {
+          const active = document.activeElement;
+          const frame = document.querySelector('[data-testid="mini-app-frame"] iframe');
+          const rect = frame ? frame.getBoundingClientRect() : null;
+          return {
+            hasFocus: document.hasFocus(),
+            activeElement: active ? { tag: active.tagName, id: active.id || null, title: active.getAttribute("title") } : null,
+            frameRect: rect ? { left: Math.round(rect.left), top: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) } : null,
+          };
+        })()`, { timeoutMs: 2_000 }).catch((diagError) => ({ error: String(diagError) }));
+        const frameDiag = appFrameId
+          ? await page.evaluate(`(() => ({
+              singleResult: document.getElementById("single-result")?.textContent ?? null,
+              batchResult: document.getElementById("batch-result")?.textContent ?? null,
+              delayedProbe: document.getElementById("delayed-probe")?.textContent ?? null,
+            }))()`, { frameId: appFrameId, timeoutMs: 2_000 }).catch((diagError) => ({ error: String(diagError) }))
+          : null;
+        snapshot = ` diagnostics=${JSON.stringify({ host: hostDiag, frame: frameDiag })}`;
+      }
+      throw new Error(`[stage=${stage}]${snapshot} ${error instanceof Error ? error.message : String(error)}`, { cause: error });
     } finally {
       await browser?.close().catch(() => {});
       await chrome?.close(3_000).catch(() => {});
