@@ -5,6 +5,7 @@ import { canWorkOnCloud } from "../../shared/cloud-computer.ts";
 import { cloudPlaceRefusal } from "../surface.ts";
 import { ensureDirs } from "../config.ts";
 import type { ProviderInstance } from "../contracts.ts";
+import { resetPathCacheForTests } from "../env-path.ts";
 import { BUILT_IN_DRIVERS } from "./builtIn.ts";
 import { ClaudeDriver } from "./claude.ts";
 import { CodexDriver } from "./codex.ts";
@@ -21,12 +22,25 @@ const keep = async (promise: Promise<ProviderInstance>): Promise<ProviderInstanc
 };
 
 describe("typed capability fields for the cloud computer", () => {
+  let previousPath: string | undefined;
+  let previousSealed: string | undefined;
+
   beforeEach(() => {
+    previousPath = process.env.PATH;
+    previousSealed = process.env.OMB_TEST_SEALED_PATH;
+    process.env.OMB_TEST_SEALED_PATH = "1";
+    process.env.PATH = "";
+    resetPathCacheForTests();
     ensureDirs();
   });
 
   afterEach(async () => {
     for (const instance of created.splice(0)) await instance.dispose();
+    if (previousPath === undefined) delete process.env.PATH;
+    else process.env.PATH = previousPath;
+    if (previousSealed === undefined) delete process.env.OMB_TEST_SEALED_PATH;
+    else process.env.OMB_TEST_SEALED_PATH = previousSealed;
+    resetPathCacheForTests();
   });
 
   it("keeps the chat runtime's cloud computer locked to its computer tools", async () => {
@@ -73,12 +87,14 @@ describe("typed capability fields for the cloud computer", () => {
 
   it("registers no driver that runs a turn somewhere other than its own engine", async () => {
     expect(BUILT_IN_DRIVERS.map(driver => driver.driverKind)).not.toContain("boxAgent");
-    for (const driver of BUILT_IN_DRIVERS) {
-      const instance = await keep(driver.create({
-        instanceId: `caps-fleet-${driver.driverKind}`, displayName: "Caps Fleet", environment: {}, enabled: true,
-        config: driver.driverKind === "customAcp" ? { cli: "echo" } : {},
-      }));
-      expect(instance.adapter.capabilities, driver.driverKind).not.toHaveProperty("remoteAgent");
-    }
+    await Promise.all(
+      BUILT_IN_DRIVERS.map(async (driver) => {
+        const instance = await keep(driver.create({
+          instanceId: `caps-fleet-${driver.driverKind}`, displayName: "Caps Fleet", environment: {}, enabled: true,
+          config: driver.driverKind === "customAcp" ? { cli: "echo" } : {},
+        }));
+        expect(instance.adapter.capabilities, driver.driverKind).not.toHaveProperty("remoteAgent");
+      }),
+    );
   });
 });

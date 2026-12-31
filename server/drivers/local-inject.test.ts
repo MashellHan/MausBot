@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { parse as parseYaml } from "yaml";
 
 import { applyDroidLocalAuthEnv, DroidAgentDriver, ensureDroidInjectModel } from "./acp/droid.ts";
@@ -25,12 +25,15 @@ import {
   LOCAL_HOSTS,
   mergeLocalInject,
   probeLocalInjects,
+  resetLocalInjectProbeCacheForTests,
   resolveInjectId,
 } from "./local-inject.ts";
 
 const scratchDirs: string[] = [];
 
 afterEach(() => {
+  resetLocalInjectProbeCacheForTests();
+  vi.useRealTimers();
   for (const dir of scratchDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -1301,5 +1304,132 @@ describe("live Custom lists on every local CLI harness", () => {
       globalThis.fetch = previous;
       for (const instance of instances) await instance.dispose();
     }
+  });
+});
+
+describe("probeLocalInjects coalescing and TTL cache", () => {
+  it("coalesces concurrent probes with matching env into one fetch per endpoint and returns isolated copies", async () => {
+    const counts = new Map<string, number>();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const fetchImpl: typeof fetch = async (url) => {
+      const href = String(url);
+      counts.set(href, (counts.get(href) ?? 0) + 1);
+      await gate;
+      if (href === "http://127.0.0.1:8080/v1/models") {
+        return new Response(JSON.stringify({ data: [{ id: "GLM-5.2-fp8" }] }), { status: 200 });
+      }
+      return new Response("nope", { status: 500 });
+    };
+
+    const env = { HOME: "/tmp/omb-probe-same", RAPID_MLX_API_KEY: "rapid-a" };
+    const calls = [
+      probeLocalInjects(env, fetchImpl, "darwin"),
+      probeLocalInjects({ ...env }, fetchImpl, "darwin"),
+      probeLocalInjects({ ...env }, fetchImpl, "darwin"),
+    ];
+    release();
+    const [first, second, third] = await Promise.all(calls);
+
+    expect(counts.size).toBeGreaterThan(0);
+    for (const [href, count] of counts) {
+      expect(count, href).toBe(1);
+    }
+    expect(first).toEqual(second);
+    expect(second).toEqual(third);
+    expect(first).not.toBe(second);
+    expect(first[0]).not.toBe(second[0]);
+
+    first[0]!.label = "mutated";
+    first.push({ id: "omlx::extra", host: "omlx", model: "extra", label: "extra" });
+    const cached = await probeLocalInjects(env, fetchImpl, "darwin");
+    expect(cached).toEqual(third);
+    for (const [href, count] of counts) {
+      expect(count, href).toBe(1);
+    }
+  });
+
+  it("separates cache entries for distinct env overrides", async () => {
+    const authSeen: Array<string | null> = [];
+    const fetchImpl: typeof fetch = async (url, init) => {
+      const href = String(url);
+      if (href === "http://127.0.0.1:8888/v1/models") {
+        const auth = new Headers(init?.headers).get("Authorization");
+        authSeen.push(auth);
+        const model = auth === "Bearer token-a" ? "model-a" : "model-b";
+        return new Response(JSON.stringify({ data: [{ id: model }] }), { status: 200 });
+      }
+      return new Response("nope", { status: 500 });
+    };
+
+    const [a, b] = await Promise.all([
+      probeLocalInjects({ UNSLOTH_STUDIO_AUTH_TOKEN: "token-a" }, fetchImpl, "linux"),
+      probeLocalInjects({ UNSLOTH_STUDIO_AUTH_TOKEN: "token-b" }, fetchImpl, "linux"),
+    ]);
+
+    expect(authSeen.sort()).toEqual(["Bearer token-a", "Bearer token-b"]);
+    expect(a.map((m) => m.id)).toEqual(["unsloth::model-a"]);
+    expect(b.map((m) => m.id)).toEqual(["unsloth::model-b"]);
+  });
+
+  it("re-probes after the short TTL expires", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+    let generation = 0;
+    const fetchImpl: typeof fetch = async (url) => {
+      if (String(url) === "http://127.0.0.1:8080/v1/models") {
+        generation += 1;
+        return new Response(JSON.stringify({ data: [{ id: `model-${generation}` }] }), { status: 200 });
+      }
+      return new Response("nope", { status: 500 });
+    };
+
+    const env = { HOME: "/tmp/omb-probe-ttl" };
+    const first = await probeLocalInjects(env, fetchImpl, "linux");
+    expect(first.map((m) => m.id)).toEqual(["omlx::model-1"]);
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    const withinTtl = await probeLocalInjects(env, fetchImpl, "linux");
+    expect(withinTtl.map((m) => m.id)).toEqual(["omlx::model-1"]);
+    expect(generation).toBe(1);
+
+    await vi.advanceTimersByTimeAsync(1_500);
+    const afterTtl = await probeLocalInjects(env, fetchImpl, "linux");
+    expect(afterTtl.map((m) => m.id)).toEqual(["omlx::model-2"]);
+    expect(generation).toBe(2);
+  });
+
+  it("does not cache a rejected probe", async () => {
+    let calls = 0;
+    const fetchImpl: typeof fetch = async (url) => {
+      if (String(url) === "http://127.0.0.1:8080/v1/models") {
+        calls += 1;
+        return new Response(JSON.stringify({ data: [{ id: "recovered" }] }), { status: 200 });
+      }
+      return new Response("nope", { status: 500 });
+    };
+    let shouldFail = true;
+    const env = new Proxy<Record<string, string | undefined>>(
+      {},
+      {
+        get(_target, prop) {
+          if (prop === "UNSLOTH_STUDIO_AUTH_TOKEN") {
+            if (shouldFail) {
+              shouldFail = false;
+              throw new Error("env read exploded");
+            }
+            return "ok";
+          }
+          return undefined;
+        },
+      },
+    );
+
+    await expect(probeLocalInjects(env, fetchImpl, "linux")).rejects.toThrow("env read exploded");
+    const recovered = await probeLocalInjects({ UNSLOTH_STUDIO_AUTH_TOKEN: "ok" }, fetchImpl, "linux");
+    expect(recovered.map((m) => m.id)).toEqual(["omlx::recovered"]);
+    expect(calls).toBe(1);
   });
 });
