@@ -28,6 +28,7 @@ import { RELEASE_REQUEST_TIMEOUT_MS, useMiniAppUpdateRecovery } from "./useMiniA
 import { MiniAppExtensionsProvider, MiniAppFrameDrawerSlot } from "./extensions";
 
 const REFRESH_MS = MINI_APP_FALLBACK_POLL_MS;
+const INITIAL_LOAD_RETRY_MS = 2_000;
 const DEFAULT_BAR_COLLAPSED_KEY = "omb-mini-apps-bar-collapsed";
 type Inventory = { apps: MiniAppSummary[] };
 
@@ -255,6 +256,7 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
       const isManualCheck = manualRefreshRef.current;
       const startMutationEpoch = mutationEpochRef.current;
       let readingInventory = true;
+      let initialLoadRetry = false;
       setChecking(true);
       if (!apps) setLoading(true);
       try {
@@ -433,6 +435,7 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
           setToast(null);
           setError(t("computer.miniApps.accessEnded"));
         } else {
+          if (inventoryRef.current === null) initialLoadRetry = true;
           setStale(Boolean(documentRef.current));
           setError(cause instanceof Error ? cause.message : t("computer.miniApps.loadFailed"));
         }
@@ -441,7 +444,7 @@ export function MiniAppsPanel({ requestedApp, bot }: { requestedApp?: { id: stri
         if (active) {
           setChecking(false);
           setLoading(false);
-          timer = setTimeout(sync, REFRESH_MS);
+          timer = setTimeout(sync, initialLoadRetry ? INITIAL_LOAD_RETRY_MS : REFRESH_MS);
         }
       }
     };

@@ -1,5 +1,5 @@
+import { lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
-import { ChatView } from "../../src/components/ChatView";
 import { ComputerPanel } from "../../src/components/ComputerPanel";
 import { mountMiniAppFrame } from "../../src/components/mini-apps/MiniAppFrame";
 import { setAnalyticsEnabled } from "../../src/lib/analytics";
@@ -11,6 +11,8 @@ import { loadLocalePack } from "../../src/locales";
 import { BotEditorStore, initialState, type Bot, type InstanceInfo } from "../../src/state/store";
 import type { MiniAppDocument, MiniAppState } from "../../shared/mini-apps";
 import "../../src/styles.css";
+
+const LazyChatView = lazy(() => import("../../src/components/ChatView").then((m) => ({ default: m.ChatView })));
 
 const params = new URLSearchParams(location.search);
 const locale = params.get("locale") === "zh" ? "zh" : "en";
@@ -42,7 +44,7 @@ if (params.has("probe")) {
             <p className="text-[13px] font-semibold">{locale === "zh" ? "合成 Mini Apps 预览" : "Synthetic Mini Apps preview"}</p>
             <p className="mt-3 text-[12px] text-ink-secondary">{bot.name}</p>
           </aside>
-          <main className="min-w-0 flex-1"><ChatView bot={bot} /></main>
+          <main className="min-w-0 flex-1"><Suspense fallback={null}><LazyChatView bot={bot} /></Suspense></main>
         </> : <main className="min-w-0 flex-1 p-6" aria-label="Synthetic chat background">
           <h1 className="text-[15px] font-medium">{locale === "zh" ? "记账助手" : "Bookkeeping assistant"}</h1>
           <p className="mt-3 text-[13px] text-ink-secondary">{locale === "zh" ? "隔离验证 · 全部为合成数据" : "Isolated verification · Synthetic data only"}</p>

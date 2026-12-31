@@ -65,6 +65,7 @@ export async function mountPreview(
   // The React plugin excludes node_modules from Babel transforms.
   const ui = await createServer({
     root: REPO_ROOT, cacheDir: join(cacheRoot, "node_modules", ".vite"),
+    optimizeDeps: { entries: [entry.replace(/^\//, "")] },
     ...(logLevel ? { logLevel } : {}),
     // A worktree's node_modules may be a link to another checkout's: its files (the fonts) are served from there.
     server: { host: "127.0.0.1", port: 0, fs: { allow: [REPO_ROOT, realpathSync(join(REPO_ROOT, "node_modules"))] }, proxy: {
