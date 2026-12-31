@@ -404,6 +404,28 @@ describe("ProviderRegistry", () => {
     expect(refreshes).toEqual({ a: 2, b: 2 });
   });
 
+  it("refreshModels invalidates only the refreshed instance's cached snapshot without re-probing sibling engines", async () => {
+    const fakeA = makeFakeDriver({ kind: "fake-a" });
+    const fakeB = makeFakeDriver({ kind: "fake-b" });
+    const registry = new ProviderRegistry([fakeA.driver, fakeB.driver]);
+    await registry.load({ a: { driver: "fake-a" }, b: { driver: "fake-b" } });
+    Object.assign(registry.get("a")!, { refreshModels: async () => {} });
+
+    const reuse = { ms: ENGINE_LIST_REUSE_MS, changed: () => {} };
+    await registry.describe({ reuse });
+    expect(fakeA.probes).toEqual(["a"]);
+    expect(fakeB.probes).toEqual(["b"]);
+
+    await registry.refreshModels("a");
+    await registry.describe({ reuse });
+    expect(fakeA.probes).toEqual(["a", "a"]);
+    expect(fakeB.probes).toEqual(["b"]);
+
+    // Even direct snapshot() within SNAPSHOT_REUSE_MS re-probes "a" after refreshModels("a") while "b" stays cached.
+    await registry.get("b")!.snapshot();
+    expect(fakeB.probes).toEqual(["b"]);
+  });
+
   it("probes each engine once for concurrent reads, and every reader gets that probe's answer", async () => {
     let release!: () => void;
     const fake = makeFakeDriver({ holdSnapshot: new Promise<void>((resolve) => (release = resolve)) });
