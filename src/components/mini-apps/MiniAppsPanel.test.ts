@@ -2475,4 +2475,52 @@ describe("Mini App independent release updates", () => {
     expect(nextTab.tabIndex).toBe(0);
     expect(document.activeElement).toBe(nextTab);
   });
+
+  it("retries a failed initial inventory load quickly instead of waiting for the steady-state poll interval", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      let inventoryAttempts = 0;
+      fixture.onInventoryRead = async () => {
+        inventoryAttempts += 1;
+        if (inventoryAttempts === 1) throw new Error("Initial inventory timeout");
+        return fixture.apps;
+      };
+      await render();
+      await vi.waitFor(() => expect(inventoryAttempts).toBe(1));
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain("Initial inventory timeout");
+      expect(host.querySelectorAll('[role="tab"]')).toHaveLength(0);
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+      await vi.waitFor(() => expect(host.querySelectorAll('[role="tab"]')).toHaveLength(2));
+      await vi.waitFor(() => expect(frame()?.dataset.id).toBe("app_a"));
+      expect(selected()?.dataset.appId).toBe("app_a");
+      expect(host.querySelector('[role="alert"]')).toBeNull();
+
+      // Steady-state polling still waits for the full fallback interval after inventory succeeds.
+      const steadyAttempts = inventoryAttempts;
+      expect(steadyAttempts).toBeGreaterThanOrEqual(2);
+      await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+      expect(inventoryAttempts).toBe(steadyAttempts);
+      await act(async () => { await vi.advanceTimersByTimeAsync(MINI_APP_FALLBACK_POLL_MS - 2_000); });
+      await vi.waitFor(() => expect(inventoryAttempts).toBe(steadyAttempts + 1));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not fast-retry an unauthorized initial inventory failure", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      fixture.inventoryDenied = true;
+      await render();
+      const inventoryCalls = () => fixture.api.mock.calls.filter(([path, init]) => path === "/api/mini-apps" && (!init?.method || init.method === "GET")).length;
+      await vi.waitFor(() => expect(inventoryCalls()).toBe(1));
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain(t("computer.miniApps.accessEnded"));
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+      expect(inventoryCalls()).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -228,7 +228,20 @@ const WRITEBACK_APP_HTML = `<!DOCTYPE html>
       stage = "locateWorkTrackerFrame";
       const selectAppTab = async (appId: string) => {
         const selector = `[data-testid="mini-apps-panel"] [role="tab"][data-app-id="${appId}"]`;
-        await expect.poll(() => page.evaluate(`Boolean(document.querySelector(${JSON.stringify(selector)}))`), { timeout: hostTimeout(90_000) }).toBe(true);
+        try {
+          await expect.poll(() => page.evaluate(`Boolean(document.querySelector(${JSON.stringify(selector)}))`), { timeout: hostTimeout(90_000) }).toBe(true);
+        } catch (error) {
+          const diagnostics = await page.evaluate(`(() => {
+            const rootText = (document.getElementById("root")?.textContent ?? "").replace(/\\s+/g, " ").trim().slice(0, 400);
+            const alerts = [...document.querySelectorAll('[role="alert"]')].map((el) => (el.textContent ?? "").trim()).filter(Boolean);
+            const tabs = [...document.querySelectorAll('[data-testid="mini-apps-panel"] [role="tab"]')].map((el) => el.getAttribute("data-app-id"));
+            return { rootText, alerts, tabs };
+          })()`).catch((diagError) => ({ diagnosticError: String(diagError) }));
+          throw new Error(
+            `Timed out waiting for Mini App tab ${appId} (${JSON.stringify(diagnostics)}): ${error instanceof Error ? error.message : String(error)}`,
+            { cause: error },
+          );
+        }
         await page.evaluate(`document.querySelector(${JSON.stringify(selector)}).click(); true`);
       };
       const locateWorkTrackerFrame = async () => {
