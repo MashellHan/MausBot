@@ -148,4 +148,79 @@ describe("mcp-long-test lifecycle", () => {
     expect(await longTest("srv", new AbortController().signal, start)).toBe("recovered");
     expect(start).toHaveBeenCalledTimes(2);
   });
+
+  it("aborts an unpolled background run after abandonAfterMs and removes it from active runs", async () => {
+    vi.useFakeTimers();
+    const longTest = createLongTests<string>({ abandonAfterMs: 1_500 });
+    const firstWork = deferred<string>();
+    let firstSignal!: AbortSignal;
+    const start = vi.fn()
+      .mockImplementationOnce((signal: AbortSignal) => { firstSignal = signal; return firstWork.promise; })
+      .mockImplementationOnce(() => Promise.resolve("fresh-after-abandon"));
+
+    const first = longTest("key:notes", new AbortController().signal, start, "notes");
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect(await first).toBe("pending");
+    expect(firstSignal.aborted).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1_499);
+    expect(firstSignal.aborted).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(firstSignal.aborted).toBe(true);
+
+    expect(await longTest("key:notes", new AbortController().signal, start, "notes")).toBe("fresh-after-abandon");
+    expect(start).toHaveBeenCalledTimes(2);
+  });
+
+  it("cancels the abandon timer when a follow-up request joins the in-flight run", async () => {
+    vi.useFakeTimers();
+    const longTest = createLongTests<string>({ abandonAfterMs: 1_500 });
+    const work = deferred<string>();
+    let runSignal!: AbortSignal;
+    const start = vi.fn((signal: AbortSignal) => { runSignal = signal; return work.promise; });
+
+    const first = longTest("key:notes", new AbortController().signal, start, "notes");
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect(await first).toBe("pending");
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    const second = longTest("key:notes", new AbortController().signal, start, "notes");
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(runSignal.aborted).toBe(false);
+
+    work.resolve("joined-ok");
+    expect(await second).toBe("joined-ok");
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancel(name) aborts matching runs immediately without disturbing other servers", async () => {
+    vi.useFakeTimers();
+    const longTest = createLongTests<string>({ abandonAfterMs: 15_000 });
+    const notesWork = deferred<string>();
+    const otherWork = deferred<string>();
+    let notesSignal!: AbortSignal;
+    let otherSignal!: AbortSignal;
+    const startNotes = vi.fn((signal: AbortSignal) => { notesSignal = signal; return notesWork.promise; });
+    const startOther = vi.fn((signal: AbortSignal) => { otherSignal = signal; return otherWork.promise; });
+
+    const notesFirst = longTest('["notes",{"command":"npx"}]', new AbortController().signal, startNotes, "notes");
+    const otherFirst = longTest('["other",{"command":"npx"}]', new AbortController().signal, startOther, "other");
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect(await notesFirst).toBe("pending");
+    expect(await otherFirst).toBe("pending");
+
+    longTest.cancel("notes");
+    expect(notesSignal.aborted).toBe(true);
+    expect(otherSignal.aborted).toBe(false);
+
+    const restartNotes = vi.fn(async () => "restarted");
+    expect(await longTest('["notes",{"command":"npx"}]', new AbortController().signal, restartNotes, "notes")).toBe("restarted");
+    expect(restartNotes).toHaveBeenCalledTimes(1);
+
+    otherWork.resolve("other-done");
+    await Promise.resolve();
+    expect(await longTest('["other",{"command":"npx"}]', new AbortController().signal, startOther, "other")).toBe("other-done");
+    expect(startOther).toHaveBeenCalledTimes(1);
+  });
 });

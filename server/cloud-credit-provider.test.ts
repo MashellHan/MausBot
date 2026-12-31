@@ -400,4 +400,56 @@ describe("the credit's engine on a Cloud home", () => {
     expect(provider.status()).toBe("used_up");
     expect(provider.returns()).toBe(false);
   });
+
+  it("ignores an in-flight /models response or error that settles after close() without writing state, calling onDefault, or logging", async () => {
+    const { registry, loaded } = fakeRegistry();
+    const onDefault = vi.fn();
+    const log = vi.fn();
+    let resolveSecond!: (response: Response) => void;
+    let call = 0;
+    const fetch = vi.fn(async () => {
+      call += 1;
+      if (call === 1) return json(200, MODELS);
+      return await new Promise<Response>((resolve) => { resolveSecond = resolve; });
+    });
+
+    // First start populates saved state on disk with claude-haiku-4-5.
+    const first = make({ registry, fetch, onDefault, log });
+    await first.start();
+    first.close();
+
+    // Restart from saved state: start() loads cached models and schedules an immediate ask().
+    const statePath = join(data, "providers", "trial-credit", "state.json");
+    rmSync(statePath, { force: true });
+    // Re-seed saved state with the initial model before constructing the second provider.
+    const seed = make({ registry, fetch: relay(200, MODELS) });
+    await seed.start();
+    seed.close();
+
+    const second = make({ registry, fetch, onDefault, log });
+    await second.start();
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    rmSync(statePath, { force: true });
+    const loadsBeforeClose = loaded.length;
+
+    second.close();
+    resolveSecond(json(200, { data: [{ id: "claude-opus-4-6", display_name: "Claude Opus 4.6" }] }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(() => readFileSync(statePath, "utf8")).toThrow();
+    expect(onDefault).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
+    expect(loaded).toHaveLength(loadsBeforeClose);
+
+    // A rejected in-flight fetch after close() also logs nothing and schedules no retry.
+    let rejectThird!: (error: Error) => void;
+    const failFetch = vi.fn(() => new Promise<Response>((_res, rej) => { rejectThird = rej; }));
+    const third = make({ registry: fakeRegistry().registry, fetch: failFetch, log });
+    const starting = third.start();
+    await vi.waitFor(() => expect(failFetch).toHaveBeenCalledTimes(1));
+    third.close();
+    rejectThird(new Error("network down"));
+    await starting;
+    expect(log).not.toHaveBeenCalled();
+  });
 });
