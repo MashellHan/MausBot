@@ -9,15 +9,8 @@ const { apiMock, writeDocMock, writeStateMock } = vi.hoisted(() => ({
   writeStateMock: vi.fn(async () => undefined),
 }));
 
-vi.mock("@/state/store", () => {
-  class ApiError extends Error {
-    status: number;
-    constructor(status: number, message = `HTTP ${status}`) {
-      super(message);
-      this.name = "ApiError";
-      this.status = status;
-    }
-  }
+vi.mock("@/state/store", async () => {
+  const { ApiError } = await import("@/state/api");
   return { api: apiMock, ApiError };
 });
 
@@ -176,7 +169,7 @@ describe("src/components/mini-apps/mini-app-bootstrap", () => {
     });
 
     it("rethrows non-404/405 errors without falling back", async () => {
-      apiMock.mockRejectedValueOnce(new ApiError(500, "Server error"));
+      apiMock.mockRejectedValueOnce(new ApiError("Server error", 500));
       await expect(fetchMiniAppBootstrap({ appId: "app-1", known: null })).rejects.toThrow("Server error");
       expect(apiMock).toHaveBeenCalledTimes(1);
 
@@ -188,7 +181,7 @@ describe("src/components/mini-apps/mini-app-bootstrap", () => {
     it("falls back on 404/405 to /state and returns notModified when known cache matches state", async () => {
       const state = makeState({ revision: 3, templateVersion: 2 });
       apiMock
-        .mockRejectedValueOnce(new ApiError(404, "Not Found"))
+        .mockRejectedValueOnce(new ApiError("Not Found", 404))
         .mockResolvedValueOnce(state);
 
       const res = await fetchMiniAppBootstrap({
@@ -215,7 +208,7 @@ describe("src/components/mini-apps/mini-app-bootstrap", () => {
       const nextState = makeState({ revision: 4, templateVersion: 3 });
       const nextDoc = makeDoc({ revision: 4, templateVersion: 3 });
       apiMock
-        .mockRejectedValueOnce(new ApiError(405, "Method Not Allowed"))
+        .mockRejectedValueOnce(new ApiError("Method Not Allowed", 405))
         .mockResolvedValueOnce(nextState)
         .mockResolvedValueOnce(nextDoc);
 
@@ -243,7 +236,7 @@ describe("src/components/mini-apps/mini-app-bootstrap", () => {
       const staleDoc = makeDoc({ revision: 4, templateVersion: 2 });
       const freshDoc = makeDoc({ revision: 5, templateVersion: 2 });
       apiMock
-        .mockRejectedValueOnce(new ApiError(404, "Not Found"))
+        .mockRejectedValueOnce(new ApiError("Not Found", 404))
         .mockResolvedValueOnce(nextState)
         .mockResolvedValueOnce(staleDoc)
         .mockResolvedValueOnce(freshDoc);
@@ -308,6 +301,10 @@ describe("src/components/mini-apps/mini-app-bootstrap", () => {
       prefetcher.warm("app-1");
       await flushMicrotasks();
 
+      expect(apiMock).toHaveBeenNthCalledWith(2, "/api/mini-apps/app-1/bootstrap", expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ knownEtag: "etag-v3", knownRevision: 3, knownTemplateVersion: 2 }),
+      }));
       expect(cache.getState("app-1")).toEqual(state2);
       expect(cache.getLatestDocument("app-1")).toEqual({ doc: doc1, etag: "etag-v3" });
       expect(writeDocMock).toHaveBeenLastCalledWith("scope-a", doc1, "etag-v3");
