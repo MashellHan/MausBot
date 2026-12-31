@@ -557,6 +557,7 @@ describe("internal mcp_server route, Full access", () => {
   });
 
   it("saves a secretRef kept in the Vault as a vault: pointer, in the file and in text around it, and keeps it across an update", async () => {
+    probeWith({ ok: true, tools: [] });
     const { post, stored, ref, cfg } = fixture({ full: true });
     const item = "11111111-1111-4111-8111-111111111111";
     const added = await post({ action: "add", name: "notes", command: "npx", args: ["-y", "notes-mcp"], env: { NOTES_TOKEN: ref("sk_fake-one-copy", item), PLAIN: "keep-me" } });
