@@ -19,7 +19,7 @@ describe("mcp-long-test lifecycle", () => {
     const unref = vi.fn();
     const realSetTimeout = globalThis.setTimeout;
     const spy = vi.spyOn(globalThis, "setTimeout").mockImplementation(((...args: Parameters<typeof setTimeout>) =>
-      Object.assign(realSetTimeout(...args), { unref })) as typeof setTimeout);
+      Object.assign(realSetTimeout(...args), { unref })) as unknown as typeof setTimeout);
     const race = orPending(deferred<string>().promise);
     expect(spy).toHaveBeenCalledTimes(1);
     expect(unref).toHaveBeenCalledTimes(1);
