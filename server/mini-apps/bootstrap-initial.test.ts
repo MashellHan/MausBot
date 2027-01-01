@@ -61,7 +61,7 @@ function makeBindings(): MiniAppDataBinding[] {
 }
 
 function makeBase(state: MiniAppState): MiniAppBootstrapResponse {
-  return { state, notModified: false, etag: '"e4"' };
+  return { state, document: null, notModified: false, etag: '"e4"' };
 }
 
 function makeAppSummary(dashboard?: MiniAppSummary["dashboard"]): MiniAppSummary {
