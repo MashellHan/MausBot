@@ -151,11 +151,11 @@ describe("src/components/mini-apps/mini-app-pwa-sync", () => {
     const cachedState = makeState("app-1", 2, 1);
     const idbBundle: CachedMiniAppBundle = {
       inventory: [makeSummary("app-1"), makeSummary("app-2")],
-      document: { doc: cachedDoc, etag: '"etag-2"' } as unknown as CachedMiniAppBundle["document"],
+      document: { doc: cachedDoc, etag: '"etag-2"', savedAt: 1000 },
       state: cachedState,
       queries: [],
       kv: [],
-      dashboard: null,
+      dashboards: [],
     };
 
     let resolveBootstrap!: (value: MiniAppBootstrapResponse) => void;
@@ -198,6 +198,7 @@ describe("src/components/mini-apps/mini-app-pwa-sync", () => {
     const nextState = makeState("app/special", 5, 1);
     fetchMiniAppBootstrapMock.mockResolvedValueOnce({
       state: nextState,
+      document: null,
       notModified: false,
       etag: '"etag-5"',
     });
@@ -226,6 +227,7 @@ describe("src/components/mini-apps/mini-app-pwa-sync", () => {
 
     fetchMiniAppBootstrapMock.mockResolvedValueOnce({
       state,
+      document: null,
       notModified: true,
       etag: '"etag-2"',
     });
@@ -237,7 +239,12 @@ describe("src/components/mini-apps/mini-app-pwa-sync", () => {
     expect(ctx.onUnauthorized).toHaveBeenCalledTimes(1);
     // Second sync when ctx already holds same doc & state skips setDocumentAndState and only refreshes cache/IDB
     (ctx.setDocumentAndState as ReturnType<typeof vi.fn>).mockClear();
-    fetchMiniAppBootstrapMock.mockResolvedValueOnce({ state, notModified: true, etag: '"etag-2b"' });
+    fetchMiniAppBootstrapMock.mockResolvedValueOnce({
+      state,
+      document: null,
+      notModified: true,
+      etag: '"etag-2b"',
+    });
     apiMock.mockResolvedValueOnce({ apps: [makeSummary("app-1"), makeSummary("app-2")] });
 
     await runPwaMiniAppsSync(ctx);
@@ -256,6 +263,7 @@ describe("src/components/mini-apps/mini-app-pwa-sync", () => {
       state: makeState("app-1", 2, 1),
       document: makeDoc("app-1", 2, 1),
       notModified: false,
+      etag: '"etag-2"',
     });
     apiMock.mockResolvedValueOnce({ apps: [] });
 
