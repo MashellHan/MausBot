@@ -18,6 +18,7 @@ export interface UsageState {
 }
 
 export interface SessionReport {
+  compacted?: boolean;
   context?: { contextTokens: number; contextWindow?: number };
   /** One finished tool step to show. */
   step?: { title: string; input?: string };
@@ -114,6 +115,10 @@ export function readSessionReport(
     case "usage_update":
       return readUsage(update, turn);
     case "session_info_update": {
+      if (update._meta?.grokBuild?.summary === "completed") {
+        turn.usageCompacted = true;
+        return { compacted: true, segmentBoundary: true };
+      }
       // OpenCode emits `session_info_update` with `_meta["opencode/retry"]` on retry boundaries.
       const updateMeta = record(update._meta);
       const notifyMeta = record(meta);
