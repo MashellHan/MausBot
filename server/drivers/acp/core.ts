@@ -21,7 +21,7 @@ import { AcpBrowserAuth, acpBrowserAuthInstanceSurface, type AcpBrowserSignInSpe
 import { deletePromptSplitReceipt } from "../prompt-split.ts"; import { persistPromptSplitReceipt, readPromptTokens } from "./post-turn.ts";
 import { liveSessionKey, sessionSystem, turnPrompt } from "./session-system.ts";
 import type { PromptSplitReceipt } from "../prompt-split.ts";
-import { DeliveredOutputCollector, deleteDeliveredOutput, withDeliveredOutputBlock } from "./delivered-output.ts";
+import { DeliveredOutputCollector, withDeliveredOutputBlock } from "./delivered-output.ts";
 import { boxAudienceKey, describeSpawnFailure, killCliTree, sharedBoxScope, spawnCli } from "../../procs.ts"; import { stopEngineTree, stopEngineTrees } from "../../engine-stop.ts";
 import { applyOneShotEnv, oneShotTurnModel, runAcpOneShot } from "./background-text.ts"; import type { OpenCodeBackgroundWork } from "./opencode-background.ts";
 import { acpCapabilities } from "./capabilities.ts";
@@ -66,7 +66,7 @@ import { AcpRetryPreparation, raceAbort, runBeforeSpawn, type AcpTurnOwner } fro
 import { AcpHost } from "./host.ts"; import { withSkillReads } from "../skill-reads.ts"; import { ACP_CLIENT_INFO, LiveSwitchRefused, SignInRequests, type AcpDriverHooks } from "./driver-hooks.ts";
 import { exitBeforeResult } from "./exit-report.ts"; import { readNodeVersion } from "./node-version.ts";
 import { decodeAcpConfig } from "./config-decode.ts"; import { ToolCallDetails } from "./tool-call-details.ts";
-import { endTurn, trackAssistantWords, trackThoughtAfterTool, trackRunningTool, trackSuppressedToolUpdate, trackToolEndShown, type AcpAskFinish, type AcpSession, type AcpTurn } from "./turn-state.ts"; import { createAcpTurnObserver, observeAcpTurnUpdate, settleAcpTurnObserver } from "./turn-observer.ts";
+import { endTurn, resetOutputSegment, trackAssistantWords, trackThoughtAfterTool, trackRunningTool, trackSuppressedToolUpdate, trackToolEndShown, type AcpAskFinish, type AcpSession, type AcpTurn } from "./turn-state.ts"; import { createAcpTurnObserver, observeAcpTurnUpdate, settleAcpTurnObserver } from "./turn-observer.ts";
 import { deliverAssistantDelta, extractPromptResultOutput, extractUpdateOutput, ingestTurnOutput } from "./turn-end-output.ts";
 import { settlePromptCompletion, type AsyncToolDrainOption } from "./async-tool-drain.ts";
 import { recoveryPromptFor } from "../../resume-recovery.ts";
@@ -535,6 +535,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         session.current = null;
         active.delete(threadId); if (current.state.stopped) endBackground(threadId, session);
         const end = endTurn(current, ok, stopReason, support.displayName, support.signInLost && (() => support.signInLost!(session.env)));
+        current.finalizeDelivered?.(session.sessionId, current.state.stopped || end.stopReason === "cancelled");
         const unsent = !current.state.promptSent ? { unsent: true as const } : {}; settleAcpTurnObserver(current.observer, end);
         if (end.error) emit({ ...base(threadId, current.turnId), type: "runtime.error", ...end.error, ...unsent });
         emit({ ...base(threadId, current.turnId), type: "turn.completed", ok: end.ok, stopReason: end.stopReason, cost: null, ...(!end.ok ? unsent : {}) });
@@ -810,6 +811,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             case "session_info_update":
             case "plan": {
               const report = readSessionReport(u, p._meta, current.state, session);
+              if (report.segmentBoundary) { current.flushAssistantText(); resetOutputSegment(current.state); }
               if (report.context) emit({ ...base(threadId, current.turnId), type: "thread.token-usage.updated", input: 0, output: 0, ...report.context });
               if (report.step) {
                 current.flushAssistantText();
@@ -1022,7 +1024,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         ): Promise<any> =>
           timed(clock, method, signIn.refused(session.host) ?? session.acp.request(method, params, timeoutMs, receive, idleMs, idleMessage));
 
-        const state: AcpTurn["state"] = { settled: false, promptSent: false, text: "", textMessageId: null, producedItem: false, repliedText: false, startupActivity: false, stopped: false, toolsSinceShown: false, thoughtSinceTool: false, usagePeak: null, usageLast: null, usageCompacted: false, failedChunk: null, cancelling: false };
+        const state: AcpTurn["state"] = { settled: false, promptSent: false, text: "", textMessageId: null, producedItem: false, repliedText: false, startupActivity: false, stopped: false, toolsSinceShown: false, thoughtSinceTool: false, usagePeak: null, usageLast: null, usageCompacted: retry?.compacted === true, failedChunk: null, cancelling: false };
         let acknowledge = () => {};
         let rejectStartup = (_error: TurnNotStartedError) => {};
         const startupAck = turn.startupRecovery ? new Promise<{ turnId: string }>((resolve, reject) => {
@@ -1044,9 +1046,8 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         const receiveModelVariants = (result: any, replace = false) => { if (replace) session.appliedConfig.clear(); modelControls.receive(result, replace); };
         const requestedVariantOption = () => modelControls.variant(variant);
 
-        const thoughtStream = new ThoughtTagStreamParser();
-        const steerBoundary = new SteerTextBoundary();
-        const delivered = support.retainsAssistantText === false ? new DeliveredOutputCollector() : null;
+        const thoughtStream = new ThoughtTagStreamParser(); const steerBoundary = new SteerTextBoundary();
+        const delivered = support.retainsAssistantText === false ? (retry?.delivered ?? new DeliveredOutputCollector()) : null; let rebuiltFromReplay = false;
         const flushReasoningTail = () => {
           const tail = thoughtStream.flush();
           if (tail.reasoning) {
@@ -1093,8 +1094,8 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           endedToolIds: new Set(), ownScreenToolIds: new Set(), ownScreen: ownScreenMounts(mcpServers.map((server) => server.name)), toolDetails: new ToolCallDetails(), toolItems: new AcpToolTracker(),
           interruptTimer: null, stopQuietWatch: null,
           observer: createAcpTurnObserver(support.turnObserver, { instanceId, env, turn: cliTurn, sessionId: () => session.sessionId, emit: (event) => emit({ ...base(threadId, turnId), ...event }) }),
-          flushAssistantText,
-          flushReasoningTail,
+          flushAssistantText, flushReasoningTail,
+          finalizeDelivered: delivered ? (sid, cancelled) => { if (sid && (state.usageCompacted || !cancelled)) delivered.finalize(DRIVER_KIND, threadId, sid, { compacted: state.usageCompacted, replaced: rebuiltFromReplay, completed: delivered.hasOutput() }); } : undefined,
           steerBoundary,
           receiveModelVariants,
           steering: support.steer && turnSteering(support.steer, {
@@ -1130,10 +1131,11 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           const preparing = new AcpRetryPreparation(active, threadId, turnId,
             () => { cancelReady?.(); closeSession(threadId, "retry-preparation", session); },
             ({ message, setup, unsent, ...end }) => {
+              if (delivered && session.sessionId && (state.usageCompacted || (end.stopReason !== "cancelled" && delivered.hasOutput()))) delivered.finalize(DRIVER_KIND, threadId, session.sessionId, { compacted: state.usageCompacted, replaced: rebuiltFromReplay, completed: delivered.hasOutput() });
               const flags = { ...(setup ? { setup } : {}), ...(unsent ? { unsent } : {}) };
               if (message !== undefined) emit({ ...base(threadId, turnId), type: "runtime.error", message, ...flags });
               emit({ ...base(threadId, turnId), type: "turn.completed", ...end, ...flags, cost: null });
-            });
+            }, { delivered, compacted: state.usageCompacted });
           if (close) closeSession(threadId, close, session);
           return preparing.run(async () => { await ready; preparing.check(); return sendTurn(next, preparing); });
         };
@@ -1203,7 +1205,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
 
             await backgroundEnds.get(threadId); const cursor = turn.sessionReset ? null : support.backgroundWork ? support.backgroundWork.resumeCursor(turn.resumeCursor, session.sessionId) : typeof turn.resumeCursor === "string" ? turn.resumeCursor : null;
             let promptTurn = turn; if (toolCallLoopContinued(turn)) promptTurn = { ...turn, system: undefined, systemStable: undefined, systemVolatile: undefined, systemVolatileSections: undefined };
-            let rebuiltFromReplay = false; const staleBearer = bearers.changed(threadId, cursor, mcpServers);
+            const staleBearer = bearers.changed(threadId, cursor, mcpServers);
             for (;;) {
               const liveSessionId = session.sessionId;
               if (liveSessionId !== null && session.sessionKey === liveSessionKey(sessionKey, heldSystem()) && (cursor === null || cursor === liveSessionId)) {
@@ -1376,7 +1378,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               : promptInput.system
                 ? `${promptInput.system}\n\n${promptInput.text}`
                 : promptInput.text;
-            const withDelivered = withDeliveredOutputBlock(DRIVER_KIND, threadId, sessionId, rawPromptText, support.retainsAssistantText === false && !rebuiltFromReplay);
+            const withDelivered = withDeliveredOutputBlock(DRIVER_KIND, threadId, sessionId, rawPromptText, support.retainsAssistantText === false && !rebuiltFromReplay, delivered, state.usageCompacted);
             // User prompt text is never slash-neutralized; only system prompts (when in-text) and prepended recalled replies are.
             const text = support.sanitizePromptText && withDelivered.length > rawPromptText.length
               ? support.sanitizePromptText(withDelivered.slice(0, withDelivered.length - rawPromptText.length)) + rawPromptText
@@ -1449,15 +1451,10 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               drainOption: support.drainAsyncToolsOnEndTurn, displayName: support.displayName,
               turnId, base, emit, settle, acpStopFailure,
             });
-            if (delivered && !state.stopped) {
-              if (state.usageCompacted) deleteDeliveredOutput(DRIVER_KIND, threadId, sessionId);
-              else if (reason === "end_turn") delivered.commit(DRIVER_KIND, threadId, sessionId, rebuiltFromReplay);
-            }
           } catch (raw) { let e = signIn.asked(raw) ?? support.reportedFailure?.(raw) ?? raw;
             if (state.promptSent && state.usageCompacted) {
               if (pendingSplitReceipt) deletePromptSplitReceipt(DRIVER_KIND, pendingSplitReceipt.key);
               if (continuationSplitKey) deletePromptSplitReceipt(DRIVER_KIND, continuationSplitKey);
-              if (delivered && session.sessionId) deleteDeliveredOutput(DRIVER_KIND, threadId, session.sessionId);
             }
             if (!state.settled && !state.cancelling) {
               let loopStop = toolCallLoopStopped(e);

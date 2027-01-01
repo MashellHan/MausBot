@@ -100,11 +100,15 @@ export function withDeliveredOutputBlock(
   sessionId: string,
   text: string,
   enabled: boolean,
+  inFlight?: DeliveredOutputCollector | null,
+  compacted = false,
 ): string {
   if (!enabled) return text;
-  const record = readDeliveredOutput(scope, threadId, sessionId);
-  if (!record) return text;
-  const block = formatDeliveredOutputBlock(record.replies);
+  const record = compacted ? null : readDeliveredOutput(scope, threadId, sessionId);
+  const inFlightCombined = inFlight?.combinedText();
+  const replies = [...(record?.replies ?? []), ...(inFlightCombined ? [inFlightCombined] : [])];
+  if (!replies.length) return text;
+  const block = formatDeliveredOutputBlock(replies);
   if (!block) return text;
   return text ? `${block}\n\n${text}` : block;
 }
@@ -121,12 +125,34 @@ export class DeliveredOutputCollector {
     return this.chunks.length > 0;
   }
 
+  combinedText(): string {
+    return this.chunks.join("\n\n").trim();
+  }
+
   commit(scope: string, threadId: string, sessionId: string, replaced: boolean): void {
-    const combined = this.chunks.join("\n\n").trim();
+    const combined = this.combinedText();
     if (!combined) return;
     const previous = replaced ? null : readDeliveredOutput(scope, threadId, sessionId);
     const nextReplies = [...(previous?.replies ?? []), clipReply(combined, DELIVERED_OUTPUT_REPLY_CHARS)]
       .slice(-DELIVERED_OUTPUT_MAX_REPLIES);
     writeDeliveredOutput(scope, threadId, sessionId, { sessionId, replies: nextReplies });
+  }
+
+  /** Reconciles the persisted delivered-output ledger when a turn completes or errors after compaction.
+   * When compaction occurred, prior pre-compaction replies are dropped, while any output already delivered
+   * in this turn is preserved atomically; if nothing was delivered, the stale ledger is removed. */
+  finalize(
+    scope: string,
+    threadId: string,
+    sessionId: string,
+    options: { compacted: boolean; replaced: boolean; completed: boolean },
+  ): void {
+    if (!sessionId) return;
+    if (options.compacted) {
+      if (this.hasOutput()) this.commit(scope, threadId, sessionId, true);
+      else deleteDeliveredOutput(scope, threadId, sessionId);
+      return;
+    }
+    if (options.completed) this.commit(scope, threadId, sessionId, options.replaced);
   }
 }

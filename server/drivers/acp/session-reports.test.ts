@@ -92,14 +92,18 @@ describe("readSessionReport: session_info_update", () => {
 
   it("marks the turn compacted from the update's meta or the notification's", () => {
     const inside = turn();
-    expect(readSessionReport(info({ reason: "compression" }), undefined, inside, live())).toEqual({});
+    expect(readSessionReport(info({ reason: "compression" }), undefined, inside, live())).toEqual({ segmentBoundary: true });
     expect(inside.usageCompacted).toBe(true);
     const beside = turn();
-    readSessionReport(info(), meta({ reason: "compression" }), beside, live());
+    expect(readSessionReport(info(), meta({ reason: "compression" }), beside, live())).toEqual({ segmentBoundary: true });
     expect(beside.usageCompacted).toBe(true);
     const neither = turn();
-    readSessionReport(info(), { isReplay: false }, neither, live());
+    expect(readSessionReport(info(), { isReplay: false }, neither, live())).toEqual({});
     expect(neither.usageCompacted).toBe(false);
+    const openCodeRetry = turn();
+    expect(readSessionReport({ sessionUpdate: "session_info_update", _meta: { "opencode/retry": { attempt: 1 } } }, undefined, openCodeRetry, live()))
+      .toEqual({ segmentBoundary: true });
+    expect(openCodeRetry.usageCompacted).toBe(false);
   });
 
   it("remembers the depth per native session, across turns of one pooled process", () => {

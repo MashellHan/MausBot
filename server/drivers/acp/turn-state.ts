@@ -68,6 +68,8 @@ export interface AcpTurn {
   flushAssistantText: () => void;
   /** Emits any buffered reasoning tail without publishing the buffered assistant text (used on error-body turns). */
   flushReasoningTail?: () => void;
+  /** Reconciles the delivered-output ledger after final text flushes and before `turn.completed` is emitted. */
+  finalizeDelivered?: (sessionId: string | null, cancelled: boolean) => void;
   steerBoundary?: SteerTextBoundary;
   thoughtStream?: ThoughtTagStreamParser;
   receiveModelVariants: (result: any) => void;
@@ -176,14 +178,19 @@ export function trackAssistantImage(state: AcpTurn["state"]): void {
   state.thoughtSinceTool = false;
 }
 
+/** Starts a fresh output segment (e.g. after compaction or engine-internal retry) without dropping text already buffered. */
+export function resetOutputSegment(state: AcpTurn["state"]): void {
+  state.segmentStreamedText = false;
+  state.segmentStreamedReasoning = false;
+  state.segmentStreamedImage = false;
+}
+
 /** A tool end that is actually emitted opens the wordless window; a repeat that names an already-ended tool emits nothing. */
 export function trackToolEndShown(state: AcpTurn["state"]): void {
   state.producedItem = true;
   state.toolsSinceShown = true;
   state.thoughtSinceTool = false;
-  state.segmentStreamedText = false;
-  state.segmentStreamedReasoning = false;
-  state.segmentStreamedImage = false;
+  resetOutputSegment(state);
 }
 
 /** Reasoning in the wordless window: if no reply lands after it, the turn ends midstream and the person sees nothing. */

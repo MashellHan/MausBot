@@ -2230,6 +2230,71 @@ describe("OpenCode configured providers and context window", () => {
     }
   });
 
+  it("preserves output across OpenCode compaction and retry boundaries and on the resumed follow-up turn", async () => {
+    scratch = mkdtempSync(join(tmpdir(), "omb-opencode-compact-retry-"));
+    const updatesFile = join(scratch, "updates.json");
+    writeFileSync(updatesFile, JSON.stringify([
+      { update: { sessionUpdate: "usage_update", usage: { used: 140_000, size: 200_000 } } },
+      { update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Before compaction." } } },
+      { update: { sessionUpdate: "usage_update", usage: { used: 42_000, size: 200_000 } } },
+      { update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Before retry." } } },
+      { update: { sessionUpdate: "session_info_update", _meta: { "opencode/retry": { attempt: 1 } } } },
+      { update: { sessionUpdate: "agent_message", content: [{ type: "text", text: "After retry non-chunk." }] } },
+    ]));
+
+    const driver = createOpenCodeDriver(async () => catalog("opencode/big-pickle"));
+    const instance = await driver.create({
+      instanceId: "opencode-compact-retry-test",
+      displayName: "OpenCode",
+      enabled: true,
+      config: { cli: FAKE_CLI, fullAuto: true, workspace: scratch },
+      environment: {
+        HOME: scratch,
+        XDG_CONFIG_HOME: scratch,
+        XDG_DATA_HOME: scratch,
+        FAKE_ACP_MODELS: "opencode/big-pickle",
+        FAKE_ACP_UPDATES_FILE: updatesFile,
+        FAKE_ACP_TEXT_REPLY: "Tail chunk.",
+      },
+    });
+    const recorder = recordEvents(instance.adapter);
+    try {
+      const first = await instance.adapter.sendTurn({
+        threadId: "t-opencode-compact-retry",
+        text: "turn one",
+        model: "opencode/big-pickle",
+        cwd: scratch,
+      });
+      expect(await recorder.until((event) => event.type === "turn.completed" && event.turnId === first.turnId))
+        .toMatchObject({ ok: true, stopReason: null });
+      const firstReplies = recorder.events
+        .filter((e) => e.turnId === first.turnId && e.type === "item.completed" && e.itemType === "assistant_text")
+        .map((e) => (e as { text: string }).text);
+      expect(firstReplies).toEqual([
+        "Before compaction.",
+        "Before retry.",
+        "After retry non-chunk.Tail chunk.",
+      ]);
+
+      writeFileSync(updatesFile, JSON.stringify([]));
+      const second = await instance.adapter.sendTurn({
+        threadId: "t-opencode-compact-retry",
+        text: "turn two",
+        model: "opencode/big-pickle",
+        cwd: scratch,
+      });
+      expect(await recorder.until((event) => event.type === "turn.completed" && event.turnId === second.turnId))
+        .toMatchObject({ ok: true, stopReason: null });
+      const secondReplies = recorder.events
+        .filter((e) => e.turnId === second.turnId && e.type === "item.completed" && e.itemType === "assistant_text")
+        .map((e) => (e as { text: string }).text);
+      expect(secondReplies).toEqual(["Tail chunk."]);
+    } finally {
+      recorder.stop();
+      await instance.dispose();
+    }
+  });
+
   it("preserves comma-brace sequences inside quoted JSONC strings while stripping trailing commas outside strings", () => {
     expect(parseJsonc(`{
       // comment
