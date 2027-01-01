@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
-import { verifyPwaLive } from "../verify-pwa-live.mjs";
+import { runBrowserVerification, verifyPwaLive } from "../verify-pwa-live.mjs";
 
 type RouteResponse = {
   status?: number;
@@ -141,5 +141,73 @@ describe("verify-pwa-live", () => {
     const driftAllowedReport = await verifyPwaLive({ primary, secondary, allowDrift: true });
     expect(driftAllowedReport.ok).toBe(true);
     expect(driftAllowedReport.warnings.some((w) => w.includes("Site SHA-256 drift on /sw.js"))).toBe(true);
+  });
+
+  it("returns structured failure when Chromium launch throws and fails HTTPS browser checks without active SW controller on reload", async () => {
+    const launchFailure = await runBrowserVerification("https://mymausbot.pages.dev", {
+      playwrightLoader: async () => ({
+        source: "mock-playwright",
+        mod: {
+          chromium: {
+            launch: async () => {
+              throw new Error("Executable doesn't exist at /missing/chrome");
+            },
+          },
+        },
+      }),
+    });
+    expect(launchFailure.ok).toBe(false);
+    expect(launchFailure.engines).toHaveLength(1);
+    expect(launchFailure.engines[0]).toMatchObject({ ok: false, engine: "chromium", available: false });
+    expect(launchFailure.errors[0]).toContain("Chromium launch/run failed");
+
+    let evalCount = 0;
+    const makeFakePage = (reloadedSwController: boolean) => ({
+      on: () => {},
+      goto: async () => {},
+      reload: async () => {},
+      waitForFunction: async () => {},
+      evaluate: async () => {
+        evalCount += 1;
+        // 1 = cold inspect, 2 = sw ready wait, 3 = reload inspect
+        if (evalCount === 1) return { mounted: true, safeMode: false, swController: false, lang: "zh", crashQueue: [] };
+        if (evalCount === 2) return undefined;
+        return { mounted: true, safeMode: false, swController: reloadedSwController, lang: "zh", crashQueue: [] };
+      },
+    });
+
+    evalCount = 0;
+    const missingSw = await runBrowserVerification("https://mymausbot.pages.dev", {
+      playwrightLoader: async () => ({
+        source: "mock-playwright",
+        mod: {
+          chromium: {
+            launch: async () => ({
+              newContext: async () => ({ newPage: async () => makeFakePage(false) }),
+              close: async () => {},
+            }),
+          },
+        },
+      }),
+    });
+    expect(missingSw.ok).toBe(false);
+    expect(missingSw.errors.some((e) => e.includes("navigator.serviceWorker.controller is null"))).toBe(true);
+
+    evalCount = 0;
+    const withSw = await runBrowserVerification("https://mymausbot.pages.dev", {
+      playwrightLoader: async () => ({
+        source: "mock-playwright",
+        mod: {
+          chromium: {
+            launch: async () => ({
+              newContext: async () => ({ newPage: async () => makeFakePage(true) }),
+              close: async () => {},
+            }),
+          },
+        },
+      }),
+    });
+    expect(withSw.ok).toBe(true);
+    expect(withSw.errors).toEqual([]);
   });
 });

@@ -450,6 +450,9 @@ async function runPlaywrightEngine(engineName, launcher, url, executablePath) {
     if (!cold.mounted) errors.push("cold load did not finish mounting #root");
     if (!reloaded.mounted) errors.push("reload did not finish mounting #root");
     if (cold.safeMode || reloaded.safeMode) errors.push("window.__ombBootSafeMode was triggered");
+    if (new URL(url).protocol === "https:" && !reloaded.swController) {
+      errors.push("reload on HTTPS origin was not controlled by an active Service Worker (navigator.serviceWorker.controller is null)");
+    }
 
     return {
       ok: errors.length === 0,
@@ -470,8 +473,9 @@ async function runPlaywrightEngine(engineName, launcher, url, executablePath) {
 /**
  * Runs headless browser cold-boot + SW-controlled reload verification at 430x873 dpr=3.
  */
-export async function runBrowserVerification(url) {
-  const loaded = await loadPlaywrightModule();
+export async function runBrowserVerification(url, options = {}) {
+  const loader = options.playwrightLoader ?? loadPlaywrightModule;
+  const loaded = await loader();
   if (!loaded) {
     return {
       ok: false,
@@ -488,9 +492,22 @@ export async function runBrowserVerification(url) {
 
   if (mod.chromium) {
     const chromiumPath = process.env.OMB_UI_CHROMIUM || findCachedPlaywrightChromium();
-    const res = await runPlaywrightEngine("chromium", mod.chromium, url, chromiumPath || undefined);
-    engines.push(res);
-    if (!res.ok) errors.push(...res.errors.map((e) => `[chromium] ${e}`));
+    try {
+      const res = await runPlaywrightEngine("chromium", mod.chromium, url, chromiumPath || undefined);
+      engines.push(res);
+      if (!res.ok) errors.push(...res.errors.map((e) => `[chromium] ${e}`));
+    } catch (err) {
+      const reason = err instanceof Error ? err.message.split("\n")[0] : String(err);
+      const message = `Chromium launch/run failed: ${reason}`;
+      engines.push({
+        ok: false,
+        engine: "chromium",
+        available: false,
+        executablePath: chromiumPath ?? "bundled",
+        errors: [message],
+      });
+      errors.push(`[chromium] ${message}`);
+    }
   }
 
   if (mod.webkit) {

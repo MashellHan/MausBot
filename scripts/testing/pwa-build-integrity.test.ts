@@ -95,7 +95,7 @@ afterEach(() => {
 describe("pwa-build-integrity", () => {
   it("parses HTML refs, static/dynamic imports, and Vite 8 __vite__mapDeps arrays via Acorn AST", () => {
     const refs = extractHtmlReferences(
-      '<script src="/boot-theme.js"></script><script type="module" src="/assets/index-1.js"></script><link rel="stylesheet" href="/assets/app.css">',
+      '<!-- <script src="/assets/stale-old.js"></script><link rel="stylesheet" href="/assets/commented.css"> --><script src="/boot-theme.js"></script><script type="module" src="/assets/index-1.js"></script><link rel="stylesheet" href="/assets/app.css">',
     );
     expect(refs.map((r) => r.path)).toEqual(["/boot-theme.js", "/assets/index-1.js", "/assets/app.css"]);
 
@@ -110,8 +110,35 @@ describe("pwa-build-integrity", () => {
     expect(parsed.staticImports).toEqual(["/assets/a.js"]);
     expect(parsed.dynamicImports).toEqual(["/assets/lazy.js"]);
     expect(parsed.mapDeps).toEqual(["/assets/App-1.js", "/assets/zh-2.js"]);
+
+    // Minified Vite 8 / Oxc builds mangle __vite__mapDeps to short identifiers like e / t.
+    const minified = parseJsModuleDependencies(
+      `const e=(t,n=e,r=(n.f||(n.f=["assets/App-wo3QanGZ.js","assets/zh-DZ4vjXPA.js","/assets/index-rail-Ck8jBRu2.css","assets/font-abc.woff2"])))=>t.map(t=>r[t]);
+       const ignored = ["not-an-asset", "assets/App-wo3QanGZ.js"];
+       export { e, ignored };`,
+      "/assets/index-min.js",
+    );
+    expect(minified.ok).toBe(true);
+    expect(minified.mapDeps).toEqual([
+      "/assets/App-wo3QanGZ.js",
+      "/assets/font-abc.woff2",
+      "/assets/index-rail-Ck8jBRu2.css",
+      "/assets/zh-DZ4vjXPA.js",
+    ]);
+
     expect(looksLikeHtml("<!doctype html><html></html>")).toBe(true);
     expect(looksLikeHtml("export const x = 1;")).toBe(false);
+  });
+
+  it("detects missing dynamic chunks referenced through minified/mangled Vite 8 mapDeps helpers", () => {
+    const dir = createFixtureDist({
+      "assets/index-AAA111.js":
+        'import { helper } from "./shared-DDD444.js";const e=(t,n=e,r=(n.f||(n.f=["assets/App-EEE555.js","assets/zh-FFF666.js"])))=>t.map(t=>r[t]);export const boot=()=>[helper(),e([0,1])];',
+      "assets/zh-FFF666.js": null,
+    });
+    const report = verifyDistIntegrity(dir);
+    expect(report.ok).toBe(false);
+    expect(report.errors.some((e) => e.includes("/assets/zh-FFF666.js") && e.includes("Missing asset"))).toBe(true);
   });
 
   it("passes on a complete valid dist fixture", () => {

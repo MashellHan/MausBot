@@ -7,6 +7,7 @@ import { parse as parseAcorn } from "acorn";
 const HTML_ENTRYPOINTS = ["index.html", "rail.html", "mini-app-frame.html"];
 const REQUIRED_PUBLIC_FILES = ["_headers", "sw.js", "boot-theme.js", "manifest.webmanifest"];
 const JS_EXTENSIONS = new Set([".js", ".mjs", ".cjs"]);
+const VITE_ASSET_LITERAL_RE = /^\/?assets\/(?:[^/\\?#\s]+\/)*[^/\\?#\s]+\.(?:js|mjs|cjs|css|woff2?|ttf|otf|eot|svg|png|jpe?g|webp|gif|avif|ico|wasm|json)$/i;
 
 /** Returns true if a buffer or text looks like an HTML document (e.g. SPA fallback). */
 export function looksLikeHtml(content) {
@@ -34,12 +35,13 @@ export function normalizeAssetPath(rawRef, fromFile = "/") {
   return null;
 }
 
-/** Extracts all `<script src>` and `<link href>` references from an HTML document. */
+/** Extracts all `<script src>` and `<link href>` references from an HTML document, ignoring HTML comments. */
 export function extractHtmlReferences(html) {
+  const stripped = html.replace(/<!--[\s\S]*?-->/g, "");
   const refs = [];
   const tagRe = /<(script|link)\b([^>]*?)>/gi;
   let match;
-  while ((match = tagRe.exec(html)) !== null) {
+  while ((match = tagRe.exec(stripped)) !== null) {
     const tag = match[1].toLowerCase();
     const attrs = match[2];
     const attrName = tag === "script" ? "src" : "href";
@@ -93,9 +95,18 @@ function isMapDepsInitializer(node) {
   return false;
 }
 
+function isViteAssetDepsArray(node) {
+  if (!node || node.type !== "ArrayExpression" || node.elements.length === 0) return false;
+  for (const element of node.elements) {
+    if (!element || element.type !== "Literal" || typeof element.value !== "string") return false;
+    if (!VITE_ASSET_LITERAL_RE.test(element.value)) return false;
+  }
+  return true;
+}
+
 /**
  * Parses a JS module with Acorn and extracts static imports/exports, dynamic `import("...")`,
- * and Vite 8 `__vite__mapDeps` dependency arrays.
+ * and Vite 8 dependency arrays (both unminified `__vite__mapDeps` and minified/mangled equivalents).
  */
 export function parseJsModuleDependencies(code, modulePath = "/assets/entry.js") {
   let ast;
@@ -139,6 +150,8 @@ export function parseJsModuleDependencies(code, modulePath = "/assets/entry.js")
       isMapDepsIdentifier(node.callee)
     ) {
       collectMapDepsStrings(node, mapDepsRaw);
+    } else if (isViteAssetDepsArray(node)) {
+      for (const element of node.elements) mapDepsRaw.add(element.value);
     }
   });
 
