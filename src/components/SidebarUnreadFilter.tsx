@@ -7,6 +7,45 @@ import { t } from "@/lib/i18n";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import type { UnreadFilterRow } from "./unread-notice";
 
+/** Compact single-row Unread filter toggle placed beside Everyone in the mobile home top bar. */
+export function SidebarUnreadFilterPill({ count, open, onToggle }: { count: number; open: boolean; onToggle: () => void }) {
+  const quiet = count === 0 && !open;
+  const label = open ? t("sidebar.unreadFilter.close") : count > 0 ? t("sidebar.unreadFilter.count", { count }) : t("sidebar.unreadFilter.label");
+  return (
+    <button
+      type="button"
+      data-sidebar-unread-filter={count}
+      aria-pressed={open}
+      aria-label={label}
+      title={label}
+      onClick={onToggle}
+      className={cn(
+        "inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[13px] font-medium leading-5 transition-[transform,background-color,color] duration-100 motion-reduce:transition-none active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
+        open
+          ? "bg-accent/14 text-accent-text hover:bg-accent/18"
+          : count > 0
+            ? "bg-ink/[0.05] text-ink hover:bg-raised/80"
+            : "bg-transparent text-ink-tertiary hover:bg-raised/60 hover:text-ink-secondary",
+      )}
+    >
+      <ListFilter size={14} aria-hidden="true" className={cn("shrink-0", open ? "text-accent-text" : quiet ? "text-ink-tertiary" : "text-ink-secondary")} />
+      <span>{t("sidebar.unreadFilter.label")}</span>
+      {(count > 0 || open) && (
+        <span
+          data-sidebar-unread-count=""
+          className={cn(
+            "inline-flex min-w-[18px] items-center justify-center rounded-full px-1.5 text-[11px] font-semibold leading-4 tabular-nums",
+            open ? "bg-accent/20 text-accent-text" : "bg-ink/[0.08] text-ink-secondary",
+          )}
+        >
+          {count}
+        </span>
+      )}
+      {open && <X size={13} aria-hidden="true" className="shrink-0 text-accent-text/80" />}
+    </button>
+  );
+}
+
 /** The row under the pinned bots that opens the Unread filter, shaped like the Inbox row, with the bots it would list
  * as its count. It stays quiet with nothing to read. `inList`: it sits in the scrolling list, under a Pinned section. */
 export function SidebarUnreadFilterRow({ count, open, large, inList, onToggle }: { count: number; open: boolean; large: boolean; inList: boolean; onToggle: () => void }) {

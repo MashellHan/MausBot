@@ -432,7 +432,7 @@ describe("sidebar foot in Simple mode", () => {
 });
 
 describe("phone sidebar header, mobile cards, and drawer compositor props", () => {
-  it("renders a clean Remote PWA phone top bar with Home title and +, omitting profile avatar, Mini Apps, notification bell, Inbox, and max-md:h-16", () => {
+  it("renders a clean single-row Remote PWA phone top bar with inline Unread filter on the left and only Search + on the right", () => {
     fixture.phone = true;
     fixture.advanced = false;
     setInboxSupport("yes");
@@ -464,12 +464,20 @@ describe("phone sidebar header, mobile cards, and drawer compositor props", () =
     expect(html).not.toContain("data-sidebar-phone-mini-apps");
     expect(topButtons).not.toContain("data-notification-bell");
     expect(html).not.toContain("data-notification-bell");
+    expect(topButtons).not.toContain("data-sidebar-view-options");
+    expect(html).not.toContain("data-sidebar-view-options");
+    expect(html).not.toContain("data-pwa-quick-filter-bar");
     expect(topButtons).toContain("data-sidebar-search-toggle");
     expect(topButtons.indexOf("data-sidebar-search-toggle")).toBeLessThan(topButtons.indexOf('aria-label="New or share"'));
     expect(topButtons).toContain('aria-label="New or share"');
+    expect(topButtons.match(/<button/g)).toHaveLength(2);
+    expect(topButtons).not.toContain("border-hairline");
     expect(html).not.toContain("data-sidebar-phone-bar");
     expect(html).not.toContain("data-sidebar-search-pill");
     const topLeft = html.slice(html.indexOf("data-sidebar-top-row"), buttonsStart);
+    expect(topLeft).toContain("data-sidebar-phone-left");
+    expect(topLeft).toContain("data-sidebar-unread-filter=");
+    expect(html.match(/data-sidebar-unread-filter=/g)).toHaveLength(1);
     expect(topLeft).not.toContain("data-pwa-home-title");
     expect(topLeft).not.toContain(">Home<");
     expect(topLeft).not.toContain("lucide-user-round");
@@ -535,22 +543,25 @@ describe("phone sidebar header, mobile cards, and drawer compositor props", () =
     expect(opened).toContain("max-md:translate-x-0");
   });
 
-  it("renders Grokbot-style borderless mobile rows and a centered 76px PhoneHero", async () => {
+  it("renders Grokbot-style borderless mobile rows and a compact 60px PhoneHero with a single working spinner", async () => {
     const { BotListItem, GroupListItem } = await import("./Sidebar");
     const { PhoneHero } = await import("./SidebarPhoneHero");
     const bot = { id: "b1", threadId: "t1", name: "Maus", title: "", description: "", notifications: true, color: "green", unread: false, modelSelection: { instanceId: "fake", model: "m" }, messages: [], chiefOfStaff: true } as const;
     const group = { id: "g1", threadId: "gt1", name: "Room", memberIds: ["b1"], messages: [], defaultResponder: { kind: "mentions" }, bulletin: "", unread: false, createdAt: 1 } as const;
     const heroHtml = renderToStaticMarkup(createElement(StoreProvider, null, createElement(PhoneHero, { bot: bot as never, selected: false, onOpen: () => {}, onMenu: () => {} })));
-    expect(heroHtml).toContain('width="76px" height="76px"');
+    expect(heroHtml).toContain('width="60px" height="60px"');
     expect(heroHtml).toContain("rounded-2xl");
+    expect(heroHtml).toContain('data-sidebar-hero="b1"');
+    expect(heroHtml).toContain("lucide-crown");
     expect(heroHtml).not.toContain("bg-card");
     expect(heroHtml).toContain("active:scale-[0.97]");
+    expect(heroHtml).not.toContain('data-testid="working-dot"');
     expect(heroHtml).not.toContain('data-testid="working-icon"');
 
     const busyHeroHtml = renderToStaticMarkup(createElement(StoreProvider, null, createElement(PhoneHero, { bot: { ...bot, busy: true } as never, selected: false, onOpen: () => {}, onMenu: () => {} })));
     expect(busyHeroHtml).toContain('data-testid="working-dot"');
-    expect(busyHeroHtml).toContain('data-testid="working-icon"');
-    expect(busyHeroHtml).toContain("animate-spin");
+    expect(busyHeroHtml).not.toContain('data-testid="working-icon"');
+    expect(busyHeroHtml.match(/animate-spin/g)).toHaveLength(1);
 
     const botHtml = renderToStaticMarkup(createElement(StoreProvider, null, createElement(BotListItem, {
       bot: bot as never, selected: false, deleting: false, mascotMotion: null, reveal: null, pendingQueued: {}, instances: [], liveCall: null, locale: "en", density: "comfortable", query: "", dispatch: () => {}, onMenu: () => {},

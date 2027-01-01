@@ -118,15 +118,41 @@ describe("phone / PWA top-left Everyone pill", () => {
     await renderSidebar({ groups: [group], selectedId: "b1" });
 
     const topRow = host.querySelector<HTMLElement>("[data-sidebar-top-row]")!;
+    const topLeft = topRow.querySelector<HTMLElement>("[data-sidebar-phone-left]")!;
     const topButtons = host.querySelector<HTMLElement>("[data-sidebar-top-buttons]")!;
-    const pill = topRow.querySelector<HTMLButtonElement>('[data-sidebar-everyone-pill="grp-everyone"]')!;
+    const pill = topLeft.querySelector<HTMLButtonElement>('[data-sidebar-everyone-pill="grp-everyone"]')!;
+    const unreadPill = topLeft.querySelector<HTMLButtonElement>("[data-sidebar-unread-filter]")!;
     expect(pill).not.toBeNull();
+    expect(unreadPill).not.toBeNull();
     expect(pill.textContent).toContain("Everyone");
     expect(pill.querySelector("[data-everyone-unread]")).not.toBeNull();
     expect(pill.getAttribute("aria-label")).toBe("Everyone · Unread");
     expect(pill.getAttribute("aria-current")).toBeNull();
-    // Sits to the left of the right-side toolbar buttons (Mini Apps, Notification bell, +).
-    expect(pill.compareDocumentPosition(topButtons) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(pill.className).not.toContain("border-hairline");
+    expect(pill.className).not.toContain("bg-card");
+    // Unread filter sits immediately to the right of Everyone on the same single top row, both before the right-side Search + buttons.
+    expect(pill.compareDocumentPosition(unreadPill) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(unreadPill.compareDocumentPosition(topButtons) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(unreadPill.className).toContain("shrink-0");
+    expect(unreadPill.className).toContain("whitespace-nowrap");
+    expect(unreadPill.getAttribute("aria-pressed")).toBe("false");
+    expect(unreadPill.dataset.sidebarUnreadFilter).toBe("1");
+    expect(unreadPill.querySelector("[data-sidebar-unread-count]")?.textContent).toBe("1");
+    expect(unreadPill.querySelector("[data-sidebar-unread-count]")?.className).toContain("tabular-nums");
+
+    // Mobile PWA top bar stays strictly single-row: no quick filter bar, no standalone unread row, no view menu.
+    expect(host.querySelector("[data-pwa-quick-filter-bar]")).toBeNull();
+    expect(host.querySelectorAll("[data-sidebar-unread-filter]")).toHaveLength(1);
+    expect(host.querySelector("[data-sidebar-view-options]")).toBeNull();
+    expect(topButtons.querySelectorAll("button")).toHaveLength(2);
+    expect(topButtons.querySelector("[data-sidebar-search-toggle]")).not.toBeNull();
+    expect(topButtons.querySelector('button[aria-label="New or share"]')).not.toBeNull();
+
+    // Tapping the inline Unread pill toggles the unread filter cleanly on mobile.
+    await act(async () => unreadPill.click());
+    expect(topLeft.querySelector<HTMLButtonElement>("[data-sidebar-unread-filter]")?.getAttribute("aria-pressed")).toBe("true");
+    await act(async () => unreadPill.click());
+    expect(topLeft.querySelector<HTMLButtonElement>("[data-sidebar-unread-filter]")?.getAttribute("aria-pressed")).toBe("false");
 
     // Must not duplicate Everyone as a full-width list row in the scroller body.
     expect(host.querySelector('[data-sidebar-group-row="grp-everyone"]')).toBeNull();
@@ -186,13 +212,41 @@ describe("phone / PWA top-left Everyone pill", () => {
     expect(host.querySelector('[data-sidebar-group-row="grp-everyone"]')).not.toBeNull();
   });
 
-  it("keeps desktop (phone=false) layout unchanged: Everyone stays as a list row and never appears in the top bar", async () => {
+  it("keeps desktop (phone=false) layout unchanged: Everyone stays as a list row, top bar keeps SidebarViewMenu, and never renders mobile top pills", async () => {
     mockPhone(false);
     const group = everyoneGroup();
     await renderSidebar({ groups: [group] });
 
     expect(host.querySelector("[data-sidebar-everyone-pill]")).toBeNull();
     expect(host.querySelector('[data-sidebar-group-row="grp-everyone"]')).not.toBeNull();
+    expect(host.querySelector("[data-sidebar-view-options]")).not.toBeNull();
+    expect(host.querySelector("[data-sidebar-top-row] [data-sidebar-unread-filter]")).toBeNull();
+    expect(host.querySelector("[data-sidebar-unread-filter]")).not.toBeNull();
+  });
+
+  it("keeps the inline Unread filter cleanly left-aligned on mobile PWA when there is no Everyone group", async () => {
+    mockPhone(true);
+    setActivePwaAuth({
+      ownerKey: "https://relay.mxhan.com::env::s1",
+      relayUrl: "https://relay.mxhan.com",
+      token: "omb_sess_1",
+      deviceId: "d1",
+      environmentId: "env",
+      sessionId: "s1",
+      serverName: "Mac",
+      scopes: ["client"],
+      pairedAt: 1,
+    });
+    await renderSidebar({ groups: [] });
+
+    const topRow = host.querySelector<HTMLElement>("[data-sidebar-top-row]")!;
+    const topLeft = topRow.querySelector<HTMLElement>("[data-sidebar-phone-left]")!;
+    expect(topLeft.querySelector("[data-sidebar-everyone-pill]")).toBeNull();
+    const unreadPill = topLeft.querySelector<HTMLButtonElement>("[data-sidebar-unread-filter]")!;
+    expect(unreadPill).not.toBeNull();
+    expect(unreadPill.dataset.sidebarUnreadFilter).toBe("0");
+    expect(unreadPill.querySelector("[data-sidebar-unread-count]")).toBeNull();
+    expect(unreadPill.className).toContain("text-ink-tertiary");
   });
 
   it("surfaces store errors inside the open phone/PWA bot list drawer and dismisses them", async () => {
