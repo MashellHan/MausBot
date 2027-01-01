@@ -188,4 +188,40 @@ describe("MiniAppQueryCache", () => {
     expect(setSpy).not.toHaveBeenCalled();
     expect(cache.size).toBe(1);
   });
+
+  it("expires cached first pages carrying a signed nextCursor before DataCursorCodec expiration", async () => {
+    let clock = 1_000_000;
+    const cache = new MiniAppQueryCache({ cursorTtlMs: 300_000, now: () => clock });
+    const paginatedKey = cache.key({
+      scope: SCOPE_A,
+      datasetId: "ds-1",
+      dataRevision: 1,
+      binding,
+      queryId: "summary",
+      parameters: {},
+    });
+    const nonPaginatedKey = cache.key({
+      scope: SCOPE_A,
+      datasetId: "ds-1",
+      dataRevision: 1,
+      binding,
+      queryId: "summary",
+      parameters: { limit: "all" },
+    });
+
+    const firstPageV1: MiniAppNamedPage = { ...page(1, 10), nextCursor: "cursor-v1" };
+    const firstPageV2: MiniAppNamedPage = { ...page(1, 10), nextCursor: "cursor-v2" };
+    cache.set(paginatedKey, "ds-1", firstPageV1);
+    cache.set(nonPaginatedKey, "ds-1", page(1, 99));
+
+    clock += 299_999;
+    expect(cache.get(paginatedKey)?.nextCursor).toBe("cursor-v1");
+
+    clock += 1;
+    expect(cache.get(paginatedKey)).toBeNull();
+    expect(cache.get(nonPaginatedKey)).toEqual(page(1, 99));
+
+    const reloaded = await cache.getOrLoad(paginatedKey, "ds-1", async () => firstPageV2);
+    expect(reloaded.nextCursor).toBe("cursor-v2");
+  });
 });

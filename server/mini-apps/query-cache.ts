@@ -4,6 +4,10 @@ import type { MiniAppDataBinding, MiniAppNamedPage } from "../../shared/mini-app
 export const MINI_APP_QUERY_CACHE_MAX_BYTES = 32 * 1024 * 1024;
 export const MINI_APP_QUERY_CACHE_MAX_ENTRIES = 512;
 export const MINI_APP_QUERY_CACHE_MAX_ENTRY_BYTES = 256 * 1024;
+// DataCursorCodec signs nextCursor with a 10-minute expiration; cap cached
+// paginated first pages well below that window so clients never receive an
+// already-expired nextCursor from cache.
+export const MINI_APP_QUERY_CACHE_CURSOR_TTL_MS = 5 * 60_000;
 
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
@@ -20,6 +24,7 @@ interface CacheEntry {
   datasetId: string;
   dataRevision: number;
   bytes: number;
+  expiresAt?: number;
   page: MiniAppNamedPage;
 }
 
@@ -27,14 +32,26 @@ export class MiniAppQueryCache {
   private readonly maxBytes: number;
   private readonly maxEntries: number;
   private readonly maxEntryBytes: number;
+  private readonly cursorTtlMs: number;
+  private readonly now: () => number;
   private readonly entries = new Map<string, CacheEntry>();
   private readonly inFlight = new Map<string, Promise<MiniAppNamedPage>>();
   private totalBytes = 0;
 
-  constructor(options: { maxBytes?: number; maxEntries?: number; maxEntryBytes?: number } = {}) {
+  constructor(
+    options: {
+      maxBytes?: number;
+      maxEntries?: number;
+      maxEntryBytes?: number;
+      cursorTtlMs?: number;
+      now?: () => number;
+    } = {},
+  ) {
     this.maxBytes = options.maxBytes ?? MINI_APP_QUERY_CACHE_MAX_BYTES;
     this.maxEntries = options.maxEntries ?? MINI_APP_QUERY_CACHE_MAX_ENTRIES;
     this.maxEntryBytes = options.maxEntryBytes ?? MINI_APP_QUERY_CACHE_MAX_ENTRY_BYTES;
+    this.cursorTtlMs = options.cursorTtlMs ?? MINI_APP_QUERY_CACHE_CURSOR_TTL_MS;
+    this.now = options.now ?? Date.now;
   }
 
   key(input: {
@@ -63,6 +80,10 @@ export class MiniAppQueryCache {
   get(key: string): MiniAppNamedPage | null {
     const entry = this.entries.get(key);
     if (!entry) return null;
+    if (entry.expiresAt !== undefined && this.now() >= entry.expiresAt) {
+      this.delete(key);
+      return null;
+    }
     this.entries.delete(key);
     this.entries.set(key, entry);
     return structuredClone(entry.page);
@@ -77,7 +98,14 @@ export class MiniAppQueryCache {
       if (oldest === undefined) break;
       this.delete(oldest);
     }
-    this.entries.set(key, { datasetId, dataRevision: page.revision, bytes, page: structuredClone(page) });
+    const expiresAt = page.nextCursor ? this.now() + this.cursorTtlMs : undefined;
+    this.entries.set(key, {
+      datasetId,
+      dataRevision: page.revision,
+      bytes,
+      ...(expiresAt !== undefined ? { expiresAt } : {}),
+      page: structuredClone(page),
+    });
     this.totalBytes += bytes;
   }
 
