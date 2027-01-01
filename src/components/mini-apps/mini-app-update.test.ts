@@ -26,7 +26,7 @@ import {
   type PendingMiniAppUpdateRecovery,
 } from "./mini-app-update";
 
-function makeSummary(overrides: Partial<MiniAppSummary> & { release?: unknown } = {}): MiniAppSummary {
+function makeSummary(overrides: Partial<Omit<MiniAppSummary, "release">> & { release?: unknown } = {}): MiniAppSummary {
   return {
     id: "app-1",
     slug: "tracker",
