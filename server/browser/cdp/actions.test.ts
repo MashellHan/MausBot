@@ -19,6 +19,7 @@ interface ActionHarness {
     down: ReturnType<typeof vi.fn>;
     up: ReturnType<typeof vi.fn>;
     click: ReturnType<typeof vi.fn>;
+    clickHere: ReturnType<typeof vi.fn>;
     wheel: ReturnType<typeof vi.fn>;
   };
   keyboard: {
@@ -64,6 +65,7 @@ function makeHarness(sendImpl: SendHandler): ActionHarness {
     get main() {
       return { id: "frame-main", url: currentUrl, session };
     },
+    all: () => [{ id: "frame-main", url: currentUrl, session }],
     get: (frameId: string) => (frameId === "frame-main" ? { id: frameId, url: currentUrl, session } : undefined),
     inWorld: vi.fn(async (_frameId: string, fn: (s: CdpSession, contextId: number) => Promise<unknown>) => fn(session, 1)),
     localRootOffset: vi.fn(async () => rootOffset),
@@ -75,6 +77,7 @@ function makeHarness(sendImpl: SendHandler): ActionHarness {
     down: vi.fn(async () => {}),
     up: vi.fn(async () => {}),
     click: vi.fn(async () => {}),
+    clickHere: vi.fn(async () => {}),
     wheel: vi.fn(async () => {}),
   };
   const keyboard = {
@@ -139,10 +142,18 @@ function defaultCallSend(overrides: Partial<Record<string, SendHandler>> = {}): 
         if (expr === "[innerWidth, innerHeight]") return { result: { value: [800, 600] } };
         if (expr.includes("innerWidth / 2")) return { result: { value: { x: 400, y: 300 } } };
         if (expr.includes("requestAnimationFrame")) return { result: { value: 1 } };
+        if (expr.includes("omb.edit.guard")) return { result: { value: false } };
+        if (expr.includes("omb.press.guard")) return { result: { value: null } };
         return { result: { value: true } };
       }
-      case "Runtime.callFunctionOn":
+      case "Runtime.callFunctionOn": {
+        const decl = String(params.functionDeclaration ?? "");
+        if (decl.includes("elementFromPoint")) {
+          return { result: { value: { points: [{ x: 30, y: 30 }], width: 800, height: 600, frameTime: 1, armed: true, hovered: true } } };
+        }
+        if (decl.includes("omb.edit.guard")) return { result: { value: "ready" } };
         return { result: { value: { disabled: false, covering: null } } };
+      }
       default:
         return {};
     }
@@ -168,20 +179,21 @@ describe("cdp actions", () => {
 
     it("clicks an actionable ref with frame offset, notifies pointer, and returns dialog=false", async () => {
       const h = makeHarness(defaultCallSend());
-      h.setOffset({ x: 100, y: 50 });
       const ref = h.refs.refFor({ frameId: "frame-main", session: h.context.session, backendNodeId: 101 });
       const pointer = vi.fn(async () => {});
 
       const result = await click(h.context, { ref }, { button: "right", clickCount: 2, pointer });
-      expect(result).toEqual({ x: 130, y: 80, dialog: false });
+      expect(result).toEqual({ x: 30, y: 30, dialog: false });
       expect(h.bringToFront).toHaveBeenCalledTimes(1);
-      expect(pointer).toHaveBeenCalledWith({ x: 130, y: 80 }, "click");
-      expect(h.mouse.click).toHaveBeenCalledWith(130, 80, { button: "right", clickCount: 2 });
+      expect(pointer).toHaveBeenCalledWith({ x: 30, y: 30 }, "click");
+      expect(h.mouse.move).toHaveBeenCalledWith(30, 30);
+      expect(h.mouse.clickHere).toHaveBeenNthCalledWith(1, "right", 1);
+      expect(h.mouse.clickHere).toHaveBeenNthCalledWith(2, "right", 2);
     });
 
     it("returns dialog=true early when click opens a JavaScript dialog", async () => {
       const h = makeHarness(defaultCallSend());
-      h.mouse.click.mockImplementationOnce(() => new Promise<void>(() => {
+      h.mouse.clickHere.mockImplementationOnce(() => new Promise<void>(() => {
         queueMicrotask(() => {
           h.emit("Page.javascriptDialogOpening", { type: "alert", message: "Hi", url: "https://example.test/" });
         });
@@ -194,7 +206,7 @@ describe("cdp actions", () => {
 
     it("surfaces disabled, covered, invisible, and stale-ref errors cleanly", async () => {
       const disabledHarness = makeHarness(defaultCallSend({
-        "Runtime.callFunctionOn": () => ({ result: { value: { disabled: true, covering: null } } }),
+        "Runtime.callFunctionOn": () => ({ result: { value: { problem: "disabled" } } }),
       }));
       const disabledRef = disabledHarness.refs.refFor({ frameId: "frame-main", session: disabledHarness.context.session, backendNodeId: 101 });
       await expect(click(disabledHarness.context, { ref: disabledRef }, { timeoutMs: 0 })).rejects.toMatchObject({
@@ -202,7 +214,7 @@ describe("cdp actions", () => {
       });
 
       const coveredHarness = makeHarness(defaultCallSend({
-        "Runtime.callFunctionOn": () => ({ result: { value: { disabled: false, covering: "<div#modal>" } } }),
+        "Runtime.callFunctionOn": () => ({ result: { value: { problem: "covered", covering: "<div#modal>" } } }),
       }));
       const coveredRef = coveredHarness.refs.refFor({ frameId: "frame-main", session: coveredHarness.context.session, backendNodeId: 101 });
       await expect(click(coveredHarness.context, { ref: coveredRef }, { timeoutMs: 0 })).rejects.toMatchObject({
@@ -211,7 +223,7 @@ describe("cdp actions", () => {
       });
 
       const hiddenHarness = makeHarness(defaultCallSend({
-        "DOM.getContentQuads": () => { throw new Error("Could not compute content quads."); },
+        "Runtime.callFunctionOn": () => ({ result: { value: { problem: "hidden" } } }),
       }));
       const hiddenRef = hiddenHarness.refs.refFor({ frameId: "frame-main", session: hiddenHarness.context.session, backendNodeId: 101 });
       await expect(click(hiddenHarness.context, { ref: hiddenRef }, { timeoutMs: 0 })).rejects.toMatchObject({
@@ -240,13 +252,14 @@ describe("cdp actions", () => {
   });
 
   describe("fill, type, and press", () => {
-    it("fills text fields via select-all + backspace + insertText and date/time fields via SET_VALUE", async () => {
+    it("fills text fields via guarded selection replace + insertText and date/time fields via SET_VALUE", async () => {
       let kind: "text" | "value" = "text";
       const setValues: unknown[] = [];
       const h = makeHarness(defaultCallSend({
         "Runtime.callFunctionOn": (_m, params = {}) => {
           const decl = String(params.functionDeclaration ?? "");
           if (decl.includes("valueTypes")) return { result: { value: { kind } } };
+          if (decl.includes("omb.edit.guard")) return { result: { value: "ready" } };
           if (decl.includes("getRootNode")) return { result: { value: true } };
           if (decl.includes("this.value = value")) {
             setValues.push((params.arguments as Array<{ value: unknown }>)?.[0]?.value);
@@ -258,8 +271,6 @@ describe("cdp actions", () => {
       const ref = h.refs.refFor({ frameId: "frame-main", session: h.context.session, backendNodeId: 101 });
 
       await fill(h.context, { ref }, "hello");
-      expect(h.keyboard.press).toHaveBeenNthCalledWith(1, "ControlOrMeta+A");
-      expect(h.keyboard.press).toHaveBeenNthCalledWith(2, "Backspace");
       expect(h.keyboard.insertText).toHaveBeenCalledWith("hello");
 
       kind = "value";
@@ -357,18 +368,21 @@ describe("cdp actions", () => {
       const h = makeHarness(defaultCallSend({
         "Runtime.callFunctionOn": (_m, params = {}) => {
           const decl = String(params.functionDeclaration ?? "");
+          if (decl.includes("elementFromPoint")) {
+            return { result: { value: { points: [{ x: 30, y: 30 }], width: 800, height: 600, frameTime: 1, armed: true, hovered: true, satisfied: false } } };
+          }
           if (decl.includes("aria-checked")) return { result: { value: state } };
           return { result: { value: { disabled: false, covering: null } } };
         },
       }));
-      h.mouse.click.mockImplementation(async () => {
+      h.mouse.clickHere.mockImplementation(async () => {
         if (toggleOnClick && state) state = { ...state, checked: !state.checked };
       });
       const ref = h.refs.refFor({ frameId: "frame-main", session: h.context.session, backendNodeId: 101 });
 
       // Already unchecked -> changed: false.
       expect(await check(h.context, { ref }, false)).toEqual({ checked: false, changed: false });
-      expect(h.mouse.click).not.toHaveBeenCalled();
+      expect(h.mouse.clickHere).not.toHaveBeenCalled();
 
       // Check transitions false -> true.
       expect(await check(h.context, { ref }, true)).toEqual({ checked: true, changed: true });
