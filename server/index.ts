@@ -26,7 +26,7 @@ import { createRoomSessions } from "./host/room-sessions.ts"; import { canDispat
 import { LentComputers, provenRequestPerson, SharedComputers, sharedComputerOperation } from "./shared-computers.ts"; import { lentScreenResult } from "./lent-screen-guidance.ts"; import { DeviceLinks } from "./device-links.ts"; import { createLentMcp, isLentMcpPath } from "./lent-mcp.ts";
 import { cloudHomeLendingRefusal, cloudHomeOwnTurnRefusal, createCloudRoutineAuthors, ownerOnlyConversation } from "./cloud-lending.ts"; import { createOwnHome, oneOwner, selfHostedPersonName } from "./own-home.ts"; import { isMultiPersonWorkspace, speakerViewer, workspaceReactor, type Requester } from "./workspace-people.ts"; import { createPlacesElsewhere } from "./places-elsewhere.ts"; import { createPlacesElsewhereRoutes } from "./routes/places-elsewhere.ts"; import { PeerProxyRegistry } from "./peer-proxy.ts"; import { createPeerProxyRoutes } from "./routes/peer-proxy.ts"; import { assertRoomFolder } from "./room-folder.ts"; import { cloudConnectedAppsBrokerUrl, startCloudHomeConnectedApps, stopCloudHomeConnectedApps } from "./cloud-connected-apps.ts"; import { createTeamConnectionsHost } from "./host/team-connections-host.ts"; import { createCloudLendingTurns } from "./host/cloud-lending-turns.ts"; import { createTeamConnectionRoutes } from "./routes/team-connections.ts"; import { createSettingsApps } from "./routes/settings-own-apps.ts";
 
-import { cloudOwnerSession as ownerSessionOnCloud, mcpLinkPlace } from "./mcp-link-place.ts";
+import { cloudOwnerSession as ownerSessionOnCloud, mcpLinkPlace, webMcpLinkEnabled } from "./mcp-link-place.ts";
 import { botMemoryInputs, createLendingMemory } from "./lending-memory.ts"; import { createMemoryScanWorker } from "./lending-memory-worker.ts";
 import { SharedComputerControl } from "./shared-computer-control.ts";
 import { controlHandoff, handoffControlRoute } from "./handoff-control.ts"; import { STATUS_REPLY_TIMEOUT_MS } from "./runtime/status-reply.ts"; import { createCoordinator, sameTurnReturns, type ComposedTurn, type CoordinateBotsCall, type Coordinator, type HandoffOpener, type HandoffOptions, type HandoffView, type HostTurnResult } from "./coordinator.ts"; import { handoffReply } from "./runtime-coordinator.ts";
@@ -4733,7 +4733,7 @@ function broadcast(payload: Record<string, unknown>, options: { adminOnly?: bool
   const payload = body?.payload, pwaJson = body?.pwaJson !== undefined ? body.pwaJson : body?.clientJson;
   const base = client.admin ? body?.json : client.pwa ? pwaJson : body?.clientJson;
   if (!base || !payload || !wants(client, kind) || !teamOwners.reaches(client.ask, payload) || !streamFor(client, event.person)) return null;
-  const selected = CLOUD_TEAM && kind === "config" && body!.clientJson !== null
+  const selected = (CLOUD_TEAM || SELF_HOSTED) && kind === "config"
     ? configForAccess(payload as ReturnType<typeof configStatus>, client.admin, client.person)
     : memberPayload(client, payload, ownGroups);
   if (!selected) return null;
@@ -11889,7 +11889,8 @@ function configStatus() {
 function configForAccess(status: ReturnType<typeof configStatus>, admin: boolean, session?: SessionRecord | null) {
   const profile: MemberProfile = CLOUD_TEAM ? (session ? teamHost.memberProfile(session) : NOBODY_PROFILE) : status.profile;
   const onboarding = CLOUD_TEAM ? teamOnboarding(status.onboarding, session, teamWelcome) : status.onboarding;
-  if (admin) return CLOUD_TEAM ? { ...status, profile, onboarding, ...(status.browserEngine ? { browserEngine: { ...status.browserEngine, proxyEditable: session?.teamRole === "owner" } } : {}) } : status;
+  const mcpLink = Boolean(session?.scopes.includes("admin")) && webMcpLinkEnabled({ desktopManaged: DESKTOP_MANAGED, cloudHome: CLOUD_HOME !== null, hosted: HOSTED_WORKSPACE });
+  if (admin) return CLOUD_TEAM ? { ...status, profile, onboarding, ...(status.browserEngine ? { browserEngine: { ...status.browserEngine, proxyEditable: session?.teamRole === "owner" } } : {}) } : mcpLink ? { ...status, mcpLink: true as const } : status;
   // Client sessions get configured-or-not only: no SSH alias, email, browser partition id or sign-in list.
   return {
     ...withoutKeyHints(status),
