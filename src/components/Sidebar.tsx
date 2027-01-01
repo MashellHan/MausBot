@@ -90,7 +90,7 @@ import { isRemotePwaMode } from "@/lib/pwa-transport";
 import { setSidebarView, sortSidebarThreads, useSidebarView } from "@/lib/sidebar-view"; import { SidebarShowStrip, SidebarViewMenu, SidebarViewNotice, useSidebarToggleKey, useSidebarViewing } from "./SidebarViewMenu";
 import { SidebarRailSeparator, SimpleRailFooter } from "./SidebarSimpleRail";
 import { useShowThreads } from "@/lib/thread-preferences";
-import { SidebarUnreadFilterList, SidebarUnreadFilterRow } from "./SidebarUnreadFilter";
+import { SidebarUnreadFilterList, SidebarUnreadFilterPill, SidebarUnreadFilterRow } from "./SidebarUnreadFilter";
 import { unreadFilterBots, useBotUnread, useUnreadFilter } from "./unread-notice"; import { MobileSwipeReadRow, toggleBotUnread } from "./MobileSwipeReadRow"; import { useBotLongPress } from "./use-bot-long-press";
 import { attentionHasRunningWork, attentionJumpAction, attentionUnpinAction, crossBotAttentionThreads, crossBotPinnedThreads, SidebarBotActivity, sidebarBotActivityTasks, sidebarBotStatus } from "./SidebarBotActivity";
 import { DROP_ZONE, SidebarNoBots, SidebarTileGrid, useTileUnpinDrop } from "./SidebarTiles";
@@ -685,7 +685,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const q = query.trim().toLowerCase();
   const storedDensity = useSidebarDensity();
   const density = collapseToIcons ? "icons" : raw ? "comfortable" : storedDensity;
-  const showQuickFilter = (remotePwa || phone) && density !== "icons";
+  const showQuickFilter = remotePwa && !phone && density !== "icons";
   const [quickFilter, setQuickFilter] = usePwaQuickFilter(showQuickFilter);
   const simple = !advanced && density !== "icons";
   const simpleDesk = simple && !phone;
@@ -837,10 +837,11 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const showPinnedCircleThreads = !simpleDesk && pinnedCircleThreadListVisible(pinnedCircles, density, pinnedBots.length);
   const tiles = simpleDesk && (primary !== null || (!raw && pinnedBots.length > 0));
   const together = usePlacesTogether(), otherPlace = together?.on ? together.other : null;
-  const filterInList = naturalSectionIds.includes(PINNED_SECTION_ID);
+  const filterInList = !phone && naturalSectionIds.includes(PINNED_SECTION_ID);
   const filter = useUnreadFilter(unreadFilterBots(allSidebarBots, { universalPins, viewerEmail, welcoming, tile: simpleDesk, defaultBotId: myDefaultBot(state.bots, viewerEmail)?.id }), (bot) => sidebarBotStatus(bot, state.pendingQueued).waiting, state.activeView === "chat" ? state.selectedId : null, sideLists.groups, state.bots, state.newChat?.botId, otherPlace?.bots ?? []);
   const filterShown = !q && density !== "icons", filterOpen = filterShown && filter.open;
-  const filterRow = filterShown && <SidebarUnreadFilterRow count={filter.count} open={filter.open} large={!advanced} inList={filterInList} onToggle={filter.toggle} />;
+  const filterRow = !phone && filterShown && <SidebarUnreadFilterRow count={filter.count} open={filter.open} large={!advanced} inList={filterInList} onToggle={filter.toggle} />;
+  const phoneTopUnread = phone && filterShown && <SidebarUnreadFilterPill count={filter.count} open={filter.open} onToggle={filter.toggle} />;
   const unpinDrop = useTileUnpinDrop(tiles && !filterOpen && !phone && !remoteClient, dispatch);
   const { interactive: layoutInteractive, collapsed: sectionCollapsed, toggle: toggleSection } = sections;
   const archivedBots = state.bots.filter((bot) => bot.hidden && !bot.movedTo);
@@ -982,13 +983,18 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
         style={corner ? undefined : density !== "icons" && lights && !simpleDesk ? { ...windowDragStyle, height: MAC_TRAFFIC_LIGHT_CENTER_Y * 2 } : windowDragStyle}
       >
         {remotePwaPhone ? (
-          phoneTopEveryone ? (
-            <div className="flex min-w-0 shrink items-center gap-2.5" style={windowNoDragStyle}>
-              <SidebarEveryonePill group={everyoneGroup} standIn={everyoneStandIn} bots={state.bots} sections={state.sections} onMenu={setRoomMenu} onOpened={onClose} />
+          (phoneTopEveryone || phoneTopUnread) ? (
+            <div data-sidebar-phone-left className="flex min-w-0 flex-1 items-center gap-1" style={windowNoDragStyle}>
+              {phoneTopEveryone && <SidebarEveryonePill group={everyoneGroup} standIn={everyoneStandIn} bots={state.bots} sections={state.sections} onMenu={setRoomMenu} onOpened={onClose} />}
+              {phoneTopUnread}
             </div>
           ) : null
         ) : phone ? (
-          <div className="flex min-w-0 shrink items-center gap-2" style={windowNoDragStyle}><SidebarProfileMenu iconOnly circle />{phoneTopEveryone && <SidebarEveryonePill group={everyoneGroup} standIn={everyoneStandIn} bots={state.bots} sections={state.sections} onMenu={setRoomMenu} onOpened={onClose} />}</div>
+          <div data-sidebar-phone-left className="flex min-w-0 flex-1 items-center gap-1.5" style={windowNoDragStyle}>
+            <SidebarProfileMenu iconOnly circle />
+            {phoneTopEveryone && <SidebarEveryonePill group={everyoneGroup} standIn={everyoneStandIn} bots={state.bots} sections={state.sections} onMenu={setRoomMenu} onOpened={onClose} />}
+            {phoneTopUnread}
+          </div>
         ) : lights ? (
           // The traffic lights span 16-76px of the window; nothing clickable starts before 88px, with the window's rail
           // beside the page or not.
@@ -1002,7 +1008,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
           <div className="relative flex">{plusControl}</div>
         </div>}
 
-        {density !== "icons" && (simpleDesk ? <div data-sidebar-top-slot className="min-w-0 flex-1" /> : (
+        {density !== "icons" && !phone && (simpleDesk ? <div data-sidebar-top-slot className="min-w-0 flex-1" /> : (
           <div data-sidebar-top-slot className={cn("@container/sidebar-top flex min-w-0 flex-1 items-center", simple && "justify-end")}>
             {!simple && <div data-sidebar-top-spacer className="min-w-0 flex-1 @min-[96px]/sidebar-top:min-w-6" />}
             <div data-sidebar-top-switcher className={simple ? "flex min-w-0 items-center" : "flex min-w-0 max-w-[140px] items-center"}>
@@ -1012,7 +1018,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
         ))}
         {!rail && <div
           data-sidebar-top-buttons
-          className={cn("relative flex shrink-0 items-center", density === "icons" ? "flex-col gap-1" : corner ? "pointer-events-auto gap-1" : simpleDesk || phone ? "gap-2" : simple ? "gap-1 pl-0.5" : "ml-0.5 gap-0.5")}
+          className={cn("relative flex shrink-0 items-center", density === "icons" ? "flex-col gap-1" : corner ? "pointer-events-auto gap-1" : phone ? "ml-auto gap-1" : simpleDesk ? "gap-2" : simple ? "gap-1 pl-0.5" : "ml-0.5 gap-0.5")}
           style={windowNoDragStyle}
         >
           {!phone && !framed && density !== "icons" && !(simpleDesk && !lights) && <ViewHistoryButtons button={simpleDesk ? SIMPLE_TOP_BUTTON : undefined} />}
@@ -1024,14 +1030,14 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
           <MobilePwaNotificationBell show={phone && !remotePwaPhone} bar={PHONE_TOP_BUTTON} iconSize={18} />
           {remotePwaPhone && <SidebarSearchToggle ref={searchToggleRef} open={searchShown} className={PHONE_TOP_BUTTON} onToggle={() => (searchShown ? closeSearch() : setSearchOpen(true))} />}
           {tabletToggle}
-          {(!lights || simple || density === "icons") && viewMenu}
+          {!phone && (!lights || simple || density === "icons") && viewMenu}
           {plusControl}
         </div>}
       </div>
 
       {density === "icons" && !rail && <DesktopWorkspaceSwitcher compact cloudHome={state.config?.cloudHome === true} place={state.config?.team?.name} owner={cloudOwner} howTo={state.cloudHowTo} onMenuClosed={endHowTo} />}
       <OrganizationIdentity compact={density === "icons"} />
-      {phone ? (remotePwaPhone && searchShown ? <SidebarSearchPill query={query} onQuery={setQuery} onClose={closeSearch} /> : null) : simple ? searchShown && <SidebarSearchPill query={query} onQuery={setQuery} onClose={closeSearch} /> : <div className={cn("pt-1 pb-3", density === "icons" ? "hidden" : "px-3")}>
+      {phone ? (remotePwaPhone && searchShown ? <SidebarSearchPill query={query} onQuery={setQuery} onClose={closeSearch} /> : null) : simple ? searchShown && <SidebarSearchPill query={query} onQuery={setQuery} onClose={closeSearch} /> : density !== "icons" && <div className="px-3 pt-1 pb-3">
         <div className={cn(lights && "flex items-center gap-1")}>
           <div className={cn("flex h-8 items-center gap-2 rounded-full px-3 focus-within:ring-focus", lights && "min-w-0 flex-1", ELEVATED_CONTROL)}>
             <Search size={15} className="shrink-0 text-ink-secondary" />

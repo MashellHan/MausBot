@@ -94,6 +94,9 @@ describe("the phone composer", () => {
   it("shows only the + and the pill in Simple mode, with an inverse voice button", () => {
     render({ bot });
     expect(plus()).not.toBeNull();
+    const pill = container.querySelector("[data-mobile-composer-pill]");
+    expect(pill).not.toBeNull();
+    expect(pill!.className.split(" ")).toEqual(expect.arrayContaining(["bg-composer", "rounded-[26px]"]));
     expect(fixture.call).toMatchObject({ placement: "composer", inverse: true });
     expect(fixture.call?.fill).toBeUndefined();
   });

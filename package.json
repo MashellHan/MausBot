@@ -55,6 +55,8 @@
     "bench:runtime-reads": "node --experimental-strip-types scripts/bench-runtime-reads.ts",
     "bench:persistence": "node --experimental-strip-types scripts/bench-persistence.ts",
     "bench:today": "node --experimental-strip-types scripts/bench-today.ts",
+    "bench:browser-targets": "node --experimental-strip-types scripts/bench-browser-targets.ts",
+    "bench:agent-browser-targets": "node --experimental-strip-types scripts/bench-agent-browser-targets.ts",
     "bench:browser-stream": "node --experimental-strip-types scripts/bench-browser-stream.ts",
     "bench:desktop": "node --experimental-strip-types scripts/bench-desktop.ts",
     "test:watch": "vitest",

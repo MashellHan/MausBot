@@ -9,6 +9,7 @@ const MAX_BATCH_BYTES = 2_000_000;
 export interface ExecuteQueryBatchDeps {
   appId: string;
   appRevision: number;
+  scope: string;
   expectedRevision: number;
   bindings: readonly MiniAppDataBinding[];
   queries: readonly MiniAppQueryBatchItem[];
@@ -63,14 +64,14 @@ export async function executeMiniAppQueryBatch(deps: ExecuteQueryBatchDeps): Pro
       continue;
     }
     const dataRevision = revisionMap.get(binding.datasetId);
-    if (dataRevision !== undefined && (item.expectedDataRevision === undefined || item.expectedDataRevision === dataRevision)) {
+    if (!item.cursor && dataRevision !== undefined && (item.expectedDataRevision === undefined || item.expectedDataRevision === dataRevision)) {
       const cacheKey = deps.queryCache.key({
+        scope: deps.scope,
         datasetId: binding.datasetId,
         dataRevision,
         binding,
         queryId: item.queryId,
         parameters: item.parameters,
-        cursor: item.cursor,
       });
       const cached = deps.queryCache.get(cacheKey);
       if (cached) {

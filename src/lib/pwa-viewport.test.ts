@@ -9,6 +9,7 @@ import { composerActionSizeClass, composerDockClass } from "./pwa-composer-dock"
 import {
   applyViewportMetricsToRoot,
   computeViewportMetrics,
+  isEditableFocused,
   KEYBOARD_INSET_THRESHOLD_PX,
   usePwaViewportVars,
 } from "./pwa-viewport";
@@ -88,6 +89,23 @@ describe("pwa-viewport keyboard tracking & composer dock ergonomics", () => {
       visualHeight: 516,
       keyboardInset: 336,
       keyboardOpen: true,
+      offsetTop: 0,
+    });
+    // iPhone 430x873 & 390x844 standalone: transient 0px visualHeight or resting overscroll offsetTop must never clip the composer dock
+    expect(
+      computeViewportMetrics({ layoutHeight: 873, visualHeight: 0, offsetTop: 48 }),
+    ).toEqual({
+      visualHeight: 873,
+      keyboardInset: 0,
+      keyboardOpen: false,
+      offsetTop: 0,
+    });
+    expect(
+      computeViewportMetrics({ layoutHeight: 844, visualHeight: 844, offsetTop: 34 }),
+    ).toEqual({
+      visualHeight: 844,
+      keyboardInset: 0,
+      keyboardOpen: false,
       offsetTop: 0,
     });
     expect(KEYBOARD_INSET_THRESHOLD_PX).toBe(96);
@@ -281,6 +299,127 @@ describe("pwa-viewport keyboard tracking & composer dock ergonomics", () => {
     for (const cb of winListeners.get("orientationchange") ?? []) cb();
     vi.advanceTimersByTime(60);
     expect(document.documentElement.style.getPropertyValue("--omb-vvh")).toBe("240px");
+
+    flushSync(() => root.unmount());
+  });
+
+  it("excludes non-text inputs (file/checkbox/hidden/etc.) and hidden elements from isEditableFocused", () => {
+    for (const type of ["file", "button", "submit", "reset", "checkbox", "radio", "range", "color", "image", "hidden"]) {
+      const input = document.createElement("input");
+      input.type = type;
+      document.body.append(input);
+      input.focus();
+      expect(isEditableFocused(), `input[type=${type}]`).toBe(false);
+      input.remove();
+    }
+
+    const hiddenTextarea = document.createElement("textarea");
+    hiddenTextarea.className = "hidden";
+    document.body.append(hiddenTextarea);
+    hiddenTextarea.focus();
+    expect(isEditableFocused()).toBe(false);
+    hiddenTextarea.remove();
+
+    const visibleText = document.createElement("input");
+    visibleText.type = "text";
+    document.body.append(visibleText);
+    visibleText.focus();
+    expect(isEditableFocused()).toBe(true);
+    visibleText.remove();
+
+    const textarea = document.createElement("textarea");
+    document.body.append(textarea);
+    textarea.focus();
+    expect(isEditableFocused()).toBe(true);
+    textarea.remove();
+  });
+
+  it("resets document scroll and clears data-kb-open on keyboard open -> closed and re-syncs on window focus/pageshow", () => {
+    vi.useFakeTimers();
+    const vvListeners = new Map<string, Set<() => void>>();
+    const winListeners = new Map<string, Set<() => void>>();
+    const vv = {
+      width: 390,
+      height: 500,
+      offsetTop: 24,
+      addEventListener: (name: string, cb: () => void) => {
+        if (!vvListeners.has(name)) vvListeners.set(name, new Set());
+        vvListeners.get(name)!.add(cb);
+      },
+      removeEventListener: (name: string, cb: () => void) => {
+        vvListeners.get(name)?.delete(cb);
+      },
+    };
+    const origWinAdd = window.addEventListener.bind(window);
+    const origWinRemove = window.removeEventListener.bind(window);
+    vi.spyOn(window, "addEventListener").mockImplementation(((name: string, cb: EventListenerOrEventListenerObject, opts?: boolean | AddEventListenerOptions) => {
+      if (typeof cb === "function" && (name === "focus" || name === "pageshow" || name === "resize")) {
+        if (!winListeners.has(name)) winListeners.set(name, new Set());
+        winListeners.get(name)!.add(cb as () => void);
+      }
+      return origWinAdd(name, cb, opts);
+    }) as typeof window.addEventListener);
+    vi.spyOn(window, "removeEventListener").mockImplementation(((name: string, cb: EventListenerOrEventListenerObject) => {
+      if (typeof cb === "function") winListeners.get(name)?.delete(cb as () => void);
+      return origWinRemove(name, cb);
+    }) as typeof window.removeEventListener);
+
+    let scrollY = 0;
+    const scrollToSpy = vi.fn((_x: number, y: number) => {
+      scrollY = y;
+    });
+    Object.defineProperty(window, "scrollY", { get: () => scrollY, configurable: true });
+    vi.stubGlobal("window", Object.assign(window, { visualViewport: vv, innerWidth: 390, innerHeight: 852, scrollTo: scrollToSpy }));
+
+    const textarea = document.createElement("textarea");
+    document.body.append(textarea);
+    textarea.focus();
+
+    function Host() {
+      usePwaViewportVars();
+      return null;
+    }
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    flushSync(() => root.render(createElement(Host)));
+
+    expect(document.documentElement.dataset.kbOpen).toBe("true");
+    expect(document.documentElement.style.getPropertyValue("--omb-vvh")).toBe("500px");
+
+    // Simulate keyboard dismissing after native picker with leftover document scroll offset.
+    textarea.blur();
+    vv.height = 852;
+    vv.offsetTop = 18;
+    scrollY = 44;
+    document.documentElement.scrollTop = 44;
+    scrollToSpy.mockClear();
+    for (const cb of vvListeners.get("resize") ?? []) cb();
+    vi.advanceTimersByTime(32);
+
+    expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
+    expect(document.documentElement.scrollTop).toBe(0);
+    expect(document.documentElement.dataset.kbOpen).toBeUndefined();
+    expect(document.documentElement.style.getPropertyValue("--omb-vvh")).toBe("852px");
+    expect(document.documentElement.style.getPropertyValue("--omb-vv-top")).toBe("0px");
+
+    // Returning from an OS sheet fires window focus/pageshow; viewport vars and scroll must re-sync cleanly.
+    vv.height = 844;
+    vv.offsetTop = 12;
+    scrollY = 30;
+    document.documentElement.scrollTop = 30;
+    scrollToSpy.mockClear();
+    for (const cb of winListeners.get("focus") ?? []) cb();
+    vi.advanceTimersByTime(80);
+    expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
+    expect(document.documentElement.scrollTop).toBe(0);
+    expect(document.documentElement.style.getPropertyValue("--omb-vvh")).toBe("844px");
+    expect(document.documentElement.style.getPropertyValue("--omb-vv-top")).toBe("0px");
+
+    vv.height = 852;
+    for (const cb of winListeners.get("pageshow") ?? []) cb();
+    vi.advanceTimersByTime(80);
+    expect(document.documentElement.style.getPropertyValue("--omb-vvh")).toBe("852px");
 
     flushSync(() => root.unmount());
   });

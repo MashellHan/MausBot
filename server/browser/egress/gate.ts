@@ -124,7 +124,7 @@ function socksAddress(host: string): Buffer {
 
 /** Open a no-auth SOCKS5 tunnel to a numeric, already policy-checked destination. */
 async function connectSocks5(proxy: { host: string; port: number }, target: GateTarget, client: Socket, track: (socket: Socket) => Socket, dial?: GateOptions["dialProxy"]): Promise<Socket> {
-  const socket = track(dial ? dial(proxy) : connect(proxy));
+  const socket = track(dial ? dial(proxy) : connect({ host: proxy.host, port: proxy.port, noDelay: true }));
   const cancel = () => socket.destroy();
   client.once("close", cancel);
   if (client.destroyed) cancel();
@@ -236,7 +236,10 @@ export function familiesInTurn(addresses: readonly ResolvedAddress[]): ResolvedA
   return order;
 }
 
-export function connectChecked(port: number, checked: readonly ResolvedAddress[], track: (socket: Socket) => Socket, client: Duplex, staggerMs = 250, giveUpMs = 0): Promise<Socket> {
+// Chrome 151 waits up to 30 s for SOCKS CONNECT. An unanswered iframe can outlast agent-browser 0.45's 25 s load deadline and hold back window.onload.
+const BROWSER_CONNECT_MS = 10_000;
+
+export function connectChecked(port: number, checked: readonly ResolvedAddress[], track: (socket: Socket) => Socket, client: Duplex, staggerMs = 250, giveUpMs = BROWSER_CONNECT_MS): Promise<Socket> {
   const addresses = familiesInTurn(checked);
   return new Promise((resolve, reject) => {
     const inFlight = new Set<Socket>();
@@ -292,6 +295,8 @@ export function openGate(options: GateOptions): Promise<EgressGate> {
   const resolve = options.resolve ?? resolveTarget;
   const sockets = new Set<Socket>();
   const track = (socket: Socket) => {
+    // Linux delayed ACKs can hold the next short TLS record for 40 ms on either leg of the tunnel.
+    socket.setNoDelay(true);
     sockets.add(socket);
     socket.on("close", () => sockets.delete(socket));
     socket.on("error", () => socket.destroy());
