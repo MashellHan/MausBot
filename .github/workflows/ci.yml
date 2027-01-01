@@ -195,7 +195,9 @@ jobs:
         run: pnpm check:electron
       - name: production UI build
         if: steps.scope.outputs.build == 'true' && steps.scope.outputs.fast_pr != 'true' && steps.scope.outputs.focused_push != 'true'
-        run: pnpm exec vite build
+        run: |
+          pnpm exec vite build
+          node scripts/pwa-build-integrity.mjs --dir dist
       - name: The bots' browsers' kernel memory limit, on a real kernel, as root
         if: steps.scope.outputs.build == 'true' && steps.scope.outputs.fast_pr != 'true' && steps.scope.outputs.focused_push != 'true'
         # A Cloud home's root supervisor puts the bots' Chrome under a cgroup v2 memory limit (server/browser/memory-cgroup.ts):

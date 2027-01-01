@@ -1,0 +1,161 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  extractHtmlReferences,
+  looksLikeHtml,
+  parseJsModuleDependencies,
+  validateHeadersPolicy,
+  verifyDistIntegrity,
+} from "../pwa-build-integrity.mjs";
+
+const VALID_HEADERS = `/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'
+  X-Content-Type-Options: nosniff
+
+/
+  Cache-Control: no-cache
+
+/index.html
+  Cache-Control: no-cache
+
+/sw.js
+  Cache-Control: no-cache
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/mini-app-frame
+  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; connect-src 'none'; frame-ancestors 'self'
+  Cache-Control: no-cache
+
+/mini-app-frame.html
+  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; connect-src 'none'; frame-ancestors 'self'
+  Cache-Control: no-cache
+`;
+
+const tempDirs: string[] = [];
+
+function createFixtureDist(overrides: Record<string, string | null> = {}): string {
+  const dir = mkdtempSync(join(tmpdir(), "omb-pwa-integrity-"));
+  tempDirs.push(dir);
+  mkdirSync(join(dir, "assets"), { recursive: true });
+
+  const files: Record<string, string> = {
+    "index.html": `<!doctype html>
+<html>
+  <head>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <script src="/boot-theme.js"></script>
+    <script type="module" crossorigin src="/assets/index-AAA111.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-BBB222.css" />
+  </head>
+  <body><div id="root"></div></body>
+</html>`,
+    "rail.html": `<!doctype html>
+<html>
+  <head>
+    <script type="module" crossorigin src="/assets/rail-CCC333.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-BBB222.css" />
+  </head>
+  <body><div id="root"></div></body>
+</html>`,
+    "mini-app-frame.html": "<!doctype html><meta charset=\"utf-8\"><script>window.parent.postMessage({ ok: 1 }, '*');</script>",
+    "_headers": VALID_HEADERS,
+    "sw.js": "self.addEventListener('fetch', () => {});",
+    "boot-theme.js": "(function(){ window.__ombBoot = 1; })();",
+    "manifest.webmanifest": JSON.stringify({ name: "MausBot", start_url: "/" }),
+    "assets/index-AAA111.js": [
+      "import { helper } from './shared-DDD444.js';",
+      "const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=[\"assets/App-EEE555.js\",\"assets/zh-FFF666.js\",\"assets/index-BBB222.css\"])))=>i.map(i=>d[i]);",
+      "export function boot() { helper(); return import('./App-EEE555.js').then(() => __vite__mapDeps([0, 1, 2])); }",
+    ].join("\n"),
+    "assets/rail-CCC333.js": "import { helper } from './shared-DDD444.js'; export const rail = helper();",
+    "assets/shared-DDD444.js": "export function helper() { return 42; }",
+    "assets/App-EEE555.js": "export default function App() { return 'ok'; }",
+    "assets/zh-FFF666.js": "export default { greeting: 'hi' };",
+    "assets/index-BBB222.css": "html,body{margin:0}",
+  };
+
+  for (const [rel, content] of Object.entries(files)) {
+    if (Object.hasOwn(overrides, rel) && overrides[rel] === null) continue;
+    const finalContent = Object.hasOwn(overrides, rel) ? (overrides[rel] as string) : content;
+    writeFileSync(join(dir, rel), finalContent, "utf8");
+  }
+  return dir;
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    rmSync(tempDirs.pop()!, { recursive: true, force: true });
+  }
+});
+
+describe("pwa-build-integrity", () => {
+  it("parses HTML refs, static/dynamic imports, and Vite 8 __vite__mapDeps arrays via Acorn AST", () => {
+    const refs = extractHtmlReferences(
+      '<script src="/boot-theme.js"></script><script type="module" src="/assets/index-1.js"></script><link rel="stylesheet" href="/assets/app.css">',
+    );
+    expect(refs.map((r) => r.path)).toEqual(["/boot-theme.js", "/assets/index-1.js", "/assets/app.css"]);
+
+    const parsed = parseJsModuleDependencies(
+      `import x from "./a.js";
+       const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/App-1.js","assets/zh-2.js"])))=>i.map(i=>d[i]);
+       export const load = () => import("./lazy.js");
+       export const deps = __vite__mapDeps([0,1]);`,
+      "/assets/index.js",
+    );
+    expect(parsed.ok).toBe(true);
+    expect(parsed.staticImports).toEqual(["/assets/a.js"]);
+    expect(parsed.dynamicImports).toEqual(["/assets/lazy.js"]);
+    expect(parsed.mapDeps).toEqual(["/assets/App-1.js", "/assets/zh-2.js"]);
+    expect(looksLikeHtml("<!doctype html><html></html>")).toBe(true);
+    expect(looksLikeHtml("export const x = 1;")).toBe(false);
+  });
+
+  it("passes on a complete valid dist fixture", () => {
+    const dir = createFixtureDist();
+    const report = verifyDistIntegrity(dir);
+    expect(report.ok).toBe(true);
+    expect(report.errors).toEqual([]);
+    expect(report.stats).toEqual({
+      htmlEntrypoints: 3,
+      assetsChecked: 6,
+      jsParsed: 5,
+      mapDepsFound: 3,
+    });
+  });
+
+  it("fails when a __vite__mapDeps dynamic chunk is missing", () => {
+    const dir = createFixtureDist({ "assets/zh-FFF666.js": null });
+    const report = verifyDistIntegrity(dir);
+    expect(report.ok).toBe(false);
+    expect(report.errors.some((e) => e.includes("/assets/zh-FFF666.js") && e.includes("Missing asset"))).toBe(true);
+  });
+
+  it("fails when an asset is polluted with an HTML SPA fallback", () => {
+    const dir = createFixtureDist({ "assets/App-EEE555.js": "<!doctype html><html><body>fallback</body></html>" });
+    const report = verifyDistIntegrity(dir);
+    expect(report.ok).toBe(false);
+    expect(report.errors.some((e) => e.includes("/assets/App-EEE555.js") && e.includes("HTML"))).toBe(true);
+  });
+
+  it("fails when a JS chunk is truncated or has invalid syntax", () => {
+    const dir = createFixtureDist({ "assets/App-EEE555.js": "export default function App( { return" });
+    const report = verifyDistIntegrity(dir);
+    expect(report.ok).toBe(false);
+    expect(report.errors.some((e) => e.includes("/assets/App-EEE555.js") && e.includes("Invalid JavaScript syntax"))).toBe(true);
+  });
+
+  it("fails when _headers or sw.js is missing or _headers drops /mini-app-frame isolation CSP", () => {
+    const missingFiles = createFixtureDist({ "_headers": null, "sw.js": null });
+    const missingReport = verifyDistIntegrity(missingFiles);
+    expect(missingReport.ok).toBe(false);
+    expect(missingReport.errors.some((e) => e.includes("Missing required build artifact: _headers"))).toBe(true);
+    expect(missingReport.errors.some((e) => e.includes("Missing required build artifact: sw.js"))).toBe(true);
+
+    const weakCspErrors = validateHeadersPolicy(VALID_HEADERS.replace("connect-src 'none'; ", ""));
+    expect(weakCspErrors.some((e) => e.includes("connect-src 'none'"))).toBe(true);
+  });
+});
