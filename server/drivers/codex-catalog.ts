@@ -148,12 +148,12 @@ export function readCodexAppServerModelCatalog(
   env: Record<string, string | undefined>,
   timeoutMs = 8_000,
 ): Promise<ModelCatalog | null> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const { cwd, removeCwd } = codexReadCwd("omb-codex-catalog-");
     let child: ReturnType<typeof spawnCli>;
     try {
       child = spawnCli(...codexLaunch(cli, codexReadArgs(undefined, env)), { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
-    } catch { removeCwd(); resolve(null); return; }
+    } catch (error) { removeCwd(); reject(error); return; }
     let settled = false, buffer = "", nextId = 1;
     const models: CodexAppServerModel[] = [], cursors = new Set<string>();
     const pending = new Map<number, "initialize" | "models">();
@@ -867,8 +867,10 @@ export async function readCodexModelCatalog(
   fetchImpl: typeof fetch = fetch,
   cli?: string,
 ): Promise<ModelCatalog> {
-  let official = cli ? await readCodexAppServerModelCatalog(cli, env) : null;
-  if (cli && official === null) official = await readCodexAppServerModelCatalog(cli, env);
+  let official: ModelCatalog | null = null;
+  try {
+    if (cli) official = (await readCodexAppServerModelCatalog(cli, env)) ?? (await readCodexAppServerModelCatalog(cli, env));
+  } catch {}
   const catalog = await catalogAround(official ?? STATIC_CODEX_MODELS, official !== null, env, fetchImpl);
   if (cli && !official) unconfirmedModelCatalog(catalog);
   return catalog;
