@@ -31,6 +31,7 @@ import { tilePinned } from "@/lib/sidebar-layout";
 import { withSidebarMove } from "./sidebar-move";
 import { openBotSettings } from "./bot-panel/panel-link";
 import { isArchived } from "./SidebarThreadRow";
+import { openWorkingFolderProblem, useOpenWorkingFolder } from "@/lib/working-folder";
 
 const EMPTY_DEPARTMENTS: string[] = [];
 const sameStrings = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -116,6 +117,8 @@ export function BotContextMenu({
   const [readingBotId, setReadingBotId] = useState<string | null>(null);
   const [readError, setReadError] = useState<{ botId: string; message: string } | null>(null);
   useEffect(() => { setReadError(null); }, [menu?.botId]);
+  const [folderProblem, setFolderProblem] = useState<string | null>(null);
+  const workingFolder = useOpenWorkingFolder(bot);
   const readAll = async (owner: Bot) => {
     if (readInFlight.current) return;
     readInFlight.current = true;
@@ -175,6 +178,7 @@ export function BotContextMenu({
     hoveredRow.current = null;
     setFlyout(null);
     setMoreEngaged(false);
+    setFolderProblem(null);
   }, [menu]);
   useEffect(() => () => moreIntent.current?.reset(), []);
   useLayoutEffect(() => {
@@ -236,6 +240,18 @@ export function BotContextMenu({
     </button>
   );
   const divider = (key: string) => <div key={key} role="separator" className={MENU_ITEM_SEPARATOR} />;
+  // The menu stays until the folder is open, so a folder that isn't there can say so where it was asked for.
+  const openFolder = async () => {
+    const openedMenu = menu;
+    const result = await workingFolder.open();
+    if (latestMenu.current !== openedMenu) return;
+    if (result === "opened") onClose();
+    else setFolderProblem(openWorkingFolderProblem(result));
+  };
+  const openFolderItem = workingFolder.shown && admin === true
+    ? item(<Folder size={16} className="text-ink-secondary" />, t("sidebar.bot.openWorkingFolder"), () => { void openFolder(); }, { keepOpen: true })
+    : null;
+  const folderProblemNote = folderProblem && <p key="folder-problem" role="alert" className="px-2 py-1.5 text-[12px] text-danger">{folderProblem}</p>;
 
   // Only the owner or an admin pauses; a bot paused with its department is resumed from the department's menu.
   const pausedHere = isPausedHere(config, "bot", bot.id), everyBotPaused = isEveryBotPaused(config);
@@ -304,6 +320,7 @@ export function BotContextMenu({
       : item(<BellDot size={16} className="text-ink-secondary" />, t("sidebar.bot.simple.markUnread"), () => dispatch({ type: "markUnread", botId: bot.id }));
     const moreItems = remoteClient ? [editProfile, owner, ...deleteAll] : [
       editProfile,
+      openFolderItem,
       pause,
       pauseAll,
       offersChief(bot, team) ? chiefItem() : null,
@@ -402,7 +419,7 @@ export function BotContextMenu({
         style={{ top: shown.y, left: shown.x }}
         className={cn("fixed z-40 max-h-[calc(100dvh-16px)] w-max min-w-[180px] max-w-[calc(100vw-16px)] animate-pop-in overflow-y-auto overscroll-contain", MENU_SHEET)}
       >
-        {flyout === "more" ? moreItems : moveItems}
+        {flyout === "more" ? [...moreItems, folderProblemNote] : moveItems}
       </div>,
       document.body,
     )}</>;
@@ -464,6 +481,7 @@ export function BotContextMenu({
           openForSettings();
           if (!store.state().settingsOpen) dispatch({ type: "toggleSettings", open: true });
         }),
+        openFolderItem,
         ((!member && !ownerPwa) || ownEdit) && item(<Copy size={16} className="text-ink-secondary" />, t("sidebar.bot.duplicate"), () =>
           dispatch({ type: "duplicateBot", botId: bot.id }),
         ),
@@ -479,6 +497,7 @@ export function BotContextMenu({
           <BotDeleteMenuItem key="delete" deleting={deleting} className={MENU_ITEM} onClick={() => { onClose(); onDelete(bot); }} />,
         ]),
       ]}
+      {folderProblemNote}
       {readError?.botId === bot.id && <p role="alert" className="px-2 py-1.5 text-[12px] text-danger">{readError.message}</p>}
     </div>,
     document.body,
