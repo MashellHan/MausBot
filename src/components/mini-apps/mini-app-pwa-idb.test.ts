@@ -313,4 +313,127 @@ describe("mini-app-pwa-idb", () => {
 
     closeMiniAppCacheDb(factory);
   });
+
+  it("handles benign vs unexpected teardown errors explicitly without swallowing non-benign exceptions", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      let closeError: Error | null = null;
+      const versionChangeHandlers: Array<() => void> = [];
+      const db = {
+        objectStoreNames: { contains: () => true },
+        set onclose(_fn: (() => void) | null) {},
+        set onerror(_fn: (() => void) | null) {},
+        set onversionchange(fn: (() => void) | null) {
+          if (fn) versionChangeHandlers.push(fn);
+        },
+        close() {
+          if (closeError) throw closeError;
+        },
+      } as unknown as IDBDatabase;
+      const factory = {
+        open: () => {
+          const req: Record<string, unknown> = { result: db, onupgradeneeded: null, onsuccess: null, onerror: null, onblocked: null };
+          queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+          return req;
+        },
+      } as unknown as IDBFactory;
+
+      await openMiniAppCacheDb(factory);
+      closeError = Object.assign(new Error("already closed"), { name: "InvalidStateError" });
+      closeMiniAppCacheDb(factory);
+      expect(warnSpy).not.toHaveBeenCalled();
+
+      await openMiniAppCacheDb(factory);
+      closeError = new Error("unexpected close failure");
+      versionChangeHandlers.at(-1)?.();
+      expect(warnSpy).toHaveBeenCalledWith("[mini-app-idb] onversionchange close:", closeError);
+
+      warnSpy.mockClear();
+      const listenerError = new Error("cannot attach onclose");
+      const hostileDb = {
+        objectStoreNames: { contains: () => true },
+        set onclose(_fn: (() => void) | null) {
+          throw listenerError;
+        },
+        close() {},
+      } as unknown as IDBDatabase;
+      const hostileFactory = {
+        open: () => {
+          const req: Record<string, unknown> = { result: hostileDb, onupgradeneeded: null, onsuccess: null, onerror: null, onblocked: null };
+          queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+          return req;
+        },
+      } as unknown as IDBFactory;
+      await openMiniAppCacheDb(hostileFactory);
+      expect(warnSpy).toHaveBeenCalledWith("[mini-app-idb] attachSingletonListeners:", listenerError);
+      closeMiniAppCacheDb(hostileFactory);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it("logs and runs per-store fallback when a store.clear() throws during clearAllMiniAppPwaCache", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { factory, databases } = createFakeIdbFactory();
+    const owner = "omb-mini-app:env-fallback";
+    try {
+      await writeCachedMiniAppInventory(owner, [makeSummary("app-fb")], factory);
+      await writeCachedMiniAppDocument(owner, makeDoc("app-fb", 1), '"etag-fb"', factory);
+      closeMiniAppCacheDb(factory);
+
+      let threwOnceForDocuments = false;
+      const wrappedFactory = {
+        open(name: string, version?: number) {
+          const req = (factory as unknown as { open: (n: string, v?: number) => Record<string, unknown> }).open(name, version);
+          const originalOnSuccessSetter = Object.getOwnPropertyDescriptor(req, "onsuccess");
+          let userOnSuccess: (() => void) | null = null;
+          Object.defineProperty(req, "onsuccess", {
+            configurable: true,
+            get: () => userOnSuccess,
+            set: (fn: (() => void) | null) => {
+              userOnSuccess = fn
+                ? () => {
+                    const db = req.result as IDBDatabase;
+                    const origTx = db.transaction.bind(db);
+                    (db as unknown as { transaction: typeof db.transaction }).transaction = ((storeNames: string | string[], mode?: IDBTransactionMode) => {
+                      const tx = origTx(storeNames, mode);
+                      const origObjectStore = tx.objectStore.bind(tx);
+                      tx.objectStore = (storeName: string) => {
+                        const store = origObjectStore(storeName);
+                        if (Array.isArray(storeNames) && storeName === "documents" && !threwOnceForDocuments) {
+                          threwOnceForDocuments = true;
+                          return {
+                            ...store,
+                            clear() {
+                              throw new Error("documents clear boom");
+                            },
+                          } as unknown as IDBObjectStore;
+                        }
+                        return store;
+                      };
+                      return tx;
+                    }) as typeof db.transaction;
+                    fn();
+                  }
+                : null;
+              if (originalOnSuccessSetter?.set) originalOnSuccessSetter.set.call(req, userOnSuccess);
+            },
+          });
+          return req;
+        },
+      } as unknown as IDBFactory;
+
+      await clearAllMiniAppPwaCache(wrappedFactory);
+      expect(threwOnceForDocuments).toBe(true);
+      expect(warnSpy).toHaveBeenCalledWith(
+        "[mini-app-idb] failed to clear store documents:",
+        expect.objectContaining({ message: "documents clear boom" }),
+      );
+      expect(databases.get(OMB_PWA_MINIAPP_CACHE_DB_NAME)!.get("inventory")!.size).toBe(0);
+      expect(databases.get(OMB_PWA_MINIAPP_CACHE_DB_NAME)!.get("documents")!.size).toBe(0);
+      expect(databases.has("omb-pwa-auth-v1")).toBe(false);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
 });
