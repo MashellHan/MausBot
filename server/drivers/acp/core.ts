@@ -56,7 +56,7 @@ import { AcpToolTracker } from "./tool-items.ts"; import { ownScreenMounts } fro
 import { AcpRetryPreparation, raceAbort, runBeforeSpawn, type AcpTurnOwner } from "./retry-preparation.ts";
 import type { AcpHost } from "./host.ts"; import { withSkillReads } from "../skill-reads.ts"; import { ACP_CLIENT_INFO, LiveSwitchRefused } from "./driver-hooks.ts";
 import { decodeAcpConfig } from "./config-decode.ts"; import { ToolCallDetails } from "./tool-call-details.ts";
-import { endTurn, trackAssistantWords, type AcpAskFinish, type AcpSession, type AcpTurn } from "./turn-state.ts"; import { createAcpTurnObserver, settleAcpTurnObserver } from "./turn-observer.ts";
+import { endTurn, trackAssistantWords, trackThoughtAfterTool, type AcpAskFinish, type AcpSession, type AcpTurn } from "./turn-state.ts"; import { createAcpTurnObserver, settleAcpTurnObserver } from "./turn-observer.ts";
 import { deliverAssistantDelta, extractPromptResultOutput, ingestTurnOutput } from "./turn-end-output.ts";
 import { settlePromptCompletion } from "./async-tool-drain.ts";
 import { recoveryPromptFor } from "../../resume-recovery.ts";
@@ -387,13 +387,13 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         const launchEnv = support.sessionModelEnv && launchModel
           ? { ...spawnEnv, [support.sessionModelEnv]: launchModel }
           : spawnEnv;
-        let launchedThisTurn = false;
+        let launchedThisTurn = false, ownProcess = false; // ownProcess: this turn started the process, not only a session in one that already ran
         // A shared box mounts every thread of the bot, so Team Cloud audiences need separate boxes even when their engine homes differ.
         const hostKey = support.shareProcess && !engineHomes.active() && inheritedScopeFingerprint === null ? JSON.stringify([...processContract, launchModel ?? null, sharedBoxScope(cwd)]) : null;
         const launchSession = (extra: string[] = []) => {
           const opened = openSession(threadId, launch, [...(launch.args ?? []), ...extra, ...spawnArgs], launchEnv, cwd, contractKey, hostKey, freshHost);
           opened.launchModel = launchModel; opened.effort = cliTurn.effort;
-          launchedThisTurn = true; if (opened.host.opened === 1) clock.spawned(Date.now());
+          launchedThisTurn = true; ownProcess = opened.host.opened === 1; if (ownProcess) clock.spawned(Date.now());
           return opened;
         };
         const sessionKey = JSON.stringify([mcpServers, turn.toolScope ?? null, inheritedScopeFingerprint]);
@@ -595,7 +595,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                   && await support.isAuthenticated(spawnEnv, turnConfig, instanceId, instanceEnvNames(input.environment, spawnEnv));
                 if (skip) session.authenticated = true;
                 else if (methodId) {
-                  const meta = support.authMeta?.(spawnEnv);
+                  const meta = support.authMeta?.(spawnEnv, instanceId);
                   try {
                     await session.host.once("authenticate", () => request("authenticate", { methodId, ...(meta ? { _meta: meta } : {}) }, INIT_TIMEOUT));
                     session.authenticated = true;
@@ -712,7 +712,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                 // Committed before the setter runs: a failed switch still reports the session and respawns a stale process.
                 const pick = pickSessionModel(support, {
                   configId: support.selectModel.configId, session, requested: turn, turn: cliTurn, variant, reportedModel,
-                  catalog: catalog.models, launchedThisTurn,
+                  catalog: catalog.models, ownProcess,
                 });
                 if (pick.accountModels) catalog.accountModels = pick.accountModels;
                 staleProcess = pick.staleProcess; modelsMissing = !offeredModels(session.sessionConfigResult, support.selectModel.configId).length;
@@ -962,7 +962,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         let cleanupLaunch: (() => Promise<void>) | undefined;
         try {
           const turnModel = oneShotTurnModel(support, env, options, catalog.models);
-          const turn = { threadId: `memory-text-${newId()}`, text: prompt, approvalMode: "ask", cwd, ...(turnModel ? { model: turnModel } : {}) } as SendTurnInput;
+          const turn = { threadId: `memory-text-${newId()}`, text: prompt, approvalMode: "ask", cwd, ...(turnModel ? { model: turnModel } : {}), ...(options.effort ? { effort: options.effort } : {}), ...(options.variant ? { variant: options.variant } : {}) } as SendTurnInput;
           const model = applyOneShotEnv(support, env, options, catalog.models, { fullAuto: false, cwd, threadId: turn.threadId, mcpServers: [], ...(turnModel ? { model: turnModel } : {}) });
           const launch: { command: string; args?: string[]; env?: Record<string, string | undefined>; ro?: readonly string[]; rw?: readonly string[]; cleanup?: () => Promise<void> } = support.resolveCommand ? await support.resolveCommand(env, turnConfig, instanceId, turn, turn.threadId) : { command: turnConfig.cli };
           cleanupLaunch = launch.cleanup;
@@ -975,10 +975,10 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             env: spawnEnv,
             cwd,
             prompt,
-            defaultModel: turnModel ?? catalog.models.default, model, ...(turnModel ? { configuredModel: turnModel } : {}),
+            defaultModel: turnModel ?? catalog.models.default, model, ...(turnModel ? { configuredModel: turnModel } : {}), ...(support.modelVariants && options.variant ? { variant: options.variant } : {}),
             pickAuthMethod: (methods) => support.skipsAuthenticate?.(instanceId) ? null : support.pickAuthMethod(methods, spawnEnv, "background"),
-            ...(support.authMeta ? { authMeta: support.authMeta(spawnEnv) } : {}),
-            authRequired: !support.skipsAuthenticate?.(instanceId) && (turnModel && skipSubscriptionAuthForLocalInject(options.model ?? options.fallback?.model) ? false : support.authFailure === "fail-request" ? "if-requested" : support.authFailure === "fail"),
+            ...(support.authMeta && !support.skipsAuthenticate?.(instanceId) ? { authMeta: support.authMeta(spawnEnv, instanceId) } : {}),
+            authRequired: turnModel && skipSubscriptionAuthForLocalInject(options.model ?? options.fallback?.model) ? false : !support.skipsAuthenticate?.(instanceId) && (support.authFailure === "fail-request" ? "if-requested" : support.authFailure === "fail"),
             loginNote: support.loginNote,
             signInRefused: support.skipsAuthenticate?.(instanceId) && support.signInRequest ? (error) => { const refused = support.signInRequest!.rpcError(error, instanceId); if (refused) support.signInRequest!.required(instanceId); return refused; } : undefined,
             clientCapabilitiesMeta: support.clientCapabilitiesMeta,

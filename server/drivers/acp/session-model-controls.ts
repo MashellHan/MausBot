@@ -166,7 +166,7 @@ export interface SessionModelPick {
   reportedModel: string | undefined;
   /** The models this session offered, kept for the next launch's default-model env; null leaves the set alone. */
   accountModels: ReadonlySet<string> | null;
-  /** A pooled process missing a catalog model: the turn fails and respawns rather than run another model. */
+  /** A process that ran before this turn and lacks a catalog model: the turn moves to a new one rather than run another model. */
   staleProcess: boolean;
   /** Tell the person the session runs another model than the one picked; once per session for each such swap. */
   notice: string | null;
@@ -187,7 +187,8 @@ export function pickSessionModel(
     variant: string | undefined;
     reportedModel: string | undefined;
     catalog: ModelCatalog;
-    launchedThisTurn: boolean;
+    /** This turn started the session's process, so its model list is not older than the catalog. */
+    ownProcess: boolean;
   },
 ): SessionModelPick {
   const { session, requested, catalog } = input;
@@ -202,7 +203,7 @@ export function pickSessionModel(
   const accountModels = support.sessionModelEnv && !session.launchModel && offered.length ? new Set(offered) : null;
   // A process missing a catalog model predates the catalog: ask it and respawn when it refuses, never run another (the catalog holds picker ids; `wanted` may be the resolved wire id, so check both).
   const catalogListsModel = catalog.options.some((option) => option.id === wanted || option.id === requested.model);
-  const staleProcess = Boolean(wanted && !input.launchedThisTurn && offered.length
+  const staleProcess = Boolean(wanted && !input.ownProcess && offered.length
     && !offered.includes(wanted) && catalogListsModel);
   let notice: string | null = null;
   let noticeText: ServerText | undefined;

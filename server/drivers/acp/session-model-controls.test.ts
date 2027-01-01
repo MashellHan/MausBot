@@ -185,9 +185,9 @@ describe("ACP session model controls", () => {
 
 describe("picking the session model before the setter runs", () => {
   const catalog = { default: "one", options: [{ id: "one", label: "One" }, { id: "two", label: "Two" }] };
-  const pick = (support: Parameters<typeof pickSessionModel>[0], model: string, session: any = { sessionConfigResult: modern("one") }, launchedThisTurn = true, variant?: string) =>
+  const pick = (support: Parameters<typeof pickSessionModel>[0], model: string, session: any = { sessionConfigResult: modern("one") }, ownProcess = true, variant?: string) =>
     pickSessionModel(support, { configId: "model", session, requested: { threadId: "t", text: "hi", model, ...(variant ? { variant } : {}) }, turn: { threadId: "t", text: "hi", model, ...(variant ? { variant } : {}) },
-      variant, reportedModel: model, catalog, launchedThisTurn });
+      variant, reportedModel: model, catalog, ownProcess });
 
   it("maps a legacy pick onto the live catalog before the stale and fallback checks", () => {
     const normalizeSessionSelection = vi.fn((turn, offered: readonly string[]) => offered.includes("two") ? { ...turn, model: "two", variant: "max" } : turn);
@@ -224,7 +224,7 @@ describe("picking the session model before the setter runs", () => {
       variant: undefined,
       reportedModel: "two",
       catalog,
-      launchedThisTurn: false,
+      ownProcess: false,
     })).toMatchObject({ turn: { model: "wire:two" }, staleProcess: true, notice: null });
   });
 

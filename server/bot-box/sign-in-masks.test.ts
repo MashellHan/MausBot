@@ -37,7 +37,6 @@ function volume(name: string) {
     muse: join(home, ".config", "muse", "auth.json"),
     copilot: join(home, ".copilot", "config.json"),
     droid: join(home, ".factory", "auth.v2.loginkeychain"),
-    devin: join(home, ".local", "share", "devin", "credentials.toml"),
   };
   for (const file of Object.values(signIns)) put(file, `{"token":"${file}"}`);
   const edge = join(edgeCertificateStorage(home), "certificates", "site.key");
