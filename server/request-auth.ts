@@ -601,7 +601,7 @@ export const CLIENT_ALLOW: ReadonlyArray<{
   { methods: ["PUT"], path: /^\/api\/mini-apps\/order$/ },
   { methods: ["GET"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}(?:\/state)?$/ },
   { methods: ["GET", "POST"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}\/update$/ },
-  { methods: ["POST"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}\/(?:query|query-batch|dashboard|action)$/ },
+  { methods: ["POST"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}\/(?:bootstrap|query|query-batch|dashboard|action)$/ },
   { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}\/kv$/ },
   { methods: ["GET"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}\/github-activity\/media$/ },
   { methods: ["GET"], path: /^\/api\/mini-apps\/[0-9a-f-]{36}\/hongguo\/cover$/ },
