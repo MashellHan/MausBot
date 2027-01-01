@@ -179,6 +179,11 @@ describe("parseInboundFrame", () => {
       streamId: "s1",
     });
 
+    expect(parseInboundFrame(JSON.stringify({ type: "hello", hostId: "mac-mini" }))).toEqual({
+      type: "hello",
+      hostId: "mac-mini",
+    });
+
     expect(parseInboundFrame(JSON.stringify({ type: "ping", ts: 1700000000 }))).toEqual({
       type: "ping",
       ts: 1700000000,
@@ -202,7 +207,11 @@ describe("parseInboundFrame", () => {
     expect(parseInboundFrame(JSON.stringify({ type: "req.cancel", streamId: "a".repeat(65) }))).toBeUndefined();
     expect(parseInboundFrame(JSON.stringify({ type: "req.cancel", streamId: "bad/id" }))).toBeUndefined();
 
-    // Missing/wrong fields for req.open, req.body, ping/pong
+    // Missing/wrong fields for hello, req.open, req.body, ping/pong
+    expect(parseInboundFrame(JSON.stringify({ type: "hello" }))).toBeUndefined();
+    expect(parseInboundFrame(JSON.stringify({ type: "hello", hostId: "" }))).toBeUndefined();
+    expect(parseInboundFrame(JSON.stringify({ type: "hello", hostId: "   " }))).toBeUndefined();
+    expect(parseInboundFrame(JSON.stringify({ type: "hello", hostId: 123 }))).toBeUndefined();
     expect(parseInboundFrame(JSON.stringify({ type: "req.open", streamId: "s1", method: "GET", path: "/", headers: {} }))).toBeUndefined();
     expect(parseInboundFrame(JSON.stringify({ type: "req.open", streamId: "s1", method: "GET", path: "/", remoteAddr: "1.2.3.4", headers: [] }))).toBeUndefined();
     expect(parseInboundFrame(JSON.stringify({ type: "req.body", streamId: "s1", chunkB64: "AA==", eof: "yes" }))).toBeUndefined();

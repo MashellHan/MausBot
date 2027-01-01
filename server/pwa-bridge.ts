@@ -54,7 +54,8 @@ const DEFAULT_HEARTBEAT_INTERVAL_MS = 15_000;
 const DEFAULT_HEARTBEAT_TIMEOUT_MS = 30_000;
 const DEFAULT_PRE_DISPATCH_TIMEOUT_MS = 35_000;
 const DEFAULT_MAX_BODY_TOTAL_TIMEOUT_MS = 120_000;
-const RECONNECT_BACKOFF_MS = [500, 1_000, 2_000, 5_000] as const;
+const RECONNECT_BACKOFF_MS = [500, 1_000, 2_000, 5_000, 15_000, 30_000] as const;
+const AUTH_OR_CONFLICT_CLOSE_CODES = new Set([4401, 4403, 4409]);
 
 export interface PwaBridge {
   status(): PwaBridgeStatus;
@@ -659,8 +660,18 @@ export function startPwaBridge(options: PwaBridgeOptions): PwaBridge | null {
   const canConnect = (cfg: PwaBridgeConfig): boolean =>
     Boolean(cfg.enabled && cfg.hostId && cfg.bridgeSecret && relayWsUrl(cfg.relayUrl));
 
-  const scheduleReconnect = () => {
+  const scheduleReconnect = (closeCode?: number) => {
     if (stopped || !canConnect(currentConfig) || reconnectTimer) return;
+    // Auth rejection (4401/4403) and host conflict (4409) never reset `attempt` and skip the sub-second first slot
+    // when the default backoff schedule is in use, preventing 500ms reconnect storms that trip relay 429 IP bans.
+    if (
+      closeCode !== undefined &&
+      AUTH_OR_CONFLICT_CLOSE_CODES.has(closeCode) &&
+      reconnectDelays === RECONNECT_BACKOFF_MS &&
+      attempt < 2
+    ) {
+      attempt = 2;
+    }
     const baseDelay = reconnectDelays[Math.min(attempt, reconnectDelays.length - 1)] ?? 5_000;
     attempt = Math.min(attempt + 1, reconnectDelays.length - 1);
     const jitterMultiplier = 0.8 + jitter() * 0.4;
@@ -707,6 +718,16 @@ export function startPwaBridge(options: PwaBridgeOptions): PwaBridge | null {
       maxPayload: PWA_BRIDGE_MAX_FRAME_BYTES,
     });
     ws = socket;
+    let authenticated = false;
+
+    const markAuthenticated = () => {
+      if (authenticated || ws !== socket || stopped) return;
+      authenticated = true;
+      state = "connected";
+      lastConnectedAt = Date.now();
+      lastError = null;
+      attempt = 0;
+    };
 
     socket.on("open", () => {
       if (ws !== socket || stopped) return;
@@ -716,10 +737,6 @@ export function startPwaBridge(options: PwaBridgeOptions): PwaBridge | null {
         hostId: currentConfig.hostId,
         token: currentConfig.bridgeSecret,
       });
-      state = "connected";
-      lastConnectedAt = Date.now();
-      lastError = null;
-      attempt = 0;
 
       heartbeatTimer = setInterval(() => {
         if (ws !== socket || socket.readyState !== WebSocket.OPEN) return;
@@ -745,6 +762,18 @@ export function startPwaBridge(options: PwaBridgeOptions): PwaBridge | null {
       const text = typeof data === "string" ? data : Buffer.isBuffer(data) ? data.toString("utf8") : Buffer.concat(data as Buffer[]).toString("utf8");
       const frame = parseInboundFrame(text);
       if (!frame) return;
+      if (frame.type === "hello") {
+        if (frame.hostId === currentConfig.hostId) {
+          markAuthenticated();
+        } else {
+          lastError = "bridge host mismatch";
+          state = "error";
+          socket.close(4403, "host mismatch");
+        }
+        return;
+      }
+      // Accept valid post-auth relay control/request frames as authentication confirmation as well.
+      markAuthenticated();
       if (frame.type === "ping") {
         sendFrame(socket, { type: "pong", ts: frame.ts });
       } else if (frame.type === "pong") {
@@ -774,14 +803,14 @@ export function startPwaBridge(options: PwaBridgeOptions): PwaBridge | null {
         return;
       }
       const mapped = mapBridgeCloseError(code);
-      if (code === 4401 || code === 4403 || code === 4409) {
+      if (AUTH_OR_CONFLICT_CLOSE_CODES.has(code)) {
         state = "error";
         lastError = mapped;
       } else if (state !== "error") {
         state = "connecting";
         if (mapped) lastError = mapped;
       }
-      scheduleReconnect();
+      scheduleReconnect(code);
     });
   };
 
