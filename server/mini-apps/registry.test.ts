@@ -1046,4 +1046,155 @@ describe("persistent Mini Apps", () => {
       queries: [{ queryId: "q1", parameters: { tag: "stale" } }],
     })).rejects.toMatchObject({ status: 409, code: "revision_conflict" });
   });
+
+  it("isolates query cache across binding source/field/revision changes and bypasses cache for cursor pagination", async () => {
+    const readCalls: Array<{
+      table: string;
+      column: string;
+      scale: number;
+      scope: string;
+      cursor?: string;
+    }> = [];
+    const expiredCursors = new Set<string>();
+    const data: MiniApps["data"] = {
+      listDatasets: vi.fn(async () => [{ datasetId: DATASET, storeId: "main", revision: 7 }]),
+      datasetRevisions: vi.fn(async () => [{ datasetId: DATASET, storeId: "main", revision: 7 }]),
+      validateBinding: vi.fn(async () => {}),
+      readNamed: vi.fn(async (input) => {
+        const field = input.binding.fields.v!;
+        const scale = field.as === "decimal" ? field.scale : -1;
+        readCalls.push({
+          table: input.binding.source.table,
+          column: field.column,
+          scale,
+          scope: input.scope,
+          ...(input.cursor ? { cursor: input.cursor } : {}),
+        });
+        if (input.cursor) {
+          if (expiredCursors.has(input.cursor)) {
+            throw Object.assign(new Error("Data cursor expired or its query changed."), { status: 409, code: "write_refused" });
+          }
+          const [cursorScope, pageTag] = input.cursor.split("|");
+          if (cursorScope !== input.scope) {
+            throw Object.assign(new Error("Data cursor expired or its query changed."), { status: 409, code: "write_refused" });
+          }
+          return {
+            columns: [{ name: "v", type: "text" as const }],
+            rows: [[`${input.binding.source.table}:${field.column}:${scale}:${pageTag}`]],
+            revision: 7,
+          };
+        }
+        return {
+          columns: [{ name: "v", type: "text" as const }],
+          rows: [[`${input.binding.source.table}:${field.column}:${scale}:p1`]],
+          revision: 7,
+          nextCursor: `${input.scope}|p2`,
+        };
+      }),
+    };
+    const docs = new AppDocs(join(DATA_DIR, "app-docs"));
+    const apps = new MiniApps({ docs, data, validPublisher: (id) => id === "publisher" });
+
+    const makeBinding = (table: string, column: string, scale: number): MiniAppDataBinding => ({
+      id: "b_main",
+      datasetId: DATASET,
+      source: { schema: "main", table },
+      fields: { v: { column, sourceType: "BIGINT", as: "decimal", scale } },
+      queries: {
+        list: { kind: "rows", columns: ["v"], parameters: {}, filters: [], orderBy: [], pageSize: 1 },
+      },
+    });
+
+    const rev1 = await apps.publish(owner, publication({
+      requestKey: "cache-iso-rev1",
+      slug: "cache-iso-app",
+      bindings: [makeBinding("events_a", "amount", 0)],
+    }));
+    const rev1Page1 = await apps.query(owner, rev1.app.id, { queryId: "list", parameters: {}, expectedRevision: 1 });
+    expect(rev1Page1.rows).toEqual([["events_a:amount:0:p1"]]);
+    expect(rev1Page1.nextCursor).toBe(`${MINI_APPS_OWNER}:${rev1.app.id}:1|p2`);
+
+    // First-page repeat hits cache without calling readNamed again.
+    const rev1Page1Cached = await apps.query(owner, rev1.app.id, { queryId: "list", parameters: {}, expectedRevision: 1 });
+    expect(rev1Page1Cached.rows).toEqual([["events_a:amount:0:p1"]]);
+    expect(readCalls).toHaveLength(1);
+
+    // Cursor pagination always bypasses cache so cursor expiration is enforced on every call.
+    const rev1Page2First = await apps.query(owner, rev1.app.id, {
+      queryId: "list",
+      parameters: {},
+      cursor: rev1Page1.nextCursor,
+      expectedRevision: 1,
+    });
+    expect(rev1Page2First.rows).toEqual([["events_a:amount:0:p2"]]);
+    expect(readCalls).toHaveLength(2);
+
+    const rev1Page2Batch = await apps.queryBatch(owner, rev1.app.id, {
+      expectedRevision: 1,
+      queries: [{ queryId: "list", parameters: {}, cursor: rev1Page1.nextCursor }],
+    });
+    expect(rev1Page2Batch.results).toEqual([
+      { ok: true, result: { columns: [{ name: "v", type: "text" }], rows: [["events_a:amount:0:p2"]], revision: 7 } },
+    ]);
+    expect(readCalls).toHaveLength(3);
+
+    expiredCursors.add(rev1Page1.nextCursor!);
+    await expect(apps.query(owner, rev1.app.id, {
+      queryId: "list",
+      parameters: {},
+      cursor: rev1Page1.nextCursor,
+      expectedRevision: 1,
+    })).rejects.toMatchObject({ status: 409, code: "write_refused" });
+    const expiredBatch = await apps.queryBatch(owner, rev1.app.id, {
+      expectedRevision: 1,
+      queries: [{ queryId: "list", parameters: {}, cursor: rev1Page1.nextCursor }],
+    });
+    expect(expiredBatch.results).toEqual([
+      { ok: false, status: 409, error: "Data cursor expired or its query changed.", code: "write_refused" },
+    ]);
+
+    // Republish same app on the same dataset revision with a different table/field mapping:
+    // must not hit rev1 cache, and its nextCursor must be signed for rev2 (no 409 poisoning).
+    const rev2 = await apps.publish(owner, publication({
+      requestKey: "cache-iso-rev2",
+      slug: "cache-iso-app",
+      expectedRevision: 1,
+      bindings: [makeBinding("events_b", "amount_cents", 2)],
+    }), rev1.app.id);
+    const rev2Page1 = await apps.query(owner, rev2.app.id, { queryId: "list", parameters: {}, expectedRevision: 2 });
+    expect(rev2Page1.rows).toEqual([["events_b:amount_cents:2:p1"]]);
+    expect(rev2Page1.nextCursor).toBe(`${MINI_APPS_OWNER}:${rev2.app.id}:2|p2`);
+    const rev2Page2 = await apps.query(owner, rev2.app.id, {
+      queryId: "list",
+      parameters: {},
+      cursor: rev2Page1.nextCursor,
+      expectedRevision: 2,
+    });
+    expect(rev2Page2.rows).toEqual([["events_b:amount_cents:2:p2"]]);
+
+    // A second app on the same dataset revision with identical query/table must still get its own scoped nextCursor.
+    const otherApp = await apps.publish(owner, publication({
+      requestKey: "cache-iso-other",
+      slug: "cache-iso-other",
+      bindings: [makeBinding("events_a", "amount", 0)],
+    }));
+    const otherBatch = await apps.queryBatch(owner, otherApp.app.id, {
+      expectedRevision: 1,
+      queries: [{ queryId: "list", parameters: {} }],
+    });
+    expect(otherBatch.results[0]).toMatchObject({
+      ok: true,
+      result: {
+        rows: [["events_a:amount:0:p1"]],
+        nextCursor: `${MINI_APPS_OWNER}:${otherApp.app.id}:1|p2`,
+      },
+    });
+    const otherPage2 = await apps.query(owner, otherApp.app.id, {
+      queryId: "list",
+      parameters: {},
+      cursor: `${MINI_APPS_OWNER}:${otherApp.app.id}:1|p2`,
+      expectedRevision: 1,
+    });
+    expect(otherPage2.rows).toEqual([["events_a:amount:0:p2"]]);
+  });
 });

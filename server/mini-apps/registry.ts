@@ -914,27 +914,30 @@ export class MiniApps {
     input: MiniAppQuery,
     knownRevisions?: ReadonlyMap<string, number>,
   ): Promise<MiniAppQueryResult> {
+    const scope = `${MINI_APPS_OWNER}:${id}:${appRevision}`;
     const load = () => this.data.readNamed({
       ownerId: MINI_APPS_OWNER,
       binding,
       queryId: input.queryId,
       parameters: input.parameters,
-      scope: `${MINI_APPS_OWNER}:${id}:${appRevision}`,
+      scope,
       ...(input.cursor ? { cursor: input.cursor } : {}),
       ...(input.expectedDataRevision === undefined ? {} : { expectedRevision: input.expectedDataRevision }),
     });
+    // Cursor-based reads carry signed expiration timestamps that must be validated on every call.
+    if (input.cursor) return load();
     const dataRevision = knownRevisions
       ? knownRevisions.get(binding.datasetId)
       : (await this.datasetRevisionsFor(new Set([binding.datasetId])))[0]?.revision;
     if (dataRevision === undefined) return load();
     if (input.expectedDataRevision !== undefined && input.expectedDataRevision !== dataRevision) return load();
     const cacheKey = this.queryCache.key({
+      scope,
       datasetId: binding.datasetId,
       dataRevision,
       binding,
       queryId: input.queryId,
       parameters: input.parameters,
-      cursor: input.cursor,
     });
     return this.queryCache.getOrLoad(cacheKey, binding.datasetId, load);
   }
@@ -955,6 +958,7 @@ export class MiniApps {
       const results = await executeMiniAppQueryBatch({
         appId: id,
         appRevision: app.revision,
+        scope: `${MINI_APPS_OWNER}:${id}:${app.revision}`,
         expectedRevision: input.expectedRevision,
         bindings,
         queries: input.queries,

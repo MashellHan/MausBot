@@ -38,21 +38,24 @@ export class MiniAppQueryCache {
   }
 
   key(input: {
+    scope: string;
     datasetId: string;
     dataRevision: number;
     binding: MiniAppDataBinding;
     queryId: string;
     parameters: Record<string, string | string[]>;
-    cursor?: string;
   }): string {
     const queryDef = input.binding.queries[input.queryId];
     const payload = canonical({
+      scope: input.scope,
       datasetId: input.datasetId,
       dataRevision: input.dataRevision,
+      bindingId: input.binding.id,
+      source: input.binding.source,
+      fields: input.binding.fields,
       queryId: input.queryId,
       queryDef,
       parameters: input.parameters,
-      cursor: input.cursor ?? "",
     });
     return createHash("sha256").update(payload).digest("hex");
   }
