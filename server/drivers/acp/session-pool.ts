@@ -256,8 +256,8 @@ export function createAcpSessionPool(context: SessionPoolContext) {
 
     const filterUpdate = support.updateFilter?.(toolCalls);
     const handleNotification = (msg: any) => {
-      // Vendor side-channels (grok's `_x.ai/*`) are only teed to the native log, beside a driver's lines for the chat.
-      if (msg.method !== "session/update") { const message = session.current && support.chatNotice?.(msg); if (message) emit({ ...base(threadId, session.current!.turnId), type: "runtime.notice", message }); return; }
+      // Vendor side-channels (grok's `_x.ai/*`) are only teed to the native log.
+      if (msg.method !== "session/update") return;
       const p = msg.params ?? {};
       if (p._meta?.isReplay === true) return;
       if (sessionCommands.receive(threadId, session, p.sessionId, p.update, session.current?.turnId)) return;
