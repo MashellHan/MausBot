@@ -98,7 +98,7 @@ describe("the frame element", () => {
       doc,
       title: "Coffee counter",
       height: 200,
-      sandboxShellUrl: "/mini-app-frame.html",
+      sandboxShellUrl: "/mini-app-frame",
       hostContext: { theme: "dark" },
       hostVersion: "9.9.9",
       adapter: adapter(),
@@ -106,7 +106,7 @@ describe("the frame element", () => {
     const iframe = host.iframe;
     const rawSrc = iframe.getAttribute("src") ?? "";
     expect(iframe.hasAttribute("srcdoc")).toBe(false);
-    expect(rawSrc.startsWith("/mini-app-frame.html#shell=")).toBe(true);
+    expect(rawSrc.startsWith("/mini-app-frame#shell=")).toBe(true);
     const token = decodeURIComponent(rawSrc.split("#shell=")[1] ?? "");
     expect(token.length).toBeGreaterThan(8);
 

@@ -172,7 +172,7 @@ describe("public/sw.js bounded asset cache & font protection", () => {
     const harness = createSwHarness(async () => makeBasicResponse("<html>fallback</html>", "text/html"));
     const shell = makeMockCache();
     await shell.put("/", makeBasicResponse("<html>old</html>", "text/html"));
-    harness.storeMap.set("omb-pwa-shell-v32", shell);
+    harness.storeMap.set("omb-pwa-shell-v33", shell);
 
     const res = await harness.dispatchFetch(new Request("https://mausbot.mxhan.com/assets/deleted-hash.js"));
     expect(res?.status).toBe(404);
@@ -201,7 +201,7 @@ describe("public/sw.js bounded asset cache & font protection", () => {
       fetchCalls += 1;
       const url = typeof req === "string" ? req : req.url;
       if (offline) throw new TypeError("offline");
-      if (url.endsWith("/mini-app-frame.html")) {
+      if (url.endsWith("/mini-app-frame")) {
         const res = new Response(`<!doctype html><html><body>frame-v${fetchCalls}</body></html>`, {
           status: 200,
           headers: {
@@ -218,7 +218,7 @@ describe("public/sw.js bounded asset cache & font protection", () => {
 
     const shell = makeMockCache();
     await shell.put("/", makeBasicResponse("<html>spa-shell</html>", "text/html"));
-    harness.storeMap.set("omb-pwa-shell-v32", shell);
+    harness.storeMap.set("omb-pwa-shell-v33", shell);
 
     // Cold offline request for /mini-app-frame.html MUST NOT fall back to cached '/' SPA shell.
     offline = true;
@@ -228,9 +228,9 @@ describe("public/sw.js bounded asset cache & font protection", () => {
       url: "https://mausbot.mxhan.com/mini-app-frame.html",
     } as Request);
     expect(coldOffline?.type).toBe("error");
-    expect(shell.entries.has("/mini-app-frame.html")).toBe(false);
+    expect(shell.entries.has("/mini-app-frame")).toBe(false);
 
-    // First online request fetches /mini-app-frame.html, caches under its dedicated key, and preserves CSP + X-Frame-Options.
+    // First online request fetches /mini-app-frame, caches under its dedicated key, and preserves CSP + X-Frame-Options.
     offline = false;
     const first = await harness.dispatchFetch({
       method: "GET",
@@ -241,7 +241,7 @@ describe("public/sw.js bounded asset cache & font protection", () => {
     expect(first?.headers.get("content-security-policy")).toBe(frameCsp);
     expect(first?.headers.get("x-frame-options")).toBe("SAMEORIGIN");
     expect(await first?.text()).toContain("frame-v2");
-    expect(shell.entries.has("/mini-app-frame.html")).toBe(true);
+    expect(shell.entries.has("/mini-app-frame")).toBe(true);
 
     // Subsequent pretty-URL /mini-app-frame request hits dedicated cache immediately (SWR) with headers intact and refreshes in background.
     const second = await harness.dispatchFetch({
@@ -253,17 +253,17 @@ describe("public/sw.js bounded asset cache & font protection", () => {
     expect(second?.headers.get("content-security-policy")).toBe(frameCsp);
     expect(second?.headers.get("x-frame-options")).toBe("SAMEORIGIN");
     expect(await second?.text()).toContain("frame-v2");
-    expect(await shell.entries.get("/mini-app-frame.html")?.clone().text()).toContain("frame-v3");
+    expect(await shell.entries.get("/mini-app-frame")?.clone().text()).toContain("frame-v3");
     // '/' SPA shell remains untouched and separate.
     expect(await shell.entries.get("/")?.clone().text()).toBe("<html>spa-shell</html>");
   });
 
-  it("precaches /mini-app-frame.html on install, strips redirected flag on 308 responses with isolated CSP, and rejects responses missing isolated CSP", async () => {
+  it("precaches /mini-app-frame on install, strips redirected flag on 308 responses with isolated CSP, and rejects responses missing isolated CSP", async () => {
     const frameCsp =
       "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; frame-ancestors 'self'";
     const harness = createSwHarness(async (req) => {
       const url = typeof req === "string" ? req : req.url;
-      if (url.endsWith("/mini-app-frame.html")) {
+      if (url.endsWith("/mini-app-frame")) {
         const res = new Response("<!doctype html><html><body>redirected-frame</body></html>", {
           status: 200,
           headers: {
@@ -280,24 +280,26 @@ describe("public/sw.js bounded asset cache & font protection", () => {
     });
 
     await harness.dispatchLifecycle("install");
-    const shell = harness.storeMap.get("omb-pwa-shell-v32")!;
-    expect(shell.entries.has("/mini-app-frame.html")).toBe(true);
-    const precached = shell.entries.get("/mini-app-frame.html")!;
+    const shell = harness.storeMap.get("omb-pwa-shell-v33")!;
+    expect(shell.entries.has("/mini-app-frame")).toBe(true);
+    const precached = shell.entries.get("/mini-app-frame")!;
     expect(precached.redirected).toBe(false);
     expect(precached.headers.get("content-security-policy")).toBe(frameCsp);
     expect(precached.headers.get("x-frame-options")).toBe("SAMEORIGIN");
 
-    // Pretty URL /mini-app-frame hits the normalized dedicated cache key with redirected === false.
-    const prettyRes = await harness.dispatchFetch({
-      method: "GET",
-      mode: "navigate",
-      url: "https://mausbot.mxhan.com/mini-app-frame",
-    } as Request);
-    expect(prettyRes?.status).toBe(200);
-    expect(prettyRes?.redirected).toBe(false);
-    expect(prettyRes?.headers.get("content-security-policy")).toBe(frameCsp);
+    // Both /mini-app-frame and legacy /mini-app-frame.html hit the normalized dedicated cache key with redirected === false.
+    for (const frameUrl of ["https://mausbot.mxhan.com/mini-app-frame", "https://mausbot.mxhan.com/mini-app-frame.html"]) {
+      const frameRes = await harness.dispatchFetch({
+        method: "GET",
+        mode: "navigate",
+        url: frameUrl,
+      } as Request);
+      expect(frameRes?.status).toBe(200);
+      expect(frameRes?.redirected).toBe(false);
+      expect(frameRes?.headers.get("content-security-policy")).toBe(frameCsp);
+    }
 
-    // A response missing the isolated CSP directives must never be cached under /mini-app-frame.html.
+    // A response missing the isolated CSP directives must never be cached under /mini-app-frame.
     const unsafeHarness = createSwHarness(async () => {
       const res = new Response("<html><body>no-csp</body></html>", {
         status: 200,
@@ -312,9 +314,9 @@ describe("public/sw.js bounded asset cache & font protection", () => {
     const unsafeRes = await unsafeHarness.dispatchFetch({
       method: "GET",
       mode: "navigate",
-      url: "https://mausbot.mxhan.com/mini-app-frame.html",
+      url: "https://mausbot.mxhan.com/mini-app-frame",
     } as Request);
     expect(unsafeRes?.status).toBe(200);
-    expect(unsafeHarness.storeMap.get("omb-pwa-shell-v32")?.entries.has("/mini-app-frame.html")).toBe(false);
+    expect(unsafeHarness.storeMap.get("omb-pwa-shell-v33")?.entries.has("/mini-app-frame")).toBe(false);
   });
 });

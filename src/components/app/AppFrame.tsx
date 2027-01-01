@@ -62,7 +62,7 @@ export function AppFrame(props: AppFrameProps) {
       doc,
       title: latest.current.title,
       height: latest.current.height,
-      ...(isPwa ? { sandboxShellUrl: "/mini-app-frame.html" } : {}),
+      ...(isPwa ? { sandboxShellUrl: "/mini-app-frame" } : {}),
       hostContext: appHostContext({ width: container.clientWidth || 600, maxHeight }),
       hostVersion: appVersion(),
       ...(import.meta.env?.DEV ? { log: (params: unknown) => console.info("[app]", params) } : {}),
