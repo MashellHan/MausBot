@@ -223,6 +223,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
           browserProfile: ordinary.browserProfile || undefined,
           voiceNoteEveryReply: ordinary.voiceNoteEveryReply ?? undefined,
           voicePlaybackRate: ordinary.voicePlaybackRate ?? undefined,
+          starters: ordinary.starters?.length ? ordinary.starters : undefined,
           autoApprove: ordinary.approvalMode === "auto",
         });
       } });

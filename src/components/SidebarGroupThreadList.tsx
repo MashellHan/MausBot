@@ -6,12 +6,13 @@ import { botHasBlockingWait } from "@/lib/blocking-wait";
 import { roomThreadSpeakerId, roomThreadWorking } from "@/lib/room-threads";
 import { groupDisplayName } from "@/lib/group-name";
 import { BulkSelectFilters, ThreadListFooter, deleteThreadsInBulk, useBulkSelect } from "./BulkSelectBar";
-import { orderedThreadList, SidebarThreadRow, stampClock, threadRecency, useRelativeNow, useRevealedThreadRow, visibleSidebarThreads } from "./SidebarThreadRow";
+import { SidebarThreadRow, stampClock, threadRecency, useRelativeNow, useRevealedThreadRow, visibleSidebarThreads } from "./SidebarThreadRow";
+import { sortSidebarThreads, useSidebarView } from "@/lib/sidebar-view";
 
 export function GroupThreadList({ group, selected, query = "" }: { group: Group; selected: boolean; query?: string }) {
   const { bots, revealThread } = useStoreSelector((state) => ({ bots: state.bots, revealThread: state.revealThread }), sameFields);
   const dispatch = useStoreDispatch();
-  const now = useRelativeNow();
+  const now = useRelativeNow(), threadSort = useSidebarView().threads;
   const [showAll, setShowAll] = useState(false);
   const tasks = (group.tasks ?? [{ threadId: group.threadId, title: groupDisplayName(group), createdAt: group.createdAt }]).map((task) => {
     const busy = roomThreadWorking(group, task.threadId);
@@ -23,7 +24,7 @@ export function GroupThreadList({ group, selected, query = "" }: { group: Group;
     };
   });
   const bulk = useBulkSelect();
-  const visible = orderedThreadList(visibleSidebarThreads(tasks, group.threadId, query, [], showAll || bulk.active));
+  const visible = sortSidebarThreads(visibleSidebarThreads(tasks, group.threadId, query, [], showAll || bulk.active, [], undefined, 6, threadSort), threadSort);
   const selection = bulk.forRows(visible);
   useRevealedThreadRow(revealThread, selected ? group.threadId : null);
   const latest = useRef(group);

@@ -3,7 +3,7 @@
  * the shape. */
 import type { PresenceFrame } from "./team-presence.ts"; import type { DefaultGroupKind, DepartmentMetaSnapshot } from "./departments.ts"; import type { DataBroadcast } from "./data-surface.ts"; import type { ApprovalMode } from "./approval-mode.ts";
 import type { ToolScope } from "./tool-scope.ts"; import type { ToolGroup } from "./tool-groups.ts"; import type { CommandAllowlistCandidate } from "./command-allowlist.ts";
-import type { TurnDigest } from "./digest.ts"; import type { BotAvatarCrop, MascotFaceColor, MascotMaterial } from "./bot-avatar.ts"; import type { BotBodyId } from "./bot-body.ts"; import type { ReplyStyle } from "./reply-style.ts";
+import type { TurnDigest } from "./digest.ts"; import type { BotAvatarCrop, MascotFaceColor, MascotMaterial } from "./bot-avatar.ts"; import type { BotBodyId } from "./bot-body.ts"; import type { ReplyStyle } from "./reply-style.ts"; import type { BotStarter } from "./bot-starter.ts";
 import type { CredentialTargetId, CUSTOM_SECRET_TARGET, SecretDelivery } from "./credential-request.ts"; import type { EmailOutgoingFields } from "./email.ts";
 import type { TeamSetupRequest } from "./team-setup.ts"; import type { DefaultBotFields, HelperIntroField } from "./default-bot.ts";
 import type { SetupCardFields } from "./setup-card.ts"; import type { BugReportField } from "./devs-report-status.ts"; import type { AccessRequestCardField, BotAccessFields } from "./bot-access.ts";
@@ -290,6 +290,8 @@ export interface WireBot extends DefaultBotFields, BotAccessFields {
   speakReplies?: boolean;
   /** How replies are shaped. Absent = "default". */
   replyStyle?: ReplyStyle;
+  /** The cards on this bot's new-chat screen, as its owner wrote them. Absent or empty: the built-in ones. */
+  starters?: BotStarter[];
   /** This bot's own voice id, so a room of bots doesn't sound like one person. */
   voice?: string;
   /** Playback speed; absent follows the installation's setting. */ voicePlaybackRate?: number;
