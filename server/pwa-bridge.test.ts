@@ -61,6 +61,7 @@ class MockBridgeRelay {
         const frame = JSON.parse(data.toString("utf8")) as Record<string, unknown>;
         if (frame.type === "hello") {
           this.hellos.push({ hostId: String(frame.hostId), token: String(frame.token) });
+          socket.send(JSON.stringify({ type: "hello", hostId: String(frame.hostId) }));
           for (const cb of this.onConnectCallbacks.splice(0)) cb();
         } else if (frame.type === "ping") {
           this.pings.push(Number(frame.ts));
@@ -1380,6 +1381,177 @@ describe("PWA bridge unit, config, and route enforcement", () => {
       expect(dripBody.code).toBe("request_timeout");
     } finally {
       clearInterval(dripInterval);
+    }
+  });
+
+  it("stays connecting until relay hello ack, backs off strictly on 4401 rejections, and resets attempt after auth succeeds", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "pwa-bridge-auth-backoff-"));
+    const helloTimestamps: number[] = [];
+    const seenStates: string[] = [];
+    let rejectRemaining = 3;
+
+    const wss = new WebSocketServer({
+      port: 0,
+      host: "127.0.0.1",
+      handleProtocols: (protocols) => (protocols.has(PWA_BRIDGE_SUBPROTOCOL) ? PWA_BRIDGE_SUBPROTOCOL : false),
+    });
+    await new Promise<void>((resolve) => wss.once("listening", resolve));
+    const port = (wss.address() as AddressInfo).port;
+    const sockets = new Set<WebSocket>();
+
+    let bridge: ReturnType<typeof startPwaBridge> = null;
+    wss.on("connection", (socket) => {
+      sockets.add(socket);
+      socket.on("close", () => sockets.delete(socket));
+      socket.on("message", (data) => {
+        const frame = JSON.parse(data.toString("utf8")) as Record<string, unknown>;
+        if (frame.type !== "hello") return;
+        helloTimestamps.push(Date.now());
+        if (bridge) seenStates.push(bridge.status().state);
+        if (rejectRemaining > 0) {
+          rejectRemaining -= 1;
+          socket.close(4401, "unauthorized");
+          return;
+        }
+        socket.send(JSON.stringify({ type: "hello", hostId: String(frame.hostId) }));
+      });
+    });
+
+    const delays = [60, 140, 300] as const;
+    bridge = startPwaBridge({
+      dataDir: dir,
+      reconnectDelaysMs: delays,
+      jitterFactor: () => 0.5, // multiplier = 1.0 -> exact delays [60, 140, 300]
+      handle: (_req, res) => json(res, 200, { ok: true }),
+    });
+    if (!bridge) throw new Error("bridge failed to start");
+
+    try {
+      bridge.applyConfig({
+        enabled: true,
+        relayUrl: `http://127.0.0.1:${port}`,
+        hostId: "mac-auth-backoff",
+        bridgeSecret: "bridge-auth-secret-0123456789abcdef",
+        pwaOrigin: "https://mausbot.mxhan.com",
+        defaultBotId: null,
+      });
+
+      const pollConnected = async (expectedHellos: number) => {
+        const deadline = Date.now() + 5_000;
+        while (Date.now() < deadline) {
+          if (helloTimestamps.length >= expectedHellos && bridge!.status().state === "connected") return;
+          if (helloTimestamps.length < expectedHellos) {
+            // Never report connected before relay sends hello ack.
+            expect(bridge!.status().state).not.toBe("connected");
+            expect(bridge!.status().lastConnectedAt).toBeNull();
+          }
+          await new Promise((r) => setTimeout(r, 10));
+        }
+        throw new Error(`timed out waiting for auth recovery (hellos=${helloTimestamps.length}, state=${bridge!.status().state})`);
+      };
+
+      await pollConnected(4);
+
+      expect(seenStates.slice(0, 4)).toEqual(["connecting", "connecting", "connecting", "connecting"]);
+      const gap1 = helloTimestamps[1]! - helloTimestamps[0]!;
+      const gap2 = helloTimestamps[2]! - helloTimestamps[1]!;
+      const gap3 = helloTimestamps[3]! - helloTimestamps[2]!;
+      expect(gap1).toBeGreaterThanOrEqual(45);
+      expect(gap2).toBeGreaterThanOrEqual(115);
+      expect(gap3).toBeGreaterThanOrEqual(260);
+      expect(gap2).toBeGreaterThan(gap1);
+      expect(gap3).toBeGreaterThan(gap2);
+
+      const connectedStatus = bridge.status();
+      expect(connectedStatus.state).toBe("connected");
+      expect(connectedStatus.lastConnectedAt).not.toBeNull();
+      expect(connectedStatus.lastError).toBeNull();
+
+      // After authenticating, attempt resets to 0: next drop reconnects at the first backoff step (~60ms, not 300ms).
+      const beforeDrop = Date.now();
+      for (const sock of sockets) sock.close(1012, "restart");
+      const deadline = Date.now() + 3_000;
+      while (helloTimestamps.length < 5 && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      expect(helloTimestamps.length).toBeGreaterThanOrEqual(5);
+      const postAuthGap = helloTimestamps[4]! - beforeDrop;
+      expect(postAuthGap).toBeLessThan(200);
+    } finally {
+      bridge.stop();
+      for (const sock of sockets) sock.terminate();
+      await new Promise<void>((resolve) => wss.close(() => resolve()));
+      removeTempDir(dir);
+    }
+  });
+
+  it("reports 4409 host conflict error and backs off strictly without false connected state", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "pwa-bridge-conflict-4409-"));
+    const helloTimestamps: number[] = [];
+    const statesAtHello: string[] = [];
+
+    const wss = new WebSocketServer({
+      port: 0,
+      host: "127.0.0.1",
+      handleProtocols: (protocols) => (protocols.has(PWA_BRIDGE_SUBPROTOCOL) ? PWA_BRIDGE_SUBPROTOCOL : false),
+    });
+    await new Promise<void>((resolve) => wss.once("listening", resolve));
+    const port = (wss.address() as AddressInfo).port;
+    const sockets = new Set<WebSocket>();
+
+    let bridge: ReturnType<typeof startPwaBridge> = null;
+    wss.on("connection", (socket) => {
+      sockets.add(socket);
+      socket.on("close", () => sockets.delete(socket));
+      socket.on("message", (data) => {
+        const frame = JSON.parse(data.toString("utf8")) as Record<string, unknown>;
+        if (frame.type !== "hello") return;
+        helloTimestamps.push(Date.now());
+        if (bridge) statesAtHello.push(bridge.status().state);
+        socket.close(4409, "replaced");
+      });
+    });
+
+    bridge = startPwaBridge({
+      dataDir: dir,
+      reconnectDelaysMs: [60, 150, 300],
+      jitterFactor: () => 0.5,
+      handle: (_req, res) => json(res, 200, { ok: true }),
+    });
+    if (!bridge) throw new Error("bridge failed to start");
+
+    try {
+      bridge.applyConfig({
+        enabled: true,
+        relayUrl: `http://127.0.0.1:${port}`,
+        hostId: "mac-conflict",
+        bridgeSecret: "bridge-conflict-secret-0123456789abcdef",
+        pwaOrigin: "https://mausbot.mxhan.com",
+        defaultBotId: null,
+      });
+
+      const deadline = Date.now() + 4_000;
+      while (helloTimestamps.length < 3 && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      await new Promise((r) => setTimeout(r, 30));
+
+      expect(helloTimestamps.length).toBeGreaterThanOrEqual(3);
+      expect(statesAtHello.slice(0, 3)).toEqual(["connecting", "connecting", "connecting"]);
+      expect(bridge.status().state).toBe("error");
+      expect(bridge.status().lastConnectedAt).toBeNull();
+      expect(bridge.status().lastError).toBe("bridge connection replaced by another host session (4409)");
+
+      const gap1 = helloTimestamps[1]! - helloTimestamps[0]!;
+      const gap2 = helloTimestamps[2]! - helloTimestamps[1]!;
+      expect(gap1).toBeGreaterThanOrEqual(45);
+      expect(gap2).toBeGreaterThanOrEqual(120);
+      expect(gap2).toBeGreaterThan(gap1);
+    } finally {
+      bridge.stop();
+      for (const sock of sockets) sock.terminate();
+      await new Promise<void>((resolve) => wss.close(() => resolve()));
+      removeTempDir(dir);
     }
   });
 });

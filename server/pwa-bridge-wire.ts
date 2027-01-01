@@ -142,6 +142,7 @@ const BRIDGE_ALLOW: ReadonlyArray<{ methods: readonly string[]; path: RegExp }> 
 export type HeaderMap = Record<string, string | string[]>;
 
 export type InboundBridgeFrame =
+  | { type: "hello"; hostId: string }
   | { type: "req.open"; streamId: string; method: string; path: string; headers: HeaderMap; remoteAddr: string }
   | { type: "req.body"; streamId: string; chunkB64: string; eof: boolean }
   | { type: "req.cancel"; streamId: string }
@@ -220,6 +221,10 @@ export function parseInboundFrame(rawText: string): InboundBridgeFrame | undefin
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return undefined;
   const obj = parsed as Record<string, unknown>;
   switch (obj.type) {
+    case "hello": {
+      if (typeof obj.hostId !== "string" || obj.hostId.trim().length === 0) return undefined;
+      return { type: "hello", hostId: obj.hostId };
+    }
     case "req.open": {
       if (
         typeof obj.streamId !== "string" ||
