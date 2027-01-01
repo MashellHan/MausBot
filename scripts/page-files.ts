@@ -43,9 +43,10 @@ const stripComments = (code: string) => code.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]
 function resolveRelativeSpecCandidates(importerId: string, specifier: string): Set<string> | null {
   const cleanSpec = toPosix(specifier);
   if (!cleanSpec.startsWith(".") && !cleanSpec.startsWith("/")) return null;
+  // Use pathPosix.join rather than resolve so Windows drive prefixes (e.g. C:/repo/src) never gain a leading "/".
   const base = cleanSpec.startsWith("/")
     ? pathPosix.normalize(cleanSpec)
-    : pathPosix.resolve(pathPosix.dirname(toPosix(importerId)), cleanSpec);
+    : pathPosix.join(pathPosix.dirname(toPosix(importerId)), cleanSpec);
   const candidates = new Set<string>();
   for (const suffix of RESOLVE_SUFFIXES) candidates.add(`${base}${suffix}`);
   return candidates;
