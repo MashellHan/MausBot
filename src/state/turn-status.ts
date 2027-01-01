@@ -244,9 +244,9 @@ export function useTurnLive(threadId: string | null | undefined): TurnLive {
   );
 }
 
-/** The live stream restarted without missed frames: drop stale turn state and notify subscribed threads. */
+/** The live stream restarted without missed frames: drop stale turn state and notify each subscribed thread once. */
 export function forgetTurnLive(): void {
-  const affected = new Set<string>([...threads.keys(), ...lastFrames.keys()]);
+  const affected = new Set<string>([...threads.keys(), ...lastFrames.keys(), ...listeners.keys()]);
   threads.clear();
   lastFrames.clear();
   toolTurnSeen.clear();
