@@ -436,4 +436,96 @@ describe("mini-app-pwa-idb", () => {
       warnSpy.mockRestore();
     }
   });
+
+  it("resets a poisoned singleton when db.transaction() throws InvalidStateError and cleanly reopens on the next read", async () => {
+    const { factory, getOpenCount } = createFakeIdbFactory();
+    const owner = "omb-mini-app:env-recover";
+    await writeCachedMiniAppInventory(owner, [makeSummary("app-rec")], factory);
+    await writeCachedMiniAppDocument(owner, makeDoc("app-rec", 2), '"etag-rec"', factory);
+    await writeCachedMiniAppState(owner, makeState("app-rec", 2, 7), factory);
+    expect(getOpenCount()).toBe(1);
+
+    // Poison the live singleton handle so db.transaction() synchronously throws InvalidStateError (Safari background suspend).
+    const firstDb = await openMiniAppCacheDb(factory);
+    expect(firstDb).not.toBeNull();
+    const closeSpy = vi.spyOn(firstDb!, "close");
+    (firstDb as unknown as { transaction: () => never }).transaction = () => {
+      throw Object.assign(new Error("The database connection is closing."), { name: "InvalidStateError" });
+    };
+
+    // First read fails gracefully with fallback, AND evicts/closes the poisoned singleton.
+    expect(await readCachedMiniAppInventory(owner, factory)).toBeNull();
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+
+    // Next read re-opens a fresh connection and succeeds.
+    expect((await readCachedMiniAppInventory(owner, factory))?.map((a) => a.id)).toEqual(["app-rec"]);
+    expect(getOpenCount()).toBe(2);
+
+    // Also verify readCachedMiniAppBundle recovers from a poisoned singleton.
+    const secondDb = await openMiniAppCacheDb(factory);
+    const secondCloseSpy = vi.spyOn(secondDb!, "close");
+    (secondDb as unknown as { transaction: () => never }).transaction = () => {
+      throw Object.assign(new Error("The database connection is closing."), { name: "InvalidStateError" });
+    };
+    const failedBundle = await readCachedMiniAppBundle(owner, "app-rec", factory);
+    expect(failedBundle.document).toBeNull();
+    expect(secondCloseSpy).toHaveBeenCalledTimes(1);
+
+    const recoveredBundle = await readCachedMiniAppBundle(owner, "app-rec", factory);
+    expect(recoveredBundle.document?.etag).toBe('"etag-rec"');
+    expect(recoveredBundle.state?.revision).toBe(2);
+    expect(getOpenCount()).toBe(3);
+
+    closeMiniAppCacheDb(factory);
+  });
+
+  it("closes an in-flight openMiniAppCacheDb handle and does not store it when closeMiniAppCacheDb is called mid-open", async () => {
+    const firstClose = vi.fn();
+    const secondClose = vi.fn();
+    const firstDb = {
+      objectStoreNames: { contains: () => true },
+      close: firstClose,
+    } as unknown as IDBDatabase;
+    const secondDb = {
+      objectStoreNames: { contains: () => true },
+      close: secondClose,
+    } as unknown as IDBDatabase;
+
+    const reqs: Array<Record<string, unknown>> = [];
+    const raceFactory = {
+      open: () => {
+        const idx = reqs.length;
+        const req: Record<string, unknown> = {
+          result: idx === 0 ? firstDb : secondDb,
+          onupgradeneeded: null,
+          onsuccess: null,
+          onerror: null,
+          onblocked: null,
+        };
+        reqs.push(req);
+        return req;
+      },
+    } as unknown as IDBFactory;
+
+    const firstOpen = openMiniAppCacheDb(raceFactory);
+    expect(reqs).toHaveLength(1);
+
+    // Logout / clearAllMiniAppPwaCache calls closeMiniAppCacheDb while the first open is still in flight.
+    closeMiniAppCacheDb(raceFactory);
+
+    // Now the stale first open finally completes.
+    (reqs[0]!.onsuccess as (() => void) | null)?.();
+    expect(await firstOpen).toBeNull();
+    expect(firstClose).toHaveBeenCalledTimes(1);
+
+    // A subsequent open must NOT see firstDb cached in the singleton; it opens fresh secondDb.
+    const secondOpen = openMiniAppCacheDb(raceFactory);
+    expect(reqs).toHaveLength(2);
+    (reqs[1]!.onsuccess as (() => void) | null)?.();
+    expect(await secondOpen).toBe(secondDb);
+    expect(secondClose).not.toHaveBeenCalled();
+
+    closeMiniAppCacheDb(raceFactory);
+    expect(secondClose).toHaveBeenCalledTimes(1);
+  });
 });

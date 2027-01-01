@@ -80,7 +80,9 @@ export async function runPwaMiniAppsSync(ctx: PwaMiniAppsSyncContext): Promise<v
   let cachedState: MiniAppState | null = clientCache.getState(target);
   const initialKnownDataRevisions = clientCache.getKnownDataRevisions(target);
 
-  let bootstrapSettled = false;
+  let bootstrapSucceeded = false;
+  let bootstrapTerminated = false;
+  let idbHydrated = false;
   // Start POST /bootstrap immediately in parallel with single-transaction IDB hydration so cold open pays zero IDB latency before network dispatch.
   const bootstrapPromise = fetchMiniAppBootstrap({
     appId: target,
@@ -93,8 +95,12 @@ export async function runPwaMiniAppsSync(ctx: PwaMiniAppsSyncContext): Promise<v
     timeoutMs: 10_000,
   });
   void bootstrapPromise.then(
-    () => { bootstrapSettled = true; },
-    () => { bootstrapSettled = true; },
+    () => { bootstrapSucceeded = true; },
+    (cause) => {
+      if (cause instanceof ApiError && (cause.status === 401 || cause.status === 403 || cause.status === 404)) {
+        bootstrapTerminated = true;
+      }
+    },
   );
 
   const inventoryPromise = syncInventory()
@@ -111,45 +117,84 @@ export async function runPwaMiniAppsSync(ctx: PwaMiniAppsSyncContext): Promise<v
       }
     });
 
+  const hydrateFromIdbBundle = (bundle: Awaited<ReturnType<typeof readCachedMiniAppBundle>> | null): void => {
+    if (!bundle || idbHydrated || signal.aborted || !ctx.isActive() || !ctx.isCurrentTarget(target)) return;
+    idbHydrated = true;
+    if (!ctx.getApps() && bundle.inventory) {
+      ctx.setApps(bundle.inventory);
+      clientCache.setInventory(bundle.inventory);
+    }
+    if (!known && bundle.document) {
+      known = { doc: bundle.document.doc, etag: bundle.document.etag };
+      clientCache.setDocument(bundle.document.doc, bundle.document.etag);
+    }
+    if (!cachedState && bundle.state) {
+      cachedState = bundle.state;
+      clientCache.setState(bundle.state);
+    }
+    if (
+      known && cachedState
+      && known.doc.app.revision === cachedState.revision
+      && known.doc.app.templateVersion === cachedState.templateVersion
+    ) {
+      hydrateMiniAppBundleIntoCache(bundle, target, cachedState, clientCache);
+      const currentDoc = ctx.getDocument();
+      if (!currentDoc || currentDoc.app.id !== target) {
+        ctx.setDocumentAndState(known.doc, cachedState);
+        ctx.onTargetHydratedFromIdb();
+      }
+    }
+  };
+
   let idbBundlePromise: Promise<Awaited<ReturnType<typeof readCachedMiniAppBundle>> | null> = Promise.resolve(null);
   if (scopeKey) {
     idbBundlePromise = readCachedMiniAppBundle(scopeKey, target).catch(() => null);
     void idbBundlePromise.then((bundle) => {
-      if (!bundle || bootstrapSettled || signal.aborted || !ctx.isActive() || !ctx.isCurrentTarget(target)) return;
-      if (!ctx.getApps() && bundle.inventory) {
-        ctx.setApps(bundle.inventory);
-        clientCache.setInventory(bundle.inventory);
-      }
-      if (!known && bundle.document) {
-        known = { doc: bundle.document.doc, etag: bundle.document.etag };
-        clientCache.setDocument(bundle.document.doc, bundle.document.etag);
-      }
-      if (!cachedState && bundle.state) {
-        cachedState = bundle.state;
-        clientCache.setState(bundle.state);
-      }
-      if (
-        known && cachedState
-        && known.doc.app.revision === cachedState.revision
-        && known.doc.app.templateVersion === cachedState.templateVersion
-      ) {
-        hydrateMiniAppBundleIntoCache(bundle, target, cachedState, clientCache);
-        const currentDoc = ctx.getDocument();
-        if (!currentDoc || currentDoc.app.id !== target) {
-          ctx.setDocumentAndState(known.doc, cachedState);
-          ctx.onTargetHydratedFromIdb();
-        }
-      }
+      if (bootstrapSucceeded || bootstrapTerminated) return;
+      hydrateFromIdbBundle(bundle);
     });
   }
 
-  const bootstrap = await bootstrapPromise;
-  if (!ctx.isActive() || !ctx.isCurrentTarget(target)) return;
-
-  const bundle = await idbBundlePromise;
+  let bootstrap: Awaited<ReturnType<typeof fetchMiniAppBootstrap>>;
+  try {
+    bootstrap = await bootstrapPromise;
+  } catch (cause) {
+    const isTerminalApiError =
+      cause instanceof ApiError && (cause.status === 401 || cause.status === 403 || cause.status === 404);
+    if (!isTerminalApiError && !signal.aborted && ctx.isActive() && ctx.isCurrentTarget(target)) {
+      const bundle = await idbBundlePromise;
+      hydrateFromIdbBundle(bundle);
+    }
+    throw cause;
+  }
   if (!ctx.isActive() || !ctx.isCurrentTarget(target)) return;
 
   const nextState = bootstrap.state;
+  const bootstrapHasMatchingDoc = Boolean(
+    bootstrap.document
+      && bootstrap.document.app.revision === nextState.revision
+      && bootstrap.document.app.templateVersion === nextState.templateVersion,
+  );
+  const bootstrapHasAllDatasetQueries = nextState.data.every((entry) =>
+    initialKnownDataRevisions[entry.datasetId] === entry.revision
+    || (Array.isArray(bootstrap.initialQueries)
+      && bootstrap.initialQueries.some(
+        (item) => item.datasetId === entry.datasetId && item.dataRevision === entry.revision && item.result?.revision === entry.revision,
+      )),
+  );
+  const bootstrapHasCompleteInitialData = bootstrapHasMatchingDoc && bootstrapHasAllDatasetQueries;
+
+  let bundle: Awaited<ReturnType<typeof readCachedMiniAppBundle>> | null = null;
+  if (bootstrapHasCompleteInitialData) {
+    void idbBundlePromise.then((lateBundle) => {
+      if (!lateBundle || signal.aborted || !ctx.isActive() || !ctx.isCurrentTarget(target)) return;
+      hydrateMiniAppBundleIntoCache(lateBundle, target, nextState, clientCache);
+    });
+  } else {
+    bundle = await idbBundlePromise;
+    if (!ctx.isActive() || !ctx.isCurrentTarget(target)) return;
+  }
+
   const nextEtag = bootstrap.etag ?? known?.etag ?? null;
 
   if (bundle) {

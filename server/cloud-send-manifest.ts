@@ -79,7 +79,7 @@ export async function cloudSendManifest(sources: ManifestSources): Promise<Cloud
     threadId: head.threadId, ...(head.bot ? { bot: head.bot } : { room: head.room }), rows: counts.get(head.threadId)?.rows ?? 0, newest: head.lastId, leaf: leaves.get(head.threadId) ?? head.lastId,
     settings: conversationSettings(store, head),
   }));
-  const attachments = sources.attachments === false ? {} : { attachments: [...attachmentNamesOf(new Set(conversations.map((head) => head.threadId)), sources.dataDir)].sort() };
+  const attachments = sources.attachments === false ? {} : { attachments: [...await attachmentNamesOf(new Set(conversations.map((head) => head.threadId)), sources.dataDir)].sort() };
   const files = sources.files === false ? {} : { files: await listBotFiles(sources.dataDir, sent) };
   if (only !== undefined) {
     return { v: 1, appVersion: summary.appVersion, items: summary.items, memory: [], journal: [], learned: [], forgotten: [], teams: [], rooms: [], connections: [],
