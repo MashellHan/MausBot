@@ -275,4 +275,99 @@ describe("src/components/mini-apps/mini-app-pwa-sync", () => {
     await runPwaMiniAppsSync({ ...ctx, target: null });
     expect(ctx.onAppsReadyForGrid).not.toHaveBeenCalled();
   });
+
+  it("still hydrates offline IDB cache when bootstrap rejects immediately (Failed to fetch) before IDB resolves", async () => {
+    const cachedDoc = makeDoc("app-1", 2, 1);
+    const cachedState = makeState("app-1", 2, 1);
+    const idbBundle: CachedMiniAppBundle = {
+      inventory: [makeSummary("app-1"), makeSummary("app-2")],
+      document: { doc: cachedDoc, etag: '"etag-2"', savedAt: 1000 },
+      state: cachedState,
+      queries: [],
+      kv: [],
+      dashboards: [],
+    };
+
+    let resolveIdb!: (value: CachedMiniAppBundle) => void;
+    readCachedMiniAppBundleMock.mockImplementationOnce(() => new Promise((resolve) => { resolveIdb = resolve; }));
+    fetchMiniAppBootstrapMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    apiMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+    const { ctx, clientCache } = makeContext({ target: "app-1" });
+    const run = runPwaMiniAppsSync(ctx);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // IDB finishes after the immediate network rejection.
+    resolveIdb(idbBundle);
+    await expect(run).rejects.toThrow("Failed to fetch");
+
+    expect(ctx.setApps).toHaveBeenCalledWith(idbBundle.inventory);
+    expect(clientCache.getDocument("app-1", 2, 1)).toEqual(cachedDoc);
+    expect(clientCache.getState("app-1")).toEqual(cachedState);
+    expect(hydrateMiniAppBundleIntoCacheMock).toHaveBeenCalledWith(idbBundle, "app-1", cachedState, clientCache);
+    expect(ctx.setDocumentAndState).toHaveBeenCalledTimes(1);
+    expect(ctx.setDocumentAndState).toHaveBeenCalledWith(cachedDoc, cachedState);
+    expect(ctx.onTargetHydratedFromIdb).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([401, 403, 404])("does not hydrate IDB fallback when bootstrap rejects with terminal ApiError %d", async (status) => {
+    const cachedDoc = makeDoc("app-1", 2, 1);
+    const cachedState = makeState("app-1", 2, 1);
+    const idbBundle: CachedMiniAppBundle = {
+      inventory: [makeSummary("app-1")],
+      document: { doc: cachedDoc, etag: '"etag-2"', savedAt: 1000 },
+      state: cachedState,
+      queries: [],
+      kv: [],
+      dashboards: [],
+    };
+
+    let resolveIdb!: (value: CachedMiniAppBundle) => void;
+    readCachedMiniAppBundleMock.mockImplementationOnce(() => new Promise((resolve) => { resolveIdb = resolve; }));
+    fetchMiniAppBootstrapMock.mockRejectedValueOnce(new ApiError(`HTTP ${status}`, status));
+    apiMock.mockRejectedValueOnce(new ApiError(`HTTP ${status}`, status));
+
+    const { ctx, clientCache } = makeContext({ target: "app-1" });
+    await expect(runPwaMiniAppsSync(ctx)).rejects.toThrow(`HTTP ${status}`);
+
+    // Late IDB resolution after terminal failure must not overwrite or resurrect state.
+    resolveIdb(idbBundle);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(clientCache.getLatestDocument("app-1")).toBeNull();
+    expect(ctx.setDocumentAndState).not.toHaveBeenCalled();
+    expect(ctx.onTargetHydratedFromIdb).not.toHaveBeenCalled();
+  });
+
+  it("does not block first paint on a hung IDB bundle when bootstrap already returns matching document and complete initial data", async () => {
+    const nextDoc = makeDoc("app-1", 3, 1);
+    const nextState = makeState("app-1", 3, 1);
+    // Simulate a hung IDB read that never resolves.
+    readCachedMiniAppBundleMock.mockImplementationOnce(() => new Promise(() => {}));
+    fetchMiniAppBootstrapMock.mockResolvedValueOnce({
+      state: nextState,
+      document: nextDoc,
+      etag: '"etag-3"',
+      notModified: false,
+      initialQueries: [
+        {
+          queryId: "summary",
+          datasetId: "ds-1",
+          dataRevision: 4,
+          result: { columns: [], rows: [], revision: 4 },
+        },
+      ],
+      initialKv: { revision: 3, namespaces: {} },
+    });
+    apiMock.mockResolvedValueOnce({ apps: [makeSummary("app-1"), makeSummary("app-2")] });
+
+    const { ctx, clientCache } = makeContext({ target: "app-1" });
+    await runPwaMiniAppsSync(ctx);
+
+    expect(ctx.setDocumentAndState).toHaveBeenCalledWith(nextDoc, nextState);
+    expect(clientCache.getDocument("app-1", 3, 1)).toEqual(nextDoc);
+    expect(applyMiniAppBootstrapInitialDataMock).toHaveBeenCalledTimes(1);
+  });
 });
