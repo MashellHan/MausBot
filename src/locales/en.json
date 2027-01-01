@@ -2632,6 +2632,8 @@
   "chat.liveness.outputJustNow": "last output just now",
   "chat.liveness.outputMinutes": "last output {count} min ago",
   "chat.liveness.silentHours": "nothing new for {count} h",
+  "chat.liveness.runningMinutes": "still running, {count} min",
+  "chat.liveness.runningHours": "still running, {count} h",
   "chat.liveness.silentMinutes": "nothing new for {count} min",
   "chat.loadEarlier": "Load earlier messages",
   "chat.loadingEarlier": "Loading earlier messages…",
