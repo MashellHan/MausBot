@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SkillLibraryEntry } from "./skill-library.ts";
-import type { ManifestEntry } from "./skills.ts";
+import type { SkillManifestEntry } from "./skills.ts";
 import type { AllBotsBot } from "./skills-for-all-bots.ts";
 
 const {
@@ -108,14 +108,14 @@ function makeLibEntry(name: string, sha256: string, files?: Array<{ path: string
   } as unknown as SkillLibraryEntry;
 }
 
-function makeManifestEntry(overrides: Partial<ManifestEntry> = {}): ManifestEntry {
+function makeManifestEntry(overrides: Partial<SkillManifestEntry> = {}): SkillManifestEntry {
   return {
     name: "s1",
     sha256: "sha-1",
     source: "local",
     enabled: true,
     ...overrides,
-  } as unknown as ManifestEntry;
+  } as unknown as SkillManifestEntry;
 }
 
 describe("server/skills-for-all-bots-ops", () => {
