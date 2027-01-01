@@ -110,12 +110,15 @@ function makeLibEntry(name: string, sha256: string, files?: Array<{ path: string
 
 function makeManifestEntry(overrides: Partial<SkillManifestEntry> = {}): SkillManifestEntry {
   return {
-    name: "s1",
+    description: "",
     sha256: "sha-1",
     source: "local",
     enabled: true,
+    importedAt: "2027-01-01T00:00:00Z",
+    warnings: [],
+    skippedFiles: [],
     ...overrides,
-  } as unknown as SkillManifestEntry;
+  };
 }
 
 describe("server/skills-for-all-bots-ops", () => {
@@ -159,7 +162,7 @@ describe("server/skills-for-all-bots-ops", () => {
     expect(a).toBe(b);
     expect(a).not.toBe(c);
 
-    readManifestMock.mockReturnValue({ alpha: makeManifestEntry({ name: "alpha", source: "git" }) });
+    readManifestMock.mockReturnValue({ alpha: makeManifestEntry({ source: "git" }) });
     readSkillFileMock.mockReturnValue("# Alpha");
     ownSkillFilesMock.mockReturnValueOnce(null).mockReturnValueOnce([{ path: "x.md", content: "1" }]);
     expect(ownCopy("bot-1", "alpha")).toBeNull();
@@ -191,20 +194,17 @@ describe("server/skills-for-all-bots-ops", () => {
 
     readManifestMock.mockReturnValue({
       "retired-owned": makeManifestEntry({
-        name: "retired-owned",
         allBots: { store: "store-1", sha256: "old:", adopted: true },
       }),
       "retired-managed": makeManifestEntry({
-        name: "retired-managed",
         allBots: { store: "store-1", sha256: "old:" },
       }),
       "update-me": makeManifestEntry({
-        name: "update-me",
         enabled: false,
         allBots: { store: "store-1", sha256: "sha-old:", adopted: true },
       }),
-      "adopt-me": makeManifestEntry({ name: "adopt-me", sha256: "sha-adopt" }),
-      "conflict-me": makeManifestEntry({ name: "conflict-me", sha256: "sha-bot-own" }),
+      "adopt-me": makeManifestEntry({ sha256: "sha-adopt" }),
+      "conflict-me": makeManifestEntry({ sha256: "sha-bot-own" }),
     });
 
     readLibrarySkillFileMock.mockImplementation((name: string) => `# ${name}`);
@@ -290,8 +290,8 @@ describe("server/skills-for-all-bots-ops", () => {
     botsInAllBotsScopeMock.mockReturnValue([{ id: "bot-a" }, { id: "bot-b" }] as AllBotsBot[]);
     readManifestMock.mockImplementation((botId: string) =>
       botId === "bot-a"
-        ? { notes: makeManifestEntry({ name: "notes", enabled: false, allBots: { store: "store-1", sha256: "sha-notes:" } }) }
-        : { notes: makeManifestEntry({ name: "notes", enabled: true }) },
+        ? { notes: makeManifestEntry({ enabled: false, allBots: { store: "store-1", sha256: "sha-notes:" } }) }
+        : { notes: makeManifestEntry({ enabled: true }) },
     );
     retireLibrarySkillMock.mockReturnValue({ retired: true });
 
