@@ -55,6 +55,22 @@ describe("mobile PWA UI surface, header isolation, composer pill, and SW cache r
     expect(css).toContain('[data-tour="composer"] [data-composer-plus] {');
   });
 
+  it("keeps the mobile home top bar strictly single-row without quick filter bar, standalone unread row, or view menu", () => {
+    const sidebar = read("src/components/Sidebar.tsx");
+    const hero = read("src/components/SidebarPhoneHero.tsx");
+    const unread = read("src/components/SidebarUnreadFilter.tsx");
+    const simpleTop = read("src/components/SidebarSimpleTop.tsx");
+
+    expect(sidebar).toContain('const showQuickFilter = remotePwa && !phone && density !== "icons";');
+    expect(sidebar).toContain("const filterRow = !phone && filterShown &&");
+    expect(sidebar).toContain("const phoneTopUnread = phone && filterShown && <SidebarUnreadFilterPill");
+    expect(sidebar).toContain('{!phone && (!lights || simple || density === "icons") && viewMenu}');
+    expect(unread).toContain("export function SidebarUnreadFilterPill");
+    expect(unread).toContain("tabular-nums");
+    expect(simpleTop).not.toMatch(/PHONE_TOP_BUTTON\s*=\s*"[^"]*border-hairline/);
+    expect(hero).not.toContain('data-testid="working-icon"');
+  });
+
   it("bumps the PWA service worker shell cache to v35 and asset cache to v5 with safe SKIP_WAITING handling", () => {
     const sw = read("public/sw.js");
     expect(sw).toContain('const CACHE_NAME = `${CACHE_PREFIX}v35`;');

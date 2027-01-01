@@ -12,7 +12,7 @@ import { sidebarBotStatus } from "./SidebarBotActivity";
 import { openBotContextMenu, useVisibleMessages, type MenuState } from "./Sidebar";
 import { useBotLongPress } from "./use-bot-long-press";
 
-/** The phone's home leads with the chief of staff, large and centred on the canvas like Grokbot. */
+/** Compact chief-of-staff hero leading the phone home list. */
 export function PhoneHero({ bot, selected, deleting = false, onOpen, onMenu }: { bot: Bot; selected: boolean; deleting?: boolean; onOpen: () => void; onMenu: (menu: MenuState) => void }) {
   const dispatch = useStoreDispatch();
   const pendingQueued = useStoreSelector((state) => state.pendingQueued);
@@ -24,9 +24,9 @@ export function PhoneHero({ bot, selected, deleting = false, onOpen, onMenu }: {
     onMenu({ botId: bot.id, x, y });
   });
   return (
-    <div className="mb-1.5">
+    <div className="mb-0.5">
       <MobileSwipeReadRow enabled={!deleting} unread={unread} onToggleUnread={() => toggleBotUnread(bot, unread, dispatch)}>
-        <div className="group relative flex flex-col items-center pt-1">
+        <div className="group relative flex flex-col items-center">
           <button
             type="button"
             data-sidebar-hero={bot.id}
@@ -45,30 +45,27 @@ export function PhoneHero({ bot, selected, deleting = false, onOpen, onMenu }: {
               openBotContextMenu(onMenu, bot.id, event);
             }}
             className={cn(
-              "flex select-none flex-col items-center gap-1.5 rounded-2xl px-6 py-1.5 text-center outline-none transition-[transform,background-color] duration-100 active:scale-[0.97] focus-visible:ring-1 focus-visible:ring-accent/60 [-webkit-touch-callout:none]",
-              selected ? "bg-raised" : "hover:bg-raised/50",
+              "flex select-none flex-col items-center gap-1 rounded-2xl px-4 py-1 text-center outline-none transition-[transform,background-color] duration-100 motion-reduce:transition-none active:scale-[0.97] focus-visible:ring-1 focus-visible:ring-accent/60 [-webkit-touch-callout:none]",
+              selected ? "bg-raised/70" : "bg-transparent hover:bg-raised/40",
             )}
           >
             <span className="relative flex">
-              <BotAvatar bot={bot} state={stateForBot({ ...bot, messages: visible })} size={76} motion="none" motionKey={0} animated={showWorking} />
+              <BotAvatar bot={bot} state={stateForBot({ ...bot, messages: visible })} size={60} motion="none" motionKey={0} animated={showWorking} />
               {showWorking && (
                 <span
                   data-testid="working-dot"
                   aria-label={t("chat.activity.working")}
-                  className="absolute -bottom-0.5 -left-0.5 flex size-5 items-center justify-center rounded-full border-2 border-app bg-success text-panel"
+                  className="absolute -bottom-0.5 -left-0.5 flex size-4 items-center justify-center rounded-full border-2 border-app bg-success text-panel"
                 >
-                  <Loader2 size={11} strokeWidth={2.5} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                  <Loader2 size={10} strokeWidth={2.5} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
                 </span>
               )}
-              <span className={cn("absolute -bottom-0.5 -right-0.5 flex rounded-full border-2 border-app bg-raised p-1")}>
-                <Crown size={12} strokeWidth={2.25} className="text-accent" aria-hidden="true" />
+              <span className="absolute -bottom-0.5 -right-0.5 flex rounded-full border-2 border-app bg-raised p-0.5">
+                <Crown size={11} strokeWidth={2.25} className="text-accent" aria-hidden="true" />
               </span>
             </span>
-            <span className="flex items-center gap-1.5 text-[14px] font-medium leading-5 text-ink">
+            <span className="flex items-center gap-1 text-[14px] font-medium leading-5 text-ink">
               <span>{bot.name}</span>
-              {showWorking && (
-                <Loader2 size={13} data-testid="working-icon" aria-label={t("chat.activity.working")} className="shrink-0 animate-spin motion-reduce:animate-none text-accent" />
-              )}
             </span>
           </button>
           <button type="button" data-bot-actions={bot.id} aria-label={t("sidebar.bot.actions", { name: bot.name })} title={t("sidebar.bot.actions", { name: bot.name })} aria-haspopup="menu"
