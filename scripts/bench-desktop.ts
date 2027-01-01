@@ -26,6 +26,7 @@ import { gzipSync } from "node:zlib";
 import type { InlineConfig } from "vite";
 
 import { runControlOmb, verificationServerArgs, verificationServerEnvironment } from "./control-omb.ts";
+import { profilingBuildOverrides } from "./bench-desktop-profiling.ts";
 import { installedChrome } from "./testing/control-omb-ui.ts";
 import { FRAMES_START, FRAMES_STOP, launchChrome, switchExpression, TRANSCRIPT_BOX, type Chrome, type Page } from "./testing/bench-desktop-page.ts";
 import { removeTempDir, waitForExit } from "../server/testing/cleanup.ts";
@@ -253,27 +254,6 @@ const packageOf = (id: string) => {
   const shared = id.indexOf("/shared/");
   return shared >= 0 ? "shared" : "other";
 };
-
-export function profilingBuildOverrides(): InlineConfig {
-  return {
-    resolve: {
-      alias: [{ find: /^react-dom\/client$/, replacement: "react-dom/profiling" }],
-    },
-    build: {
-      // Vite 8 uses Rolldown + Oxc minification; keepNames must be set on Rolldown output and Oxc compress/mangle
-      // so React component function names survive production builds for Profiler attribution.
-      rolldownOptions: {
-        output: {
-          keepNames: true,
-          minify: {
-            compress: { keepNames: { function: true, class: true } },
-            mangle: { keepNames: true },
-          },
-        },
-      },
-    },
-  };
-}
 
 async function buildUi(outDir: string, profiling: boolean) {
   const { build, mergeConfig } = await import("vite");

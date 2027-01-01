@@ -1,10 +1,12 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { build, mergeConfig } from "vite";
+import { fileURLToPath } from "node:url";
+import { build, loadConfigFromFile, mergeConfig } from "vite";
 import { describe, expect, it } from "vitest";
-import viteConfig from "../../vite.config.ts";
-import { profilingBuildOverrides } from "../bench-desktop.ts";
+import { profilingBuildOverrides } from "../bench-desktop-profiling.ts";
+
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
 describe("bench-desktop Vite 8 profiling overrides", () => {
   it("preserves component function names in Vite 8 Rolldown minified output", async () => {
@@ -53,8 +55,10 @@ describe("bench-desktop Vite 8 profiling overrides", () => {
     }
   }, 30_000);
 
-  it("merges cleanly with vite.config.ts without clobbering rolldownOptions.input or experimental.lazyBarrel", () => {
-    const merged = mergeConfig(viteConfig, profilingBuildOverrides());
+  it("merges cleanly with vite.config.ts without clobbering rolldownOptions.input or experimental.lazyBarrel", async () => {
+    const loaded = await loadConfigFromFile({ command: "build", mode: "production" }, join(ROOT, "vite.config.ts"), ROOT);
+    expect(loaded?.config).toBeDefined();
+    const merged = mergeConfig(loaded!.config, profilingBuildOverrides());
     const rolldownOptions = merged.build?.rolldownOptions as {
       input?: Record<string, string>;
       experimental?: { lazyBarrel?: boolean };
