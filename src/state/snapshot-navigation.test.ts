@@ -193,4 +193,77 @@ describe("navigation while a reconnect snapshot is in flight", () => {
     expect(shown().messages.map(message => message.id)).toEqual(["snapshot"]);
     expect(state.groups[0]?.messages.map(message => message.id)).toEqual(["fresh-room-b"]);
   });
+
+  it.each(["bot", "group"] as const)("preserves 90 loaded older messages on SSE reconnect hydrate when preserveNavigation is false (%s)", async (owner) => {
+    const older60 = Array.from({ length: 60 }, (_, i) => line(`m${i}`));
+    const overlap30 = Array.from({ length: 30 }, (_, i) => line(`m${60 + i}`));
+    const newerTail = [...overlap30.slice(5), ...Array.from({ length: 5 }, (_, i) => line(`m${90 + i}`))];
+
+    // Hydrate initial 90-message history (30 base + 60 loaded via loadOlderMessages) on the open thread.
+    const initialBot = { ...bot("a"), messages: [...older60, ...overlap30], hasMore: true, activeLeafId: "m89" };
+    const initialRoom = { ...room("a"), messages: [...older60, ...overlap30], hasMore: true };
+    flushSync(() => dispatch({
+      type: "hydrate",
+      bots: [initialBot],
+      groups: [initialRoom],
+      sections: [],
+      computerControl: {},
+    }));
+
+    // SSE reconnect delivers only the server's default 30-row tail with preserveNavigation: false.
+    const reconnectBot = { ...bot("a"), messages: newerTail, hasMore: true, activeLeafId: "m94" };
+    const reconnectRoom = { ...room("a"), messages: newerTail, hasMore: true };
+    flushSync(() => dispatch({
+      type: "hydrate",
+      bots: [reconnectBot],
+      groups: [reconnectRoom],
+      sections: ["reconnected"],
+      computerControl: {},
+      preserveNavigation: false,
+    }));
+
+    const target = owner === "bot" ? state.bots[0]! : state.groups[0]!;
+    expect(target.messages).toHaveLength(95);
+    expect(target.messages[0]?.id).toBe("m0");
+    expect(target.messages[59]?.id).toBe("m59");
+    expect(target.messages.at(-1)?.id).toBe("m94");
+    expect(target.hasMore).toBe(true);
+  });
+
+  it("replaces cleanly on reconnect hydrate when the thread was reset or has no overlapping ids", () => {
+    const initialBot = { ...bot("a"), messages: Array.from({ length: 90 }, (_, i) => line(`old-${i}`)), hasMore: true };
+    flushSync(() => dispatch({ type: "hydrate", bots: [initialBot], groups: [room("a")], sections: [], computerControl: {} }));
+
+    const resetBot = { ...bot("a"), messages: [line("brand-new-0"), line("brand-new-1")], hasMore: false };
+    flushSync(() => dispatch({ type: "hydrate", bots: [resetBot], groups: [room("a")], sections: [], computerControl: {}, preserveNavigation: false }));
+
+    expect(state.bots[0]!.messages.map((m) => m.id)).toEqual(["brand-new-0", "brand-new-1"]);
+    expect(state.bots[0]!.hasMore).toBe(false);
+  });
+
+  it.each(["bot", "group"] as const)("does not resurrect deleted head messages when reconnect hydrate reports incoming.hasMore === false (%s)", (owner) => {
+    const initialMessages = [line("m0"), line("m1"), line("m2"), line("m3")];
+    flushSync(() => dispatch({
+      type: "hydrate",
+      bots: [{ ...bot("a"), messages: initialMessages, hasMore: false, activeLeafId: "m3" }],
+      groups: [{ ...room("a"), messages: initialMessages, hasMore: false }],
+      sections: [],
+      computerControl: {},
+    }));
+
+    // Server pruned/deleted m0 on another device and confirms full history starts at m1 (hasMore: false).
+    const trimmed = [line("m1"), line("m2"), line("m3")];
+    flushSync(() => dispatch({
+      type: "hydrate",
+      bots: [{ ...bot("a"), messages: trimmed, hasMore: false, activeLeafId: "m3" }],
+      groups: [{ ...room("a"), messages: trimmed, hasMore: false }],
+      sections: ["trimmed"],
+      computerControl: {},
+      preserveNavigation: false,
+    }));
+
+    const target = owner === "bot" ? state.bots[0]! : state.groups[0]!;
+    expect(target.messages.map((m) => m.id)).toEqual(["m1", "m2", "m3"]);
+    expect(target.hasMore).toBe(false);
+  });
 });

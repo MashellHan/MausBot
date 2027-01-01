@@ -557,14 +557,25 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
               </div>
             </div>
           )}
-          {olderPending ? (
-            <div className="flex items-center justify-center gap-2 py-3 text-xs text-ink-secondary">
-              <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-accent border-t-transparent" />
-              <span>{t("chat.loadingEarlier")}</span>
-            </div>
-          ) : hiddenCount > 0 || group.hasMore ? (
-            <div ref={topSentinelRef} className="h-2 w-full pointer-events-none" aria-hidden="true" />
-          ) : null}
+          <div
+            ref={topSentinelRef}
+            data-transcript-top-sentinel=""
+            className={`flex w-full items-center justify-center gap-2 text-xs text-ink-secondary ${
+              olderPending
+                ? "py-3"
+                : hiddenCount > 0 || group.hasMore
+                  ? "h-2 pointer-events-none"
+                  : "pointer-events-none absolute top-0 left-0 h-0 overflow-hidden"
+            }`}
+            aria-hidden={!olderPending}
+          >
+            {olderPending && (
+              <>
+                <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+                <span>{t("chat.loadingEarlier")}</span>
+              </>
+            )}
+          </div>
           <TranscriptImageQueueProvider threadId={group.threadId} messages={group.messages}>
             <Transcript
               group={group}

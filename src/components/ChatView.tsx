@@ -893,14 +893,26 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
           aria-live="off"
           aria-label={t("chat.conversationWith", { name: bot.name })}
         >
-          {olderPending ? (
-            <div className="flex items-center justify-center gap-2 py-3 text-xs text-ink-tertiary">
-              <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-accent border-t-transparent" />
-              <span>{t("chat.loadingEarlier")}</span>
-            </div>
-          ) : hiddenCount > 0 || bot.hasMore ? (
-            <div ref={topSentinelRef} className="h-2 w-full pointer-events-none" aria-hidden="true" />
-          ) : null}
+          <div
+            ref={topSentinelRef}
+            data-transcript-top-sentinel=""
+            className={cn(
+              "flex w-full items-center justify-center gap-2 text-xs text-ink-tertiary",
+              olderPending
+                ? "py-3"
+                : hiddenCount > 0 || bot.hasMore
+                  ? "h-2 pointer-events-none"
+                  : "pointer-events-none absolute top-0 left-0 h-0 overflow-hidden",
+            )}
+            aria-hidden={!olderPending}
+          >
+            {olderPending && (
+              <>
+                <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+                <span>{t("chat.loadingEarlier")}</span>
+              </>
+            )}
+          </div>
           {windowedMessages.length === 0 && !bot.busy && <EmptyChat key={`empty:${bot.id}`} bot={bot} />}
           <ChatRowsContext.Provider value={rows}><TeamMemorySavesContext value={savesToTeamMemory(bot, Boolean(team))}><LiveToolsContext value={liveTools}><ChatBusyContext value={busy}><PagePaneContext value={pagePane}><TranscriptImageQueueProvider threadId={bot.threadId} messages={messages}>
             <MessagesList

@@ -112,8 +112,41 @@ function keepNewTasks<T extends { threadId: string }>(previous: T[] | undefined,
   return created.length ? [...(incoming ?? []), ...created] : incoming;
 }
 
+/**
+ * Merges a live reconnect snapshot's tail with older history already paged into `previous` for the same thread.
+ * Only preserves the older prefix when the incoming snapshot overlaps the local transcript (so cleared, reset, or
+ * incompatible branches still replace cleanly).
+ */
+export function mergePreservedOlderMessages(
+  previous: Pick<Bot, "threadId" | "messages" | "hasMore"> | Pick<Group, "threadId" | "messages" | "hasMore"> | undefined,
+  incoming: Pick<Bot, "threadId" | "messages" | "hasMore"> | Pick<Group, "threadId" | "messages" | "hasMore">,
+): { messages: Message[]; hasMore?: boolean } {
+  const incomingMessages = incoming.messages ?? [];
+  if (!incoming.hasMore || !previous || previous.threadId !== incoming.threadId || previous.messages.length === 0 || incomingMessages.length === 0) {
+    return { messages: incomingMessages, hasMore: incoming.hasMore };
+  }
+  const incomingIds = new Set(incomingMessages.map((message) => message.id));
+  const overlapIndex = previous.messages.findIndex((message) => incomingIds.has(message.id));
+  if (overlapIndex <= 0) {
+    return { messages: incomingMessages, hasMore: incoming.hasMore };
+  }
+  const olderPrefix = previous.messages.slice(0, overlapIndex).filter((message) => !incomingIds.has(message.id));
+  if (olderPrefix.length === 0) {
+    return { messages: incomingMessages, hasMore: incoming.hasMore };
+  }
+  return {
+    messages: [...olderPrefix, ...incomingMessages],
+    hasMore: previous.hasMore ?? incoming.hasMore,
+  };
+}
+
 export function keepBotNavigation(previous: Bot | undefined, incoming: Bot, preserve: boolean, taskIdsAtStart?: ReadonlySet<string>): Bot {
-  if (!preserve || !previous) return incoming;
+  if (!previous) return incoming;
+  if (!preserve) {
+    const merged = mergePreservedOlderMessages(previous, incoming);
+    if (merged.messages === incoming.messages && merged.hasMore === incoming.hasMore) return incoming;
+    return { ...incoming, messages: merged.messages, hasMore: merged.hasMore };
+  }
   return {
     ...incoming,
     threadId: previous.threadId,
@@ -128,7 +161,12 @@ export function keepBotNavigation(previous: Bot | undefined, incoming: Bot, pres
 }
 
 export function keepGroupNavigation(previous: Group | undefined, incoming: Group, preserve: boolean, taskIdsAtStart?: ReadonlySet<string>): Group {
-  if (!preserve || !previous) return incoming;
+  if (!previous) return incoming;
+  if (!preserve) {
+    const merged = mergePreservedOlderMessages(previous, incoming);
+    if (merged.messages === incoming.messages && merged.hasMore === incoming.hasMore) return incoming;
+    return { ...incoming, messages: merged.messages, hasMore: merged.hasMore };
+  }
   return {
     ...incoming,
     threadId: previous.threadId,
