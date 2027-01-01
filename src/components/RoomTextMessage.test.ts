@@ -164,8 +164,11 @@ vi.mock("./ReplyQuote", () => ({
 vi.mock("./AttachmentGallery", () => ({
   useUserMessageAttachments: () => fixture.userAttachments,
   replyAttachmentGroup: () => fixture.replyGroup,
-  AttachmentGallery: ({ beneath }: { beneath?: boolean }) =>
-    createElement("div", { "data-testid": beneath ? "reply-attachment-gallery" : "user-attachment-gallery" }),
+  AttachmentGallery: ({ beneath, align }: { beneath?: boolean; align?: "start" | "end" }) =>
+    createElement("div", {
+      "data-testid": beneath ? "reply-attachment-gallery" : "user-attachment-gallery",
+      "data-align": align ?? "start",
+    }),
   MessageAttachmentGallery: () => createElement("div", { "data-testid": "message-attachment-gallery" }),
 }));
 
@@ -433,5 +436,43 @@ describe("RoomTextMessage", () => {
     await renderMessage({ message: imgOnly });
     expect(host.querySelector('[data-testid="message-attachment-gallery"]')).toBeTruthy();
     expect(host.querySelector('[data-testid="chat-markdown"]')).toBeNull();
+  });
+
+  it("passes align='end' to user AttachmentGallery and omits user bubble chrome for attachment-only user messages", async () => {
+    fixture.userAttachments = {
+      display: "",
+      images: [{ path: "/store/123e4567-e89b-42d3-a456-426614174000.png", name: "photo.png", private: true }],
+      files: [],
+    };
+    const imgOnlyUser = makeMessage({
+      id: "msg-user-img",
+      role: "user",
+      text: "[Image: /store/123e4567-e89b-42d3-a456-426614174000.png]",
+      from: undefined,
+    });
+    await renderMessage({ message: imgOnlyUser });
+    const gallery = host.querySelector('[data-testid="user-attachment-gallery"]');
+    expect(gallery?.getAttribute("data-align")).toBe("end");
+    const bubble = host.querySelector('[data-look="user-bubble"]');
+    expect(bubble?.className).not.toContain("bg-bubble-user");
+    expect(host.querySelector('[data-citation-source="msg-user-img"]')).toBeNull();
+
+    // User message with both image and caption keeps user bubble styling and end-aligned gallery.
+    fixture.userAttachments = {
+      display: "See screenshot",
+      images: [{ path: "/store/123e4567-e89b-42d3-a456-426614174000.png", name: "photo.png", private: true }],
+      files: [],
+    };
+    await renderMessage({
+      message: makeMessage({
+        id: "msg-user-caption",
+        role: "user",
+        text: "[Image: /store/123e4567-e89b-42d3-a456-426614174000.png]\nSee screenshot",
+        from: undefined,
+      }),
+    });
+    expect(host.querySelector('[data-testid="user-attachment-gallery"]')?.getAttribute("data-align")).toBe("end");
+    expect(host.querySelector('[data-look="user-bubble"]')?.className).toContain("bg-bubble-user");
+    expect(host.querySelector('[data-citation-source="msg-user-caption"]')).toBeTruthy();
   });
 });

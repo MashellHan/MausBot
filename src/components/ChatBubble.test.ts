@@ -11,9 +11,13 @@ import { rawNeutralBubbleStyle } from "@/lib/raw-presentation";
 import { ChatBusyContext } from "./MessageActions";
 import type { ChatRows } from "./ChatBubble";
 
-vi.mock("./ChatMarkdown", () => ({
-  ChatMarkdown: ({ text }: { text: string }) => createElement("p", { "data-md": "" }, text),
-}));
+vi.mock("./ChatMarkdown", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./ChatMarkdown")>();
+  return {
+    ...actual,
+    ChatMarkdown: ({ text }: { text: string }) => createElement("p", { "data-md": "" }, text),
+  };
+});
 
 vi.mock("./CitationUI", () => ({
   SentCitations: () => null,
@@ -295,5 +299,62 @@ describe("ChatBubble", () => {
     expect(html).toContain("data-bubble-row");
     expect(html).toContain("data-message-time");
     expect(html).toContain('data-chat-bubble="simple"');
+  });
+
+  it("aligns user attachment galleries to the end edge and shrink-wraps single-image bubbles with or without text, while keeping bot galleries start-aligned", () => {
+    const userImgTag = '<attached-image path="/store/123e4567-e89b-42d3-a456-426614174000.png" name="photo.png" />';
+    const userImgOnly = makeMessage({
+      id: "u-img-only",
+      role: "user",
+      text: userImgTag,
+    });
+    const userImgShortText = makeMessage({
+      id: "u-img-short",
+      role: "user",
+      text: `${userImgTag}\nShort caption`,
+    });
+    const userImgLongText = makeMessage({
+      id: "u-img-long",
+      role: "user",
+      text: `${userImgTag}\nThis is a much longer user caption that naturally widens the user bubble beyond a portrait thumbnail.`,
+    });
+    const botImgOnly = makeMessage({
+      id: "b-img-only",
+      role: "bot",
+      text: "",
+      attachments: [{ kind: "image", path: "/store/223e4567-e89b-42d3-a456-426614174000.png", mime: "image/png" }],
+    });
+
+    const html = renderToStaticMarkup(
+      createElement(
+        ChatRowsContext.Provider,
+        { value: makeRows({ simple: true }) },
+        createElement(
+          "div",
+          null,
+          ...[userImgOnly, userImgShortText, userImgLongText, botImgOnly].map((message) =>
+            createElement(Bubble, {
+              key: message.id,
+              message,
+              editing: false,
+              pinned: false,
+              onStartEdit: vi.fn(),
+              onCancelEdit: vi.fn(),
+              onSubmitEdit: vi.fn(),
+              onReply: vi.fn(),
+            }),
+          ),
+        ),
+      ),
+    );
+
+    const sections = [...html.matchAll(/<section[^>]*data-align="(start|end)" class="([^"]+)"[^>]*>/g)];
+    expect(sections.map((match) => match[1])).toEqual(["end", "end", "end", "start"]);
+    for (const [, align, cls] of sections) {
+      expect(cls).toContain("w-fit");
+      expect(cls).not.toContain("w-[min(34rem,70vw)]");
+      if (align === "end") expect(cls).toContain("ms-auto");
+      else expect(cls).not.toContain("ms-auto");
+    }
   });
 });

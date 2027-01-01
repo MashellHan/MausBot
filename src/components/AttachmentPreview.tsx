@@ -361,6 +361,7 @@ export function AttachmentThumbnail({
   eager = false,
   explainRefusal = false,
   whole = false,
+  shrinkWrap = false,
 }: {
   image: PreviewImage;
   onPreview: () => void;
@@ -369,6 +370,8 @@ export function AttachmentThumbnail({
   explainRefusal?: boolean;
   /** The box takes the picture's own shape, so none of it is cropped. */
   whole?: boolean;
+  /** Size the frame to the image's rendered width (with a non-zero loading placeholder) instead of stretching to its parent. */
+  shrinkWrap?: boolean;
 }) {
   // Callers key this by src: resetting in an effect races a cached image's onLoad, which can fire before the effect
   // runs.
@@ -404,7 +407,14 @@ export function AttachmentThumbnail({
     priority: eager ? "high" : "normal",
     autoRecover: !outsideWorkspace,
   });
-  const sized: CSSProperties | undefined = ratio ? { aspectRatio: String(ratio), ...(size ? { "--image-w": `${size.width}px`, "--image-h": `${size.height}px` } : {}) } : undefined;
+  const shrinkWrapRem = ratio ? Number(Math.min(18 * ratio, 34).toFixed(4)) : null;
+  const sized: CSSProperties | undefined = ratio
+    ? {
+        aspectRatio: String(ratio),
+        ...(shrinkWrap && shrinkWrapRem !== null ? { "--thumb-w": `${shrinkWrapRem}rem` } : {}),
+        ...(size ? { "--image-w": `${size.width}px`, "--image-h": `${size.height}px` } : {}),
+      }
+    : undefined;
 
   useEffect(() => {
     if (remoteImage.failed) {
@@ -419,7 +429,12 @@ export function AttachmentThumbnail({
     <span
       ref={containerRef}
       style={sized}
-      className={cn("group/image relative block aspect-[4/3] min-w-0 overflow-hidden rounded-xl border border-hairline/40 bg-inset", className)}
+      className={cn(
+        "group/image relative block aspect-[4/3] min-w-0 overflow-hidden rounded-xl border border-hairline/40 bg-inset",
+        shrinkWrap && !ratio && "w-[min(14rem,56vw)] max-w-full",
+        shrinkWrap && ratio && (whole ? "w-[min(var(--image-w,34rem),var(--thumb-w),70vw)] max-w-full" : "w-[min(var(--thumb-w),70vw)] max-w-full"),
+        className,
+      )}
     >
       {state === "loading" && <ImageLoading name={image.name} className="absolute inset-0 bg-raised/65" />}
       {state === "failed" ? (
