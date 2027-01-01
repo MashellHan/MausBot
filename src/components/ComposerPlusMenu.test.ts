@@ -78,7 +78,7 @@ describe("ComposerPlusMenu", () => {
     return menu!;
   }
 
-  it("opens the native picker directly with no secondary menu in remote PWA mode (circle and non-circle, iOS and non-iOS)", () => {
+  it("opens a non-focus-stealing attachment menu (photo, camera, files) in remote PWA mode and falls back to direct picker when only files are available", () => {
     setActivePwaAuth({
       relayUrl: "https://relay.example.com",
       sessionId: "ses-1",
@@ -90,6 +90,9 @@ describe("ComposerPlusMenu", () => {
       scopes: ["admin"],
       pairedAt: 100,
     });
+
+    const textarea = document.createElement("textarea");
+    document.body.append(textarea);
 
     for (const circle of [true, false]) {
       const onAttach = vi.fn();
@@ -110,41 +113,69 @@ describe("ComposerPlusMenu", () => {
           }),
         ),
       );
-      const directBtn = container.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.attachPhotoOrFile")}"]`);
-      expect(directBtn).not.toBeNull();
-      expect(directBtn!.getAttribute("aria-haspopup")).toBeNull();
-      expect(directBtn!.getAttribute("title")).toBe(t("composer.attachPhotoOrFile"));
-      flushSync(() => directBtn!.click());
+      textarea.focus();
+      expect(document.activeElement).toBe(textarea);
+
+      const plusBtn = container.querySelector<HTMLButtonElement>(`button[aria-label="${t("common.add")}"]`)!;
+      expect(plusBtn).not.toBeNull();
+      expect(plusBtn.getAttribute("aria-haspopup")).toBe("menu");
+
+      // Pointer/mouse press on + prevents default so the focused textarea is never blurred (keyboard stays up).
+      const mousedown = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+      flushSync(() => plusBtn.dispatchEvent(mousedown));
+      expect(mousedown.defaultPrevented).toBe(true);
+      flushSync(() => plusBtn.click());
+      expect(document.activeElement).toBe(textarea);
+
+      const menu = container.querySelector<HTMLElement>("[data-composer-menu]");
+      expect(menu).not.toBeNull();
+      const keys = [...menu!.querySelectorAll("[data-menu-key]")].map((row) => row.getAttribute("data-menu-key"));
+      expect(keys).toEqual(["photo", "camera", "attach"]);
+      expect(menu!.querySelector('[data-menu-key="goal"]')).toBeNull();
+      expect(menu!.querySelector('[data-menu-key="call:turns"]')).toBeNull();
+
+      // Clicking a menu item prevents mousedown focus steal and synchronously triggers its handler.
+      const photoItem = menu!.querySelector<HTMLButtonElement>('[data-menu-key="photo"]')!;
+      const itemDown = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+      flushSync(() => photoItem.dispatchEvent(itemDown));
+      expect(itemDown.defaultPrevented).toBe(true);
+      flushSync(() => photoItem.click());
+      expect(onAttachPhoto).toHaveBeenCalledTimes(1);
+      expect(container.querySelector("[data-composer-menu]")).toBeNull();
+
+      // Reopen and verify camera & file items trigger synchronously.
+      flushSync(() => plusBtn.click());
+      flushSync(() => container.querySelector<HTMLButtonElement>('[data-menu-key="camera"]')!.click());
+      expect(onTakePhoto).toHaveBeenCalledTimes(1);
+
+      flushSync(() => plusBtn.click());
+      flushSync(() => container.querySelector<HTMLButtonElement>('[data-menu-key="attach"]')!.click());
       expect(onAttach).toHaveBeenCalledTimes(1);
-      expect(onAttachPhoto).not.toHaveBeenCalled();
-      expect(onTakePhoto).not.toHaveBeenCalled();
       expect(onGoalToggle).not.toHaveBeenCalled();
       expect(onTeach).not.toHaveBeenCalled();
-      expect(document.body.querySelector('[data-sidebar-popover-menu="anchored"]')).toBeNull();
-      expect(document.body.querySelector("[data-composer-menu]")).toBeNull();
-      expect(document.body.querySelector('[data-menu-key="goal"]')).toBeNull();
     }
 
-    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", maxTouchPoints: 5 });
-    const onAttachIos = vi.fn();
+    // When the model does not support images (no onAttachPhoto/onTakePhoto), + falls back to direct file picker.
+    const onAttachOnly = vi.fn();
     flushSync(() =>
       root.render(
         createElement(ComposerPlusMenu, {
-          onAttach: onAttachIos,
-          onAttachPhoto: vi.fn(),
-          onTakePhoto: vi.fn(),
+          onAttach: onAttachOnly,
           goal: { on: false, onToggle: vi.fn() },
           circle: true,
         }),
       ),
     );
-    const iosDirectBtn = container.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.attachPhotoOrFile")}"]`)!;
-    expect(iosDirectBtn).not.toBeNull();
-    expect(iosDirectBtn.getAttribute("aria-haspopup")).toBeNull();
-    flushSync(() => iosDirectBtn.click());
-    expect(onAttachIos).toHaveBeenCalledTimes(1);
-    expect(document.body.querySelector('[data-sidebar-popover-menu="anchored"]')).toBeNull();
-    expect(document.body.querySelector('[data-menu-key="goal"]')).toBeNull();
+    textarea.focus();
+    const directBtn = container.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.attachPhotoOrFile")}"]`)!;
+    expect(directBtn).not.toBeNull();
+    expect(directBtn.getAttribute("aria-haspopup")).toBeNull();
+    const directDown = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    flushSync(() => directBtn.dispatchEvent(directDown));
+    expect(directDown.defaultPrevented).toBe(true);
+    flushSync(() => directBtn.click());
+    expect(onAttachOnly).toHaveBeenCalledTimes(1);
+    expect(container.querySelector("[data-composer-menu]")).toBeNull();
   });
 
   it("shows the Call mode section and clarifies Live with its hint on desktop", async () => {

@@ -26,8 +26,8 @@ export function sidebarCorner({ framed, advanced, phone, icons, raw = false }: {
  * own button. */
 export const SIMPLE_CORNER_BUTTON = `flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink active:bg-ink/[0.08] motion-reduce:transition-none aria-expanded:bg-ink/[0.06] aria-expanded:text-ink ${SIMPLE_TOP_FOCUS}`;
 
-/** The round control at either end of the phone bot list's top row. */
-export const PHONE_TOP_BUTTON = "flex size-10 shrink-0 items-center justify-center rounded-full border border-hairline bg-card text-ink transition-[transform,background-color] duration-100 hover:bg-raised active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+/** Lightweight round control for the phone bot list's top row (borderless, >=40px tap target). */
+export const PHONE_TOP_BUTTON = "flex size-10 shrink-0 items-center justify-center rounded-full bg-transparent text-ink-secondary transition-[transform,background-color,color] duration-100 motion-reduce:transition-none hover:bg-ink/[0.06] hover:text-ink active:scale-95 active:bg-ink/[0.08] aria-expanded:bg-raised aria-expanded:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 export function sidebarTopButton({ phone, corner = false, simple, icons }: { phone: boolean; corner?: boolean; simple: boolean; icons: boolean }): string {
   if (phone) return PHONE_TOP_BUTTON;

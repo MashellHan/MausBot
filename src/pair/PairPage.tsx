@@ -147,6 +147,9 @@ export interface PendingPwaReplace {
   payload: PwaPairingPayload;
 }
 
+const soon = <T,>(answer: Promise<T>): Promise<T | null> =>
+  Promise.race([answer, new Promise<null>((resolve) => setTimeout(() => resolve(null), 1_500))]);
+
 export function PairPage({
   initialCode,
   initialEmail = null,
@@ -165,11 +168,15 @@ export function PairPage({
   const [code, setCode] = useState(initialCode ?? "");
   const [label, setLabel] = useState(defaultDeviceLabel());
   const [environment, setEnvironment] = useState<EnvironmentDescriptor | null>(null);
+  // False until the server has said what it is, or has not answered in time: until then the title and the form are kept
+  // out of sight, so the form that opens is the one that stays.
+  const [placeKnown, setPlaceKnown] = useState(false);
   const [session, setSession] = useState<SessionState | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attemptId, setAttemptId] = useState(() => newAttemptId());
-  const [mode, setMode] = useState<"email" | "code">(initialEmail && !initialCode ? "email" : "code");
+  // The form the person chose, once they have; else the one the place offers first.
+  const [picked, setPicked] = useState<"email" | "code" | null>(initialEmail && !initialCode ? "email" : null);
   const [email, setEmail] = useState(initialEmail ?? "");
   const [otp, setOtp] = useState("");
   const [codeStep, setCodeStep] = useState(false);
@@ -259,21 +266,29 @@ export function PairPage({
 
   useEffect(() => {
     if (pendingPwaReplace) return;
-    void remoteFetch("/.well-known/openmausbot/environment")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: EnvironmentDescriptor | null) => {
-        setEnvironment(d);
-      })
-      .catch(() => {
-        setEnvironment(null);
+    let active = true;
+    void soon(remoteFetch("/.well-known/openmausbot/environment")
+      .then((r) => (r.ok ? r.json() as Promise<EnvironmentDescriptor> : null))
+      .catch(() => null))
+      .then((description) => {
+        if (!active) return;
+        setEnvironment(description);
+        setPlaceKnown(true);
       });
-    void readSessionState().then(setSession);
+    void readSessionState().then((value) => { if (active) setSession(value); });
+    return () => { active = false; };
   }, [pendingPwaReplace]);
 
   const connected = isConnected(session);
+  const ownPage = typeof window !== "undefined" && window.ogb?.app?.ownPage === true;
   const emailOffered = environment?.capabilities.emailSignIn === true;
+  // A server that lets people in by email opens on that, and offers no code form beside it: a visitor can hold no pairing
+  // code, which only the server's own command makes, and that command's link still opens the code form. The app's own
+  // page, and a link that carries a code, open on the code.
+  const emailFirst = emailOffered && !ownPage;
+  const mode = picked ?? (initialCode || !emailFirst ? "code" : "email");
   const cloudHome = environment?.capabilities.cloudHome === true;
-  const hint = noCodeHint(environment);
+  const hint = noCodeHint(environment, ownPage);
   const problem = codeProblem(code);
   const where = typeof location !== "undefined" && typeof location.protocol === "string" ? location : null;
   const back = backToComputer();
@@ -332,7 +347,7 @@ export function PairPage({
   }
 
   function switchMode(next: "email" | "code") {
-    setMode(next);
+    setPicked(next);
     setError(null);
     setPasteNotice(null);
   }
@@ -385,7 +400,7 @@ export function PairPage({
         ) : <>
         {opening ? (
           <p role="status" className="text-[20px] font-semibold">{cloudHome ? t("pair.openingCloud") : t("pair.connectingTo", { name: environment?.label || t("pair.thisOpenMausBot", { app: productName() }) })}</p>
-        ) : <>
+        ) : <div className={placeKnown ? undefined : "invisible"}>
         <h1 className="text-[20px] font-semibold">{pairTitle(environment, mode)}</h1>
         <p className="mt-1.5 text-[14px] leading-relaxed text-ink-secondary">
           {environment?.platform && !cloudHome ? `${t("pair.version", { version: environment.version, platform: environment.platform })} ` : ""}
@@ -407,7 +422,7 @@ export function PairPage({
           <a href={teamPage(environment)!} className="rounded-md bg-accent px-4 py-2 text-[14px] font-medium text-accent-ink">{t("pair.team.open", { team: environment!.label })}</a>
           <p className="text-[13px] text-ink-secondary">{t("pair.team.openHint")}</p>
         </div> : null}
-        </>}
+        </div>}
         {opening ? null : connected ? (
           <p className="mt-4 text-[14px]">
             {t("pair.alreadyConnected")}{" "}
@@ -415,7 +430,7 @@ export function PairPage({
               {t("pair.openApp")}
             </a>
           </p>
-        ) : mode === "email" ? (
+        ) : <div className={placeKnown ? undefined : "invisible"}>{mode === "email" ? (
           <form onSubmit={submitEmail}>
             <label className={fieldLabel} htmlFor="signin-email">
               {t("cloudBuy.signIn.email")}
@@ -465,9 +480,11 @@ export function PairPage({
                 {t("pair.resend")}
               </button>
             ) : null}
-            <button type="button" onClick={() => switchMode("code")} className="mt-3 w-full text-[13px] text-ink-secondary underline">
-              {t("pair.useCode")}
-            </button>
+            {ownPage || initialCode ? (
+              <button type="button" onClick={() => switchMode("code")} className="mt-3 w-full text-[13px] text-ink-secondary underline">
+                {t("pair.useCode")}
+              </button>
+            ) : null}
           </form>
         ) : (
           <form onSubmit={submitCode}>
@@ -534,7 +551,7 @@ export function PairPage({
               </p>
             ) : null}
           </form>
-        )}
+        )}</div>}
         </>}
         {back && !opening ? (
           <button type="button" data-pair-this-computer onClick={() => void back().catch(() => {})} className="ui-button ui-button-md mt-5 w-full">

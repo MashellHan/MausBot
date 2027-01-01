@@ -4427,6 +4427,34 @@ button:disabled.bg-danger {
   .pwa-composer-dock [data-composer-backdrop] {
     bottom: calc(-1 * max(0.5rem, calc(var(--omb-safe-bottom, 0px) * 0.55 + 0.25rem)));
   }
+  /* Guarantee visible pill contrast, border, shadow, and focus state across all light/dark skins
+     including skins whose --color-composer-ring is transparent and --shadow-float is 0 0 #0000. */
+  [data-mobile-composer-pill] {
+    min-height: 44px;
+    background-color: var(--color-composer);
+    border: 1px solid color-mix(in srgb, var(--color-ink) 16%, transparent);
+    box-shadow: 0 2px 10px -2px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.05);
+    transition: border-color 140ms ease-out, box-shadow 140ms ease-out;
+  }
+  [data-mobile-composer-pill]:focus-within {
+    border-color: color-mix(in srgb, var(--color-ink) 32%, transparent);
+    box-shadow: 0 4px 14px -2px rgb(0 0 0 / 0.12), 0 0 0 1px color-mix(in srgb, var(--color-ink) 10%, transparent);
+  }
+  [data-tour="composer"] [data-composer-plus] {
+    border: 1px solid color-mix(in srgb, var(--color-ink) 16%, transparent);
+    box-shadow: 0 2px 10px -2px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.05);
+  }
+  @container style(--code-color-scheme: dark) {
+    [data-mobile-composer-pill],
+    [data-tour="composer"] [data-composer-plus] {
+      border-color: color-mix(in srgb, var(--color-ink) 18%, transparent);
+      box-shadow: 0 2px 10px -2px rgb(0 0 0 / 0.36), 0 1px 2px rgb(0 0 0 / 0.24);
+    }
+    [data-mobile-composer-pill]:focus-within {
+      border-color: color-mix(in srgb, var(--color-ink) 34%, transparent);
+      box-shadow: 0 4px 14px -2px rgb(0 0 0 / 0.44), 0 0 0 1px color-mix(in srgb, var(--color-ink) 14%, transparent);
+    }
+  }
   :root[data-kb-open="true"] .pwa-composer-dock {
     padding-bottom: 0.25rem;
   }

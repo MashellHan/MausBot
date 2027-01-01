@@ -15,6 +15,12 @@ export interface PlaceBotRow {
   color?: string;
   mascotBody?: string;
   mascotFaceColor?: string;
+  /** Display-only bounded raster data URL copied by main from the owning place; never the raw attachment path. */
+  avatarPicture?: string;
+  avatarCrop?: string;
+  avatarZoom?: number;
+  avatarFocusX?: number;
+  avatarFocusY?: number;
   chief?: true;
   waiting?: true;
   working?: true;

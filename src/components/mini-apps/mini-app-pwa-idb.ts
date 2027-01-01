@@ -109,6 +109,7 @@ export interface CachedMiniAppBundle {
 interface SingletonEntry {
   db: IDBDatabase | null;
   opening: Promise<IDBDatabase | null> | null;
+  generation: number;
 }
 
 const singletonByFactory = new WeakMap<IDBFactory, SingletonEntry>();
@@ -125,7 +126,7 @@ function resolveIdbFactory(idbFactory?: IDBFactory): IDBFactory | null {
 function getSingletonEntry(factory: IDBFactory): SingletonEntry {
   let entry = singletonByFactory.get(factory);
   if (!entry) {
-    entry = { db: null, opening: null };
+    entry = { db: null, opening: null, generation: 0 };
     singletonByFactory.set(factory, entry);
   }
   return entry;
@@ -133,9 +134,12 @@ function getSingletonEntry(factory: IDBFactory): SingletonEntry {
 
 const BENIGN_DB_TEARDOWN_ERROR_NAMES = new Set(["InvalidStateError", "AbortError", "NotFoundError"]);
 
+function errorNameOf(error: unknown): string {
+  return error && typeof error === "object" && "name" in error ? String((error as { name?: unknown }).name) : "";
+}
+
 function handleDbTeardownError(context: string, error: unknown): void {
-  const name = error && typeof error === "object" && "name" in error ? String((error as { name?: unknown }).name) : "";
-  if (BENIGN_DB_TEARDOWN_ERROR_NAMES.has(name)) return;
+  if (BENIGN_DB_TEARDOWN_ERROR_NAMES.has(errorNameOf(error))) return;
   console.warn(`[mini-app-idb] ${context}:`, error);
 }
 
@@ -154,12 +158,17 @@ export function closeMiniAppCacheDb(idbFactory?: IDBFactory): void {
   const entry = singletonByFactory.get(factory);
   if (!entry) return;
   const db = entry.db;
+  entry.generation += 1;
   entry.db = null;
   entry.opening = null;
   closeDbSafely(db, "closeMiniAppCacheDb");
 }
 
-function withTimeout<T>(fallback: T, run: (finish: (value: T) => boolean) => void): Promise<T> {
+function withTimeout<T>(
+  fallback: T,
+  run: (finish: (value: T) => boolean) => void,
+  onError?: (error: unknown) => void,
+): Promise<T> {
   return new Promise<T>((resolve) => {
     let settled = false;
     const finish = (value: T): boolean => {
@@ -172,10 +181,15 @@ function withTimeout<T>(fallback: T, run: (finish: (value: T) => boolean) => voi
     const timer = setTimeout(() => finish(fallback), IDB_OP_TIMEOUT_MS);
     try {
       run(finish);
-    } catch {
+    } catch (error) {
+      onError?.(error);
       finish(fallback);
     }
   });
+}
+
+function resetSingletonOnInvalidState(factory: IDBFactory | null, error: unknown): void {
+  if (factory && errorNameOf(error) === "InvalidStateError") closeMiniAppCacheDb(factory);
 }
 
 function entryKey(ownerKey: string, suffix: string): string {
@@ -232,6 +246,7 @@ export function openMiniAppCacheDb(idbFactory?: IDBFactory): Promise<IDBDatabase
   if (entry.db) return Promise.resolve(entry.db);
   if (entry.opening) return entry.opening;
 
+  const openGen = entry.generation;
   const opening = withTimeout<IDBDatabase | null>(null, (finish) => {
     const req = factory.open(OMB_PWA_MINIAPP_CACHE_DB_NAME, OMB_PWA_MINIAPP_CACHE_DB_VERSION);
     req.onupgradeneeded = () => {
@@ -239,6 +254,11 @@ export function openMiniAppCacheDb(idbFactory?: IDBFactory): Promise<IDBDatabase
     };
     req.onsuccess = () => {
       const db = req.result;
+      if (entry.generation !== openGen) {
+        closeDbSafely(db, "stale openMiniAppCacheDb close");
+        finish(null);
+        return;
+      }
       if (!finish(db)) {
         closeDbSafely(db, "late openMiniAppCacheDb close");
         return;
@@ -269,17 +289,22 @@ async function runTx<T>(
   const db = await openMiniAppCacheDb(idbFactory);
   if (!db) return fallback;
   if (!db.objectStoreNames.contains(storeName)) return fallback;
-  try {
-    return await withTimeout(fallback, (finish) => {
+  return withTimeout(
+    fallback,
+    (finish) => {
       const tx = db.transaction(storeName, mode);
-      tx.onerror = () => finish(fallback);
-      tx.onabort = () => finish(fallback);
+      tx.onerror = () => {
+        resetSingletonOnInvalidState(factory, tx.error);
+        finish(fallback);
+      };
+      tx.onabort = () => {
+        resetSingletonOnInvalidState(factory, tx.error);
+        finish(fallback);
+      };
       work(tx.objectStore(storeName), tx, finish);
-    });
-  } catch {
-    if (factory) closeMiniAppCacheDb(factory);
-    return fallback;
-  }
+    },
+    () => { if (factory) closeMiniAppCacheDb(factory); },
+  );
 }
 
 function getAllFromStore<T>(store: IDBObjectStore, cb: (rows: T[]) => void): void {
@@ -328,8 +353,9 @@ export async function readCachedMiniAppBundle(
   if (presentStores.length === 0) return empty;
   const appKey = entryKey(ownerKey, appId);
 
-  try {
-    return await withTimeout<CachedMiniAppBundle>(empty, (finish) => {
+  return withTimeout<CachedMiniAppBundle>(
+    empty,
+    (finish) => {
       const result: CachedMiniAppBundle = {
         inventory: null,
         document: null,
@@ -344,8 +370,14 @@ export async function readCachedMiniAppBundle(
         if (remaining <= 0) finish(result);
       };
       const tx = db.transaction([...presentStores], "readonly");
-      tx.onerror = () => finish(result);
-      tx.onabort = () => finish(result);
+      tx.onerror = () => {
+        resetSingletonOnInvalidState(factory, tx.error);
+        finish(result);
+      };
+      tx.onabort = () => {
+        resetSingletonOnInvalidState(factory, tx.error);
+        finish(result);
+      };
 
       if (presentStores.includes(OMB_PWA_MINIAPP_INVENTORY_STORE)) {
         const req = tx.objectStore(OMB_PWA_MINIAPP_INVENTORY_STORE).get(ownerKey);
@@ -396,11 +428,9 @@ export async function readCachedMiniAppBundle(
           stepDone();
         });
       }
-    });
-  } catch {
-    if (factory) closeMiniAppCacheDb(factory);
-    return empty;
-  }
+    },
+    () => { if (factory) closeMiniAppCacheDb(factory); },
+  );
 }
 
 export function hydrateMiniAppBundleIntoCache(
@@ -804,6 +834,7 @@ export async function invalidateCachedMiniAppInIdb(
   idbFactory?: IDBFactory,
 ): Promise<void> {
   if (!ownerKey || !appId) return;
+  const factory = resolveIdbFactory(idbFactory);
   const db = await openMiniAppCacheDb(idbFactory);
   if (!db) return;
   const key = entryKey(ownerKey, appId);
@@ -815,23 +846,33 @@ export async function invalidateCachedMiniAppInIdb(
     OMB_PWA_MINIAPP_DASHBOARD_STORE,
   ].filter((name) => db.objectStoreNames.contains(name));
   if (stores.length === 0) return;
-  await withTimeout<void>(undefined, (finish) => {
-    const tx = db.transaction(stores, "readwrite");
-    tx.oncomplete = () => finish(undefined);
-    tx.onerror = () => finish(undefined);
-    tx.onabort = () => finish(undefined);
-    if (stores.includes(OMB_PWA_MINIAPP_DOC_STORE)) tx.objectStore(OMB_PWA_MINIAPP_DOC_STORE).delete(key);
-    if (stores.includes(OMB_PWA_MINIAPP_STATE_STORE)) tx.objectStore(OMB_PWA_MINIAPP_STATE_STORE).delete(key);
-    for (const storeName of [OMB_PWA_MINIAPP_QUERY_STORE, OMB_PWA_MINIAPP_KV_STORE, OMB_PWA_MINIAPP_DASHBOARD_STORE]) {
-      if (!stores.includes(storeName)) continue;
-      const store = tx.objectStore(storeName);
-      getAllFromStore<{ key?: string; ownerKey?: string; appId?: string }>(store, (rows) => {
-        for (const row of rows) {
-          if (row.ownerKey === ownerKey && row.appId === appId && typeof row.key === "string") store.delete(row.key);
-        }
-      });
-    }
-  });
+  await withTimeout<void>(
+    undefined,
+    (finish) => {
+      const tx = db.transaction(stores, "readwrite");
+      tx.oncomplete = () => finish(undefined);
+      tx.onerror = () => {
+        resetSingletonOnInvalidState(factory, tx.error);
+        finish(undefined);
+      };
+      tx.onabort = () => {
+        resetSingletonOnInvalidState(factory, tx.error);
+        finish(undefined);
+      };
+      if (stores.includes(OMB_PWA_MINIAPP_DOC_STORE)) tx.objectStore(OMB_PWA_MINIAPP_DOC_STORE).delete(key);
+      if (stores.includes(OMB_PWA_MINIAPP_STATE_STORE)) tx.objectStore(OMB_PWA_MINIAPP_STATE_STORE).delete(key);
+      for (const storeName of [OMB_PWA_MINIAPP_QUERY_STORE, OMB_PWA_MINIAPP_KV_STORE, OMB_PWA_MINIAPP_DASHBOARD_STORE]) {
+        if (!stores.includes(storeName)) continue;
+        const store = tx.objectStore(storeName);
+        getAllFromStore<{ key?: string; ownerKey?: string; appId?: string }>(store, (rows) => {
+          for (const row of rows) {
+            if (row.ownerKey === ownerKey && row.appId === appId && typeof row.key === "string") store.delete(row.key);
+          }
+        });
+      }
+    },
+    () => { if (factory) closeMiniAppCacheDb(factory); },
+  );
 }
 
 export async function deleteMiniAppOwnerCache(
