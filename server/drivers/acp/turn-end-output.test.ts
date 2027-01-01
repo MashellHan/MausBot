@@ -11,6 +11,7 @@ import * as procs from "../../procs.ts";
 import { removeTempDir } from "../../testing/cleanup.ts";
 import { recordEvents } from "../../testing/events.ts";
 import { createAcpDriver, type AcpSupport } from "./core.ts";
+import { deleteDeliveredOutput, readDeliveredOutput } from "./delivered-output.ts";
 import { extractPromptResultOutput, extractUpdateOutput } from "./turn-end-output.ts";
 
 class MockAcpChild extends EventEmitter {
@@ -340,5 +341,247 @@ describe("ACP turn-end text and reasoning delivery", () => {
     expect(done).toMatchObject({ ok: false, stopReason: "rpc_error" });
     expect(deltasOf(recorder.events, turnId, "reasoning_text")).toBe("tail reasoning</tho");
     expect(repliesOf(recorder.events, turnId)).toEqual([]);
+  });
+
+  it("preserves current-turn output after compaction (on end_turn and post-output failure) and clears when compacted with no output", async () => {
+    const cwd = makeDir();
+    const threadId = "t-compaction-ledger";
+    const sessionId = "s-compaction-ledger";
+    const seenPrompts: string[] = [];
+    let promptCount = 0;
+
+    mockSpawn((msg, child) => {
+      if (msg.method === "initialize") child.reply(msg.id, { protocolVersion: 1 });
+      else if (msg.method === "session/new") child.reply(msg.id, { sessionId });
+      else if (msg.method === "session/prompt") {
+        promptCount += 1;
+        seenPrompts.push(String(msg.params?.prompt?.[0]?.text ?? ""));
+        if (promptCount === 1) {
+          child.pushStdout({
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: { sessionId, update: { sessionUpdate: "usage_update", used: 120_000, size: 200_000 } },
+          });
+          child.pushStdout({
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: { sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Pre-compaction reply." } } },
+          });
+          child.reply(msg.id, { stopReason: "end_turn" });
+        } else if (promptCount === 2) {
+          // Compaction collapses context mid-turn, then the turn still delivers a new answer.
+          child.pushStdout({
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: { sessionId, update: { sessionUpdate: "usage_update", used: 40_000, size: 200_000 } },
+          });
+          child.pushStdout({
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: { sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Post-compaction reply." } } },
+          });
+          child.reply(msg.id, { stopReason: "end_turn" });
+        } else if (promptCount === 3) {
+          // Compaction mid-turn with partial output followed by an RPC error: delivered output must survive.
+          child.pushStdout({
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: { sessionId, update: { sessionUpdate: "usage_update", used: 150_000, size: 200_000 } },
+          });
+          child.pushStdout({
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: { sessionId, update: { sessionUpdate: "usage_update", used: 30_000, size: 200_000 } },
+          });
+          child.pushStdout({
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: { sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Partial answer before error." } } },
+          });
+          child.pushStdout({ jsonrpc: "2.0", id: msg.id, error: { code: -32603, message: "stream interrupted" } });
+        } else {
+          // Compaction with no visible output produced clears the stale ledger.
+          child.pushStdout({
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: { sessionId, update: { sessionUpdate: "usage_update", used: 150_000, size: 200_000 } },
+          });
+          child.pushStdout({
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: { sessionId, update: { sessionUpdate: "usage_update", used: 20_000, size: 200_000 } },
+          });
+          child.pushStdout({ jsonrpc: "2.0", id: msg.id, error: { code: -32603, message: "empty compaction failure" } });
+        }
+      }
+    });
+
+    try {
+      const { instance, recorder } = await createInstance({ retainsAssistantText: false });
+      const promptOpts = { systemStable: "Standing rules.", systemVolatile: "Volatile notes." };
+
+      const t1 = await instance.adapter.sendTurn({ threadId, cwd, text: "turn 1", ...promptOpts });
+      expect(await recorder.until((e) => e.type === "turn.completed" && e.turnId === t1.turnId)).toMatchObject({ ok: true });
+      expect(readDeliveredOutput(SUPPORT.driverKind, threadId, sessionId)?.replies).toEqual(["Pre-compaction reply."]);
+
+      const t2 = await instance.adapter.sendTurn({ threadId, cwd, text: "turn 2", ...promptOpts });
+      expect(await recorder.until((e) => e.type === "turn.completed" && e.turnId === t2.turnId)).toMatchObject({ ok: true });
+      expect(readDeliveredOutput(SUPPORT.driverKind, threadId, sessionId)?.replies).toEqual(["Post-compaction reply."]);
+
+      const t3 = await instance.adapter.sendTurn({ threadId, cwd, text: "turn 3", ...promptOpts });
+      expect(await recorder.until((e) => e.type === "turn.completed" && e.turnId === t3.turnId)).toMatchObject({ ok: false });
+      expect(seenPrompts[2]).toContain("Post-compaction reply.");
+      expect(seenPrompts[2]).not.toContain("Pre-compaction reply.");
+      expect(readDeliveredOutput(SUPPORT.driverKind, threadId, sessionId)?.replies).toEqual(["Partial answer before error."]);
+
+      const t4 = await instance.adapter.sendTurn({ threadId, cwd, text: "turn 4", ...promptOpts });
+      expect(await recorder.until((e) => e.type === "turn.completed" && e.turnId === t4.turnId)).toMatchObject({ ok: false });
+      expect(seenPrompts[3]).toContain("Partial answer before error.");
+      expect(readDeliveredOutput(SUPPORT.driverKind, threadId, sessionId)).toBeNull();
+    } finally {
+      deleteDeliveredOutput(SUPPORT.driverKind, threadId, sessionId);
+    }
+  });
+
+  it("retains pre-retry and post-retry delivered output across toolCallLoopFollowUp retries and later resumes", async () => {
+    const cwd = makeDir();
+    const threadId = "t-loop-retry-ledger";
+    const sessionId = "s-loop-retry-ledger";
+    const seenPrompts: string[] = [];
+    let promptCount = 0;
+
+    mockSpawn((msg, child) => {
+      if (msg.method === "initialize") child.reply(msg.id, { protocolVersion: 1 });
+      else if (msg.method === "session/new") child.reply(msg.id, { sessionId });
+      else if (msg.method === "session/prompt") {
+        promptCount += 1;
+        seenPrompts.push(String(msg.params?.prompt?.[0]?.text ?? ""));
+        if (promptCount === 1) {
+          child.pushStdout({
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: { sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "First segment before loop stop." } } },
+          });
+          child.pushStdout({
+            jsonrpc: "2.0",
+            id: msg.id,
+            error: {
+              code: -32603,
+              message: "Tool-call loop protection stopped this turn.",
+              data: { code: "LOOP_DETECTED" },
+            },
+          });
+        } else if (promptCount === 2) {
+          child.pushStdout({
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: { sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Second segment after retry." } } },
+          });
+          child.reply(msg.id, { stopReason: "end_turn" });
+        } else {
+          child.pushStdout({
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: { sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Follow-up reply." } } },
+          });
+          child.reply(msg.id, { stopReason: "end_turn" });
+        }
+      }
+    });
+
+    try {
+      const { instance, recorder } = await createInstance({ retainsAssistantText: false });
+
+      const t1 = await instance.adapter.sendTurn({ threadId, cwd, text: "investigate" });
+      expect(await recorder.until((e) => e.type === "turn.completed" && e.turnId === t1.turnId)).toMatchObject({ ok: true, stopReason: null });
+      expect(repliesOf(recorder.events, t1.turnId)).toEqual([
+        "First segment before loop stop.",
+        "Second segment after retry.",
+      ]);
+      // The retry continuation prompt itself already sees the first delivered segment.
+      expect(seenPrompts[1]).toContain("First segment before loop stop.");
+      expect(readDeliveredOutput(SUPPORT.driverKind, threadId, sessionId)?.replies).toEqual([
+        "First segment before loop stop.\n\nSecond segment after retry.",
+      ]);
+
+      const t2 = await instance.adapter.sendTurn({ threadId, cwd, text: "next question" });
+      expect(await recorder.until((e) => e.type === "turn.completed" && e.turnId === t2.turnId)).toMatchObject({ ok: true, stopReason: null });
+      expect(seenPrompts[2]).toContain("First segment before loop stop.");
+      expect(seenPrompts[2]).toContain("Second segment after retry.");
+    } finally {
+      deleteDeliveredOutput(SUPPORT.driverKind, threadId, sessionId);
+    }
+  });
+
+  it("preserves text streamed before and after OpenCode compaction and opencode/retry boundaries including non-chunk final replies", async () => {
+    const cwd = makeDir();
+    const sessionId = "s-opencode-resume";
+    let promptCount = 0;
+
+    mockSpawn((msg, child) => {
+      if (msg.method === "initialize") child.reply(msg.id, { protocolVersion: 1 });
+      else if (msg.method === "session/new") child.reply(msg.id, { sessionId });
+      else if (msg.method === "session/prompt") {
+        promptCount += 1;
+        if (promptCount === 1) {
+          // Turn 1: text before compaction -> usage collapse -> OpenCode retry boundary -> non-chunk final text.
+          child.pushStdout({
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: { sessionId, update: { sessionUpdate: "usage_update", usage: { used: 140_000, size: 200_000 } } },
+          });
+          child.pushStdout({
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: { sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Segment before compaction." } } },
+          });
+          child.pushStdout({
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: { sessionId, update: { sessionUpdate: "usage_update", usage: { used: 42_000, size: 200_000 } } },
+          });
+          child.pushStdout({
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: { sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Segment before retry." } } },
+          });
+          child.pushStdout({
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: { sessionId, update: { sessionUpdate: "session_info_update", _meta: { "opencode/retry": { attempt: 1 } } } },
+          });
+          child.pushStdout({
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: { sessionId, update: { sessionUpdate: "agent_message", content: [{ type: "text", text: "Final segment after retry." }] } },
+          });
+          child.reply(msg.id, { stopReason: "end_turn" });
+        } else {
+          // Turn 2: resumed session continues cleanly with a prompt-result reply after compaction.
+          child.pushStdout({
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: { sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Resumed continuation." } } },
+          });
+          child.reply(msg.id, { stopReason: "end_turn" });
+        }
+      }
+    });
+
+    const { instance, recorder } = await createInstance({ driverKind: "opencodeGo", displayName: "OpenCode" });
+    const t1 = await instance.adapter.sendTurn({ threadId: "t-oc-resume", cwd, text: "first turn" });
+    expect(await recorder.until((e) => e.type === "turn.completed" && e.turnId === t1.turnId)).toMatchObject({ ok: true, stopReason: null });
+    expect(repliesOf(recorder.events, t1.turnId)).toEqual([
+      "Segment before compaction.",
+      "Segment before retry.",
+      "Final segment after retry.",
+    ]);
+    expect(deltasOf(recorder.events, t1.turnId, "assistant_text")).toBe(
+      "Segment before compaction.Segment before retry.Final segment after retry.",
+    );
+
+    const t2 = await instance.adapter.sendTurn({ threadId: "t-oc-resume", cwd, text: "continue", resumeCursor: sessionId });
+    expect(await recorder.until((e) => e.type === "turn.completed" && e.turnId === t2.turnId)).toMatchObject({ ok: true, stopReason: null });
+    expect(repliesOf(recorder.events, t2.turnId)).toEqual(["Resumed continuation."]);
   });
 });

@@ -1,3 +1,4 @@
+import type { DeliveredOutputCollector } from "./delivered-output.ts";
 import type { AcpAskFinish } from "./turn-state.ts";
 
 export interface AcpTurnOwner {
@@ -12,14 +13,25 @@ type RetryEnd = { ok: boolean; stopReason: string; message?: string; setup?: tru
 export class AcpRetryPreparation implements AcpTurnOwner {
   readonly asks = new Map<string, AcpAskFinish>();
   readonly turnId: string;
+  readonly delivered?: DeliveredOutputCollector | null;
+  readonly compacted: boolean;
   readonly #active: Map<string, AcpTurnOwner>;
   readonly #threadId: string;
   readonly #cleanup: () => void;
   readonly #complete: (end: RetryEnd) => void;
   #onStop?: () => void;
 
-  constructor(active: Map<string, AcpTurnOwner>, threadId: string, turnId: string, cleanup: () => void, complete: (end: RetryEnd) => void) {
+  constructor(
+    active: Map<string, AcpTurnOwner>,
+    threadId: string,
+    turnId: string,
+    cleanup: () => void,
+    complete: (end: RetryEnd) => void,
+    carried?: { delivered?: DeliveredOutputCollector | null; compacted?: boolean },
+  ) {
     this.#active = active; this.#threadId = threadId; this.turnId = turnId;
+    this.delivered = carried?.delivered;
+    this.compacted = carried?.compacted === true;
     this.#cleanup = cleanup; this.#complete = complete;
     active.set(threadId, this);
   }

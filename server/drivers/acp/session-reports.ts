@@ -21,13 +21,16 @@ export interface SessionReport {
   context?: { contextTokens: number; contextWindow?: number };
   /** One finished tool step to show. */
   step?: { title: string; input?: string };
+  /** True when this update marks a context compaction or an engine-internal retry boundary. */
+  segmentBoundary?: boolean;
 }
 
 /** Hermes sends `used` and `size` flat; opencode 1.18 sends `used` flat or under `usage`. */
 function readUsage(update: any, turn: UsageState): SessionReport {
   const used = update.used ?? update.usage?.used;
   if (typeof used !== "number" || !(used > 0)) return {};
-  if (turn.usagePeak !== null && used < turn.usagePeak * ACP_COMPACTION_COLLAPSE_RATIO) turn.usageCompacted = true;
+  const compactedNow = turn.usagePeak !== null && used < turn.usagePeak * ACP_COMPACTION_COLLAPSE_RATIO;
+  if (compactedNow) turn.usageCompacted = true;
   if (turn.usagePeak === null || used > turn.usagePeak) turn.usagePeak = used;
   turn.usageLast = used;
   if (!Number.isFinite(used)) return {};
@@ -37,6 +40,7 @@ function readUsage(update: any, turn: UsageState): SessionReport {
       contextTokens: used,
       ...(typeof size === "number" && Number.isFinite(size) && size > 0 ? { contextWindow: size } : {}),
     },
+    ...(compactedNow ? { segmentBoundary: true } : {}),
   };
 }
 
@@ -110,13 +114,21 @@ export function readSessionReport(
     case "usage_update":
       return readUsage(update, turn);
     case "session_info_update": {
+      // OpenCode emits `session_info_update` with `_meta["opencode/retry"]` on retry boundaries.
+      const updateMeta = record(update._meta);
+      const notifyMeta = record(meta);
+      const retryBoundary = Boolean(
+        (updateMeta && "opencode/retry" in updateMeta)
+        || (notifyMeta && "opencode/retry" in notifyMeta),
+      );
       // Hermes puts its notice in the update's `_meta` or the notification's.
       const reported = reportedSoFar(session);
       const marker = hermesCompaction(update._meta, reported.compressionDepth) ?? hermesCompaction(meta, reported.compressionDepth);
-      if (!marker) return {};
-      reported.compressionDepth = marker.depth;
-      if (marker.compacted) turn.usageCompacted = true;
-      return {};
+      if (marker) {
+        reported.compressionDepth = marker.depth;
+        if (marker.compacted) turn.usageCompacted = true;
+      }
+      return marker?.compacted || retryBoundary ? { segmentBoundary: true } : {};
     }
     case "plan": {
       // ACP sends the whole list on every update; a line that reads the same is not shown again.
