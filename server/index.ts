@@ -8033,7 +8033,7 @@ async function beginTurn(
           // Claude settles the interrupt below as exit_before_result; the completion fold must not report it a second time.
           resourceOwner.lazyClaimFailureReported = true;
         }
-        opts?.onDispatchError?.(message, takeoverScope && { scope: takeoverScope, resetsAt: e instanceof TurnUsageLimitRefusedError ? e.resetsAt : undefined });
+        opts?.onDispatchError?.(message);
         void interruptDirectThread(bot.id, threadId).catch(() => {});
       };
 
