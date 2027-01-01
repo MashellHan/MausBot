@@ -43,20 +43,37 @@ export const PAGE_STARTS: PageStarts = {
   pages: { index: "index.html", rail: "rail.html" },
 };
 
-interface Start { name: string; modules: Set<string>; /** What a page without the app opens later. */ later: Set<string> }
+interface Start { name: string; page: boolean; modules: Set<string>; /** What a start opens later. */ later: Set<string> }
 
 /** Null in a build of other pages. */
-function startsOf({ app, pages }: PageStarts, ids: readonly string[], info: ModuleInfo): { appRoots: Set<string>; starts: Start[]; opens: (id: string) => string[] } | null {
+function startsOf({ app, pages }: PageStarts, ids: readonly string[], info: ModuleInfo): { appRoots: Set<string>; entryIds: Set<string>; starts: Start[]; opens: (id: string) => string[] } | null {
   const rootsAt = (path: string) => ids.filter((id) => isAt(id, path));
   const appRoots = new Set(Object.values(app).flatMap(rootsAt));
+  const entryIds = new Set<string>();
   const opens = (id: string) => (APP_LISTS.test(id) ? [] : info(id)!.dynamicallyImportedIds.filter((part) => !appRoots.has(part)));
   const withoutApp = Object.entries(pages).map(([name, path]): Start => {
-    const modules = loadedWith(rootsAt(path), info);
-    return { name, modules, later: follow([...modules].flatMap(opens), info, (module) => [...module.importedIds, ...opens(module.id)]) };
+    const roots = rootsAt(path);
+    for (const root of roots) {
+      entryIds.add(root);
+      if (root.endsWith(".html")) for (const next of info(root)?.importedIds ?? []) entryIds.add(next);
+    }
+    const modules = loadedWith(roots, info);
+    return { name, page: true, modules, later: follow([...modules].flatMap(opens), info, (module) => [...module.importedIds, ...opens(module.id)]) };
   });
   const apart = new Set(withoutApp.flatMap(({ later }) => [...later]));
-  const starts = [...Object.entries(app).map(([name, path]): Start => ({ name, modules: withSmallShared(loadedWith(rootsAt(path), info), apart, info), later: new Set() })), ...withoutApp];
-  return starts.every(({ modules }) => modules.size > 0) ? { appRoots, starts, opens } : null;
+  const starts = [
+    ...Object.entries(app).map(([name, path]): Start => {
+      const modules = withSmallShared(loadedWith(rootsAt(path), info), apart, info);
+      const later = follow(
+        [...modules].flatMap((id) => info(id)!.dynamicallyImportedIds),
+        info,
+        (module) => [...module.importedIds, ...module.dynamicallyImportedIds],
+      );
+      return { name, page: false, modules, later };
+    }),
+    ...withoutApp,
+  ];
+  return starts.every(({ modules }) => modules.size > 0) ? { appRoots, entryIds, starts, opens } : null;
 }
 
 const SMALL = 20_000;
@@ -86,14 +103,37 @@ function plan(at: PageStarts, ids: readonly string[], info: ModuleInfo): Map<str
   // With all it needs, or its file and a file of the app would import each other.
   const putLibraries = (libraries: typeof LIBRARIES) => { for (const [file, packages] of libraries) for (const id of loadedWith(ids.filter((id) => packages.test(id)), info)) put(id, file); };
   putLibraries(LIBRARIES);
-  const starts = startsOf(at, ids, info)?.starts ?? [];
+  const found = startsOf(at, ids, info);
+  const starts = found?.starts ?? [];
+  const entryIds = found?.entryIds ?? new Set<string>();
   const names = (some: Start[]) => some.map(({ name }) => name).join("-");
   for (const id of new Set(starts.flatMap(({ modules }) => [...modules]))) {
-    const later = names(starts.filter((start) => start.later.has(id) && !start.modules.has(id)));
-    put(id, names(starts.filter(({ modules }) => modules.has(id))) + (later && `-for-${later}`));
+    const owners = starts.filter(({ modules }) => modules.has(id));
+    const pageOnly = owners.length === 1 && owners[0]!.page && !entryIds.has(id);
+    const later = names(starts.filter((start) => start.later.has(id) && (pageOnly || !start.modules.has(id))));
+    put(id, names(owners) + (later && `-for-${later}`));
   }
   putLibraries(LAZY_LIBRARIES);
   return planned;
+}
+
+/** Chunks that import a page entry chunk (which re-runs that entry's top-level bootstrap side effects). */
+function importsOfEntryChunks(at: PageStarts, bundle: Rollup.OutputBundle, ids: readonly string[], info: ModuleInfo): string[] {
+  const found = startsOf(at, ids, info);
+  if (!found) return [];
+  const entries = new Set(
+    Object.values(bundle)
+      .filter((file): file is Rollup.OutputChunk => file.type === "chunk" && file.isEntry && file.moduleIds.some((id) => found.entryIds.has(id)))
+      .map((file) => file.fileName),
+  );
+  const bad: string[] = [];
+  for (const file of Object.values(bundle)) {
+    if (file.type !== "chunk") continue;
+    for (const target of [...file.imports, ...file.dynamicImports]) {
+      if (entries.has(target) && target !== file.fileName) bad.push(`${file.fileName} -> ${target}`);
+    }
+  }
+  return bad;
 }
 
 /** What pages without the app open, now or later, whose files bring the app along. */
@@ -137,8 +177,12 @@ export function pageFiles(at = PAGE_STARTS): Plugin {
       };
     },
     generateBundle(_options, bundle) {
-      const parts = partsWithTheApp(at, bundle, [...this.getModuleIds()], (id) => this.getModuleInfo(id));
+      const ids = [...this.getModuleIds()];
+      const info: ModuleInfo = (id) => this.getModuleInfo(id);
+      const parts = partsWithTheApp(at, bundle, ids, info);
       if (parts.length) this.error(`These open without the app, but their files load it:\n${parts.join("\n")}`);
+      const entryImports = importsOfEntryChunks(at, bundle, ids, info);
+      if (entryImports.length) this.error(`Chunks must not import a page entry chunk:\n${entryImports.join("\n")}`);
     },
   };
 }

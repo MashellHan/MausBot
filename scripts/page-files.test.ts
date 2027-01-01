@@ -14,7 +14,8 @@ const MODULES: Record<string, string> = {
   "/src/frame.tsx": say("frame"),
   "/src/pair.tsx": say("pair"),
   "/src/skin.ts": say("skin"),
-  "/src/App.tsx": `import "/src/skin.ts"; import "/src/chat.tsx"; import "/src/avatar.tsx"; import "/src/frame.tsx"; import "/src/menu.tsx"; import("/src/settings.tsx"); import("/src/people.tsx"); import("/src/report.tsx"); ${say("app")}`,
+  "/src/App.tsx": `import "/src/skin.ts"; import "/src/chat.tsx"; import "/src/avatar.tsx"; import "/src/frame.tsx"; import "/src/menu.tsx"; import("/src/settings.tsx"); import("/src/people.tsx"); import("/src/report.tsx"); import("/src/places-rail.tsx"); ${say("app")}`,
+  "/src/places-rail.tsx": `export const placesRail = "places-rail"; ${say("places-rail")}`,
   "/src/report.tsx": `import "/src/table.tsx"; ${say("report")}`,
   "/src/people.tsx": `import "/src/row.tsx"; import "/src/table.tsx"; ${say("people")}`,
   "/src/row.tsx": say("row"),
@@ -27,7 +28,7 @@ const MODULES: Record<string, string> = {
   "/src/formula.ts": `import { typeset } from "/src/math.ts"; export const formula = (text) => typeset(text);`,
   "/src/math.ts": `export const typeset = (text) => "<math>" + text + "</math>";`,
   "/src/settings.tsx": `import "/src/avatar.tsx"; import "/src/pair.tsx"; import "/src/row.tsx"; import "/src/table.tsx"; ${say("settings")}`,
-  "/src/rail.tsx": `import "/src/skin.ts"; import "/src/avatar.tsx"; ${say("rail")}`,
+  "/src/rail.tsx": `import "/src/skin.ts"; import "/src/avatar.tsx"; import { placesRail } from "/src/places-rail.tsx"; globalThis.railPlace = placesRail; ${say("rail")}`,
   "/x/node_modules/react-markdown/index.js": `import "/x/node_modules/react/index.js"; import "/x/node_modules/comma/index.js"; ${say("markdown")}`,
   "/x/node_modules/react/index.js": say("react"),
   "/x/node_modules/comma/index.js": say("comma"),
@@ -53,7 +54,10 @@ describe("the files of the built page", () => {
     expect(files.App?.has).toEqual(["/src/App.tsx", "/src/menu.tsx", "/src/row.tsx"]);
     expect(files["App-index-rail"]?.has).toEqual(["/src/skin.ts"]);
     expect(files["App-rail"]?.has).toEqual(["/src/avatar.tsx"]);
-    expect(files.index?.has).toEqual(["/src/main.tsx", "/src/pair.tsx"]);
+    expect(files.index?.has).toEqual(["/src/main.tsx"]);
+    expect(files["index-for-App"]?.has).toEqual(["/src/pair.tsx"]);
+    expect(files.rail?.has).toEqual(["/src/rail.tsx"]);
+    expect(files["rail-for-App"]?.has).toEqual(["/src/places-rail.tsx"]);
     expect(files.settings?.has).toEqual(["/src/settings.tsx"]);
   });
 
@@ -68,7 +72,28 @@ describe("the files of the built page", () => {
   it("leave the app out of the sign-in page and the rail", async () => {
     const files = await filesOf(PAGES);
     expect(files.index?.loads).not.toContain("App");
-    expect(files.rail?.loads).toEqual(["App-index-rail", "App-rail"]);
+    expect(files.rail?.loads).toEqual(["App-index-rail", "App-rail", "rail-for-App"]);
+  });
+
+  it("keep page entry chunks isolated from lazy app chunks", async () => {
+    const files = await filesOf(PAGES);
+    for (const [name, chunk] of Object.entries(files)) {
+      if (name === "index" || name === "rail") continue;
+      expect(chunk.loads, `${name} must not import index entry`).not.toContain("index");
+      expect(chunk.loads, `${name} must not import rail entry`).not.toContain("rail");
+    }
+    expect(files.settings?.loads).toContain("index-for-App");
+  });
+
+  it("stop the build when any chunk imports a page entry chunk", async () => {
+    const glued: Plugin = {
+      name: "glued-entry",
+      outputOptions: (options) => ({
+        ...options,
+        manualChunks: (id, api) => (id === "/src/places-rail.tsx" ? "rail" : (options.manualChunks as Rollup.GetManualChunk)(id, api)),
+      }),
+    };
+    await expect(filesOf(PAGES, [glued])).rejects.toThrow(/must not import a page entry chunk[^]*App\.js -> rail\.js/);
   });
 
   it("keep what a page without the app opens later apart from the app's own", async () => {
