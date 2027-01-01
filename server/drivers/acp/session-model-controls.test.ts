@@ -168,13 +168,26 @@ describe("ACP session model controls", () => {
     expect(controls.modelOf(state())).toBeNull();
     expect(() => controls.variant("low")).toThrow("does not advertise variant");
   });
+
+  it("confirms legacy models.currentModelId only when allowLegacy is configure and no model config option exists", () => {
+    let state: any = { models: { currentModelId: "two" } };
+    const controls = new SessionModelControls({
+      selection: { configId: "model", allowLegacy: "configure" }, variants: true, displayName: "Droid",
+      model: () => "two", reportedModel: () => "two", state: () => state, store: (value) => { state = value; }, report: () => {},
+    });
+    expect(controls.modelOf(state)).toBe("two");
+    expect(controls.confirms("two")).toBe(true);
+    state = { ...modern("one"), models: { currentModelId: "two" } };
+    expect(controls.modelOf(state)).toBe("one");
+    expect(controls.confirms("two")).toBe(false);
+  });
 });
 
 describe("picking the session model before the setter runs", () => {
   const catalog = { default: "one", options: [{ id: "one", label: "One" }, { id: "two", label: "Two" }] };
-  const pick = (support: Parameters<typeof pickSessionModel>[0], model: string, session: any = { sessionConfigResult: modern("one") }) =>
-    pickSessionModel(support, { configId: "model", session, requested: { threadId: "t", text: "hi", model }, turn: { threadId: "t", text: "hi", model },
-      variant: undefined, reportedModel: model, catalog, launchedThisTurn: true });
+  const pick = (support: Parameters<typeof pickSessionModel>[0], model: string, session: any = { sessionConfigResult: modern("one") }, launchedThisTurn = true, variant?: string) =>
+    pickSessionModel(support, { configId: "model", session, requested: { threadId: "t", text: "hi", model, ...(variant ? { variant } : {}) }, turn: { threadId: "t", text: "hi", model, ...(variant ? { variant } : {}) },
+      variant, reportedModel: model, catalog, launchedThisTurn });
 
   it("maps a legacy pick onto the live catalog before the stale and fallback checks", () => {
     const normalizeSessionSelection = vi.fn((turn, offered: readonly string[]) => offered.includes("two") ? { ...turn, model: "two", variant: "max" } : turn);
@@ -189,5 +202,35 @@ describe("picking the session model before the setter runs", () => {
     expect(pick(support, "retired", session)).toMatchObject({ turn: { model: "one" }, reportedModel: "one", notice: expect.stringContaining("no longer offers retired") });
     expect(pick(support, "retired", session)).toMatchObject({ turn: { model: "one" }, notice: null });
     expect(pick({ displayName: "Agent" }, "retired", session)).toMatchObject({ turn: { model: "retired" }, notice: null });
+  });
+  it("names the wanted model to the driver, and keeps it when the driver puts no other in its place", () => {
+    const fallbackModel = vi.fn(() => null), session = { sessionConfigResult: modern("one") };
+    expect(pick({ displayName: "Agent", fallbackModel }, "retired", session)).toMatchObject({ turn: { model: "retired" }, reportedModel: "retired", staleProcess: false, notice: null });
+    expect(fallbackModel).toHaveBeenCalledWith(session.sessionConfigResult, "one", "retired");
+  });
+
+  it("asks a process that ran before the turn for a catalog model it lacks, instead of falling back", () => {
+    const support = { displayName: "Agent", fallbackModel: () => "one" };
+    const session = { sessionConfigResult: { configOptions: [{ id: "model", type: "select", currentValue: "one", options: [{ value: "one", name: "One" }] }] } };
+    expect(pick(support, "two", session, false)).toMatchObject({ turn: { model: "two" }, staleProcess: true, notice: null });
+    expect(pick({ displayName: "Agent" }, "two", session, false)).toMatchObject({ turn: { model: "two" }, staleProcess: true, notice: null });
+    expect(pick(support, "two", session)).toMatchObject({ turn: { model: "one" }, staleProcess: false, notice: expect.stringContaining("no longer offers two") });
+    expect(pick(support, "retired", session, false)).toMatchObject({ turn: { model: "one" }, staleProcess: false });
+    expect(pickSessionModel(support, {
+      configId: "model",
+      session,
+      requested: { threadId: "t", text: "hi", model: "two" },
+      turn: { threadId: "t", text: "hi", model: "wire:two" },
+      variant: undefined,
+      reportedModel: "two",
+      catalog,
+      launchedThisTurn: false,
+    })).toMatchObject({ turn: { model: "wire:two" }, staleProcess: true, notice: null });
+  });
+
+  it("refuses to substitute a different model for a catalog-listed variant pick", () => {
+    const session = { sessionConfigResult: { models: { currentModelId: "one", availableModels: [{ modelId: "one", name: "One" }] } } };
+    expect(() => pick({ displayName: "Agent", fallbackModel: () => "one" }, "two", session, true, "max"))
+      .toThrow("does not advertise model two for variant max");
   });
 });
