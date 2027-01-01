@@ -392,7 +392,7 @@ export class PhonePush {
         if (status === "no-account") {
           if (!this.roomFor(device.key, push.kind === "done" ? "other" : "ask", now)) continue;
           this.warnedNoAccount = true;
-          this.log("[phone-push] A phone alert was skipped because no relay account is available. For serve --relay, run openmausbot account login --relay. For other serve modes, run openmausbot account login. On desktop, turn on Anywhere in Settings → Devices.");
+          this.log("[phone-push] A phone alert was skipped because no relay account is available. For serve --relay, run openmausbot account login --relay. For other serve modes, run openmausbot account login. On desktop, turn on Anywhere in Settings → Phone & devices.");
           return;
         }
         this.outbox.set(slot, { key: device.key, slot, push, preview: reply, ...routine, ...(collapseId ? { collapseId } : {}), queuedAt: now, notBefore: waiting?.notBefore ?? now, attempts: waiting?.attempts ?? 0 });

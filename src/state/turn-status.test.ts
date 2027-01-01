@@ -224,7 +224,7 @@ describe("forgetting live turn state after a stream gap", () => {
 
       expect(onT1).toHaveBeenCalledTimes(1);
       expect(onT2).toHaveBeenCalledTimes(1);
-      expect(onIdle).not.toHaveBeenCalled();
+      expect(onIdle).toHaveBeenCalledTimes(1);
       expect(turnLive("t1")).toEqual({ ended: false, status: null });
       expect(turnLive("t2")).toEqual({ ended: false, status: null });
 

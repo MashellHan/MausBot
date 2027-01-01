@@ -131,6 +131,23 @@ function getSingletonEntry(factory: IDBFactory): SingletonEntry {
   return entry;
 }
 
+const BENIGN_DB_TEARDOWN_ERROR_NAMES = new Set(["InvalidStateError", "AbortError", "NotFoundError"]);
+
+function handleDbTeardownError(context: string, error: unknown): void {
+  const name = error && typeof error === "object" && "name" in error ? String((error as { name?: unknown }).name) : "";
+  if (BENIGN_DB_TEARDOWN_ERROR_NAMES.has(name)) return;
+  console.warn(`[mini-app-idb] ${context}:`, error);
+}
+
+function closeDbSafely(db: IDBDatabase | null | undefined, context: string): void {
+  if (!db) return;
+  try {
+    db.close?.();
+  } catch (error) {
+    handleDbTeardownError(context, error);
+  }
+}
+
 export function closeMiniAppCacheDb(idbFactory?: IDBFactory): void {
   const factory = resolveIdbFactory(idbFactory);
   if (!factory) return;
@@ -139,11 +156,7 @@ export function closeMiniAppCacheDb(idbFactory?: IDBFactory): void {
   const db = entry.db;
   entry.db = null;
   entry.opening = null;
-  if (db) {
-    try {
-      db.close?.();
-    } catch {}
-  }
+  closeDbSafely(db, "closeMiniAppCacheDb");
 }
 
 function withTimeout<T>(fallback: T, run: (finish: (value: T) => boolean) => void): Promise<T> {
@@ -187,11 +200,12 @@ function attachSingletonListeners(factory: IDBFactory, db: IDBDatabase): void {
     db.onerror = reset;
     db.onversionchange = () => {
       reset();
-      try {
-        db.close?.();
-      } catch {}
+      closeDbSafely(db, "onversionchange close");
     };
-  } catch {}
+  } catch (error) {
+    reset();
+    handleDbTeardownError("attachSingletonListeners", error);
+  }
 }
 
 function ensureStores(db: IDBDatabase): void {
@@ -226,9 +240,7 @@ export function openMiniAppCacheDb(idbFactory?: IDBFactory): Promise<IDBDatabase
     req.onsuccess = () => {
       const db = req.result;
       if (!finish(db)) {
-        try {
-          db?.close?.();
-        } catch {}
+        closeDbSafely(db, "late openMiniAppCacheDb close");
         return;
       }
       if (db) {
@@ -858,6 +870,25 @@ export async function deleteMiniAppOwnerCache(
   }
 }
 
+async function clearSingleStoreFallback(
+  db: IDBDatabase,
+  storeName: string,
+): Promise<boolean> {
+  return withTimeout<boolean>(false, (finish) => {
+    const tx = db.transaction(storeName, "readwrite");
+    tx.oncomplete = () => finish(true);
+    tx.onerror = () => finish(false);
+    tx.onabort = () => finish(false);
+    const store = tx.objectStore(storeName);
+    if (typeof store.clear === "function") {
+      const req = store.clear();
+      req.onerror = () => finish(false);
+      return;
+    }
+    finish(true);
+  });
+}
+
 export async function clearAllMiniAppPwaCache(idbFactory?: IDBFactory): Promise<void> {
   const db = await openMiniAppCacheDb(idbFactory);
   if (!db) return;
@@ -867,18 +898,37 @@ export async function clearAllMiniAppPwaCache(idbFactory?: IDBFactory): Promise<
     return;
   }
   try {
-    await withTimeout<void>(undefined, (finish) => {
+    const failedStores: string[] = [];
+    const txCompleted = await withTimeout<boolean>(false, (finish) => {
       const tx = db.transaction([...stores], "readwrite");
-      tx.oncomplete = () => finish(undefined);
-      tx.onerror = () => finish(undefined);
-      tx.onabort = () => finish(undefined);
+      tx.oncomplete = () => finish(true);
+      tx.onerror = () => finish(false);
+      tx.onabort = () => finish(false);
       for (const storeName of stores) {
         try {
           const store = tx.objectStore(storeName);
-          if (typeof store.clear === "function") store.clear();
-        } catch {}
+          if (typeof store.clear === "function") {
+            const req = store.clear();
+            req.onerror = () => {
+              failedStores.push(storeName);
+              console.warn(`[mini-app-idb] store.clear() request failed for ${storeName}`);
+            };
+          }
+        } catch (error) {
+          failedStores.push(storeName);
+          console.warn(`[mini-app-idb] failed to clear store ${storeName}:`, error);
+        }
       }
     });
+    if (!txCompleted || failedStores.length > 0) {
+      const retryTargets = txCompleted ? [...new Set(failedStores)] : [...stores];
+      for (const storeName of retryTargets) {
+        const cleared = await clearSingleStoreFallback(db, storeName);
+        if (!cleared) {
+          console.warn(`[mini-app-idb] fallback clear failed for store ${storeName}`);
+        }
+      }
+    }
   } finally {
     closeMiniAppCacheDb(idbFactory);
   }

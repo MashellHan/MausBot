@@ -64,6 +64,32 @@ describe("T108 SSE non-resumable gap clearing", () => {
     }
   });
 
+  it("publishMissedFrames notifies each subscriber exactly once including silence-only listeners that never saw a frame", () => {
+    const onActive = vi.fn();
+    const onSilentClock = vi.fn();
+    const onSilenceOnly = vi.fn();
+    const unsubActive = subscribeTurnLive("t-once-active", onActive);
+    const unsubClock = subscribeTurnLive("t-once-clock", onSilentClock);
+    const unsubSilenceOnly = subscribeTurnLive("t-once-silence-only", onSilenceOnly);
+    try {
+      noteTurnEvent(makeEvent<"turn.started">({ threadId: "t-once-active", turnId: "turn-1", type: "turn.started" }));
+      silentSince("t-once-clock");
+      onActive.mockClear();
+      onSilentClock.mockClear();
+      onSilenceOnly.mockClear();
+
+      publishMissedFrames();
+
+      expect(onActive).toHaveBeenCalledTimes(1);
+      expect(onSilentClock).toHaveBeenCalledTimes(1);
+      expect(onSilenceOnly).toHaveBeenCalledTimes(1);
+    } finally {
+      unsubActive();
+      unsubClock();
+      unsubSilenceOnly();
+    }
+  });
+
   it("SpokenReplyStream.forgetAll cancels concurrent in-flight streams, ignores stale forgotten-turn events, and opens clean subsequent streams", async () => {
     const pendingPrepare: Array<(blocks: string[]) => void> = [];
     const handles: Array<{ inputs: string[]; pushes: string[]; cancels: number; ends: number }> = [];
