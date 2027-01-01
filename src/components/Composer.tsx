@@ -251,7 +251,11 @@ export function Composer({
   const caretRef = useRef(0);
   caretRef.current = caret;
   const escapeBlurs = useRef(0);
+  const isCoarseTouch = () => Boolean(window.matchMedia?.("(hover: none) and (pointer: coarse)").matches);
   const refocusInput = useCallback((escapesBefore: number) => {
+    // iOS WebKit refuses to raise the main keyboard from async rAF focus after a file picker closes,
+    // leaving the native inputAccessoryView (^ v ✓) orphaned at the bottom covering the composer.
+    if (isCoarseTouch()) return;
     requestAnimationFrame(() => {
       const input = inputRef.current;
       if (escapeBlurs.current !== escapesBefore || !input || input.disabled || !composerShouldRefocus(document.activeElement, input)) return;
@@ -262,7 +266,7 @@ export function Composer({
   }, []);
   // Touch screens are skipped: focusing there pops the on-screen keyboard over the conversation.
   useEffect(() => {
-    if (window.matchMedia?.("(hover: none) and (pointer: coarse)").matches) return;
+    if (isCoarseTouch()) return;
     const frame = requestAnimationFrame(() => {
       const input = inputRef.current;
       if (!input || input.disabled || document.activeElement === input || !composerTakesFocusOnOpen(document.activeElement, input)) return;
@@ -279,7 +283,7 @@ export function Composer({
     const previous = focusedReplyRef.current;
     focusedReplyRef.current = replyToId;
     if (!replyTargetTakesFocus(previous, replyToId)) return;
-    if (window.matchMedia?.("(hover: none) and (pointer: coarse)").matches) return;
+    if (isCoarseTouch()) return;
     const frame = requestAnimationFrame(() => {
       const input = inputRef.current;
       if (!input || input.disabled || document.activeElement === input || !composerTakesFocusOnOpen(document.activeElement, input)) return;
@@ -457,6 +461,7 @@ export function Composer({
   });
   const fileInput = useRef<HTMLInputElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
+  const cameraInput = useRef<HTMLInputElement>(null);
   const [attachmentNotice, setAttachmentNotice] = useState<string | null>(null);
   useEffect(() => {
     setAttachmentNotice(null);
@@ -738,7 +743,8 @@ export function Composer({
           <div className="flex shrink-0 items-center">
             <PhonePlus
               onAttach={() => fileInput.current?.click()}
-              onAttachPhoto={!remotePwa && engineSupportsImages ? () => photoInput.current?.click() : undefined}
+              onAttachPhoto={engineSupportsImages ? () => photoInput.current?.click() : undefined}
+              onTakePhoto={remotePwa && engineSupportsImages ? () => cameraInput.current?.click() : undefined}
               goal={remotePwa ? undefined : goal}
               teach={!remotePwa && canLearn ? teachTask : undefined}
               approval={!remotePwa && approvalChoice && modeBot ? { name: modeBot.name, choice: approvalChoice } : undefined}
@@ -759,10 +765,10 @@ export function Composer({
         {replyToId && <ComposerReplyStrip message={availableReply} fallbackName={bot?.name} onClear={onClearReply} />}
         {inlineAttachments && attachments.length > 0 && <ComposerAttachments {...attachmentProps} compact showNotice={false} listenDrop={false} />}
         <div data-composer-row className={cn("flex items-end", simpleDock ? "gap-1.5" : "gap-1", !singleRow && !simpleDock && "@max-[30rem]/composer:flex-wrap", stacked && "flex-wrap")}>
-          <ComposerFileInputs fileInput={fileInput} photoInput={!remotePwa && engineSupportsImages ? photoInput : undefined} onFiles={(files) => { void pickFiles(files); }} />
+          <ComposerFileInputs fileInput={fileInput} photoInput={engineSupportsImages ? photoInput : undefined} cameraInput={remotePwa && engineSupportsImages ? cameraInput : undefined} onFiles={(files) => { void pickFiles(files); }} />
           {!locked && !singleRow && (
             <div className={cn("flex items-center gap-1", simpleDock ? "shrink-0" : "flex-wrap")}>
-              {simpleDock && <ComposerPlusMenu onAttach={() => fileInput.current?.click()} onAttachPhoto={!remotePwa && engineSupportsImages ? () => photoInput.current?.click() : undefined} goal={remotePwa ? undefined : goal} teach={!remotePwa && canLearn ? teachTask : undefined} />}
+              {simpleDock && <ComposerPlusMenu onAttach={() => fileInput.current?.click()} onAttachPhoto={engineSupportsImages ? () => photoInput.current?.click() : undefined} onTakePhoto={remotePwa && engineSupportsImages ? () => cameraInput.current?.click() : undefined} goal={remotePwa ? undefined : goal} teach={!remotePwa && canLearn ? teachTask : undefined} />}
               {advanced && <button
                 type="button"
                 onClick={() => fileInput.current?.click()}

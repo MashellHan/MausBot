@@ -269,9 +269,9 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
     expect(document.body.querySelector('[data-menu-key="goal"]')).toBeNull();
   });
 
-  it("opens the native picker directly on phone + click (zero secondary menu) in non-iOS and iOS remote PWA", () => {
+  it("opens a non-focus-stealing attachment menu (photo, camera, files) on phone + click in remote PWA and triggers each input synchronously", () => {
     vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: query.includes("max-width: 767.98px"),
+      matches: query.includes("max-width: 767.98px") || query.includes("pointer: coarse"),
       addEventListener() {},
       removeEventListener() {},
     }));
@@ -284,30 +284,100 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
       vi.stubGlobal("navigator", { userAgent: ua, maxTouchPoints: 5 });
       flushSync(() => root.render(createElement(Composer, { bot })));
 
-      expect(container.querySelector("input[data-camera-input]")).toBeNull();
-      expect(container.querySelector("input[data-image-input]")).toBeNull();
-      const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+      const textarea = container.querySelector<HTMLTextAreaElement>("textarea")!;
+      textarea.focus();
+      expect(document.activeElement).toBe(textarea);
+
+      const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]:not([data-image-input]):not([data-camera-input])')!;
+      const photoInput = container.querySelector<HTMLInputElement>("input[data-image-input]")!;
+      const cameraInput = container.querySelector<HTMLInputElement>("input[data-camera-input]")!;
       expect(fileInput).not.toBeNull();
-      expect(fileInput.multiple).toBe(true);
-      expect(fileInput.getAttribute("accept")).toBeNull();
+      expect(photoInput).not.toBeNull();
+      expect(cameraInput).not.toBeNull();
+      expect(photoInput.getAttribute("accept")).toBe("image/*");
+      expect(cameraInput.getAttribute("capture")).toBe("environment");
 
       const clicked: HTMLInputElement[] = [];
       const clickSpy = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(function (this: HTMLInputElement) {
         clicked.push(this);
       });
 
-      const plusBtn = container.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.attachPhotoOrFile")}"]`)!;
+      const plusBtn = container.querySelector<HTMLButtonElement>(`button[aria-label="${t("common.add")}"]`)!;
       expect(plusBtn).not.toBeNull();
-      expect(plusBtn.getAttribute("aria-haspopup")).toBeNull();
+      expect(plusBtn.getAttribute("aria-haspopup")).toBe("menu");
       flushSync(() => plusBtn.click());
+      // Opening the menu keeps textarea focus intact and does not eagerly open a native file sheet.
+      expect(document.activeElement).toBe(textarea);
+      expect(clicked).toEqual([]);
+      expect(container.querySelector('[data-menu-key="goal"]')).toBeNull();
+      expect(container.querySelector('[data-menu-key="call:turns"]')).toBeNull();
 
-      expect(clicked).toEqual([fileInput]);
-      expect(document.body.querySelector('[data-sidebar-popover-menu="anchored"]')).toBeNull();
-      expect(document.body.querySelector("[data-composer-menu]")).toBeNull();
-      expect(document.body.querySelector('[data-menu-key="goal"]')).toBeNull();
-      expect(document.body.querySelector('[data-menu-key="call:turns"]')).toBeNull();
+      flushSync(() => container.querySelector<HTMLButtonElement>('[data-menu-key="photo"]')!.click());
+      expect(clicked).toEqual([photoInput]);
+
+      flushSync(() => plusBtn.click());
+      flushSync(() => container.querySelector<HTMLButtonElement>('[data-menu-key="camera"]')!.click());
+      expect(clicked).toEqual([photoInput, cameraInput]);
+
+      flushSync(() => plusBtn.click());
+      flushSync(() => container.querySelector<HTMLButtonElement>('[data-menu-key="attach"]')!.click());
+      expect(clicked).toEqual([photoInput, cameraInput, fileInput]);
       clickSpy.mockRestore();
     }
+  });
+
+  it("skips async rAF textarea focus after pickFiles on touch devices while preserving desktop refocus", async () => {
+    fixture.connected = true;
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:https://mausbot.mxhan.com/touch-preview");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const rafCallbacks: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      rafCallbacks.push(cb);
+      return rafCallbacks.length;
+    });
+
+    // 1. Coarse touch device (iPhone PWA): pickFiles must NOT focus textarea asynchronously and must blur file input.
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("max-width: 767.98px") || query.includes("(hover: none) and (pointer: coarse)"),
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    flushSync(() => root.render(createElement(Composer, { bot })));
+    const touchTextarea = container.querySelector<HTMLTextAreaElement>("textarea")!;
+    const touchFocusSpy = vi.spyOn(touchTextarea, "focus");
+    const touchFileInput = container.querySelector<HTMLInputElement>("input[data-image-input]")!;
+    const touchBlurSpy = vi.spyOn(touchFileInput, "blur");
+    const pic = new File([new Uint8Array([137, 80, 78, 71])], "shot.png", { type: "image/png" });
+    Object.defineProperty(touchFileInput, "files", { value: [pic], configurable: true });
+    rafCallbacks.length = 0;
+    flushSync(() => {
+      touchFileInput.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    for (const cb of rafCallbacks.splice(0)) cb(16);
+    expect(touchBlurSpy).toHaveBeenCalledTimes(1);
+    expect(touchFocusSpy).not.toHaveBeenCalled();
+
+    // 2. Desktop non-touch device: pickFiles keeps refocusInput rAF behavior intact.
+    flushSync(() => root.unmount());
+    root = createRoot(container);
+    restoreComposerDraft(draftId, { text: "", attachments: [] });
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    flushSync(() => root.render(createElement(Composer, { bot })));
+    for (const cb of rafCallbacks.splice(0)) cb(16);
+    const deskTextarea = container.querySelector<HTMLTextAreaElement>("textarea")!;
+    deskTextarea.blur();
+    const deskFocusSpy = vi.spyOn(deskTextarea, "focus");
+    const deskFileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(deskFileInput, "files", { value: [pic], configurable: true });
+    flushSync(() => {
+      deskFileInput.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    for (const cb of rafCallbacks.splice(0)) cb(32);
+    expect(deskFocusSpy).toHaveBeenCalledTimes(1);
   });
 
   it("shows an immediate uploading placeholder before background HEIC transcode and Bearer-authenticated upload via the universal input", async () => {
@@ -502,15 +572,17 @@ describe("Stage 5-7 Composer offline drafting and receipt images", () => {
     expect(container.querySelector(`[data-composer-actions] button[aria-label="${t("chat.stopTurn")}"]`)).not.toBeNull();
     flushSync(() => root.render(createElement(Composer, { bot: busyBot })));
 
-    // Clicking + on remote PWA triggers direct file picker without opening a menu
-    const plusBtn = container.querySelector<HTMLButtonElement>(`button[aria-label="${t("composer.attachPhotoOrFile")}"]`)!;
+    // Clicking + on remote PWA opens the lightweight attachment menu (photo/camera/files) without goal/call clutter.
+    const plusBtn = container.querySelector<HTMLButtonElement>(`button[aria-label="${t("common.add")}"]`)!;
     expect(plusBtn).not.toBeNull();
-    expect(plusBtn.getAttribute("aria-haspopup")).toBeNull();
+    expect(plusBtn.getAttribute("aria-haspopup")).toBe("menu");
     const clickSpy = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {});
     flushSync(() => plusBtn.click());
+    expect(container.querySelector("[data-composer-menu]")).not.toBeNull();
+    expect(container.querySelector('[data-menu-key="call:turns"]')).toBeNull();
+    expect(container.querySelector('[data-menu-key="goal"]')).toBeNull();
+    flushSync(() => container.querySelector<HTMLButtonElement>('[data-menu-key="attach"]')!.click());
     expect(clickSpy).toHaveBeenCalledTimes(1);
-    expect(document.body.querySelector('[data-sidebar-popover-menu="anchored"]')).toBeNull();
-    expect(document.body.querySelector('[data-menu-key="call:turns"]')).toBeNull();
     clickSpy.mockRestore();
 
     // While typing in remote PWA singleRow when busy: keep Stop + compact Send (no Call, no Context, no follow-up chevron)
