@@ -172,7 +172,7 @@ describe("public/sw.js bounded asset cache & font protection", () => {
     const harness = createSwHarness(async () => makeBasicResponse("<html>fallback</html>", "text/html"));
     const shell = makeMockCache();
     await shell.put("/", makeBasicResponse("<html>old</html>", "text/html"));
-    harness.storeMap.set("omb-pwa-shell-v33", shell);
+    harness.storeMap.set("omb-pwa-shell-v34", shell);
 
     const res = await harness.dispatchFetch(new Request("https://mausbot.mxhan.com/assets/deleted-hash.js"));
     expect(res?.status).toBe(404);
@@ -218,7 +218,7 @@ describe("public/sw.js bounded asset cache & font protection", () => {
 
     const shell = makeMockCache();
     await shell.put("/", makeBasicResponse("<html>spa-shell</html>", "text/html"));
-    harness.storeMap.set("omb-pwa-shell-v33", shell);
+    harness.storeMap.set("omb-pwa-shell-v34", shell);
 
     // Cold offline request for /mini-app-frame.html MUST NOT fall back to cached '/' SPA shell.
     offline = true;
@@ -280,7 +280,7 @@ describe("public/sw.js bounded asset cache & font protection", () => {
     });
 
     await harness.dispatchLifecycle("install");
-    const shell = harness.storeMap.get("omb-pwa-shell-v33")!;
+    const shell = harness.storeMap.get("omb-pwa-shell-v34")!;
     expect(shell.entries.has("/mini-app-frame")).toBe(true);
     const precached = shell.entries.get("/mini-app-frame")!;
     expect(precached.redirected).toBe(false);
@@ -317,6 +317,6 @@ describe("public/sw.js bounded asset cache & font protection", () => {
       url: "https://mausbot.mxhan.com/mini-app-frame",
     } as Request);
     expect(unsafeRes?.status).toBe(200);
-    expect(unsafeHarness.storeMap.get("omb-pwa-shell-v33")?.entries.has("/mini-app-frame")).toBe(false);
+    expect(unsafeHarness.storeMap.get("omb-pwa-shell-v34")?.entries.has("/mini-app-frame")).toBe(false);
   });
 });

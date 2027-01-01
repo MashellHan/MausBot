@@ -85,7 +85,7 @@ import { RoomBulletin } from "./RoomBulletin";
 import { RoomHeader } from "./RoomHeader";
 import { RoomSetup } from "./RoomSetup";
 import { useChatFindRequests, useChatFindShortcut } from "@/lib/chat-find";
-import { simpleRoomHeader } from "@/lib/room-panel"; import { isRemoteClientSession } from "@/lib/pwa-transport";
+import { simpleRoomHeader } from "@/lib/room-panel"; import { isRemoteClientSession, isRemotePwaMode } from "@/lib/pwa-transport";
 import { transcriptRowKeys } from "@/lib/transcript-row-keys";
 import { RoomToolChip } from "./RoomToolChip";
 export { RoomToolChip } from "./RoomToolChip";
@@ -339,6 +339,8 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
   );
   const dispatch = useStoreDispatch();
   const remoteClient = isRemoteClientSession();
+  const remotePwa = isRemotePwaMode();
+  const phone = useMediaQuery(PHONE_LAYOUT);
   const composerDockRef = useRef<HTMLDivElement>(null);
   const composerDock = useComposerDockPad(composerDockRef);
   const [folderOpen, setFolderOpen] = useState(false);
@@ -468,7 +470,7 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
         <ManageMembersPanel group={group} onClose={closeMembers} triggerRef={membersTriggerRef} />
       )}
       <GlassScrollFrame className="flex-1 [--glass-tint:var(--color-app)]">
-      <GlassBar edge="top" fade={!advancedMode && !remoteClient} className="z-[25]">
+      <GlassBar edge="top" fade={(!advancedMode && !remoteClient) || phone || remotePwa} className="z-[25]">
       <RoomHeader
         group={group}
         members={members}

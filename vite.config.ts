@@ -65,6 +65,12 @@ const include = [
 export default defineConfig({
   plugins: [react(), tailwindcss(), railPage(), pwaCloudflareHeaders(), pageFiles()],
   build: {
+    // Vite 8 defaults cssMinify to LightningCSS with Safari 16.4 targets, which lowers
+    // light-dark() into undefined --lightningcss-light/--lightningcss-dark variables
+    // under dynamic `color-scheme: var(--code-color-scheme)` and duplicates vendor
+    // prefixes already emitted by @tailwindcss/vite. esbuild preserves native
+    // light-dark() and deduplicates repeated declarations.
+    cssMinify: "esbuild",
     reportCompressedSize: false,
     rolldownOptions: {
       input: { index: page("./index.html"), rail: page("./rail.html") },
