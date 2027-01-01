@@ -1,6 +1,6 @@
-import { claimPwaAutoReloadBudget, PWA_RELOAD_BUDGET_MS } from "./pwa-reload-guard";
+import { claimPwaAutoReloadBudget, clearPwaReloadGuard, PWA_BOOT_SENTINEL_KEY, PWA_RELOAD_BUDGET_MS } from "./pwa-reload-guard";
 
-const STALE_MODULE_RELOAD_KEY = "omb-stale-module-reload-at";
+export const STALE_MODULE_RELOAD_KEY = "omb-stale-module-reload-at";
 const STALE_MODULE_RELOAD_COOLDOWN_MS = PWA_RELOAD_BUDGET_MS;
 let reloadScheduled = false;
 
@@ -29,11 +29,26 @@ export async function clearPwaShellCaches(): Promise<void> {
     const keys = await caches.keys();
     await Promise.all(
       keys
-        .filter((key) => key.startsWith("omb-pwa-shell-"))
+        .filter((key) => key.startsWith("omb-pwa-shell-") || key.startsWith("omb-pwa-assets-"))
         .map((key) => caches.delete(key).catch(() => false)),
     );
   } catch {
     // Best-effort only; never block reload.
+  }
+}
+
+export function clearPwaBootRecoveryLocks(
+  storage?: (Pick<Storage, "getItem" | "setItem"> & { removeItem?: (key: string) => void }) | null,
+): void {
+  clearPwaReloadGuard(storage);
+  const targets = candidateCooldownStorages(storage);
+  for (const target of targets) {
+    try {
+      (target as { removeItem?: (key: string) => void }).removeItem?.(STALE_MODULE_RELOAD_KEY);
+    } catch {}
+    try {
+      (target as { removeItem?: (key: string) => void }).removeItem?.(PWA_BOOT_SENTINEL_KEY);
+    } catch {}
   }
 }
 

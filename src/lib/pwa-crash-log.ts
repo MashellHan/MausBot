@@ -5,7 +5,8 @@ import { OMB_PWA_DB_NAME, whenPwaStorageIdle } from "./pwa-auth-store";
 import { clearAllPwaLastPlacesSync, clearPwaMemoryCaches } from "./pwa-cache";
 import { getPwaAuth, isElectronDesktop, remoteFetch } from "./pwa-transport";
 import { readPwaBootBreadcrumbs, type PwaBootBreadcrumb } from "./pwa-perf";
-import { clearPwaShellCaches } from "./stale-module-recovery";
+import { clearPwaBootRecoveryLocks, clearPwaShellCaches } from "./stale-module-recovery";
+import { resetPwaServiceWorkersForRecovery } from "./pwa-sw";
 
 export const PWA_CLIENT_LOG_ENDPOINT = "/api/diagnostics/pwa-client-log";
 export const PWA_BOOT_SENTINEL_KEY = "omb.pwa.boot.sentinel.v1";
@@ -905,12 +906,13 @@ function deleteIndexedDbSafe(name: string, idb?: Pick<IDBFactory, "deleteDatabas
 }
 
 /** One-click recovery: clears poisoned local cache (`omb-pwa-v1` snapshot DB, `omb.pwa.lastPlace.v1:*`,
- * and CacheStorage shell caches) while STRICTLY preserving `omb-pwa-auth-v1` (pairing session & DPoP keys),
- * then navigates back to Home (`/`). */
+ * CacheStorage shell + asset caches, reload cooldown/sentinel locks, and stale SW registrations)
+ * while STRICTLY preserving `omb-pwa-auth-v1` (pairing session & DPoP keys), then navigates to Home (`/`). */
 export async function clearPwaLocalCachePreservingPairing(options: {
   storage?: Storage | null;
   idb?: Pick<IDBFactory, "deleteDatabase"> | null;
   clearShellCachesFn?: () => Promise<void>;
+  resetServiceWorkersFn?: () => Promise<void>;
   navigate?: (href: string) => void;
 } = {}): Promise<void> {
   const ls = options.storage === undefined
@@ -919,6 +921,7 @@ export async function clearPwaLocalCachePreservingPairing(options: {
   recordPwaCrashBreadcrumb({ type: "cache_recovery", code: "manual_clear" }, { storage: ls });
   clearPwaMemoryCaches();
   clearAllPwaLastPlacesSync(ls);
+  clearPwaBootRecoveryLocks(ls);
   try {
     ls?.removeItem(PWA_BOOT_SENTINEL_KEY);
   } catch (error) {
@@ -928,6 +931,7 @@ export async function clearPwaLocalCachePreservingPairing(options: {
   await Promise.all([
     deleteIndexedDbSafe(OMB_PWA_DB_NAME, options.idb),
     (options.clearShellCachesFn ?? clearPwaShellCaches)(),
+    (options.resetServiceWorkersFn ?? (() => resetPwaServiceWorkersForRecovery()))(),
   ]);
   const go = options.navigate ?? ((href: string) => {
     if (typeof window !== "undefined" && window.location) {

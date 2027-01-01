@@ -554,6 +554,25 @@ describe("pwa-cache", () => {
     expect(canTriggerSwControllerReload({ now: 100_000, storage })).toBe(true);
     expect(canTriggerSwControllerReload({ now: 100_000 + SW_RELOAD_COOLDOWN_MS - 1, storage })).toBe(false);
     expect(canTriggerSwControllerReload({ now: 100_000 + SW_RELOAD_COOLDOWN_MS, storage })).toBe(true);
+
+    // Boot-mount guard: refuses to register or send SKIP_WAITING while boot is still loading dynamic chunks.
+    const unmountedRegister = vi.fn().mockResolvedValue(waitingReg);
+    expect(shouldRegisterPwaServiceWorker({
+      protocol: "https:",
+      isDev: false,
+      isElectron: false,
+      bootMounted: false,
+      serviceWorker: { register: unmountedRegister },
+    })).toBe(false);
+    expect(await registerPwaServiceWorker({
+      protocol: "https:",
+      isDev: false,
+      isElectron: false,
+      bootMounted: false,
+      serviceWorker: { register: unmountedRegister },
+    })).toBeNull();
+    expect(unmountedRegister).not.toHaveBeenCalled();
+
     resetPwaSwForTests();
   });
 
@@ -651,7 +670,7 @@ describe("pwa-cache", () => {
     expect(precachedPaths).toContain("/mini-app-frame");
     expect(precachedPaths).not.toContain("/mini-app-frame.html");
     expect(precachedPaths).not.toContain("/index.html");
-    expect(cacheEntries.has("omb-pwa-shell-v36")).toBe(true);
+    expect(cacheEntries.has("omb-pwa-shell-v37")).toBe(true);
     expect(swGlobal.skipWaiting).not.toHaveBeenCalled();
 
     const activatePromises: Promise<unknown>[] = [];
@@ -663,7 +682,7 @@ describe("pwa-cache", () => {
     // Online navigation serves fresh HTML within timeout (never stale cached "/") and strips `.redirected`.
     const poisoned = new Response("<html>poisoned</html>", { status: 200 });
     Object.defineProperty(poisoned, "redirected", { value: true });
-    cacheEntries.get("omb-pwa-shell-v36")!.set("/", poisoned);
+    cacheEntries.get("omb-pwa-shell-v37")!.set("/", poisoned);
 
     let navResponsePromise!: Promise<Response>;
     const bgPromises: Promise<unknown>[] = [];
@@ -678,7 +697,7 @@ describe("pwa-cache", () => {
     await Promise.all(bgPromises);
 
     // Offline navigation falls back to cached "/" and still strips `.redirected`.
-    cacheEntries.get("omb-pwa-shell-v36")!.set("/", poisoned);
+    cacheEntries.get("omb-pwa-shell-v37")!.set("/", poisoned);
     mockFetch.mockRejectedValueOnce(new Error("offline"));
     let offlineNavPromise!: Promise<Response>;
     const offlineBg: Promise<unknown>[] = [];
@@ -692,24 +711,33 @@ describe("pwa-cache", () => {
     expect(await offlineNav.text()).toBe("<html>poisoned</html>");
     await Promise.all(offlineBg);
 
-    // SPA HTML fallback for a stale /assets/*.js request must return 404, not be cached, clear cached "/", and notify clients without client.navigate().
+    // /assets/*.js modules bypass SW interception completely so WebKit never tees response.clone() into CacheStorage.
+    let jsAssetHandled = false;
+    listeners.get("fetch")!({
+      request: { method: "GET", mode: "cors", url: "https://mausbot.mxhan.com/assets/App-stale.js" },
+      respondWith: () => { jsAssetHandled = true; },
+      waitUntil: () => {},
+    });
+    expect(jsAssetHandled).toBe(false);
+
+    // SPA HTML fallback for a stale non-JS /assets/* request (e.g. font) still returns 404, clears cached "/", and notifies clients.
     let staleAssetPromise!: Promise<Response>;
     const staleWait: Promise<unknown>[] = [];
     listeners.get("fetch")!({
-      request: { method: "GET", mode: "cors", url: "https://mausbot.mxhan.com/assets/App-stale.js" },
+      request: { method: "GET", mode: "cors", url: "https://mausbot.mxhan.com/assets/font-stale.woff2" },
       respondWith: (p: Promise<Response>) => { staleAssetPromise = p; },
       waitUntil: (p: Promise<unknown>) => { staleWait.push(p); },
     });
     const staleAsset = await staleAssetPromise;
     await Promise.all(staleWait);
     expect(staleAsset.status).toBe(404);
-    expect(cacheEntries.get("omb-pwa-shell-v36")!.has("/assets/App-stale.js")).toBe(false);
-    expect(cacheEntries.get("omb-pwa-shell-v36")!.has("/")).toBe(false);
+    expect(cacheEntries.get("omb-pwa-shell-v37")!.has("/assets/font-stale.woff2")).toBe(false);
+    expect(cacheEntries.get("omb-pwa-shell-v37")!.has("/")).toBe(false);
     expect(postMessage).toHaveBeenCalledWith({ type: "omb:stale-asset-reload" });
     expect(navigate).not.toHaveBeenCalled();
 
     // Cold cache redirected navigation (e.g. /legacy/) must also resolve with redirected === false.
-    cacheEntries.get("omb-pwa-shell-v36")!.delete("/");
+    cacheEntries.get("omb-pwa-shell-v37")!.delete("/");
     let coldNavPromise!: Promise<Response>;
     listeners.get("fetch")!({
       request: { method: "GET", mode: "navigate", url: "https://mausbot.mxhan.com/legacy/" },
@@ -721,7 +749,7 @@ describe("pwa-cache", () => {
     expect(await coldNav.text()).toBe("<html>/legacy/</html>");
 
     // Non-HTML navigation response must not overwrite cached "/", and uppercase /API/ paths are bypassed by isApiOrDynamicPath.
-    cacheEntries.get("omb-pwa-shell-v36")!.delete("/");
+    cacheEntries.get("omb-pwa-shell-v37")!.delete("/");
     const nonHtmlRes = new Response("{\"not\":\"html\"}", { status: 200, headers: { "content-type": "application/json" } });
     Object.defineProperty(nonHtmlRes, "type", { value: "basic" });
     Object.defineProperty(nonHtmlRes, "redirected", { value: false });
@@ -734,7 +762,7 @@ describe("pwa-cache", () => {
     });
     const nonHtmlNav = await nonHtmlNavPromise;
     expect(await nonHtmlNav.text()).toBe("{\"not\":\"html\"}");
-    expect(cacheEntries.get("omb-pwa-shell-v36")!.has("/")).toBe(false);
+    expect(cacheEntries.get("omb-pwa-shell-v37")!.has("/")).toBe(false);
 
     let apiHandled = false;
     listeners.get("fetch")!({
@@ -745,7 +773,7 @@ describe("pwa-cache", () => {
     expect(apiHandled).toBe(false);
 
     // /mini-app-frame and /mini-app-frame.html use a dedicated cache key and must never fall back to cached '/'.
-    cacheEntries.get("omb-pwa-shell-v36")!.set("/", new Response("<html>root-spa</html>", { status: 200, headers: { "content-type": "text/html" } }));
+    cacheEntries.get("omb-pwa-shell-v37")!.set("/", new Response("<html>root-spa</html>", { status: 200, headers: { "content-type": "text/html" } }));
     for (const framePath of ["/mini-app-frame", "/mini-app-frame.html"]) {
       let framePromise!: Promise<Response>;
       const frameBg: Promise<unknown>[] = [];

@@ -15,9 +15,10 @@ export interface PwaSwEnvironment {
   protocol?: string;
   isDev?: boolean;
   isElectron?: boolean;
+  bootMounted?: boolean;
   serviceWorker?:
     | (Pick<ServiceWorkerContainer, "register">
-        & Partial<Pick<ServiceWorkerContainer, "addEventListener" | "controller">>)
+        & Partial<Pick<ServiceWorkerContainer, "addEventListener" | "controller" | "getRegistrations">>)
     | null;
   documentTarget?: PwaSwDocumentTarget | null;
   storage?: Pick<Storage, "getItem" | "setItem"> | null;
@@ -28,7 +29,23 @@ export interface PwaSwEnvironment {
 const boundRegistrations = new WeakSet<object>();
 let activeVisibilityCleanup: (() => void) | null = null;
 
+/** Returns false while pre-React boot-theme.js has started the page but React has not mounted yet. */
+export function isPwaBootMountedForSw(explicit?: boolean): boolean {
+  if (explicit !== undefined) return explicit;
+  if (typeof window === "undefined") return true;
+  const win = window as unknown as {
+    __ombBootMounted?: boolean;
+    __ombBootTs?: number;
+    __ombBootId?: string;
+  };
+  if (win.__ombBootMounted === true) return true;
+  if (win.__ombBootMounted === false) return false;
+  if (win.__ombBootTs !== undefined || win.__ombBootId !== undefined) return false;
+  return true;
+}
+
 export function shouldRegisterPwaServiceWorker(env: PwaSwEnvironment = {}): boolean {
+  if (!isPwaBootMountedForSw(env.bootMounted)) return false;
   const isElectron = env.isElectron ?? isElectronDesktop();
   if (isElectron) return false;
   const isDev = env.isDev ?? Boolean((import.meta as { env?: { DEV?: boolean } }).env?.DEV);
@@ -59,10 +76,12 @@ export function canTriggerSwControllerReload(
   return true;
 }
 
-/** Sends SKIP_WAITING to a waiting worker without reloading the page (avoids iOS WebKit reload traps). */
+/** Sends SKIP_WAITING to a waiting worker only after boot has mounted, avoiding mid-boot chunk aborts. */
 export function activateWaitingServiceWorker(
   registration: Pick<ServiceWorkerRegistration, "waiting"> | null | undefined,
+  options: { bootMounted?: boolean } = {},
 ): boolean {
+  if (!isPwaBootMountedForSw(options.bootMounted)) return false;
   const waiting = registration?.waiting;
   if (!waiting || typeof waiting.postMessage !== "function") return false;
   try {
@@ -71,6 +90,37 @@ export function activateWaitingServiceWorker(
   } catch {
     return false;
   }
+}
+
+/** Best-effort SW refresh and unregistration for manual cache recovery; never touches IndexedDB auth stores. */
+export async function resetPwaServiceWorkersForRecovery(
+  serviceWorker?: Pick<ServiceWorkerContainer, "getRegistrations"> | null,
+  timeoutMs = 2_000,
+): Promise<void> {
+  const sw = serviceWorker === undefined
+    ? (typeof navigator !== "undefined" && "serviceWorker" in navigator ? navigator.serviceWorker : null)
+    : serviceWorker;
+  if (!sw || typeof sw.getRegistrations !== "function") return;
+  const work = (async () => {
+    const regs = await sw.getRegistrations();
+    await Promise.all(
+      regs.map(async (reg) => {
+        if (typeof reg.update === "function") {
+          await reg.update().catch(() => undefined);
+        }
+        if (typeof reg.unregister === "function") {
+          await reg.unregister().catch(() => false);
+        }
+      }),
+    );
+  })().catch(() => undefined);
+  await Promise.race([
+    work,
+    new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, timeoutMs);
+      (timer as ReturnType<typeof setTimeout> & { unref?: () => void }).unref?.();
+    }),
+  ]);
 }
 
 export function resetPwaSwForTests(): void {
@@ -90,11 +140,11 @@ export async function registerPwaServiceWorker(
   try {
     // Do not force location.reload() on controllerchange: on iOS standalone PWAs, calling
     // location.reload() during startup or SW takeover can trigger WebKit's "A problem repeatedly occurred" error.
-    // Instead, promote any waiting worker via SKIP_WAITING on registration and when returning to visible,
-    // so new assets and caches activate cleanly without a mid-boot reload loop.
+    // Instead, promote any waiting worker via SKIP_WAITING only after boot has mounted and when returning to visible,
+    // so new assets and caches activate cleanly without interrupting in-flight dynamic module imports.
     const registration = await sw.register("/sw.js", { scope: "/", updateViaCache: "none" });
     if (registration) {
-      activateWaitingServiceWorker(registration);
+      activateWaitingServiceWorker(registration, { bootMounted: env.bootMounted });
       if (typeof registration.update === "function") {
         void registration.update().catch(() => undefined);
       }
@@ -102,7 +152,7 @@ export async function registerPwaServiceWorker(
         boundRegistrations.add(registration);
         let lastUpdateAt = now();
         const promoteIfWaiting = () => {
-          activateWaitingServiceWorker(registration);
+          activateWaitingServiceWorker(registration, { bootMounted: env.bootMounted });
         };
         if (typeof registration.addEventListener === "function") {
           registration.addEventListener("updatefound", () => {

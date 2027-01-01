@@ -173,6 +173,8 @@ vi.mock("./lib/pwa-sw", () => ({
 
 vi.mock("./lib/stale-module-recovery", () => ({
   installStaleModuleRecovery: mocks.installStaleModuleRecovery,
+  clearPwaShellCaches: vi.fn(async () => {}),
+  clearPwaBootRecoveryLocks: vi.fn(),
 }));
 
 vi.mock("./lib/session-ended", () => ({
@@ -392,7 +394,7 @@ describe("src/main.tsx bootstrap and routing", () => {
       mocks.loadPageLanguage.mockReturnValue(new Promise<string>(() => {}));
       vi.resetModules();
       await import("./main");
-      await vi.advanceTimersByTimeAsync(4_600);
+      await vi.advanceTimersByTimeAsync(8_100);
       expect(mocks.renderCalls).toHaveLength(1);
       expect(unwrapRenderedChild(mocks.renderCalls[0]!.node).type).toBe(AppStub);
     } finally {
@@ -545,7 +547,7 @@ describe("src/main.tsx bootstrap and routing", () => {
     expect(unwrapRenderedChild(mocks.renderCalls[0]!.node).type).toBe(DesktopViewerStub);
   });
 
-  it("renders DOM alert fallback if both chooseRoot and createRoot fail", async () => {
+  it("renders DOM alert fallback if both chooseRoot and createRoot fail, without registering SW on failed boot", async () => {
     mocks.readSessionState.mockRejectedValue(new Error("Fatal boot crash"));
     mocks.createRootImpl = () => {
       throw new Error("React root unavailable");
@@ -557,7 +559,7 @@ describe("src/main.tsx bootstrap and routing", () => {
     expect(alert).not.toBeNull();
     expect(alert?.textContent).toContain("Fatal boot crash");
     expect(alert?.querySelector("button")?.textContent).toBe("Reload");
-    expect(mocks.registerPwaServiceWorker).toHaveBeenCalledTimes(1);
+    expect(mocks.registerPwaServiceWorker).not.toHaveBeenCalled();
   });
 
   it("skips preloadPwaBootCache and clears only snapshot cache (preserving auth) when Crash-Loop Safe Mode is active", async () => {

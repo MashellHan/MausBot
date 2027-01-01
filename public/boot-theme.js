@@ -65,7 +65,7 @@
   var RELOAD_KEY = "omb-stale-module-reload-at", RELOAD_GUARD_KEY = "omb.pwa.reload.guard.v1";
   var BOOT_SENTINEL_KEY = "omb.pwa.boot.sentinel.v1", CRASH_QUEUE_KEY = "omb.pwa.crash.queue.v1";
   var LAST_PLACE_PREFIX = "omb.pwa.lastPlace.v1:";
-  var COOLDOWN_MS = 90000, CRASH_LOOP_WINDOW_MS = 120000, CRASH_LOOP_THRESHOLD = 2, WATCHDOG_MS = 12000, MAX_CRASH_QUEUE = 5;
+  var COOLDOWN_MS = 90000, CRASH_LOOP_WINDOW_MS = 120000, CRASH_LOOP_THRESHOLD = 2, WATCHDOG_MS = 25000, MAX_CRASH_QUEUE = 5;
   var reloadScheduled = false, disarmed = false, watchdogTimer = null;
   var pendingRecoveryMessage = null, domReadyBound = false;
   var bootPreviousDirty = false, bootSafeMode = false;
@@ -124,9 +124,45 @@
       var c = typeof caches !== "undefined" ? caches : window.caches;
       if (!c || typeof c.keys !== "function" || typeof c.delete !== "function") return Promise.resolve();
       return c.keys().then(function (keys) {
-        return Promise.all(keys.filter(function (k) { return typeof k === "string" && k.indexOf("omb-pwa-shell-") === 0; })
-          .map(function (k) { return c.delete(k).catch(function () { return false; }); }));
+        return Promise.all(
+          keys
+            .filter(function (k) {
+              return typeof k === "string" && (k.indexOf("omb-pwa-shell-") === 0 || k.indexOf("omb-pwa-assets-") === 0);
+            })
+            .map(function (k) { return c.delete(k).catch(function () { return false; }); })
+        );
       }).catch(function () {});
+    } catch { return Promise.resolve(); }
+  }
+
+  function clearReloadGuards() {
+    var storages = listStorages();
+    for (var i = 0; i < storages.length; i += 1) {
+      if (typeof storages[i].removeItem !== "function") continue;
+      try { storages[i].removeItem(RELOAD_KEY); } catch {}
+      try { storages[i].removeItem(RELOAD_GUARD_KEY); } catch {}
+      try { storages[i].removeItem(BOOT_SENTINEL_KEY); } catch {}
+    }
+  }
+
+  function resetServiceWorkersForRecovery() {
+    try {
+      if (!sw || typeof sw.getRegistrations !== "function") return Promise.resolve();
+      return new Promise(function (resolve) {
+        var done = false;
+        var finish = function () { if (done) return; done = true; resolve(); };
+        var timer = typeof setTimeout === "function" ? setTimeout(finish, 2000) : null;
+        var settled = function () { if (timer !== null) { try { clearTimeout(timer); } catch {} } finish(); };
+        sw.getRegistrations().then(function (regs) {
+          if (!Array.isArray(regs) || !regs.length) return settled();
+          Promise.all(regs.map(function (reg) {
+            var upd = reg && typeof reg.update === "function" ? reg.update().catch(function () {}) : Promise.resolve();
+            return upd.then(function () {
+              return reg && typeof reg.unregister === "function" ? reg.unregister().catch(function () { return false; }) : false;
+            });
+          })).then(settled, settled);
+        }).catch(settled);
+      });
     } catch { return Promise.resolve(); }
   }
 
@@ -143,9 +179,9 @@
         for (var r = 0; r < toRemove.length; r += 1) {
           try { ls.removeItem(toRemove[r]); } catch {}
         }
-        try { ls.removeItem(BOOT_SENTINEL_KEY); } catch {}
       }
     } catch {}
+    clearReloadGuards();
     var idbPromise = new Promise(function (resolve) {
       var done = false;
       var finish = function () { if (done) return; done = true; resolve(); };
@@ -186,7 +222,7 @@
         settled();
       } catch { finish(); }
     });
-    return Promise.all([clearShellCaches(), idbPromise]).then(function () {}, function () {});
+    return Promise.all([clearShellCaches(), resetServiceWorkersForRecovery(), idbPromise]).then(function () {}, function () {});
   }
 
   function recordBootSentinel() {
@@ -313,7 +349,8 @@
     return false;
   }
 
-  function clearAndReload() {
+  function clearAndReload(manual) {
+    if (manual) clearReloadGuards();
     var go = function () { try { if (window.location && typeof window.location.reload === "function") window.location.reload(); } catch {} };
     clearShellCaches().then(go, go);
   }
@@ -373,7 +410,7 @@
       btn.setAttribute("data-boot-reload", "");
       btn.textContent = "Reload";
       btn.style.cssText = "padding:8px 16px;border-radius:9999px;font-size:13px;font-weight:500;cursor:pointer;color:inherit;background:transparent;border:1px solid currentColor;";
-      btn.onclick = function () { btn.disabled = true; clearAndReload(); };
+      btn.onclick = function () { btn.disabled = true; clearAndReload(true); };
       var clearBtn = document.createElement("button");
       clearBtn.type = "button";
       clearBtn.setAttribute("data-boot-clear-cache", "");
@@ -419,6 +456,10 @@
     if (disarmed || isMounted() || !event || !event.target) return;
     var target = event.target, tag = typeof target.tagName === "string" ? target.tagName.toUpperCase() : "";
     if (tag !== "SCRIPT" && tag !== "LINK") return;
+    if (tag === "LINK") {
+      var rel = String((typeof target.getAttribute === "function" ? target.getAttribute("rel") : "") || target.rel || "").toLowerCase().trim();
+      if (rel !== "stylesheet") return;
+    }
     var rawUrl = (typeof target.getAttribute === "function" && (target.getAttribute("src") || target.getAttribute("href"))) || target.src || target.href || "";
     if (isSameOriginAssetUrl(rawUrl)) {
       var assetName = String(rawUrl).split(/[?#]/)[0].split("/").pop() || "asset";
@@ -455,7 +496,7 @@
         enqueueBootCrash(
           "boot_recovery",
           "BootWatchdogTimeout",
-          "Pre-React boot watchdog exceeded 12000ms",
+          "Pre-React boot watchdog exceeded " + WATCHDOG_MS + "ms",
           [{ at: Date.now(), type: "boot_watchdog", ms: WATCHDOG_MS }]
         );
         showRecoveryUi("Taking longer than expected to load. Check your connection or tap Reload.");

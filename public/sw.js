@@ -1,8 +1,8 @@
 const CACHE_PREFIX = "omb-pwa-shell-";
-const CACHE_NAME = `${CACHE_PREFIX}v36`;
+const CACHE_NAME = `${CACHE_PREFIX}v37`;
 const MINI_APP_FRAME_SHELL_KEY = "/mini-app-frame";
 const ASSET_CACHE_PREFIX = "omb-pwa-assets-";
-const ASSET_CACHE_NAME = `${ASSET_CACHE_PREFIX}v6`;
+const ASSET_CACHE_NAME = `${ASSET_CACHE_PREFIX}v7`;
 const SW_SKIP_WAITING_TYPE = "SKIP_WAITING";
 const MAX_CACHED_ASSETS = 192;
 const NAV_NETWORK_TIMEOUT_MS = 3_000;
@@ -22,6 +22,10 @@ const APP_SHELL_URLS = [
 
 function isFontAssetPath(rawPathname) {
   return /\.(?:woff2|woff|ttf|otf)$/i.test(String(rawPathname || ""));
+}
+
+function isBypassedImmutableAssetPath(rawPathname) {
+  return /\.(?:m?js|css)$/i.test(String(rawPathname || ""));
 }
 
 function pruneAssetCache(cache) {
@@ -137,7 +141,7 @@ self.addEventListener("install", (event) => {
   event.waitUntil(precacheShell());
 });
 
-// Only prune old shell caches and obsolete asset cache versions; preserve current immutable assets & IndexedDB (omb-pwa-v1).
+// Only prune old shell caches and obsolete asset cache versions; preserve current non-module assets & IndexedDB (omb-pwa-v1).
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
@@ -150,9 +154,10 @@ self.addEventListener("activate", (event) => {
                 (key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME) ||
                 (key.startsWith(ASSET_CACHE_PREFIX) && key !== ASSET_CACHE_NAME),
             )
-            .map((key) => caches.delete(key)),
+            .map((key) => caches.delete(key).catch(() => false)),
         ),
-      ),
+      )
+      .catch(() => {}),
   );
 });
 
@@ -221,6 +226,10 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (url.pathname.startsWith("/assets/")) {
+    // Let browser-native HTTP Cache-Control (public, max-age=31536000, immutable) serve hashed JS/CSS modules
+    // directly: iOS WebKit aborts or corrupts large gzip/HTTP3 module streams when a Service Worker tees
+    // response.clone() into CacheStorage while streaming to <script type="module">.
+    if (isBypassedImmutableAssetPath(url.pathname)) return;
     event.respondWith(
       caches.open(ASSET_CACHE_NAME).then(async (assetCache) => {
         const cached = await assetCache.match(request);
