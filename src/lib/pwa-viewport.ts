@@ -72,12 +72,40 @@ export function applyViewportMetricsToRoot(root: HTMLElement, metrics: ViewportM
   }
 }
 
-function isEditableFocused(): boolean {
+const NON_TEXT_INPUT_TYPES = new Set([
+  "file",
+  "button",
+  "submit",
+  "reset",
+  "checkbox",
+  "radio",
+  "range",
+  "color",
+  "image",
+  "hidden",
+]);
+
+function isElementHiddenForFocus(element: HTMLElement): boolean {
+  if (element.hidden || element.getAttribute("aria-hidden") === "true") return true;
+  if (element.style.display === "none" || element.style.visibility === "hidden") return true;
+  if (element.classList?.contains("hidden")) return true;
+  if (typeof getComputedStyle === "function") {
+    const style = getComputedStyle(element);
+    if (style.display === "none" || style.visibility === "hidden") return true;
+  }
+  return false;
+}
+
+export function isEditableFocused(): boolean {
   if (typeof document === "undefined") return false;
   const active = document.activeElement as HTMLElement | null;
-  if (!active) return false;
+  if (!active || isElementHiddenForFocus(active)) return false;
   const tag = active.tagName;
-  if (tag === "TEXTAREA" || tag === "INPUT") return true;
+  if (tag === "TEXTAREA") return true;
+  if (tag === "INPUT") {
+    const type = ((active as HTMLInputElement).type || active.getAttribute("type") || "text").toLowerCase();
+    return !NON_TEXT_INPUT_TYPES.has(type);
+  }
   return active.isContentEditable === true;
 }
 
@@ -132,10 +160,14 @@ export function usePwaViewportVars(): void {
         baselineHeight,
         inputFocused: focused,
       });
+      const keyboardJustClosed = Boolean(lastMetrics?.keyboardOpen && !rawMetrics.keyboardOpen);
       const shouldResetScroll =
-        rawMetrics.keyboardOpen &&
         (window.scrollY > 0 || root.scrollTop > 0) &&
-        (options?.allowScrollReset !== false || focusChanged || !lastMetrics?.keyboardOpen);
+        (
+          keyboardJustClosed ||
+          options?.allowScrollReset === true ||
+          (rawMetrics.keyboardOpen && (options?.allowScrollReset !== false || focusChanged || !lastMetrics?.keyboardOpen))
+        );
       if (shouldResetScroll) {
         window.scrollTo(0, 0);
         root.scrollTop = 0;
@@ -193,6 +225,7 @@ export function usePwaViewportVars(): void {
       }
     };
     const onOrientationChange = () => scheduleSettle(true);
+    const onWindowFocus = () => scheduleSettle(true);
     const onFocusChange = () => scheduleSettle(false);
     const onResume = () => {
       if (document.visibilityState === "visible") scheduleSettle(true);
@@ -205,6 +238,7 @@ export function usePwaViewportVars(): void {
     window.addEventListener("scroll", onViewportScroll, { passive: true });
     window.addEventListener("orientationchange", onOrientationChange);
     window.addEventListener("pageshow", onOrientationChange);
+    window.addEventListener("focus", onWindowFocus);
     document.addEventListener("visibilitychange", onResume);
     document.addEventListener("focusin", onFocusChange);
     document.addEventListener("focusout", onFocusChange);
@@ -220,6 +254,7 @@ export function usePwaViewportVars(): void {
       window.removeEventListener("scroll", onViewportScroll);
       window.removeEventListener("orientationchange", onOrientationChange);
       window.removeEventListener("pageshow", onOrientationChange);
+      window.removeEventListener("focus", onWindowFocus);
       document.removeEventListener("visibilitychange", onResume);
       document.removeEventListener("focusin", onFocusChange);
       document.removeEventListener("focusout", onFocusChange);

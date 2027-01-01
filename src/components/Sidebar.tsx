@@ -1031,7 +1031,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
 
       {density === "icons" && !rail && <DesktopWorkspaceSwitcher compact cloudHome={state.config?.cloudHome === true} place={state.config?.team?.name} owner={cloudOwner} howTo={state.cloudHowTo} onMenuClosed={endHowTo} />}
       <OrganizationIdentity compact={density === "icons"} />
-      {phone ? (remotePwaPhone && searchShown ? <SidebarSearchPill query={query} onQuery={setQuery} onClose={closeSearch} /> : null) : simple ? searchShown && <SidebarSearchPill query={query} onQuery={setQuery} onClose={closeSearch} /> : <div className={cn("pt-1 pb-3", density === "icons" ? "hidden" : "px-3")}>
+      {phone ? (remotePwaPhone && searchShown ? <SidebarSearchPill query={query} onQuery={setQuery} onClose={closeSearch} /> : null) : simple ? searchShown && <SidebarSearchPill query={query} onQuery={setQuery} onClose={closeSearch} /> : density !== "icons" && <div className="px-3 pt-1 pb-3">
         <div className={cn(lights && "flex items-center gap-1")}>
           <div className={cn("flex h-8 items-center gap-2 rounded-full px-3 focus-within:ring-focus", lights && "min-w-0 flex-1", ELEVATED_CONTROL)}>
             <Search size={15} className="shrink-0 text-ink-secondary" />

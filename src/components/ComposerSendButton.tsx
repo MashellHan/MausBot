@@ -34,6 +34,7 @@ export function ComposerSendButton({ compact, waits: _waits = false, label, titl
   const alternate = menu?.choices[1] !== "restart" ? menu?.choices[1] : undefined;
   const button = (
     <button
+      onMouseDown={(event) => event.preventDefault()}
       onClick={(event) => { tapHaptic(); onSend(event.metaKey || event.ctrlKey); }} data-composer-send=""
       disabled={disabled}
       aria-label={label}
