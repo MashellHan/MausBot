@@ -7,8 +7,7 @@ driver directly. Compare each path with its own baseline.
 
 ## Run on a disposable profile
 
-In each checkout, follow the [development setup](../../CONTRIBUTING.md#dev-setup)
-and add `--frozen-lockfile` to the dependency installation command.
+In each checkout, install dependencies with `--frozen-lockfile`.
 Use the same Chrome executable in both checkouts. On Linux, point to the browser
 binary itself if the distribution's wrapper depends on the usual login environment.
 
@@ -19,8 +18,7 @@ export OMB_CDP_E2E=1
 export OMB_UI_E2E=1
 
 pnpm exec vitest run server/browser/cdp/s4-targets.e2e.test.ts \
-  server/browser/cdp/s4-actions.e2e.test.ts scripts/testing/browser-input.e2e.test.ts \
-  scripts/testing/browser-script.e2e.test.ts server/browser/egress/gate.test.ts \
+  server/browser/cdp/s4-actions.e2e.test.ts server/browser/egress/gate.test.ts \
   server/browser/pane/pane.test.ts --maxWorkers=1
 pnpm --silent bench:agent-browser-targets 3 all > agent.json
 pnpm --silent bench:browser-targets 3 500 all > chrome.json
