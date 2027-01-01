@@ -1,4 +1,5 @@
 import en from "./en.json";
+import { retryDynamicImport } from "../lib/dynamic-import-retry";
 
 export { en };
 export type LocaleKey = keyof typeof en;
@@ -51,12 +52,32 @@ export const localePacks: Readonly<Record<string, PackName>> = {
 /** The packs this page has loaded, under every tag that shows them: English, and each one loadLocalePack fetched. */
 export const locales: Record<string, LocalePack> = { en };
 
-export async function loadLocalePack(tag: string): Promise<LocalePack | undefined> {
+const loadingPacks = new Map<PackName, Promise<LocalePack>>();
+
+export async function loadLocalePack(
+  tag: string,
+  options?: { loader?: () => Promise<{ default: LocalePack }>; delaysMs?: readonly number[]; delay?: (ms: number) => Promise<void> },
+): Promise<LocalePack | undefined> {
   const name = localePacks[tag];
   if (locales[tag] || !name || name === "en") return locales[tag];
-  const pack: LocalePack = (await packLoaders[name]()).default;
-  for (const [alias, shown] of Object.entries(localePacks)) if (shown === name) locales[alias] ??= pack;
-  return pack;
+  const existing = !options?.loader ? loadingPacks.get(name) : undefined;
+  const loadPromise = existing ?? retryDynamicImport(
+    options?.loader ?? packLoaders[name],
+    {
+      delaysMs: options?.delaysMs,
+      delay: options?.delay,
+    },
+  ).then((mod) => mod.default);
+  if (!existing && !options?.loader) loadingPacks.set(name, loadPromise);
+  try {
+    const pack = await loadPromise;
+    for (const [alias, shown] of Object.entries(localePacks)) if (shown === name) locales[alias] ??= pack;
+    return pack;
+  } finally {
+    if (!options?.loader && loadingPacks.get(name) === loadPromise) {
+      loadingPacks.delete(name);
+    }
+  }
 }
 
 export const localeChoices: ReadonlyArray<{ code: string; label: string }> = [

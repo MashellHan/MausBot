@@ -243,24 +243,38 @@ describe("pwa-crash-log sentinel, queue auto-flush, global handlers, and pairing
     expect(navigate).toHaveBeenCalledWith("/");
   });
 
-  it("hands off pre-React boot-theme.js dirty sentinel, 12s watchdog queue entry, and cache recovery button preserving omb-pwa-auth-v1", async () => {
+  it("hands off pre-React boot-theme.js dirty sentinel, 25s watchdog queue entry, and cache recovery button clearing shell+asset caches and SW while preserving omb-pwa-auth-v1", async () => {
     vi.useFakeTimers();
     const local = makeMemoryStorage();
     local.setItem(`${PWA_LAST_PLACE_STORAGE_PREFIX}owner-a`, "poisoned-place");
     local.setItem("omb.pwa.auth.v1", "keep-auth");
+    local.setItem("omb-stale-module-reload-at", "123456");
+    local.setItem("omb.pwa.reload.guard.v1", '{"lastReloadAt":123456}');
     document.body.innerHTML = '<div id="root"><div data-boot-shell aria-hidden="true"></div></div>';
 
     const assign = vi.fn();
     const reload = vi.fn();
     const prevLoc = Object.getOwnPropertyDescriptor(window, "location");
     const prevLs = Object.getOwnPropertyDescriptor(window, "localStorage");
+    const prevSw = Object.getOwnPropertyDescriptor(navigator, "serviceWorker");
     Object.defineProperty(window, "location", {
       configurable: true,
       get: () => ({ origin: "https://mausbot.mxhan.com", pathname: "/", href: "https://mausbot.mxhan.com/", assign, reload }),
     });
     Object.defineProperty(window, "localStorage", { configurable: true, value: local });
+    const swUpdate = vi.fn(async () => {});
+    const swUnregister = vi.fn(async () => true);
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: {
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        getRegistrations: async () => [{ update: swUpdate, unregister: swUnregister }],
+      },
+    });
 
     const deletedDbs: string[] = [];
+    const deletedCaches: string[] = [];
     vi.stubGlobal("indexedDB", {
       deleteDatabase: (name: string) => {
         deletedDbs.push(name);
@@ -270,8 +284,11 @@ describe("pwa-crash-log sentinel, queue auto-flush, global handlers, and pairing
       },
     });
     vi.stubGlobal("caches", {
-      keys: async () => ["omb-pwa-shell-v30", "omb-pwa-assets-v4"],
-      delete: async () => true,
+      keys: async () => ["omb-pwa-shell-v37", "omb-pwa-assets-v6", "unrelated-cache"],
+      delete: async (k: string) => {
+        deletedCaches.push(k);
+        return true;
+      },
     });
 
     try {
@@ -280,7 +297,7 @@ describe("pwa-crash-log sentinel, queue auto-flush, global handlers, and pairing
       expect(sentinel?.status).toBe("dirty");
       expect(sentinel?.phase).toBe("boot_theme");
 
-      vi.advanceTimersByTime(12_000);
+      vi.advanceTimersByTime(25_000);
       const queued = readPwaCrashQueue(local);
       expect(queued).toHaveLength(1);
       expect(queued[0]!.payload.kind).toBe("boot_recovery");
@@ -293,13 +310,19 @@ describe("pwa-crash-log sentinel, queue auto-flush, global handlers, and pairing
 
       expect(deletedDbs).toEqual(["omb-pwa-v1"]);
       expect(deletedDbs).not.toContain("omb-pwa-auth-v1");
+      expect(deletedCaches).toEqual(["omb-pwa-shell-v37", "omb-pwa-assets-v6"]);
+      expect(swUpdate).toHaveBeenCalledTimes(1);
+      expect(swUnregister).toHaveBeenCalledTimes(1);
       expect(local.getItem(`${PWA_LAST_PLACE_STORAGE_PREFIX}owner-a`)).toBeNull();
+      expect(local.getItem("omb-stale-module-reload-at")).toBeNull();
+      expect(local.getItem("omb.pwa.reload.guard.v1")).toBeNull();
       expect(local.getItem("omb.pwa.auth.v1")).toBe("keep-auth");
       expect(assign).toHaveBeenCalledWith("/");
     } finally {
       vi.useRealTimers();
       if (prevLoc) Object.defineProperty(window, "location", prevLoc);
       if (prevLs) Object.defineProperty(window, "localStorage", prevLs);
+      if (prevSw) Object.defineProperty(navigator, "serviceWorker", prevSw);
     }
   });
 

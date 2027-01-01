@@ -71,6 +71,11 @@ export default defineConfig({
     // prefixes already emitted by @tailwindcss/vite. esbuild preserves native
     // light-dark() and deduplicates repeated declarations.
     cssMinify: "esbuild",
+    // Keep CSS preloading while avoiding <link rel="modulepreload" crossorigin=""> bursts for large
+    // dynamic JS chunks, which trigger concurrent HTTP/3 stream aborts on iOS standalone WebKit.
+    modulePreload: {
+      resolveDependencies: (_filename, deps) => deps.filter((dep) => dep.endsWith(".css")),
+    },
     reportCompressedSize: false,
     rolldownOptions: {
       input: { index: page("./index.html"), rail: page("./rail.html") },

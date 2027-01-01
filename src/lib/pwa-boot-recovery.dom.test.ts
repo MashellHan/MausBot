@@ -41,7 +41,7 @@ function attachAssetTarget(tag: "img" | "script" | "link", attr: "src" | "href",
   if (rel && el instanceof HTMLLinkElement) el.rel = rel;
   document.head.append(el);
   Object.defineProperty(el, attr, { configurable: true, value: val });
-  el.getAttribute = (name: string) => (name === attr ? val : null);
+  el.getAttribute = (name: string) => (name === attr ? val : name === "rel" ? (rel ?? null) : null);
   return el;
 }
 
@@ -84,7 +84,7 @@ afterEach(() => {
 });
 
 describe("PWA pre-React boot recovery and slow-network boot timeouts", () => {
-  it("handles real DOM <link> and <script> capture errors for /assets/* while preserving asset cache and ignoring non-matching targets", async () => {
+  it("handles real DOM <link rel=stylesheet> and <script> capture errors for /assets/* while ignoring modulepreload/preload/prefetch and clearing both shell and asset caches", async () => {
     vi.spyOn(Date, "now").mockReturnValue(200_000);
     const local = makeMemoryStorage();
     const ctx = setupBootDom({ local });
@@ -94,13 +94,18 @@ describe("PWA pre-React boot recovery and slow-network boot timeouts", () => {
       attachAssetTarget("script", "src", "https://evil.example/assets/x.js"),
       attachAssetTarget("script", "src", "//evil.example/assets/x.js"),
       attachAssetTarget("link", "href", "/app-icon.svg", "icon"),
+      attachAssetTarget("link", "href", "/assets/App-wo3QanGZ.js", "modulepreload"),
+      attachAssetTarget("link", "href", "/assets/zh-DZ4vjXPA.js", "preload"),
+      attachAssetTarget("link", "href", "/assets/App-for-rail.js", "prefetch"),
     ]) ignored.dispatchEvent(new Event("error", { bubbles: false }));
     expect(ctx.reload).not.toHaveBeenCalled();
+    expect(local.getItem("omb.pwa.crash.queue.v1")).toBeNull();
+    expect(document.querySelector("[data-boot-recovery]")).toBeNull();
 
     attachAssetTarget("link", "href", "/assets/index-old.css", "stylesheet").dispatchEvent(new Event("error", { bubbles: false }));
     await ctx.flushMicrotasks();
-    expect(ctx.deletedCaches).toEqual(["omb-pwa-shell-v29", "omb-pwa-shell-v30"]);
-    expect(ctx.cacheMap.has("omb-pwa-assets-v4")).toBe(true);
+    expect(ctx.deletedCaches).toEqual(["omb-pwa-shell-v29", "omb-pwa-shell-v30", "omb-pwa-assets-v4"]);
+    expect(ctx.cacheMap.size).toBe(0);
     expect(ctx.reload).toHaveBeenCalledTimes(1);
     expect(local.getItem("omb-stale-module-reload-at")).toBe("200000");
 
@@ -126,7 +131,7 @@ describe("PWA pre-React boot recovery and slow-network boot timeouts", () => {
 
     const ctx2 = setupBootDom({ local, session, rejectCacheKeys: true });
     ctx2.dispatchSwReload();
-    attachAssetTarget("link", "href", "/assets/chunk-old.js", "modulepreload").dispatchEvent(new Event("error", { bubbles: false }));
+    attachAssetTarget("link", "href", "/assets/chunk-old.css", "stylesheet").dispatchEvent(new Event("error", { bubbles: false }));
     expect(document.querySelector("[data-boot-shell]")?.hasAttribute("aria-hidden")).toBe(false);
     expect(document.querySelectorAll("[data-boot-recovery][role='alert']")).toHaveLength(1);
     expect(document.querySelector("[data-boot-clear-cache]")).not.toBeNull();
@@ -135,6 +140,10 @@ describe("PWA pre-React boot recovery and slow-network boot timeouts", () => {
     expect(btn.disabled).toBe(true);
     await ctx2.flushMicrotasks();
     expect(ctx2.reload).toHaveBeenCalledTimes(1);
+    // Manual Reload clears cooldown & sentinel locks so user recovery can never stay trapped.
+    expect(local.getItem("omb-stale-module-reload-at")).toBeNull();
+    expect(local.getItem("omb.pwa.reload.guard.v1")).toBeNull();
+    expect(local.getItem("omb.pwa.boot.sentinel.v1")).toBeNull();
 
     // Past 90s cooldown and past 120s dirty-boot window, auto-reload is allowed again.
     nowMs += 125_000;
@@ -181,22 +190,22 @@ describe("PWA pre-React boot recovery and slow-network boot timeouts", () => {
     expect(ctx3.reload).not.toHaveBeenCalled();
   });
 
-  it("triggers pre-React watchdog at exactly 12,000ms only when boot-shell exists and disarms cleanly on mount", () => {
+  it("triggers pre-React watchdog at exactly 25,000ms only when boot-shell exists and disarms cleanly on mount", () => {
     vi.useFakeTimers();
     setupBootDom({ local: makeMemoryStorage() });
-    vi.advanceTimersByTime(11_999);
+    vi.advanceTimersByTime(24_999);
     expect(document.querySelector("[data-boot-recovery]")).toBeNull();
     vi.advanceTimersByTime(1);
     expect(document.querySelector("[data-boot-recovery][role='alert']")?.textContent).toContain("Taking longer than expected");
 
     setupBootDom({ withoutBootShell: true, local: makeMemoryStorage() });
-    vi.advanceTimersByTime(12_000);
+    vi.advanceTimersByTime(25_000);
     expect(document.querySelector("[data-boot-recovery]")).toBeNull();
 
     const mountedCtx = setupBootDom({ local: makeMemoryStorage() });
     (window as BootWin).__ombBootMounted = true;
     (window as BootWin).__ombDisarmBootRecovery?.();
-    vi.advanceTimersByTime(12_000);
+    vi.advanceTimersByTime(25_000);
     mountedCtx.dispatchSwReload();
     attachAssetTarget("script", "src", "/assets/late.js").dispatchEvent(new Event("error", { bubbles: false }));
     expect(mountedCtx.reload).not.toHaveBeenCalled();

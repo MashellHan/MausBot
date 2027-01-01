@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { attemptStaleModuleAutoReload, isStaleModuleError } from "./stale-module-recovery";
+import {
+  attemptStaleModuleAutoReload,
+  clearPwaBootRecoveryLocks,
+  clearPwaShellCaches,
+  isStaleModuleError,
+  STALE_MODULE_RELOAD_KEY,
+} from "./stale-module-recovery";
+import { PWA_BOOT_SENTINEL_KEY, PWA_RELOAD_GUARD_KEY } from "./pwa-reload-guard";
 
 describe("stale-module-recovery", () => {
   it("recognizes WebKit/Chromium dynamic module import errors", () => {
@@ -78,5 +85,39 @@ describe("stale-module-recovery", () => {
     expect(attemptStaleModuleAutoReload(err, { now: 300_000, storage: quotaStorage, reload, clearCaches })).toBe(false);
     expect(attemptStaleModuleAutoReload(err, { now: 300_000, storage: null, reload, clearCaches })).toBe(false);
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("clearPwaShellCaches deletes both omb-pwa-shell-* and omb-pwa-assets-* caches and clearPwaBootRecoveryLocks resets cooldown/sentinel keys", async () => {
+    const deleted: string[] = [];
+    vi.stubGlobal("caches", {
+      keys: async () => ["omb-pwa-shell-v36", "omb-pwa-assets-v6", "other-cache"],
+      delete: async (k: string) => {
+        deleted.push(k);
+        return true;
+      },
+    });
+    try {
+      await clearPwaShellCaches();
+      expect(deleted).toEqual(["omb-pwa-shell-v36", "omb-pwa-assets-v6"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    const map = new Map<string, string>([
+      [STALE_MODULE_RELOAD_KEY, "1234"],
+      [PWA_RELOAD_GUARD_KEY, '{"lastReloadAt":1234}'],
+      [PWA_BOOT_SENTINEL_KEY, '{"status":"dirty"}'],
+      ["omb.pwa.auth.v1", "keep"],
+    ]);
+    const storage = {
+      getItem: (k: string) => map.get(k) ?? null,
+      setItem: (k: string, v: string) => { map.set(k, v); },
+      removeItem: (k: string) => { map.delete(k); },
+    };
+    clearPwaBootRecoveryLocks(storage);
+    expect(map.has(STALE_MODULE_RELOAD_KEY)).toBe(false);
+    expect(map.has(PWA_RELOAD_GUARD_KEY)).toBe(false);
+    expect(map.has(PWA_BOOT_SENTINEL_KEY)).toBe(false);
+    expect(map.get("omb.pwa.auth.v1")).toBe("keep");
   });
 });

@@ -119,4 +119,47 @@ describe("PageBoundary", () => {
     root.unmount();
     host.remove();
   });
+
+  it("clears both omb-pwa-shell-* and omb-pwa-assets-* caches and recovery locks when manual Reload is clicked", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const deletedCaches: string[] = [];
+    vi.stubGlobal("caches", {
+      keys: async () => ["omb-pwa-shell-v37", "omb-pwa-assets-v6", "keep-other"],
+      delete: async (k: string) => {
+        deletedCaches.push(k);
+        return true;
+      },
+    });
+    const reload = vi.fn();
+    const prevLoc = Object.getOwnPropertyDescriptor(window, "location");
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      get: () => ({ origin: "https://mymausbot.pages.dev", pathname: "/", href: "https://mymausbot.pages.dev/", reload }),
+    });
+    localStorage.setItem("omb-stale-module-reload-at", "9999");
+    localStorage.setItem("omb.pwa.reload.guard.v1", '{"lastReloadAt":9999}');
+    localStorage.setItem("omb.pwa.boot.sentinel.v1", '{"status":"dirty"}');
+    localStorage.setItem("omb.pwa.auth.v1", "keep-pairing");
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      flushSync(() => root.render(createElement(PageBoundary, null, createElement(Broken))));
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      const reloadBtn = host.querySelector<HTMLButtonElement>("button")!;
+      expect(reloadBtn.textContent).toBe("Reload");
+      reloadBtn.click();
+      await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+      expect(deletedCaches).toEqual(["omb-pwa-shell-v37", "omb-pwa-assets-v6"]);
+      expect(localStorage.getItem("omb-stale-module-reload-at")).toBeNull();
+      expect(localStorage.getItem("omb.pwa.reload.guard.v1")).toBeNull();
+      expect(localStorage.getItem("omb.pwa.boot.sentinel.v1")).toBeNull();
+      expect(localStorage.getItem("omb.pwa.auth.v1")).toBe("keep-pairing");
+    } finally {
+      root.unmount();
+      host.remove();
+      if (prevLoc) Object.defineProperty(window, "location", prevLoc);
+    }
+  });
 });

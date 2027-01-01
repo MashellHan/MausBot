@@ -7,7 +7,12 @@ import {
   reportPwaClientError,
 } from "@/lib/pwa-crash-log";
 import { isRemotePwaMode } from "@/lib/pwa-transport";
-import { attemptStaleModuleAutoReload, clearPwaShellCaches, isStaleModuleError } from "@/lib/stale-module-recovery";
+import {
+  attemptStaleModuleAutoReload,
+  clearPwaBootRecoveryLocks,
+  clearPwaShellCaches,
+  isStaleModuleError,
+} from "@/lib/stale-module-recovery";
 
 type UploadStatus = "idle" | "sending" | "sent" | "failed";
 
@@ -90,6 +95,7 @@ export class PageBoundary extends Component<{ children: ReactNode; frameError?: 
   };
 
   private handleManualReload = () => {
+    clearPwaBootRecoveryLocks();
     void clearPwaShellCaches().finally(() => {
       location.reload();
     });

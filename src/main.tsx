@@ -41,7 +41,12 @@ import {
 import { beginPwaBootSentinel, markPwaBootHealthy } from "./lib/pwa-reload-guard";
 import { bootstrapPwaPerf, pwaPerf } from "./lib/pwa-perf";
 import { registerPwaServiceWorker } from "./lib/pwa-sw";
-import { installStaleModuleRecovery } from "./lib/stale-module-recovery";
+import {
+  clearPwaBootRecoveryLocks,
+  clearPwaShellCaches,
+  installStaleModuleRecovery,
+} from "./lib/stale-module-recovery";
+import { retryDynamicImport } from "./lib/dynamic-import-retry";
 import { endedBeforeReload, forgetEndedSession, tryTailnetPeerReauth, verifyActiveSession } from "./lib/session-ended";
 import { startDesktopLaunchMarks } from "./lib/launch-marks";
 import { startFirstSnapshot } from "./state/first-snapshot";
@@ -64,7 +69,10 @@ applySoftwareRendering();
 applyChatWidth(readChatWidth());
 applyChatTextSize(readChatTextSize());
 startTheme();
-const PAGE_LANGUAGE_BOOT_TIMEOUT_MS = 4_500;
+const PAGE_LANGUAGE_BOOT_TIMEOUT_MS = 8_000;
+try {
+  (window as unknown as { __ombBootMainEntered?: boolean }).__ombBootMainEntered = true;
+} catch {}
 
 function raceWithTimeout<T>(promise: Promise<T>, timeoutMs: number, fallback: T): Promise<T> {
   return new Promise<T>((resolve) => {
@@ -99,16 +107,29 @@ const pageLanguage = canSkipBlockingLocaleLoad(startupLocaleTag())
   : raceWithTimeout(loadPageLanguage(), PAGE_LANGUAGE_BOOT_TIMEOUT_MS, "en");
 
 // The app is its own chunk, so these pages don't parse it. Everywhere else its fetch starts now, alongside the session
-// read, instead of after it. A failed fetch renders as a throw, so PageBoundary offers a reload.
+// read, instead of after it. Transient WebKit/network failures retry with bounded backoff rather than caching a throw.
 const PAGES_WITHOUT_THE_APP = new Set(["/home", "/pair", "/desktop-viewer"]);
 // A chunk the server no longer serves (a redeploy mid-session) reloads the tab instead of leaving it on the error page.
 startStaleChunkGuard();
-const loadApp = () => import("./App").catch((error: unknown) => ({ default: (): never => { throw error; } }));
+const loadApp = () => retryDynamicImport(() => import("./App"));
 const withTheApp = !PAGES_WITHOUT_THE_APP.has(location.pathname);
 // Asked before the app's scripts, so it isn't queued behind them on a browser's few connections per server.
 if (withTheApp && !isRemotePwaMode()) startFirstSnapshot();
-const appPage = withTheApp ? loadApp() : null;
-if (appPage) startDesktopLaunchMarks();
+let appPage: Promise<typeof import("./App")> | null = withTheApp ? loadApp() : null;
+function takeAppPage(): Promise<typeof import("./App")> {
+  if (!appPage) appPage = loadApp();
+  const current = appPage;
+  return current.catch((error: unknown) => {
+    if (appPage === current) appPage = null;
+    throw error;
+  });
+}
+if (appPage) {
+  void appPage.catch(() => {
+    appPage = null;
+  });
+  startDesktopLaunchMarks();
+}
 
 /** A team's name as its server describes itself to anyone (the descriptor's label), null when it can't say. */
 const teamName = () => remoteFetch("/.well-known/openmausbot/environment").then((res) => res.json() as Promise<{ label?: unknown; capabilities?: { cloudTeam?: unknown } }>)
@@ -177,7 +198,7 @@ async function chooseRoot(
       pwaPerf.setBootPath("cached");
       forgetEndedSession();
       void verifyActiveSession();
-      const { default: App } = await (appPage ?? loadApp());
+      const { default: App } = await takeAppPage();
       void loadTheme();
       return <App />;
     }
@@ -224,7 +245,7 @@ async function chooseRoot(
     const { DesktopViewer } = await import("./components/DesktopViewer");
     return <DesktopViewer />;
   }
-  const { default: App } = await (appPage ?? loadApp());
+  const { default: App } = await takeAppPage();
   pwaPerf.setBootPath("network");
   void loadTheme();
   return <App />;
@@ -273,12 +294,19 @@ function draw(page: React.ReactNode): void {
   root.render(<StrictMode><PageBoundary frameError={framed}>{page}</PageBoundary></StrictMode>);
 }
 
+function recoverAndReload(): void {
+  clearPwaBootRecoveryLocks();
+  void clearPwaShellCaches().finally(() => {
+    location.reload();
+  });
+}
+
 function startupNotice(failed: boolean, error?: unknown): void {
   try {
     draw(framed(
       <main className="flex min-h-screen flex-col items-center justify-center gap-3 bg-app p-6 text-center text-sm text-ink">
         <p role={failed ? "alert" : "status"}>{t(failed ? "page.broken.title" : "cloudWork.longer")}</p>
-        <button type="button" className="ui-button" onClick={() => location.reload()}>{t("page.broken.reload")}</button>
+        <button type="button" className="ui-button" onClick={recoverAndReload}>{t("page.broken.reload")}</button>
       </main>,
     ));
   } catch {
@@ -293,14 +321,14 @@ function startupNotice(failed: boolean, error?: unknown): void {
     btn.type = "button";
     btn.textContent = t("page.broken.reload");
     btn.style.cssText = "margin-top:12px;padding:8px 14px;border-radius:6px;border:1px solid currentColor;background:transparent;cursor:pointer;";
-    btn.onclick = () => location.reload();
+    btn.onclick = recoverAndReload;
     box.append(msg, btn);
     wrapper.append(box);
     rootEl.replaceChildren(wrapper);
   }
 }
 
-const slowStart = setTimeout(() => startupNotice(false), 8_000);
+const slowStart = setTimeout(() => startupNotice(false), 12_000);
 void Promise.all([
   brandBoot,
   chooseRoot(pwaBoot, pwaCache),
@@ -314,12 +342,10 @@ void Promise.all([
     disarmBootRecovery();
     pwaPerf.mark("root_render_called");
     draw(page ?? <StorageAutoHealPending />);
+    void registerPwaServiceWorker();
   })
   .catch((error: unknown) => {
     clearTimeout(slowStart);
     disarmBootRecovery();
     startupNotice(true, error);
-  })
-  .finally(() => {
-    void registerPwaServiceWorker();
   });
