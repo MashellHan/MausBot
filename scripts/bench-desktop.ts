@@ -19,10 +19,11 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, closeSync, 
 import { createServer, request as httpRequest, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { cpus, tmpdir, totalmem } from "node:os";
-import { dirname, extname, join, normalize } from "node:path";
+import { dirname, extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
+import type { InlineConfig } from "vite";
 
 import { runControlOmb, verificationServerArgs, verificationServerEnvironment } from "./control-omb.ts";
 import { installedChrome } from "./testing/control-omb-ui.ts";
@@ -32,32 +33,47 @@ import { freePortBlock } from "../server/testing/ports.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PHASES = ["bundle", "server", "start", "screens", "idle", "stream", "big", "routines"] as const;
-const { values } = parseArgs({
-  options: {
-    only: { type: "string" },
-    chrome: { type: "string" },
-    "idle-seconds": { type: "string", default: "30" },
-    bots: { type: "string", default: "150" },
-    threads: { type: "string", default: "300" },
-    messages: { type: "string", default: "2000" },
-    advanced: { type: "boolean", default: false },
-    out: { type: "string" },
-    keep: { type: "boolean", default: false },
-    screenshots: { type: "string" },
-  },
-});
-const only = new Set((values.only ?? PHASES.join(",")).split(",").map((phase) => phase.trim()).filter(Boolean));
-for (const phase of only) if (!(PHASES as readonly string[]).includes(phase)) throw new Error(`unknown phase ${phase}; phases: ${PHASES.join(", ")}`);
-const IDLE_MS = Number(values["idle-seconds"]) * 1000;
-const STORAGE = { "omb-analytics-opt-out": "1", "omb-email-gate": "skipped", "omb-simple-mode-prompt": "1", "grok-move-2026-11": "1", "teams-2026-11": "1", "modelgo-offer-2026-11": "1", "omb-advanced-mode": values.advanced ? "1" : "0" };
+const CLI_OPTIONS = {
+  only: { type: "string" },
+  chrome: { type: "string" },
+  "idle-seconds": { type: "string", default: "30" },
+  bots: { type: "string", default: "150" },
+  threads: { type: "string", default: "300" },
+  messages: { type: "string", default: "2000" },
+  advanced: { type: "boolean", default: false },
+  out: { type: "string" },
+  keep: { type: "boolean", default: false },
+  screenshots: { type: "string" },
+} as const;
+type CliValues = ReturnType<typeof parseArgs<{ options: typeof CLI_OPTIONS }>>["values"];
+let values: CliValues = {
+  "idle-seconds": "30",
+  bots: "150",
+  threads: "300",
+  messages: "2000",
+  advanced: false,
+  keep: false,
+};
+let only = new Set<string>(PHASES);
+let IDLE_MS = 30_000;
+let STORAGE: Record<string, string> = {};
 const log = (line: string) => process.stderr.write(`bench-desktop: ${line}\n`);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const round = (value: number, digits = 1) => Math.round(value * 10 ** digits) / 10 ** digits;
 const median = (samples: number[]) => { const sorted = [...samples].sort((a, b) => a - b); return sorted.length ? sorted[Math.floor(sorted.length / 2)]! : NaN; };
 const percentile = (samples: number[], p: number) => { const sorted = [...samples].sort((a, b) => a - b); return sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1))] ?? NaN; };
 const kb = (bytes: number) => round(bytes / 1024);
-const work = mkdtempSync(join(tmpdir(), "openmausbot-bench-work-"));
+let work = "";
 const cleanups: Array<() => Promise<void>> = [];
+
+function initCliState(): void {
+  values = parseArgs({ options: CLI_OPTIONS }).values;
+  only = new Set((values.only ?? PHASES.join(",")).split(",").map((phase) => phase.trim()).filter(Boolean));
+  for (const phase of only) if (!(PHASES as readonly string[]).includes(phase)) throw new Error(`unknown phase ${phase}; phases: ${PHASES.join(", ")}`);
+  IDLE_MS = Number(values["idle-seconds"]) * 1000;
+  STORAGE = { "omb-analytics-opt-out": "1", "omb-email-gate": "skipped", "omb-simple-mode-prompt": "1", "grok-move-2026-11": "1", "teams-2026-11": "1", "modelgo-offer-2026-11": "1", "omb-advanced-mode": values.advanced ? "1" : "0" };
+  work = mkdtempSync(join(tmpdir(), "openmausbot-bench-work-"));
+}
 
 // A long markdown answer the fake engine streams in small chunks, after a run of tool calls.
 const LONG_REPLY = Array.from({ length: 14 }, (_, i) => [
@@ -238,15 +254,35 @@ const packageOf = (id: string) => {
   return shared >= 0 ? "shared" : "other";
 };
 
+export function profilingBuildOverrides(): InlineConfig {
+  return {
+    resolve: {
+      alias: [{ find: /^react-dom\/client$/, replacement: "react-dom/profiling" }],
+    },
+    build: {
+      // Vite 8 uses Rolldown + Oxc minification; keepNames must be set on Rolldown output and Oxc compress/mangle
+      // so React component function names survive production builds for Profiler attribution.
+      rolldownOptions: {
+        output: {
+          keepNames: true,
+          minify: {
+            compress: { keepNames: { function: true, class: true } },
+            mangle: { keepNames: true },
+          },
+        },
+      },
+    },
+  };
+}
+
 async function buildUi(outDir: string, profiling: boolean) {
-  const { build } = await import("vite");
+  const { build, mergeConfig } = await import("vite");
   const chunks: ChunkInfo[] = [];
   const assets: Array<{ fileName: string; bytes: number }> = [];
   const started = performance.now();
-  await build({
+  const baseConfig: InlineConfig = {
     configFile: join(ROOT, "vite.config.ts"), root: ROOT, logLevel: "warn", mode: "production",
     build: { outDir, emptyOutDir: true, reportCompressedSize: false, chunkSizeWarningLimit: 100_000 },
-    ...(profiling ? { resolve: { alias: [{ find: /^react-dom\/client$/, replacement: "react-dom/profiling" }] }, esbuild: { keepNames: true } } : {}),
     plugins: [{
       name: "bench-stats",
       generateBundle(_options: unknown, bundle: Record<string, any>) {
@@ -264,7 +300,8 @@ async function buildUi(outDir: string, profiling: boolean) {
         }
       },
     }],
-  });
+  };
+  await build(profiling ? mergeConfig(baseConfig, profilingBuildOverrides()) : baseConfig);
   const buildMs = performance.now() - started;
   if (profiling) return { buildMs: Math.round(buildMs) };
   const byName = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
@@ -835,18 +872,21 @@ async function main() {
   process.stdout.write(`${json}\n`);
 }
 
-let exitCode = 0;
-const stop = async () => {
-  for (const cleanup of cleanups.reverse()) await cleanup().catch(() => {});
-  if (!values.keep) await removeTempDir(work);
-};
-process.once("SIGINT", () => { void stop().finally(() => process.exit(130)); });
-try {
-  await main();
-} catch (error) {
-  exitCode = 1;
-  process.stderr.write(`bench-desktop failed: ${error instanceof Error ? error.stack : String(error)}\n`);
-} finally {
-  await stop();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  initCliState();
+  let exitCode = 0;
+  const stop = async () => {
+    for (const cleanup of cleanups.reverse()) await cleanup().catch(() => {});
+    if (work && !values.keep) await removeTempDir(work);
+  };
+  process.once("SIGINT", () => { void stop().finally(() => process.exit(130)); });
+  try {
+    await main();
+  } catch (error) {
+    exitCode = 1;
+    process.stderr.write(`bench-desktop failed: ${error instanceof Error ? error.stack : String(error)}\n`);
+  } finally {
+    await stop();
+  }
+  process.exit(exitCode);
 }
-process.exit(exitCode);
