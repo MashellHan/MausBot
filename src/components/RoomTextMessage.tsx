@@ -100,6 +100,8 @@ export const RoomTextMessage = memo(function RoomTextMessage({
   const cited = user && m.text ? splitTranscriptCitations(m.text) : null;
   const attachments = useUserMessageAttachments(cited?.display ?? m.text, m.sendId, user);
   const display = attachments?.display ?? rawText;
+  const userHasAttachments = Boolean(attachments && (attachments.images.length > 0 || attachments.files.length > 0));
+  const userAttachmentsOnly = user && !m.replyToId && !display.trim() && !cited?.citations.length && !m.bugReport && m.via !== "api" && userHasAttachments;
   const [expanded, setExpanded] = useState(false);
   const [viewRaw, setViewRaw] = useState(false);
   const speech = useSpeech();
@@ -168,7 +170,7 @@ export const RoomTextMessage = memo(function RoomTextMessage({
             tabled ? "w-full min-w-0" : "w-fit min-w-0",
             simple ? cn(!tabled && SIMPLE_BUBBLE_MAX, SIMPLE_BUBBLE_TEXT) : "max-w-[min(var(--chat-bubble-max),var(--chat-bubble-pct))] rounded-2xl text-[15px] leading-relaxed",
             !user && emerging && !streamedReply(m.id) && "turn-answer",
-            tabled || (!user && !m.text?.trim() && !m.replyToId && m.attachments?.length)
+            tabled || userAttachmentsOnly || (!user && !m.text?.trim() && !m.replyToId && m.attachments?.length)
               ? "text-ink"
               : !simple && !user && isFormattedReply(m.text ?? "")
                 ? cn(formattedReplyWidth(m.text ?? ""), "px-1 text-ink")
@@ -177,7 +179,7 @@ export const RoomTextMessage = memo(function RoomTextMessage({
                   : simple ? SIMPLE_BOT_BUBBLE : "bg-card px-4 py-2.5 text-ink",
           )}
           title={new Date(m.at).toLocaleString(intlLocale())}
-          style={user && raw ? rawNeutralBubbleStyle : undefined}
+          style={user && raw && !userAttachmentsOnly ? rawNeutralBubbleStyle : undefined}
         >
           {user ? userActions : !tabled && botActions}
           {m.replyToId && (
@@ -192,16 +194,18 @@ export const RoomTextMessage = memo(function RoomTextMessage({
           )}
           {user ? (
             <>
-              {attachments && <AttachmentGallery images={attachments.images} files={attachments.files} message={{ threadId, messageId: m.id }} eager={eager} className={!attachments.display ? "mb-0" : undefined} />}
-              <div
-                className={cn(collapsible && "max-h-40 overflow-hidden [mask-image:linear-gradient(to_bottom,black_60%,transparent)]")}
-                data-citation-source={m.id}
-                data-citation-owner-type="group"
-                data-citation-owner={groupId}
-                data-citation-thread={threadId}
-              >
-                <ThreadRefText text={display} peers={peers} everyone={!dm} />
-              </div>{m.bugReport ? <BugReportNote report={m.bugReport} /> : (m.pointed?.length || m.id.startsWith("optimistic-") || m.intake) ? <UserLineNote message={m} /> : null}
+              {userHasAttachments && attachments && <AttachmentGallery images={attachments.images} files={attachments.files} message={{ threadId, messageId: m.id }} eager={eager} align="end" className={!attachments.display ? "mb-0" : undefined} />}
+              {display && (
+                <div
+                  className={cn(collapsible && "max-h-40 overflow-hidden [mask-image:linear-gradient(to_bottom,black_60%,transparent)]")}
+                  data-citation-source={m.id}
+                  data-citation-owner-type="group"
+                  data-citation-owner={groupId}
+                  data-citation-thread={threadId}
+                >
+                  <ThreadRefText text={display} peers={peers} everyone={!dm} />
+                </div>
+              )}{m.bugReport ? <BugReportNote report={m.bugReport} /> : (m.pointed?.length || m.id.startsWith("optimistic-") || m.intake) ? <UserLineNote message={m} /> : null}
               {cited && <SentCitations citations={cited.citations} onNavigate={onNavigateCitation} />}
               {m.via === "api" && (
                 <div className="mt-1 text-[11px] text-ink-secondary">{t("room.viaApi")}</div>

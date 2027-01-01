@@ -558,7 +558,7 @@ export function AttachedFilesCard({ threadId, messages, eager, inline = false }:
   return <AttachmentGallery {...all} message={{ threadId, messageId: messages[0]!.id }} eager={eager} beneath card={!inline} />;
 }
 
-export function AttachmentGallery({ images = [], files = [], originals, message, wholePictures, eager = false, beneath = false, card = false, className }: {
+export function AttachmentGallery({ images = [], files = [], originals, message, wholePictures, eager = false, beneath = false, card = false, align = "start", className }: {
   images?: Array<string | TranscriptImageAttachment>;
   files?: GalleryFile[];
   originals?: AttachmentOriginals;
@@ -569,6 +569,8 @@ export function AttachmentGallery({ images = [], files = [], originals, message,
   beneath?: boolean;
   /** With `beneath`: everything sits in one card under its count. */
   card?: boolean;
+  /** Horizontal alignment inside a sender bubble: `"end"` right-aligns narrow user attachments to the bubble edge. */
+  align?: "start" | "end";
   className?: string;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -672,13 +674,44 @@ export function AttachmentGallery({ images = [], files = [], originals, message,
     );
   }
 
+  const endAligned = align === "end";
+  const singleImageOnly = media.length === 1 && media[0]!.kind === "image" && documents.length === 0;
   return (
-    <section aria-label={label} className={cn("mb-1.5 w-[min(34rem,70vw)] max-w-full space-y-1.5 text-left whitespace-normal", className)}>
+    <section
+      aria-label={label}
+      data-align={align}
+      className={cn(
+        "mb-1.5 space-y-1.5 text-left whitespace-normal",
+        singleImageOnly ? "w-fit max-w-full" : "w-[min(34rem,70vw)] max-w-full",
+        endAligned && "ms-auto",
+        className,
+      )}
+    >
       {media.length > 0 && (
         <div className={cn("grid gap-2", media.length === 1 ? "grid-cols-1" : "grid-cols-2")}>
           {media.map((item) => item.kind === "image" ? (
             <div key={item.key} className="min-w-0" title={item.image.name} {...reveal.targetProps(item.source)}>
-              <AttachmentThumbnail key={item.image.src} image={item.image} eager={eager} onPreview={() => openImage(item.image, item.key)} {...(item.image.name && wholePictures?.has(item.image.name) ? { whole: true, className: "max-h-[min(var(--image-h,18rem),18rem)] max-w-[var(--image-w,100%)] rounded-2xl border-0 bg-transparent" } : { className: "max-h-72 rounded-2xl border-0 bg-transparent" })} />
+              <AttachmentThumbnail
+                key={item.image.src}
+                image={item.image}
+                eager={eager}
+                shrinkWrap={singleImageOnly}
+                onPreview={() => openImage(item.image, item.key)}
+                {...(item.image.name && wholePictures?.has(item.image.name)
+                  ? {
+                      whole: true,
+                      className: cn(
+                        "max-h-[min(var(--image-h,18rem),18rem)] max-w-[var(--image-w,100%)] rounded-2xl border-0 bg-transparent",
+                        endAligned && media.length === 1 && "ms-auto",
+                      ),
+                    }
+                  : {
+                      className: cn(
+                        "max-h-72 rounded-2xl border-0 bg-transparent",
+                        endAligned && media.length === 1 && "ms-auto",
+                      ),
+                    })}
+              />
             </div>
           ) : item.kind === "video" && message ? (
             <span key={`${message.threadId}:${message.messageId}:${item.key}`} className="contents" {...reveal.targetProps(item.source)}><VideoAttachment file={item.file} message={message} /></span>
@@ -686,14 +719,14 @@ export function AttachmentGallery({ images = [], files = [], originals, message,
         </div>
       )}
       {documents.length > 0 && (
-        <div className="flex flex-col items-start gap-1.5">
+        <div className={cn("flex flex-col gap-1.5", endAligned ? "items-end" : "items-start")}>
           {documents.map((item) => item.kind === "audio" && message
             ? <span key={`${message.threadId}:${message.messageId}:${item.key}`} className="contents" {...reveal.targetProps(item.source)}><AudioAttachment file={item.file} message={message} /></span>
             : item.kind === "file" && <span key={item.key} className={message && edits.has(item.file.path) ? "flex max-w-full items-center gap-1" : "contents"} {...reveal.targetProps(item.source)}><AttachedFileChip file={item.file} linked={item.file.linked} message={message} className="max-w-none rounded-xl border-hairline/25 bg-transparent" />{message && edits.has(item.file.path) && <WhatChangedButton path={item.file.path} name={item.file.name} message={message} source={edits.get(item.file.path)!} />}</span>)}
         </div>
       )}
       {items.length > limit && (
-        <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded} className="flex min-h-8 items-center gap-1 rounded-lg px-1 py-1 text-[11px] text-ink-secondary transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
+        <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded} className={cn("flex min-h-8 items-center gap-1 rounded-lg px-1 py-1 text-[11px] text-ink-secondary transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60", endAligned && "ms-auto")}>
           {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
           {expanded ? t("attach.showLess") : t("attach.showMore", { count: items.length - limit })}
         </button>
