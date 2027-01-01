@@ -8,7 +8,7 @@ import { focusActivityRun } from "@/lib/activity-focus";
 import { activePlanSummary, activeSubagentSummary, hasPriorityLiveStatus, useChatLiveStatusKey, useTurnStatusLanguage } from "@/lib/chat-live-status";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { t } from "@/lib/i18n";
-import { currentTurnPlanFromMessages, nowSteps, type NowStep, type NowStepState } from "@/lib/now-steps";
+import { currentTurnPlanFromMessages, nowSteps, runningStep, type NowStep, type NowStepState } from "@/lib/now-steps";
 import type { TurnPlanStep, TurnPlanStepStatus } from "../../shared/turn-progress";
 
 const MARK: Record<NowStepState, string> = { done: "✓", failed: "✕", now: "●" };
@@ -134,6 +134,7 @@ export function useTurnNow(bot: Pick<Bot, "id" | "name" | "threadId">, messages:
   }, [subagentSummary, pack]);
   const status = live.status?.itemId && live.startedTools?.some((tool) => tool.id === live.status?.itemId) ? live.status : null;
   const steps = useMemo(() => nowSteps(messages, status), [messages, status]);
+  const step = useMemo(() => (planSummary || subagentSummary ? undefined : runningStep(messages, live, !advanced)), [planSummary, subagentSummary, messages, live, advanced]);
   const tail = status?.activity === "command" && "tail" in status ? status.tail : undefined;
   const remote = typeof window !== "undefined" && window.ogb?.remoteClient?.active === true;
   const openActivity = remote ? undefined : () => {
@@ -166,6 +167,7 @@ export function useTurnNow(bot: Pick<Bot, "id" | "name" | "threadId">, messages:
       : (subagentSummary?.phase ?? phase ?? (notice ? `notice:${notice}` : undefined)),
     lang: language,
     pack,
+    step,
     stepCount: advanced ? live.toolSteps : undefined,
     cardLabel: t("chat.now.title", { name: bot.name }),
     card: plan?.length || steps.length > 0 || tail?.length ? <NowCard plan={plan} steps={steps} tail={tail} onOpenActivity={openActivity} /> : undefined,

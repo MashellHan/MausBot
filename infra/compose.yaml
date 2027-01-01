@@ -10,6 +10,7 @@ services:
       args:
         BASE_IMAGE: ${OMB_BASE_IMAGE:-ghcr.io/milind-soni/openmausbot:latest}
         ENGINES: ${ENGINES-@anthropic-ai/claude-code @openai/codex}
+        BROWSER_GPU: ${BROWSER_GPU:-}
     image: ${OMB_LOCAL_IMAGE:-openmausbot-local:latest}
     restart: unless-stopped
     volumes:
@@ -30,6 +31,9 @@ services:
       # "1": phones pair by QR through MausBot Relay (docs/phone-relay-server.md). Sign the
       # container in once first: docker compose exec omb openmausbot login --relay
       OMB_PHONE_RELAY: ${OMB_PHONE_RELAY:-}
+      # Hardware GPU acceleration for the new Chrome engine ("auto", "gl", "vulkan", or "off"). Passed only when
+      # set so a BROWSER_GPU=1 image keeps its default; pair with infra/deploy/compose.gpu.yaml or infra/deploy/compose.gpu-nvidia.yaml.
+      OMB_BROWSER_GPU:
     healthcheck:
       test:
         - CMD

@@ -42,7 +42,11 @@ export const SILENCE_SHOWN_MS = 45_000;
 const threads = new Map<string, TurnLive>();
 const lastFrames = new Map<string, number>();
 const listeners = new Map<string, Set<() => void>>();
-const toolTurnSeen = new Map<string, Set<string>>();
+/** The tool calls each turn started, and when this window's clock says each last began to run. */
+const toolTurnSeen = new Map<string, Map<string, number>>();
+/** After missed frames a chat shows a call that has ended until its new copy arrives. */
+const CATCH_UP_MS = 15_000;
+let missedAt = -Infinity;
 /** The turn each thread last started. Kept apart from the turn of the last frame, which a late frame of an earlier turn can change. */
 const lastStartedTurn = new Map<string, string>();
 
@@ -54,9 +58,9 @@ function bumpToolStep(threadId: string, turnId: string | undefined, itemId: stri
   if (!itemId) return current ?? 0;
   const key = toolSeenKey(threadId, turnId);
   let seen = toolTurnSeen.get(key);
-  if (!seen) toolTurnSeen.set(key, (seen = new Set()));
+  if (!seen) toolTurnSeen.set(key, (seen = new Map()));
   if (seen.has(itemId)) return current ?? 0;
-  seen.add(itemId);
+  seen.set(itemId, Date.now());
   return (current ?? 0) + 1;
 }
 
@@ -197,10 +201,21 @@ export function noteTurnEvent(event: RuntimeEvent): void {
       return put(threadId, { ...live, status: null, startedTools: undefined, automation: undefined, recentAutomation: undefined, waiting: undefined });
     case "turn.wait_started":
       return put(threadId, { ...live, waiting: "resource", recentAutomation: undefined });
-    case "turn.wait_ended":
+    case "turn.wait_ended": {
+      const seen = toolTurnSeen.get(toolSeenKey(threadId, turnId));
+      seen?.forEach((_, itemId) => seen.set(itemId, Date.now()));
       return put(threadId, { ...live, waiting: undefined });
+    }
     case "turn.retrying":
       return put(threadId, { ...live, status: null, startedTools: undefined, automation: undefined, recentAutomation: undefined, plan: undefined, waiting: "retry" });
+    case "request.resolved":
+      // The wait for the person or for a computer was not the call running.
+      if ((event as { blocking?: boolean }).blocking !== false) {
+        const seen = toolTurnSeen.get(toolSeenKey(threadId, turnId));
+        seen?.forEach((_, itemId) => seen.set(itemId, Date.now()));
+      }
+      if (live !== current) put(threadId, live);
+      return;
     default:
       if (live !== current) put(threadId, live);
   }
@@ -213,6 +228,7 @@ export function turnLive(threadId: string | null | undefined): TurnLive {
 /** Live frames were missed, so no thread's silence is known: each counts again from now. */
 export function forgetSilence(): void {
   lastFrames.clear();
+  missedAt = Date.now();
   for (const threadId of listeners.keys()) notify(threadId);
 }
 
@@ -223,6 +239,13 @@ export function silentSince(threadId: string): number {
   const now = Date.now();
   lastFrames.set(threadId, now);
   return now;
+}
+
+/** Since when a tool call has been running, or undefined while that is not known. `at`: when its row was made, for a call
+ * that started before this window opened. */
+export function runningSince(threadId: string, call: { itemId: string; turnId?: string; at?: number }, now: number): number | undefined {
+  if (now - missedAt < CATCH_UP_MS) return undefined;
+  return toolTurnSeen.get(toolSeenKey(threadId, call.turnId))?.get(call.itemId) ?? call.at;
 }
 
 export function subscribeTurnLive(threadId: string | null | undefined, listener: () => void): () => void {
@@ -249,6 +272,7 @@ export function forgetTurnLive(): void {
   const affected = new Set<string>([...threads.keys(), ...lastFrames.keys(), ...listeners.keys()]);
   threads.clear();
   lastFrames.clear();
+  missedAt = Date.now();
   toolTurnSeen.clear();
   lastStartedTurn.clear();
   for (const threadId of affected) notify(threadId);
@@ -267,6 +291,7 @@ export function useSilentSince(threadId: string): number {
 export function resetTurnLive(): void {
   threads.clear();
   lastFrames.clear();
+  missedAt = -Infinity;
   toolTurnSeen.clear();
   lastStartedTurn.clear();
 }

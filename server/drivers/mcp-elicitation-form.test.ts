@@ -57,7 +57,7 @@ describe("mcp-elicitation-form", () => {
       expect(fields![0]).toEqual({
         name: "env",
         kind: "string",
-        choices: ["staging", "production"],
+        choiceValues: new Map([["staging", "staging"], ["production", "production"]]),
         ask: {
           question: "env: Target deployment environment",
           header: "Environment",
@@ -323,6 +323,21 @@ describe("mcp-elicitation-form", () => {
         source: "system",
       });
     });
+  });
+
+  it("shows enumNames but sends the original approval value", () => {
+    const approval = { type: "string", title: "Read thread?", enum: ["ALLOW_ONCE", "DENY_ONCE"] };
+    const form = (enumNames: string[]) => elicitationForm({
+      type: "object", properties: { approval_choice: { ...approval, enumNames } }, required: ["approval_choice"],
+    })!;
+    const fields = form(["Allow once", "Deny once"]);
+    const ask = fields[0]!.ask;
+    expect(ask.question).toBe("Read thread?");
+    expect(ask.options).toEqual([{ label: "Allow once" }, { label: "Deny once" }]);
+    expect(elicitationContent(fields, formatQuestionAnswers([ask], [["Deny once"]]))).toEqual({ approval_choice: "DENY_ONCE" });
+    for (const names of [["Allow"], ["Allow", " Allow "], ["Allow", " "]]) {
+      expect(form(names)[0]!.ask.options.map((option) => option.label)).toEqual(approval.enum);
+    }
   });
 
   it("parses titled oneOf and anyOf single-select string fields and round-trips const values", () => {
