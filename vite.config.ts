@@ -65,8 +65,11 @@ const include = [
 export default defineConfig({
   plugins: [react(), tailwindcss(), railPage(), pwaCloudflareHeaders(), pageFiles()],
   build: {
-    rollupOptions: {
+    reportCompressedSize: false,
+    rolldownOptions: {
       input: { index: page("./index.html"), rail: page("./rail.html") },
+      // Skip loading unused re-exported modules from large side-effect-free barrels (e.g., lucide-react, lodash-es, es-toolkit).
+      experimental: { lazyBarrel: true },
     },
   },
   define: {

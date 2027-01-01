@@ -39,6 +39,6 @@ overrides:
   domutils: ">=4.1.0"
   es-toolkit: ">=1.53.1"
   parse5: ">=8.1.1"
-  vite: ">=7.3.8 <8"
+  vite: ">=8.4.6 <9"
   ws: ">=8.23.2"
   js-yaml: ">=4.3.3 <5"
