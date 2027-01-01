@@ -5,7 +5,8 @@ import { Socket } from "node:net";
 import { describe, expect, it, vi } from "vitest";
 import { WebSocketServer, type WebSocket } from "ws";
 
-import type { RequestAuth } from "../request-auth.ts";
+import { resolveRequestAuth, type RequestAuth } from "../request-auth.ts";
+import { SessionRegistry } from "../sessions.ts";
 import { HongguoCovers } from "../hongguo/cover.ts";
 import { appFailure } from "../mini-apps/validation.ts";
 import { createMiniAppRoutes, createMiniAppsInternalRoutes } from "./mini-apps.ts";
@@ -1719,5 +1720,189 @@ describe("paired PWA bridge access on Mini App routes", () => {
     expect(archived.body).not.toHaveProperty("initialQueries");
     expect(archived.body).not.toHaveProperty("initialKv");
     expect(archived.body).not.toHaveProperty("initialDashboard");
+  });
+
+  it("authenticates paired PWA client-scope sessions end-to-end through resolveRequestAuth and pwa-bridge for POST /bootstrap", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "omb-mini-app-pwa-e2e-auth-"));
+    const id = "88888888-8888-4888-8888-888888888888";
+    const etag = `W/"${id}:4:2:fedcba9876543210"`;
+    const statePayload = {
+      appId: id,
+      revision: 4,
+      templateVersion: 2,
+      status: "active" as const,
+      data: [{ datasetId: "99999999-9999-4999-8999-999999999999", revision: 2 }],
+    };
+    const documentPayload = {
+      app: {
+        id,
+        slug: "pwa-e2e",
+        title: "PWA E2E",
+        description: "",
+        status: "active",
+        revision: 4,
+        templateVersion: 2,
+        publisherBotIds: [],
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      html: "<main>ok</main>",
+      bindings: [],
+      versions: [{ version: 2, createdAt: 1, title: "PWA E2E" }],
+    };
+
+    const sessions = new SessionRegistry({ file: join(dataDir, "sessions.json") });
+    const { credential } = sessions.openPairing({ scopes: ["client"], pwa: true });
+    const paired = sessions.exchange({ code: credential, pwa: true, label: "iPhone PWA", source: "203.0.113.42" });
+    if (!paired.ok) throw new Error(paired.error);
+
+    const route = createMiniAppRoutes({
+      localEnabled: () => true,
+      apps: {
+        state: vi.fn(async () => statePayload),
+        documentMeta: vi.fn(() => ({ app: documentPayload.app, docId: "fedcba9876543210", etag, bindings: [] })),
+        document: vi.fn(() => documentPayload),
+      } as never,
+    } as unknown as Parameters<typeof createMiniAppRoutes>[0]);
+
+    const wss = new WebSocketServer({
+      port: 0,
+      host: "127.0.0.1",
+      handleProtocols: (protocols) => (protocols.has(PWA_BRIDGE_SUBPROTOCOL) ? PWA_BRIDGE_SUBPROTOCOL : false),
+    });
+    await new Promise<void>((resolve) => wss.once("listening", resolve));
+    const port = (wss.address() as { port: number }).port;
+    savePwaBridgeConfig(dataDir, {
+      enabled: true,
+      relayUrl: `http://127.0.0.1:${port}`,
+      hostId: "host-bootstrap-auth",
+      bridgeSecret: "omb_bridge_secret",
+      pwaOrigin: "https://mymausbot.pages.dev",
+      defaultBotId: null,
+    });
+
+    let relaySocket: WebSocket | null = null;
+    const inflight = new Map<string, { status: number; headers: Record<string, string | string[]>; chunks: Buffer[] }>();
+    const pending = new Map<string, (value: { status: number; headers: Record<string, string | string[]>; body: Buffer }) => void>();
+    const hostReady = new Promise<void>((resolve) => {
+      wss.on("connection", (ws) => {
+        relaySocket = ws;
+        ws.on("message", (raw) => {
+          const msg = JSON.parse(raw.toString("utf8")) as Record<string, unknown>;
+          if (msg.type === "hello") {
+            resolve();
+          } else if (msg.type === "res.head") {
+            inflight.set(String(msg.streamId), {
+              status: Number(msg.status),
+              headers: (msg.headers ?? {}) as Record<string, string | string[]>,
+              chunks: [],
+            });
+          } else if (msg.type === "res.body") {
+            const entry = inflight.get(String(msg.streamId));
+            if (!entry) return;
+            if (msg.chunkB64) entry.chunks.push(Buffer.from(String(msg.chunkB64), "base64"));
+            if (msg.eof === true) {
+              inflight.delete(String(msg.streamId));
+              pending.get(String(msg.streamId))?.({
+                status: entry.status,
+                headers: entry.headers,
+                body: Buffer.concat(entry.chunks),
+              });
+              pending.delete(String(msg.streamId));
+            }
+          }
+        });
+      });
+    });
+
+    const bridge = startPwaBridge({
+      dataDir,
+      reconnectDelaysMs: [50],
+      handle: async (req, res) => {
+        const url = new URL(req.url ?? "/", "http://pwa-bridge.invalid");
+        const gate = resolveRequestAuth(req, {
+          sessions,
+          cookieName: "omb_session_8799_env",
+          streamPath: "/api/events",
+          url,
+        });
+        if (!gate.auth) {
+          res.writeHead(gate.status ?? 401, { "content-type": "application/json" });
+          res.end(JSON.stringify({ error: gate.error ?? "unauthorized" }));
+          return;
+        }
+        const handled = await route({
+          method: req.method ?? "GET",
+          path: url.pathname,
+          url,
+          req,
+          res,
+          auth: gate.auth,
+          json: (target, status, payload) => {
+            target.writeHead(status, { "content-type": "application/json" });
+            target.end(JSON.stringify(payload));
+          },
+          readBody: async () => {
+            const chunks: Buffer[] = [];
+            for await (const chunk of req) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+            const text = Buffer.concat(chunks).toString("utf8");
+            return text ? JSON.parse(text) : undefined;
+          },
+        });
+        if (handled === PASS) {
+          res.writeHead(404, { "content-type": "application/json" });
+          res.end(JSON.stringify({ error: "not found" }));
+        }
+      },
+    })!;
+
+    const sendViaBridge = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
+      const streamId = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      const response = new Promise<{ status: number; headers: Record<string, string | string[]>; body: Buffer }>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`bridge stream timed out for ${method} ${path}`)), 3_000);
+        pending.set(streamId, (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        });
+      });
+      const buf = body === undefined ? Buffer.alloc(0) : Buffer.from(JSON.stringify(body), "utf8");
+      const reqHeaders: Record<string, string> = { ...headers };
+      if (body !== undefined && !reqHeaders["content-type"]) reqHeaders["content-type"] = "application/json";
+      relaySocket!.send(JSON.stringify({ type: "req.open", streamId, method, path, headers: reqHeaders, remoteAddr: "203.0.113.42" }));
+      relaySocket!.send(JSON.stringify({ type: "req.body", streamId, chunkB64: buf.toString("base64"), eof: true }));
+      const res = await response;
+      let parsed: unknown = null;
+      try { parsed = res.body.length ? JSON.parse(res.body.toString("utf8")) : null; } catch {}
+      return { ...res, json: parsed as Record<string, unknown> | null };
+    };
+
+    try {
+      await hostReady;
+      const bootstrapPath = `/api/mini-apps/${id}/bootstrap`;
+
+      // Valid paired PWA client-scope bearer token succeeds with HTTP 200 and full document/state.
+      const okRes = await sendViaBridge("POST", bootstrapPath, {}, {
+        authorization: `Bearer ${paired.token}`,
+      });
+      expect(okRes.status).toBe(200);
+      expect(okRes.json).toEqual({
+        state: statePayload,
+        document: documentPayload,
+        notModified: false,
+        etag,
+      });
+
+      // Missing token on non-loopback bridge host is rejected with 403; invalid session token is rejected with 401.
+      expect((await sendViaBridge("POST", bootstrapPath, {})).status).toBe(403);
+      expect((await sendViaBridge("POST", bootstrapPath, {}, { authorization: "Bearer omb_sess_invalid_token" })).status).toBe(401);
+
+      // Admin-only routes remain rejected with 403 at resolveRequestAuth for client-scope PWA tokens.
+      expect((await sendViaBridge("POST", `/api/mini-apps/${id}/publish`, {}, { authorization: `Bearer ${paired.token}` })).status).toBe(403);
+      expect((await sendViaBridge("GET", `/api/mini-apps/${id}/vault`, undefined, { authorization: `Bearer ${paired.token}` })).status).toBe(403);
+    } finally {
+      bridge.stop();
+      await new Promise<void>((resolve) => wss.close(() => resolve()));
+      await removeTempDir(dataDir);
+    }
   });
 });

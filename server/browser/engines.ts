@@ -9,6 +9,7 @@ import type { BrowserRuntime, BrowserSpawnSpec } from "../browser-runtime.ts";
 import type { StepContext } from "../browser-steps.ts";
 import type { LoginBrowserInput } from "../login-fill.ts";
 import { LocalBackend, type Backend } from "./backends.ts";
+import { browserGpuMode, type BrowserGpuMode } from "./config.ts";
 import { sandboxDisabled } from "./chrome/host-setup.ts";
 import type { HostKind } from "./chrome/flags.ts";
 import { ChromeLauncher } from "./chrome/launcher.ts";
@@ -57,6 +58,8 @@ export interface ChromeEngineOptions {
   language?(): string | undefined;
   /** The desktop app's panes, used for a browser that starts while they are wanted and the app shows them. */
   pane?: { backend: PaneBackend; wanted(): boolean };
+  /** Hardware GPU acceleration preference on Linux; falls back to OMB_BROWSER_GPU when omitted. */
+  gpu?(): BrowserGpuMode;
   log?: (line: string) => void;
 }
 
@@ -102,6 +105,7 @@ export class ChromeEngine {
       egressPort: (key) => options.egressPort(key),
       registry: this.#registry,
       sandbox,
+      gpu: () => options.gpu?.() ?? browserGpuMode({}, env),
       ...(options.log ? { log: options.log } : {}),
     });
     options.pane?.backend.fallBackTo(backend);

@@ -729,6 +729,72 @@ describe("AttachmentThumbnail remote PWA robustness", () => {
       vi.restoreAllMocks();
     }
   });
+
+  it("shrink-wraps portrait, landscape, and whole thumbnails after onLoad while preserving a non-zero loading placeholder", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const renderThumb = async (name: string, whole = false) => {
+      await act(async () => {
+        root.render(createElement(AttachmentThumbnail, {
+          key: `${name}-${whole}`,
+          image: { src: `/api/attachments/${name}`, name },
+          onPreview: () => {},
+          eager: true,
+          shrinkWrap: true,
+          whole,
+        }));
+      });
+    };
+    const triggerLoad = async (naturalWidth: number, naturalHeight: number) => {
+      const img = host.querySelector("img") as HTMLImageElement;
+      Object.defineProperty(img, "naturalWidth", { value: naturalWidth, configurable: true });
+      Object.defineProperty(img, "naturalHeight", { value: naturalHeight, configurable: true });
+      await act(async () => {
+        img.dispatchEvent(new Event("load"));
+      });
+    };
+
+    try {
+      // Portrait image (ratio 0.46 clamped to 0.6): non-zero placeholder before load, tight 10.8rem width after load.
+      await renderThumb("portrait.png");
+      const loadingBox = host.querySelector("span") as HTMLSpanElement;
+      expect(loadingBox.className).toContain("w-[min(14rem,56vw)]");
+      expect(loadingBox.style.getPropertyValue("--thumb-w")).toBe("");
+      await triggerLoad(460, 1000);
+      expect(loadingBox.className).not.toContain("w-[min(14rem,56vw)]");
+      expect(loadingBox.className).toContain("w-[min(var(--thumb-w),70vw)]");
+      expect(Number.parseFloat(loadingBox.style.aspectRatio)).toBeCloseTo(0.6, 4);
+      expect(loadingBox.style.getPropertyValue("--thumb-w")).toBe("10.8rem");
+
+      // Landscape image (ratio 16/9): expands up to min(32rem, 70vw).
+      await renderThumb("landscape.png");
+      await triggerLoad(1600, 900);
+      const landscapeBox = host.querySelector("span") as HTMLSpanElement;
+      expect(Number.parseFloat(landscapeBox.style.aspectRatio)).toBeCloseTo(16 / 9, 4);
+      expect(landscapeBox.className).toContain("w-[min(var(--thumb-w),70vw)]");
+      expect(landscapeBox.style.getPropertyValue("--thumb-w")).toBe("32rem");
+
+      // Ultra-wide landscape (ratio 3.0 clamped to 2.4): caps width at 34rem / 70vw.
+      await renderThumb("ultrawide.png");
+      await triggerLoad(3000, 1000);
+      const wideBox = host.querySelector("span") as HTMLSpanElement;
+      expect(Number.parseFloat(wideBox.style.aspectRatio)).toBeCloseTo(2.4, 4);
+      expect(wideBox.style.getPropertyValue("--thumb-w")).toBe("34rem");
+
+      // Small wholePicture (120x200): caps width at naturalWidth so it never upscales or stretches its bubble.
+      await renderThumb("small-whole.png", true);
+      await triggerLoad(120, 200);
+      const wholeBox = host.querySelector("span") as HTMLSpanElement;
+      expect(Number.parseFloat(wholeBox.style.aspectRatio)).toBeCloseTo(0.6, 4);
+      expect(wholeBox.className).toContain("w-[min(var(--image-w,34rem),var(--thumb-w),70vw)]");
+      expect(wholeBox.style.getPropertyValue("--image-w")).toBe("120px");
+      expect(wholeBox.style.getPropertyValue("--thumb-w")).toBe("10.8rem");
+    } finally {
+      await act(async () => { root.unmount(); });
+      host.remove();
+    }
+  });
 });
 
 describe("in-place local host path attachment chips", () => {

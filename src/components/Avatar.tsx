@@ -12,7 +12,7 @@ import { avatarMarks, type AvatarKind } from "@/lib/avatar-marks";
 import { CHROME_EYES, CHROME_GRADIENT, type MausColor, type MausMotion, type MausState } from "@/lib/mascot";
 import { CursorAvatar, type CursorAvatarHandle } from "./CursorAvatar";
 import { ACTIVE_STATES } from "./mascot-motion";
-import { avatarCropRadius, botAvatarProfile, clampAvatarFocus, clampAvatarZoom, mascotFaceInk, type BotAvatarCrop, type MascotFaceColor } from "../../shared/bot-avatar";
+import { avatarCropRadius, botAvatarPictureSchema, botAvatarProfile, clampAvatarFocus, clampAvatarZoom, mascotFaceInk, type BotAvatarCrop, type MascotFaceColor } from "../../shared/bot-avatar";
 import { MASCOT_BODIES, botMascotBody } from "../../shared/mascot-bodies";
 import { isCarvedBody, type BotBodyId } from "../../shared/bot-body";
 import { useFestivalDress, wornBody } from "@/lib/festival-dress";
@@ -224,6 +224,7 @@ export type BotAvatarProps = Omit<MausAvatarProps, "color" | "gradient"> & {
     name?: string;
     color: MausColor;
     avatarUrl?: string | null;
+    avatarPicture?: string | null;
     avatarCrop?: BotAvatarCrop;
     avatarZoom?: number;
     avatarFocusX?: number;
@@ -250,18 +251,20 @@ export function resolveBotAvatarOutcome(params: {
 
 export function BotAvatar({ bot, size = 44, label, readable = false, ...mascotProps }: BotAvatarProps) {
   const profile = botAvatarProfile(bot);
+  const picture = profile.avatarUrl ? undefined : botAvatarPictureSchema.safeParse(bot.avatarPicture).data;
+  const imageSrc = profile.avatarUrl ?? picture;
   const festival = useFestivalDress();
   const [imageFailed, setImageFailed] = useState(false);
 
-  useEffect(() => setImageFailed(false), [profile.avatarUrl]);
+  useEffect(() => setImageFailed(false), [imageSrc]);
 
   const wantsFlatImage = profile.avatarCrop !== "mascot" && Boolean(profile.avatarUrl);
   const remoteAvatar = useRemoteMediaUrl(wantsFlatImage ? profile.avatarUrl : null);
 
   const outcome = resolveBotAvatarOutcome({
     avatarCrop: profile.avatarCrop,
-    hasUrl: Boolean(profile.avatarUrl),
-    imageFailed: imageFailed || remoteAvatar.failed,
+    hasUrl: Boolean(imageSrc),
+    imageFailed: imageFailed || (Boolean(profile.avatarUrl) && remoteAvatar.failed),
   });
 
   if (outcome !== "flatImage") {
@@ -291,8 +294,8 @@ export function BotAvatar({ bot, size = 44, label, readable = false, ...mascotPr
       className="relative block shrink-0 overflow-hidden"
       style={{ width: size, height: size, borderRadius: radius }}
     >
-      {remoteAvatar.url && <img
-        src={remoteAvatar.url}
+      {(profile.avatarUrl ? remoteAvatar.url : picture) && <img
+        src={profile.avatarUrl ? remoteAvatar.url! : picture}
         alt={label ?? (bot.name ? t("avatar.alt", { name: bot.name }) : t("avatar.altFallback"))}
         width={size}
         height={size}

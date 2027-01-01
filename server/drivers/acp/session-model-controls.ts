@@ -3,14 +3,16 @@ import type { ModelCatalog, ModelVariantOption, SendTurnInput } from "../../cont
 import { decodeInjectId } from "../local-inject.ts";
 import { acpModelOption, acpVariantOption, offeredModels } from "./config-options.ts";
 import type { AcpSupport } from "./core.ts";
+import type { AcpLimitFacts } from "./failure-words.ts";
 import type { AcpSession } from "./turn-state.ts";
 
 export interface AcpModelSelection {
   configId: string;
   /** A saved passthrough id that leaves the native session's model unchanged. */
   agentDefault?: string;
-  /** Accept ACP's legacy models state and session/set_model when no model config option exists. */
-  allowLegacy?: boolean;
+  /** With no model option, true selects from the legacy models list. "configure" delegates to configureSession
+   * even when the CLI provides no model list. */
+  allowLegacy?: boolean | "configure";
   /** Ids a successful set confirms by leaving `currentValue` unset. Every other id still needs the string. */
   unsetIds?: readonly string[];
 }
@@ -53,11 +55,19 @@ export class SessionModelControls {
       && this.input.model() === this.input.selection.agentDefault;
   }
 
-  modelOf(result: any): string | null {
+  private modelOption(result: any) {
     const configId = this.input.selection?.configId ?? "model";
-    if (this.input.selection?.allowLegacy) return acpModelOption(result, configId)?.currentValue ?? null;
-    const option = (Array.isArray(result?.configOptions) ? result.configOptions : [])
+    return (Array.isArray(result?.configOptions) ? result.configOptions : [])
       .find((entry: any) => entry?.id === configId);
+  }
+
+  modelOf(result: any): string | null {
+    const selection = this.input.selection;
+    if (selection?.allowLegacy === true) return acpModelOption(result, selection.configId)?.currentValue ?? null;
+    const option = this.modelOption(result);
+    if (!option && selection?.allowLegacy === "configure") {
+      return typeof result?.models?.currentModelId === "string" ? result.models.currentModelId : null;
+    }
     return typeof option?.currentValue === "string" ? option.currentValue : null;
   }
 
@@ -97,10 +107,10 @@ export class SessionModelControls {
     return selected === model || (selected === null && this.input.selection?.unsetIds?.includes(model) === true);
   }
 
-  usageLimit(resolve: (model: string | undefined) => { limit: "engine" | "model"; limitModels?: string[] }) {
+  usageLimit(resolve: (model: string | undefined) => AcpLimitFacts): AcpLimitFacts {
     const model = this.modelOf(this.input.state()) ?? this.input.model();
     const facts = resolve(model);
-    if (facts.limit !== "model") return facts;
+    if (facts.limit === "engine") return facts;
     const models = facts.limitModels?.length ? facts.limitModels : model ? [model] : [];
     const selection = this.input.model();
     // A hold is looked up by the thread's selection. When that is the agent default the engine resolves to the model that
@@ -119,11 +129,13 @@ export class SessionModelControls {
   }
 
   async select(request: Request, sessionId: string, timeoutMs: number): Promise<string | null> {
+    const selection = this.input.selection;
+    if (selection?.allowLegacy === "configure" && !this.modelOption(this.input.state())) return null;
     const wanted = this.input.model();
     let selected = this.modelOf(this.input.state());
     if (!wanted || this.usesAgentDefault() || wanted === selected) return selected;
-    const configId = this.input.selection?.configId ?? "model";
-    const option = this.input.selection?.allowLegacy ? acpModelOption(this.input.state(), configId) : undefined;
+    const configId = selection?.configId ?? "model";
+    const option = selection?.allowLegacy === true ? acpModelOption(this.input.state(), configId) : undefined;
     if (option && option.configId === undefined) {
       if (!option.options.some((entry) => entry.id === wanted)) {
         throw new Error(`${this.input.displayName} does not advertise model ${wanted}`);
@@ -155,7 +167,7 @@ export interface SessionModelPick {
   reportedModel: string | undefined;
   /** The models this session offered, kept for the next launch's default-model env; null leaves the set alone. */
   accountModels: ReadonlySet<string> | null;
-  /** A pooled process missing a catalog model: the turn fails and respawns rather than run another model. */
+  /** A process that ran before this turn and lacks a catalog model: the turn moves to a new one rather than run another model. */
   staleProcess: boolean;
   /** Tell the person the session runs another model than the one picked; once per session for each such swap. */
   notice: string | null;
@@ -176,7 +188,8 @@ export function pickSessionModel(
     variant: string | undefined;
     reportedModel: string | undefined;
     catalog: ModelCatalog;
-    launchedThisTurn: boolean;
+    /** This turn started the session's process, so its model list is not older than the catalog. */
+    ownProcess: boolean;
   },
 ): SessionModelPick {
   const { session, requested, catalog } = input;
@@ -189,16 +202,18 @@ export function pickSessionModel(
   }
   const wanted = turn.model;
   const accountModels = support.sessionModelEnv && !session.launchModel && offered.length ? new Set(offered) : null;
-  // A pooled process missing a catalog model predates the catalog: fail and respawn, never run another (the catalog holds picker ids; `wanted` may be the resolved wire id, so check both).
-  const staleProcess = Boolean(support.fallbackModel && wanted && !input.launchedThisTurn && offered.length
-    && !offered.includes(wanted) && catalog.options.some((option) => option.id === wanted || option.id === requested.model));
+  // A process missing a catalog model predates the catalog: ask it and respawn when it refuses, never run another (the catalog holds picker ids; `wanted` may be the resolved wire id, so check both).
+  const catalogListsModel = catalog.options.some((option) => option.id === wanted || option.id === requested.model);
+  const staleProcess = Boolean(wanted && !input.ownProcess && offered.length
+    && !offered.includes(wanted) && catalogListsModel);
   let notice: string | null = null;
   let noticeText: ServerText | undefined;
   // A local injected model is never swapped for the account's fallback.
   if (support.fallbackModel && offered.length && !decodeInjectId(requested.model)
       && !staleProcess && (!wanted || !offered.includes(wanted))) {
-    const fallback = support.fallbackModel(session.sessionConfigResult, catalog.default);
+    const fallback = support.fallbackModel(session.sessionConfigResult, catalog.default, wanted);
     if (fallback && fallback !== wanted && offered.includes(fallback)) {
+      if (variant !== undefined && catalogListsModel) throw new Error(`${support.displayName} does not advertise model ${wanted} for variant ${variant}`);
       const noticeKey = wanted ? `${wanted}\n${fallback}` : null;
       if (noticeKey && session.fallbackNotice !== noticeKey) {
         session.fallbackNotice = noticeKey;

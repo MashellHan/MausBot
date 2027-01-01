@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
 import { LocalBackend } from "./backends.ts";
-import type { ChromeProcess } from "./chrome/launch.ts";
+import type { ChromeProcess, LaunchOptions } from "./chrome/launch.ts";
 import { ProcessRegistry } from "./chrome/processes.ts";
 import { browserRoot, profileDir } from "./chrome/profile.ts";
 import { FAKE_IDENTITY, FakeChrome } from "./testing/fake-chrome.ts";
@@ -88,5 +88,52 @@ describe("a local browser's profile folder", () => {
     await expect(local.open({ key: "temp:a", mode: "headless", fresh: false, viewport: { width: 1280, height: 800 }, downloadDir: join(dataDir, "downloads") })).rejects.toThrow("Chrome did not start");
     expect(held).toEqual([true, true]);
     expect(registry.reserved(dir)).toBe(false);
+  });
+});
+describe("a local browser's Linux GPU passthrough", () => {
+  it("passes the resolved GPU backend to Chrome when a device is accessible and falls back with one warning when missing", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "omb-backends-gpu-"));
+    folders.push(dataDir);
+    const launches: LaunchOptions[] = [];
+    const logs: string[] = [];
+    let hasGpu = true;
+    const local = new LocalBackend({
+      dataDir,
+      host: "container",
+      platform: "linux",
+      binary: async () => ({ path: "/fake/chrome", identity: { ...FAKE_IDENTITY } }),
+      screen: async () => ({ width: 1920, height: 1080, deviceScaleFactor: 1 }),
+      egressPort: async () => null,
+      gpu: () => "vulkan",
+      detectGpu: () => (hasGpu
+        ? { driPresent: true, driAccessible: true, nvidiaPresent: false, nvidiaAccessible: false }
+        : { driPresent: false, driAccessible: false, nvidiaPresent: false, nvidiaAccessible: false }),
+      log: (line) => { logs.push(line); },
+      launch: async (options) => {
+        launches.push(options);
+        const chrome = new FakeChrome();
+        const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => chrome.onClose(() => resolve({ code: 0, signal: null })));
+        return {
+          pid: 1, argv: [], transport: chrome, version: { product: "Chrome/153.0.8010.12", userAgent: "", protocolVersion: "1.3", revision: "" },
+          exited, output: () => "", close: async () => { chrome.exit(); return exited; }, kill: async () => { chrome.exit(); return exited; },
+        } satisfies ChromeProcess;
+      },
+    });
+    const first = await local.open({ key: "bot:gpu", mode: "headless", fresh: false, viewport: { width: 1280, height: 800 }, downloadDir: join(dataDir, "downloads") });
+    expect(launches[0]!.gpu).toBe("vulkan");
+    expect(logs).toEqual([]);
+    await first.close();
+
+    hasGpu = false;
+    const second = await local.open({ key: "bot:gpu", mode: "headless", fresh: false, viewport: { width: 1280, height: 800 }, downloadDir: join(dataDir, "downloads") });
+    expect(launches[1]!.gpu).toBeNull();
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toContain("no /dev/dri or /dev/nvidia* device");
+    await second.close();
+
+    const third = await local.open({ key: "bot:gpu", mode: "headless", fresh: false, viewport: { width: 1280, height: 800 }, downloadDir: join(dataDir, "downloads") });
+    expect(launches[2]!.gpu).toBeNull();
+    expect(logs).toHaveLength(1);
+    await third.close();
   });
 });

@@ -656,6 +656,11 @@ export interface TextGenerationOptions {
   /** One of this instance's models instead of the driver's quick-call choice: the helper model setting, and the setup
    * card's quick model (side-jobs.ts). */
   model?: string;
+  /** Explicit reasoning for one-off calls. Null requests the engine's normal default. */
+  effort?: EffortLevel | null;
+  variant?: string;
+  /** Decline if a requested model cannot be applied instead of using the session default. */
+  requireModel?: boolean;
   /** How long the caller will wait; drivers with their own process timer use it instead of their default. */
   timeoutMs?: number;
   /** Output token budget, including reasoning where the provider counts it. */

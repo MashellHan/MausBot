@@ -8,6 +8,7 @@ import { addHeldSecretScrubber } from "../shared/redact.ts";
 import { BrowserEvidence } from "./browser-evidence.ts";
 import { RelayPorts, captureFrame } from "./browser-relay.ts";
 import { BrowserSteps, GEOMETRY_SCRIPT, RefIndex, SHELL_REFUSED, TYPED_PAGE_SCRIPT, markerFor, stepLabel, type Geometry, type StepCall, type StepContext } from "./browser-steps.ts";
+import { OBSERVE_PAGE_SCRIPT } from "./browser-tool-shape.ts";
 import { createBrowserInputLog, type BrowserInputLog } from "./browser/input-log.ts";
 import { FakeRelay } from "./testing/fake-relay.ts";
 
@@ -134,10 +135,26 @@ describe("the refs a bot holds", () => {
   it("knows which refs sit inside an iframe, whose boxes are frame-relative", () => {
     const refs = new RefIndex();
     refs.replace([snapshot]);
-    expect(refs.get("@e6")).toEqual({ role: "button", name: "Inner button", inFrame: true });
+    expect(refs.get("@e6")).toEqual({ role: "button", name: "Inner button", inFrame: true, frameRef: "e2" });
     expect(refs.get("e3")).toEqual({ role: "button", name: "Far button", inFrame: false });
     expect(refs.get("@e2")?.inFrame).toBe(false);
     expect(refs.get("#css")).toBeUndefined();
+  });
+  it("associates a nested control with its immediate frame and keeps its ancestors", () => {
+    const refs = new RefIndex();
+    refs.replace(['- Iframe "Parent" [ref=e1]\n  - Iframe "Child" [ref=e2]\n    - button "Save" [ref=e3]\n  - textbox "Memo" [ref=e4]']);
+    expect(refs.get("e3")?.frameRef).toBe("e2");
+    expect(refs.get("e2")?.frameRef).toBe("e1");
+    expect(refs.get("e4")?.frameRef).toBe("e1");
+    refs.replace(['- Iframe [ref=e5]\n  - Iframe\n    - button "Inside" [ref=e6]']);
+    expect(refs.get("e6")).toEqual({ role: "button", name: "Inside", inFrame: true });
+  });
+  it("reads states before a ref without taking a ref from quoted page text", () => {
+    const refs = new RefIndex();
+    refs.replace(['- button "Save [ref=e9]" [disabled, ref=e5]\n- checkbox "Terms" [checked, ref=e6]']);
+    expect(refs.get("@e5")?.name).toBe("Save [ref=e9]");
+    expect(refs.get("@e6")?.name).toBe("Terms");
+    expect(refs.get("@e9")).toBeUndefined();
   });
   it("takes the engine's own refs map for exact names when it has one", () => {
     const refs = new RefIndex();
@@ -190,6 +207,26 @@ describe("around every bot's browser call", () => {
     await run("type", { text: "ada@example.com" });
     expect(lines).toHaveLength(1);
     expect(lines.join("\n")).not.toContain("ada");
+  });
+
+  it("counts a confirmed fill once even when the page moves focus or opens the results", async () => {
+    const lines: string[] = [];
+    const { daemon, run } = await setup({ inputLog: createBrowserInputLog((line) => lines.push(line)) });
+    daemon.geometry.typed = false;
+    daemon.elements = { "#search": { value: "webgpu" }, "#rich": { text: "Web GPU" }, "#empty": { value: "" } };
+    for (const selector of ["#search", "#rich"]) {
+      const result = await run("fill", { selector, text: "webgpu" });
+      expect(result.failed).toBeUndefined();
+    }
+    await run("fill", { selector: "#empty", text: "webgpu" }, () => { daemon.geometry.url += "?q=webgpu"; });
+    await run("type", { selector: "#empty", text: "webgpu\n" });
+    expect(lines).toEqual([]);
+    expect(daemon.actions().filter(action => action === "inputvalue")).toHaveLength(2);
+    const dropped = await run("fill", { selector: "#empty", text: "webgpu" });
+    expect(dropped.failed).toBe(true);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain("typed_not_landed");
+    expect(lines[0]).not.toContain("webgpu");
   });
 
   it("calls a click on a disabled target, and a fill or type whose text is not in its target, an error, as the engine does not", async () => {
@@ -267,6 +304,44 @@ describe("around every bot's browser call", () => {
     later.daemon.requests.push(refused); // refused between the bot's calls
     const next = await later.run("click", { selector: "@e1" });
     expect(next.parts.map((part) => part.text)).toContain(SHELL_REFUSED);
+  });
+
+  it.each(["open", "snapshot"])("starts diagnostics during the local %s page read and attributes them to the current site", async tool => {
+    const { daemon, steps, call, run } = await setup({});
+    await run("snapshot", {});
+    const step = call(tool, tool === "open" ? { url: "https://app.example.com/signup" } : { compact: true });
+    const before = await steps.before(step);
+    steps.health.setPage(daemon.session, "https://unrelated.invalid/");
+    daemon.requests.push(failure);
+    let release!: () => void;
+    const waiting = new Promise<void>(resolve => { release = resolve; });
+    const sampled = new Set<string>();
+    daemon.onCommand = async body => {
+      if (body.action === "evaluate") await waiting;
+      if (["console", "errors", "requests"].includes(String(body.action))) sampled.add(String(body.action));
+    };
+    const result = steps.after(step, { content: [{ type: "text", text: "Ready" }] }, before);
+    try {
+      await vi.waitFor(() => expect(sampled).toEqual(new Set(["console", "errors", "requests"])), { timeout: 600 });
+      expect(steps.health.pageHost(daemon.session)).toBe("unrelated.invalid");
+    } finally {
+      release();
+      await result;
+    }
+    expect(steps.health.pageHost(daemon.session)).toBe("app.example.com");
+    expect((await result).parts.map(p => p.text).join(" ")).toContain('POST "/api/signup" → 500');
+  });
+
+  it("observes only the page of an already connected local session", async () => {
+    const { daemon, steps, call } = await setup({});
+    const action = call("click", { selector: "@e1" });
+    Object.assign(daemon.geometry, { text: "Order summary" });
+    expect(await steps.observePage(action, 5_000)).toEqual({ url: daemon.geometry.url, title: daemon.geometry.title, text: "Order summary" });
+    const reads = () => daemon.commands.filter((command) => command.action === "evaluate");
+    expect(reads()).toEqual([{ action: "evaluate", script: OBSERVE_PAGE_SCRIPT }]);
+    daemon.connected = false;
+    expect(await steps.observePage(action, 5_000)).toBeNull();
+    expect(reads()).toHaveLength(1);
   });
 
   it("never reads a browser whose Chrome is not connected, so it never starts one", async () => {

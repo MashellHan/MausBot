@@ -33,6 +33,7 @@ import { BulkAccessDialog } from "./BulkAccessDialog";
 import { useCloudPlan } from "../ProIntroduction";
 import { xResearchAction } from "@/lib/cloud-plan";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useOpenWorkingFolder } from "@/lib/working-folder";
 import { useBotApps } from "./useBotApps";
 import { connectAppFromBot } from "../AppGrantPrompt";
 import { ConnectorScopesControl, ConnectorToolsGrants } from "./ConnectorAccessControls";
@@ -76,6 +77,7 @@ export function WorkingFolder({ bot }: { bot: Bot }) {
   const { capabilities } = useDesktopCapabilities();
   const home = capabilities.host.homeDir;
   const { draft, setDraft, error, saving, canPick, save, pick } = useWorkingFolder(bot);
+  const opening = useOpenWorkingFolder(bot);
   const task = bot.tasks?.find((t) => t.threadId === bot.threadId);
   const pinned = task?.cwd;
   const pinnedElsewhere = pinned !== undefined && (pinned ?? undefined) !== bot.cwd && !isOwnThreadFolder(pinned, bot.id, bot.threadId);
@@ -93,6 +95,11 @@ export function WorkingFolder({ bot }: { bot: Bot }) {
           <button onClick={() => void pick()} disabled={saving} className="flex shrink-0 items-center gap-1.5 rounded-lg bg-control px-3 py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50">
             <FolderOpen size={14} /> {t("botAccess.folder.choose")}
           </button>
+          {opening.shown && (
+            <button onClick={() => void opening.open()} disabled={opening.opening} className="shrink-0 rounded-lg px-2 py-2 text-[13px] text-ink-secondary hover:text-ink disabled:opacity-50">
+              {t("botAccess.folder.open")}
+            </button>
+          )}
           {bot.cwd && (
             <button onClick={() => void save(null)} disabled={saving} className="shrink-0 rounded-lg px-2 py-2 text-[13px] text-ink-secondary hover:text-ink disabled:opacity-50">
               {t("botAccess.folder.clear")}
@@ -119,7 +126,7 @@ export function WorkingFolder({ bot }: { bot: Bot }) {
           </button>
         </form>
       )}
-      {error && <div className="mt-2 text-[12px] text-danger">{error}</div>}
+      {(opening.problem || error) && <div className="mt-2 text-[12px] text-danger">{opening.problem || error}</div>}
       {pinnedElsewhere && (
         <div className="mt-2 text-[12px] text-ink-secondary">
           {t("botAccess.folder.pinned", { path: pinned ? shortPath(pinned, home) : t("botAccess.folder.home") })}

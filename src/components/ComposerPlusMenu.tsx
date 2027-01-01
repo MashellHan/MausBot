@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
-import { AudioLines, Check, GraduationCap, Image as ImageIcon, ListChecks, Paperclip, Phone, Plus, Target, X } from "lucide-react";
+import { AudioLines, Camera, Check, GraduationCap, Image as ImageIcon, ListChecks, Paperclip, Phone, Plus, Target, X } from "lucide-react";
 import { approvalModeFor } from "../../shared/approval-mode";
 import {
   approvalModeOptions,
@@ -180,14 +180,19 @@ export function ComposerFileInputs({
   cameraInput?: RefObject<HTMLInputElement | null>;
   onFiles: (files: FileList | null) => void;
 }) {
+  const handleChange = (input: HTMLInputElement) => {
+    onFiles(input.files);
+    input.value = "";
+    input.blur();
+  };
   return (
     <>
-      <input ref={fileInput} type="file" multiple className="hidden" onChange={(e) => { onFiles(e.target.files); e.target.value = ""; }} />
+      <input ref={fileInput} type="file" multiple tabIndex={-1} aria-hidden="true" className="hidden" onChange={(e) => handleChange(e.target)} />
       {photoInput && (
-        <input ref={photoInput} type="file" accept="image/*" multiple data-image-input="" className="hidden" onChange={(e) => { onFiles(e.target.files); e.target.value = ""; }} />
+        <input ref={photoInput} type="file" accept="image/*" multiple tabIndex={-1} aria-hidden="true" data-image-input="" className="hidden" onChange={(e) => handleChange(e.target)} />
       )}
       {cameraInput && (
-        <input ref={cameraInput} type="file" accept="image/*" capture="environment" data-camera-input="" className="hidden" onChange={(e) => { onFiles(e.target.files); e.target.value = ""; }} />
+        <input ref={cameraInput} type="file" accept="image/*" capture="environment" tabIndex={-1} aria-hidden="true" data-camera-input="" className="hidden" onChange={(e) => handleChange(e.target)} />
       )}
     </>
   );
@@ -198,7 +203,7 @@ export function ComposerFileInputs({
  * holds what its narrow composer has no room for: the thread's approval level, the call mode and where the bot works,
  * each running the handler its Advanced button runs. With attaching the only choice, the + opens the file picker.
  */
-export function ComposerPlusMenu({ onAttach, onAttachPhoto, onTakePhoto: _onTakePhoto, goal, teach, approval, callBotId, extraItems = [], circle = false }: {
+export function ComposerPlusMenu({ onAttach, onAttachPhoto, onTakePhoto, goal, teach, approval, callBotId, extraItems = [], circle = false }: {
   onAttach: () => void;
   onAttachPhoto?: () => void;
   onTakePhoto?: () => void;
@@ -244,12 +249,27 @@ export function ComposerPlusMenu({ onAttach, onAttachPhoto, onTakePhoto: _onTake
     </span>
   );
   if (remotePwa) {
-    const label = t("composer.attachPhotoOrFile");
-    return (
-      <button type="button" onClick={onAttach} aria-label={label} title={label} className="flex shrink-0 rounded-full">
-        {trigger(false)}
-      </button>
-    );
+    const pwaItems: SidebarMenuItem[] = [
+      ...(onAttachPhoto ? [{ key: "photo", label: t("composer.attachPhoto"), icon: <ImageIcon size={16} />, onSelect: onAttachPhoto } satisfies SidebarMenuItem] : []),
+      ...(onTakePhoto ? [{ key: "camera", label: t("composer.takePhoto"), icon: <Camera size={16} />, onSelect: onTakePhoto } satisfies SidebarMenuItem] : []),
+      { key: "attach", label: t("composer.attachFiles"), icon: <Paperclip size={16} />, onSelect: onAttach },
+    ];
+    if (pwaItems.length === 1) {
+      const label = t("composer.attachPhotoOrFile");
+      return (
+        <button
+          type="button"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={onAttach}
+          aria-label={label}
+          title={label}
+          className="flex shrink-0 rounded-full"
+        >
+          {trigger(false)}
+        </button>
+      );
+    }
+    return <ComposerMenu items={pwaItems} renderTrigger={trigger} preserveInputFocus />;
   }
   const items: SidebarMenuItem[] = [
     ...(onAttachPhoto ? [{ key: "photo", label: t("composer.attachPhoto"), icon: <ImageIcon size={16} />, onSelect: onAttachPhoto } satisfies SidebarMenuItem] : []),
@@ -306,7 +326,16 @@ export function ComposerPlusMenu({ onAttach, onAttachPhoto, onTakePhoto: _onTake
 
 /** The composer's own + menu: a short list just above the +, in the app's large menu style. Escape or a click
  * elsewhere closes it and hands focus back to the +. */
-function ComposerMenu({ items, renderTrigger }: { items: SidebarMenuItem[]; renderTrigger: (open: boolean) => ReactNode }) {
+function ComposerMenu({
+  items,
+  renderTrigger,
+  preserveInputFocus = false,
+}: {
+  items: SidebarMenuItem[];
+  renderTrigger: (open: boolean) => ReactNode;
+  /** Keep focus in an already-focused composer textarea when toggling or tapping menu rows (prevents iOS keyboard dismissal). */
+  preserveInputFocus?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const motion = useMenuMotion(open);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -317,11 +346,11 @@ function ComposerMenu({ items, renderTrigger }: { items: SidebarMenuItem[]; rend
   const press = useMenuPress((how) => {
     const opening = !open;
     setOpen(opening);
-    if (opening && how === "keyboard") requestAnimationFrame(() => rows()[0]?.focus());
+    if (opening && how === "keyboard" && !preserveInputFocus) requestAnimationFrame(() => rows()[0]?.focus());
   });
   const close = (refocus: boolean) => {
     setOpen(false);
-    if (refocus) returnMenuFocus(triggerRef.current, press.last.current, menuRef.current);
+    if (refocus && !preserveInputFocus) returnMenuFocus(triggerRef.current, press.last.current, menuRef.current);
   };
   useEffect(() => {
     if (!open) return;
@@ -345,6 +374,9 @@ function ComposerMenu({ items, renderTrigger }: { items: SidebarMenuItem[]; rend
     event.preventDefault();
     list[next]?.focus();
   };
+  const keepComposerFocus = (event: { preventDefault(): void }) => {
+    if (preserveInputFocus) event.preventDefault();
+  };
   return (
     <div ref={rootRef} className="relative flex shrink-0" onKeyDown={open ? onKeyDown : undefined}>
       <button
@@ -356,6 +388,14 @@ function ComposerMenu({ items, renderTrigger }: { items: SidebarMenuItem[]; rend
         aria-label={t("common.add")}
         title={t("common.add")}
         {...press.triggerProps}
+        onPointerDown={(event) => {
+          keepComposerFocus(event);
+          press.triggerProps.onPointerDown(event);
+        }}
+        onMouseDown={(event) => {
+          keepComposerFocus(event);
+          press.triggerProps.onMouseDown(event);
+        }}
         className="flex shrink-0 rounded-full"
       >
         {renderTrigger(open)}
@@ -367,6 +407,8 @@ function ComposerMenu({ items, renderTrigger }: { items: SidebarMenuItem[]; rend
           role="menu" data-look="menu"
           aria-label={t("common.add")}
           data-composer-menu
+          onPointerDown={keepComposerFocus}
+          onMouseDown={keepComposerFocus}
           {...motion.exitProps}
           className={cn(
             "popover-surface absolute bottom-full start-0 z-40 mb-2 w-max min-w-[200px] max-w-[280px] origin-bottom-left rtl:origin-bottom-right rounded-[12px] border-[0.5px] border-ink/10 bg-menu p-1",
@@ -380,6 +422,8 @@ function ComposerMenu({ items, renderTrigger }: { items: SidebarMenuItem[]; rend
               role="menuitem"
               data-menu-key={item.key}
               disabled={item.disabled}
+              onPointerDown={keepComposerFocus}
+              onMouseDown={keepComposerFocus}
               onClick={() => {
                 close(false);
                 item.onSelect();

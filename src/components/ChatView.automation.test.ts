@@ -14,6 +14,7 @@ vi.mock("@/lib/cloud-guest", () => ({ useCanWriteIn: () => true, useReactor: () 
 vi.mock("./ModelPicker", () => ({ ModelPicker: () => null }));
 
 const { ChatView } = await import("./ChatView");
+const { LazyWidgetMessage } = await import("./lazy-overlays");
 const { BotEditorStore, initialState } = await import("@/state/store");
 const { t } = await import("@/lib/i18n");
 
@@ -63,8 +64,9 @@ async function regenerateOffers(): Promise<string[]> {
   return found;
 }
 
-beforeAll(() => {
+beforeAll(async () => {
   vi.stubGlobal("fetch", () => new Promise(() => {}));
+  await LazyWidgetMessage.preload();
   const container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -164,7 +166,7 @@ describe("an automation's line in the chat", () => {
     await draw(transcript([{ id: "r1", parentId: "m2", role: "bot", kind: "text", text: "Two tables are free.", at: at(3), automation: line("run-1") }, card("w1", "r1")]));
     expect(headers()).toHaveLength(1);
     expect(document.querySelector('[data-mid="r1"]')?.contains(headers()[0]!)).toBe(true);
-    await vi.waitFor(() => expect(document.querySelector('[data-mid="w1"]')?.textContent).toContain("Pick a time"));
+    await vi.waitFor(() => expect(document.querySelector('[data-mid="w1"]')?.textContent).toContain("Pick a time"), { timeout: 5_000 });
     await draw(transcript([card("w1", "m2")]));
     expect(headers()).toHaveLength(1);
     expect(document.querySelector('[data-mid="w1"]')?.contains(headers()[0]!)).toBe(true);

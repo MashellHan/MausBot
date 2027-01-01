@@ -207,6 +207,75 @@ describe("message gallery", () => {
     expect(markup).not.toContain("<button");
     expect(markup).not.toContain("<img");
   });
+
+  it("right-aligns single images, wholePictures, file chips, and expand controls when align='end', while shrink-wrapping single images without 0px loading collapse", () => {
+    const secondImage = { path: "/store/223e4567-e89b-42d3-a456-426614174000.png", name: "Second.png", private: true };
+    const reportFile = { path: "/workspace/report.pdf", name: "report.pdf", linked: true };
+
+    // Single user image with align="end" shrink-wraps via w-fit (no fixed w-[min(34rem,70vw)] stretching the bubble),
+    // retains a non-zero loading placeholder width w-[min(14rem,56vw)], and right-aligns via ms-auto.
+    const singleEnd = renderToStaticMarkup(createElement(AttachmentGallery, {
+      images: [image],
+      message,
+      align: "end",
+    }));
+    expect(singleEnd).toContain('data-align="end"');
+    expect(singleEnd).toMatch(/<section[^>]*class="[^"]*w-fit[^"]*ms-auto[^"]*"/);
+    expect(singleEnd).not.toMatch(/<section[^>]*class="[^"]*w-\[min\(34rem,70vw\)\][^"]*"/);
+    expect(singleEnd).toContain("grid-cols-1");
+    expect(singleEnd).toMatch(/<span class="[^"]*aspect-\[4\/3\][^"]*w-\[min\(14rem,56vw\)\][^"]*max-h-72[^"]*ms-auto[^"]*"/);
+
+    // Single wholePicture with align="end" also shrink-wraps and right-aligns via ms-auto.
+    const wholeEnd = renderToStaticMarkup(createElement(AttachmentGallery, {
+      images: [image],
+      message,
+      wholePictures: new Set([image.name]),
+      align: "end",
+    }));
+    expect(wholeEnd).toMatch(/<section[^>]*class="[^"]*w-fit[^"]*ms-auto[^"]*"/);
+    expect(wholeEnd).toMatch(/<span class="[^"]*w-\[min\(14rem,56vw\)\][^"]*max-h-\[min\(var\(--image-h,18rem\),18rem\)\][^"]*ms-auto[^"]*"/);
+
+    // Multi-image grid (2-column) keeps fixed w-[min(34rem,70vw)] and aligns to the 2-col grid without per-cell ms-auto drift.
+    const multiEnd = renderToStaticMarkup(createElement(AttachmentGallery, {
+      images: [image, secondImage],
+      message,
+      align: "end",
+    }));
+    expect(multiEnd).toContain('data-align="end"');
+    expect(multiEnd).toMatch(/<section[^>]*class="[^"]*w-\[min\(34rem,70vw\)\][^"]*ms-auto[^"]*"/);
+    expect(multiEnd).toContain("grid-cols-2");
+    expect(multiEnd).not.toMatch(/<span class="[^"]*aspect-\[4\/3\][^"]*ms-auto[^"]*"/);
+
+    // File chips and overflow toggle align to the end edge when align="end".
+    const filesEnd = renderToStaticMarkup(createElement(AttachmentGallery, {
+      files: Array.from({ length: 5 }, (_, index) => ({ ...reportFile, path: `/workspace/r${index}.pdf`, name: `r${index}.pdf` })),
+      message,
+      align: "end",
+    }));
+    expect(filesEnd).toContain("items-end");
+    expect(filesEnd).not.toContain("items-start");
+    expect(filesEnd).toMatch(/<button type="button"[^>]*class="[^"]*ms-auto[^"]*"[^>]*>.*Show 1 more/);
+
+    // Single bot image (align="start") shrink-wraps too without ms-auto; mixed image + files keeps full section width.
+    const botSingleStart = renderToStaticMarkup(createElement(AttachmentGallery, {
+      images: [image],
+      message,
+    }));
+    expect(botSingleStart).toContain('data-align="start"');
+    expect(botSingleStart).toMatch(/<section[^>]*class="[^"]*w-fit[^"]*"/);
+    expect(botSingleStart).not.toContain("ms-auto");
+
+    const defaultStart = renderToStaticMarkup(createElement(AttachmentGallery, {
+      images: [image],
+      files: Array.from({ length: 5 }, (_, index) => ({ ...reportFile, path: `/workspace/b${index}.pdf`, name: `b${index}.pdf` })),
+      message,
+    }));
+    expect(defaultStart).toContain('data-align="start"');
+    expect(defaultStart).toMatch(/<section[^>]*class="[^"]*w-\[min\(34rem,70vw\)\][^"]*"/);
+    expect(defaultStart).toContain("items-start");
+    expect(defaultStart).not.toContain("items-end");
+    expect(defaultStart).not.toContain("ms-auto");
+  });
 });
 
 describe("explicit local video preview", () => {

@@ -148,6 +148,8 @@ export interface ConfigStatus {
     api?: "chat" | "decisions" | "systemone";
     /** The custom endpoint's base URL (the person's own setting, not a secret); custom only. */
     baseUrl?: string;
+    /** How hard a chat model thinks before it answers; `default` sends no level. Absent on an older server. */
+    reasoning?: "default" | "off" | "low" | "medium" | "high";
     configured: boolean;
     keySource?: "own" | "shared";
     sharedKey?: boolean;
@@ -219,6 +221,8 @@ export interface ConfigStatus {
   cloudHome?: boolean;
   /** A shared hosted workspace. Absent on a single-owner install. */
   hostedWorkspace?: boolean;
+  /** Signed-in admin on a self-hosted server that exposes its own MausBot MCP link through the web UI. */
+  mcpLink?: boolean;
   /** A server of one person's own that can lend a routine their computer, when they tick it on the routine. Absent
    * everywhere else. */
   routineLending?: boolean;
