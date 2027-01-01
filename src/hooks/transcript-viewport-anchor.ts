@@ -24,6 +24,8 @@ export const MOMENTUM_SETTLE_MS = 140;
 export const MOMENTUM_VELOCITY_PX_PER_MS = 0.45;
 /** Minimum cooldown between consecutive automatic top-edge loads when the user has not scrolled further up. */
 export const AUTO_EARLIER_COOLDOWN_MS = 260;
+/** Grace window for `olderPending` to flip true after dispatching `loadOlderMessages` before releasing a stale lock. */
+export const PREPEND_PENDING_ARM_MS = 180;
 
 export interface AnchoredRow {
   rowId: string;
@@ -284,6 +286,51 @@ export interface AnchorReconcilePlan {
   shouldArmGuard: boolean;
   preserveBottomEdgeOnly: boolean;
   settledStep: boolean;
+}
+
+export function resetAnchorLocks(state: AnchorReconcileState, clearCommitted = false): void {
+  if (clearCommitted) state.committedAnchor = null;
+  state.pendingStepId = null;
+  state.pendingStepAnchor = null;
+  state.pendingPrependAnchor = null;
+  state.expanding = false;
+}
+
+export function computeNextWindow<T extends { id: string; role?: string }>(
+  window: { first: string | undefined } & TranscriptWindowBounds,
+  messages: readonly T[],
+  following: boolean,
+  readingBottom: () => boolean,
+  helpers: {
+    windowAfterPrepend: (w: TranscriptWindowBounds, added: number, rows: readonly T[], vis?: (row: T) => boolean) => TranscriptWindowBounds;
+    followWindowStart: (rows: readonly T[], start: number, vis?: (row: T) => boolean) => number;
+    tailWindowStart: (rows: readonly T[], size: number, vis?: (row: T) => boolean) => number;
+    capWindowEnd: (w: TranscriptWindowBounds, rows: readonly T[], vis?: (row: T) => boolean) => TranscriptWindowBounds;
+    capWindowStart: (start: number, end: number, rows: readonly T[], vis?: (row: T) => boolean) => number;
+    windowSize: number;
+  },
+  isRowVisible?: (row: T) => boolean,
+  deferTopPrepend = false,
+): TranscriptWindowBounds & { added: number; deferredPrepend: boolean } {
+  const added = window.first !== undefined && window.first !== messages[0]?.id
+    ? messages.findIndex((message) => message.id === window.first)
+    : -1;
+  const deferring = added > 0 && deferTopPrepend && !following && window.start === 0;
+  const bounds = added > 0
+    ? (deferring
+      ? helpers.capWindowEnd({ start: added, end: window.end === null ? null : window.end + added }, messages, isRowVisible)
+      : helpers.windowAfterPrepend(window, added, messages, isRowVisible))
+    : { start: window.start, end: window.end };
+  if (following) {
+    const start = bounds.end === null
+      ? helpers.followWindowStart(messages, bounds.start, isRowVisible)
+      : helpers.tailWindowStart(messages, helpers.windowSize, isRowVisible);
+    return { start, end: null, added, deferredPrepend: false };
+  }
+  if (bounds.end !== null) return { ...bounds, added, deferredPrepend: deferring };
+  const capped = helpers.capWindowEnd(bounds, messages, isRowVisible);
+  if (capped.end === null || !readingBottom()) return { ...capped, added, deferredPrepend: deferring };
+  return { start: helpers.capWindowStart(bounds.start, messages.length, messages, isRowVisible), end: null, added, deferredPrepend: deferring };
 }
 
 /**

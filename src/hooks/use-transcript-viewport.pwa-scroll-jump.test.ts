@@ -94,7 +94,7 @@ vi.mock("@/state/store", () => ({ useStore: () => store }));
 vi.mock("@/lib/focus-message", () => ({ useFocusMessage: () => {} }));
 
 import { useTranscriptViewport } from "./use-transcript-viewport";
-import { MOMENTUM_SETTLE_MS } from "./transcript-viewport-anchor";
+import { MOMENTUM_SETTLE_MS, PREPEND_PENDING_ARM_MS } from "./transcript-viewport-anchor";
 import { forgetTranscriptPositions } from "@/lib/transcript-follow";
 import { TRANSCRIPT_WINDOW_STEP } from "@/lib/transcript-window";
 
@@ -317,9 +317,10 @@ describe("PWA mobile scroll-jump root-cause regressions", () => {
       expect(view.current.windowedMessages[0]?.id).toBe("m100");
       expect(Math.abs(rowViewportTop(view, anchorRowId) - anchorTopDuringDrag)).toBeLessThanOrEqual(1);
 
-      // Finger lifts, then fast upward momentum scroll events arrive: still deferred until momentum settles.
+      // Finger lifts: wait for the post-touchend settle window before flushing deferred prepends so an immediate flick is never blocked.
       view.act(() => view.current.scrollHandlers.onTouchEnd());
-      // On touchEnd before momentum starts, deferred step expands cleanly with anchor held.
+      expect(view.current.windowedMessages[0]?.id).toBe("m100");
+      view.act(() => { vi.advanceTimersByTime(MOMENTUM_SETTLE_MS + 10); });
       expect(view.current.windowedMessages[0]?.id).toBe(`m${100 - TRANSCRIPT_WINDOW_STEP}`);
       const anchorTopAfterCommit = rowViewportTop(view, anchorRowId);
       expect(Math.abs(anchorTopAfterCommit - anchorTopDuringDrag)).toBeLessThanOrEqual(1);
@@ -412,8 +413,10 @@ describe("PWA mobile scroll-jump root-cause regressions", () => {
       expect(view.current.drawFrom).toBe("m40");
       expect(Math.abs(rowViewportTop(view, anchorRowId) - beforeTop)).toBeLessThanOrEqual(1);
 
-      // Finger lifts: firstFrame expands to all 60 rows and anchors m43 within 1px.
+      // Finger lifts: once the post-touch settle window elapses with no momentum flick, firstFrame expands and anchors m43 within 1px.
       view.act(() => view.current.scrollHandlers.onTouchEnd());
+      expect(view.current.drawFrom).toBe("m40");
+      view.act(() => { vi.advanceTimersByTime(MOMENTUM_SETTLE_MS + 10); });
       expect(view.current.drawFrom).toBeUndefined();
       expect(Math.abs(rowViewportTop(view, anchorRowId) - beforeTop)).toBeLessThanOrEqual(1);
     } finally {
@@ -444,5 +447,67 @@ describe("PWA mobile scroll-jump root-cause regressions", () => {
     expect(scroller.scrollTop).toBe(scrollBefore + 300);
     expect(Math.abs(rowViewportTop(view, readingRowId) - beforeTop)).toBeLessThanOrEqual(1);
     expect(dispatched).toEqual([]);
+  });
+
+  it("releases expanding lock when loadOlderMessages returns 0 rows or never flips olderPending to true", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const initial = makeRows(40, 100);
+      const view = mount({ messages: initial, hasMore: true });
+
+      view.act(() => view.current.scrollHandlers.onWheel({ deltaY: -40 } as never));
+      scroller.scrollTop = 200;
+      view.act(() => view.current.scrollHandlers.onScroll());
+      expect(dispatched).toEqual([{ type: "loadOlderMessages", threadId: "thread" }]);
+
+      // Store never sets loadingOlder[thread] = true (e.g. sync no-op / empty return / hydrate cleared loadingOlder).
+      vi.advanceTimersByTime(PREPEND_PENDING_ARM_MS + 20);
+
+      // Subsequent upward scroll must NOT be deadlocked and must dispatch again.
+      scroller.scrollTop = 260;
+      view.act(() => view.current.scrollHandlers.onScroll());
+      scroller.scrollTop = 120;
+      view.act(() => view.current.scrollHandlers.onScroll());
+      expect(dispatched).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not intercept a real upward momentum flick arriving right after touchEnd with compositorGuard", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const initial = makeRows(40, 100);
+      const view = mount({ messages: initial, hasMore: true });
+
+      // User drags upward near top; older rows arrive while finger is still down (deferred).
+      view.act(() => {
+        scroller.scrollTop = 320;
+        view.current.scrollHandlers.onTouchStart({ touches: [{ clientY: 200 }] } as never);
+        view.current.scrollHandlers.onTouchMove({ touches: [{ clientY: 260 }] } as never);
+      });
+      view.rerender({ messages: [...makeRows(30, 70), ...initial], hasMore: true });
+      expect(view.current.windowedMessages[0]?.id).toBe("m100");
+
+      // Finger lifts into a fast upward flick: momentum scroll arrives 16ms later.
+      view.act(() => view.current.scrollHandlers.onTouchEnd());
+      expect(view.current.windowedMessages[0]?.id).toBe("m100");
+      vi.advanceTimersByTime(16);
+      scroller.scrollTop = 180;
+      view.act(() => view.current.scrollHandlers.onScroll());
+
+      // The real flick must move freely (never snapped back to 320px by compositorGuard) and keep prepend deferred.
+      expect(scroller.scrollTop).toBe(180);
+      expect(view.current.windowedMessages[0]?.id).toBe("m100");
+
+      // Once the momentum flick finishes and settles, the deferred prepend commits and preserves the flick's landing row.
+      const landingRowId = "m103";
+      const landingTop = rowViewportTop(view, landingRowId);
+      view.act(() => { vi.advanceTimersByTime(MOMENTUM_SETTLE_MS + 10); });
+      expect(view.current.windowedMessages[0]?.id).toBe(`m${100 - TRANSCRIPT_WINDOW_STEP}`);
+      expect(Math.abs(rowViewportTop(view, landingRowId) - landingTop)).toBeLessThanOrEqual(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

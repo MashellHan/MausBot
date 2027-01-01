@@ -122,7 +122,7 @@ export function mergePreservedOlderMessages(
   incoming: Pick<Bot, "threadId" | "messages" | "hasMore"> | Pick<Group, "threadId" | "messages" | "hasMore">,
 ): { messages: Message[]; hasMore?: boolean } {
   const incomingMessages = incoming.messages ?? [];
-  if (!previous || previous.threadId !== incoming.threadId || previous.messages.length === 0 || incomingMessages.length === 0) {
+  if (!incoming.hasMore || !previous || previous.threadId !== incoming.threadId || previous.messages.length === 0 || incomingMessages.length === 0) {
     return { messages: incomingMessages, hasMore: incoming.hasMore };
   }
   const incomingIds = new Set(incomingMessages.map((message) => message.id));

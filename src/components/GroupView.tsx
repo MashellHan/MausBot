@@ -561,7 +561,11 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
             ref={topSentinelRef}
             data-transcript-top-sentinel=""
             className={`flex w-full items-center justify-center gap-2 text-xs text-ink-secondary ${
-              olderPending ? "py-3" : hiddenCount > 0 || group.hasMore ? "h-2 pointer-events-none" : "h-0 overflow-hidden pointer-events-none"
+              olderPending
+                ? "py-3"
+                : hiddenCount > 0 || group.hasMore
+                  ? "h-2 pointer-events-none"
+                  : "pointer-events-none absolute top-0 left-0 h-0 overflow-hidden"
             }`}
             aria-hidden={!olderPending}
           >

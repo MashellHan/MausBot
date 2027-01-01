@@ -58,6 +58,7 @@ import {
   COMPOSITOR_GUARD_DRIFT_PX,
   MOMENTUM_SETTLE_MS,
   MOMENTUM_VELOCITY_PX_PER_MS,
+  PREPEND_PENDING_ARM_MS,
   PROGRAMMATIC_SCROLL_TOLERANCE_PX,
   anchorContentShift,
   anchorViewportDrift,
@@ -67,7 +68,9 @@ import {
   isTouchScrollPlatform,
   maxScrollTopOf,
   planPostCommitAnchorReconcile,
+  resetAnchorLocks,
   resolveAnchorTargetScrollTop,
+  computeNextWindow,
   startCompositorAnchorGuard,
   stepAheadDistance,
   topObserverRootMargin,
@@ -93,31 +96,7 @@ interface TranscriptVisit {
 
 type HeldWindow = { key: string; first: string | undefined; stepId?: number; deferredPrepend?: boolean } & TranscriptWindowBounds;
 const openVisit = (key: string): TranscriptVisit => ({ key, follow: initialTranscriptFollow(true) });
-
-function nextWindow<T extends { id: string; role?: string }>(
-  window: HeldWindow,
-  messages: readonly T[],
-  following: boolean,
-  readingBottom: () => boolean,
-  isRowVisible?: RowVisibility<T>,
-  deferTopPrepend = false,
-): TranscriptWindowBounds & { added: number; deferredPrepend: boolean } {
-  const added = window.first !== undefined && window.first !== messages[0]?.id ? messages.findIndex((message) => message.id === window.first) : -1;
-  const deferring = added > 0 && deferTopPrepend && !following && window.start === 0;
-  const bounds = added > 0
-    ? (deferring
-      ? capWindowEnd({ start: added, end: window.end === null ? null : window.end + added }, messages, isRowVisible)
-      : windowAfterPrepend(window, added, messages, isRowVisible))
-    : { start: window.start, end: window.end };
-  if (following) {
-    const start = bounds.end === null ? followWindowStart(messages, bounds.start, isRowVisible) : tailWindowStart(messages, TRANSCRIPT_WINDOW_SIZE, isRowVisible);
-    return { start, end: null, added, deferredPrepend: false };
-  }
-  if (bounds.end !== null) return { ...bounds, added, deferredPrepend: deferring };
-  const capped = capWindowEnd(bounds, messages, isRowVisible);
-  if (capped.end === null || !readingBottom()) return { ...capped, added, deferredPrepend: deferring };
-  return { start: capWindowStart(bounds.start, messages.length, messages, isRowVisible), end: null, added, deferredPrepend: deferring };
-}
+const WINDOW_HELPERS = { windowAfterPrepend, followWindowStart, tailWindowStart, capWindowEnd, capWindowStart, windowSize: TRANSCRIPT_WINDOW_SIZE };
 
 export function useTranscriptViewport<T extends { id: string; role?: string; liveSendNonce?: number; outboxRestored?: boolean }>({
   ownerId,
@@ -180,6 +159,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
   const touchGestured = useRef(false);
   const momentumActive = useRef(false);
   const momentumTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const prependArmTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastScrollSample = useRef<{ top: number; time: number } | null>(null);
   const programmaticScrollTop = useRef<number | null>(null);
   const userScrollToken = useRef(0);
@@ -188,7 +168,10 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
   const committedScrollable = useRef(true);
   const committedNearBottom = useRef(true);
 
-  const isGestureGated = () => (touchActive.current || momentumActive.current) && committedScrollable.current && isTouchScrollPlatform();
+  const isGestureGated = () =>
+    (touchActive.current || momentumActive.current || momentumTimer.current !== null)
+    && committedScrollable.current
+    && isTouchScrollPlatform();
   const stepAhead = (el: HTMLElement) => stepAheadDistance(el, isCompactScrollViewport());
 
   const cancelCompositorGuard = useCallback(() => {
@@ -279,7 +262,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
 
   const proposed = switched
     ? { start: current.restore?.start ?? tailStart, end: current.restore?.end ?? null, added: -1, deferredPrepend: false }
-    : nextWindow(transcriptWindow, messages, following, readingBottom, isRowVisible, isGestureGated());
+    : computeNextWindow(transcriptWindow, messages, following, readingBottom, WINDOW_HELPERS, isRowVisible, isGestureGated());
   const adjusted = !switched && visibilityChanged && !following && proposed.end !== null
     ? { ...proposed, ...capWindowEnd(proposed, messages, isRowVisible) }
     : proposed;
@@ -521,7 +504,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
     followEvent({ type: "navigated" });
     followEvent({ type: "leftEnd" });
     if (drawFromRef.current) setFirstFrame(null);
-    Object.assign(anchorState.current, { pendingStepId: null, pendingStepAnchor: null, pendingPrependAnchor: null, expanding: false });
+    resetAnchorLocks(anchorState.current);
     deferredPrependPending.current = false;
     deferredFirstFramePending.current = false;
     cancelCompositorGuard();
@@ -548,16 +531,17 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
   }, [transcriptKey, messages.length, laterCount > 0, ...pinOn]);
 
   useLayoutEffect(() => () => {
-    Object.assign(anchorState.current, { committedAnchor: null, pendingStepId: null, pendingStepAnchor: null, pendingPrependAnchor: null, expanding: false });
+    resetAnchorLocks(anchorState.current, true);
     deferredPrependPending.current = false;
     deferredFirstFramePending.current = false;
     cancelCompositorGuard();
-    if (momentumTimer.current) {
-      clearTimeout(momentumTimer.current);
-      momentumTimer.current = null;
-    }
+    if (momentumTimer.current) { clearTimeout(momentumTimer.current); momentumTimer.current = null; }
+    if (prependArmTimer.current) { clearTimeout(prependArmTimer.current); prependArmTimer.current = null; }
     momentumActive.current = false;
   }, [transcriptKey, cancelCompositorGuard]);
+
+  const olderPendingRef = useRef(olderPending);
+  olderPendingRef.current = olderPending;
 
   const holdRowForPrepend = useCallback(() => {
     anchorState.current.pendingStepId = null;
@@ -566,7 +550,17 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
       skipRowId: restingCardId.current,
       awaitingPrepend: true,
     }) ?? anchorState.current.committedAnchor;
-    anchorState.current.pendingPrependAnchor = snap ? { ...snap, awaitingPrepend: true } : null;
+    const armed = snap ? { ...snap, awaitingPrepend: true } : null;
+    anchorState.current.pendingPrependAnchor = armed;
+    if (prependArmTimer.current) clearTimeout(prependArmTimer.current);
+    // Safety release if the dispatched load never flips `olderPending` to true (e.g. empty/no-op/sync failure or hydrate reset).
+    prependArmTimer.current = setTimeout(() => {
+      prependArmTimer.current = null;
+      if (!olderPendingRef.current && anchorState.current.pendingPrependAnchor === armed) {
+        anchorState.current.pendingPrependAnchor = null;
+        if (anchorState.current.pendingStepId === null) anchorState.current.expanding = false;
+      }
+    }, PREPEND_PENDING_ARM_MS);
     setBottomFollow(false);
   }, [setBottomFollow]);
 
@@ -591,7 +585,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
     if (!el) return;
     const s = anchorState.current;
     if (switchedKey) {
-      Object.assign(s, { pendingStepId: null, pendingStepAnchor: null, pendingPrependAnchor: null, expanding: false });
+      resetAnchorLocks(s);
       deferredPrependPending.current = false;
       cancelCompositorGuard();
       refreshCommittedAnchor(transcriptKey);
@@ -626,10 +620,10 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
       });
       if (resolved && Math.abs(resolved.target - clampScrollTop(el)) > ANCHOR_DRIFT_TOLERANCE_PX) {
         applyProgrammaticScrollTop(el, resolved.target);
+        guardReady = plan.shouldArmGuard && !isGestureGated();
       } else {
         lastTop.current = clampScrollTop(el);
       }
-      guardReady = Boolean(plan.shouldArmGuard && resolved);
     }
     refreshCommittedAnchor(transcriptKey);
     if (guardReady && s.committedAnchor) armCompositorGuard(el, s.committedAnchor);
@@ -745,6 +739,10 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
   const loadOlder = () => { holdRowForPrepend(); dispatch({ type: "loadOlderMessages", threadId }); };
 
   useEffect(() => {
+    if (olderPending && prependArmTimer.current) {
+      clearTimeout(prependArmTimer.current);
+      prependArmTimer.current = null;
+    }
     if (!olderPending && anchorState.current.pendingStepId === null && anchorState.current.pendingPrependAnchor === null) {
       anchorState.current.expanding = false;
     }
@@ -775,7 +773,16 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
   }, [hiddenCount, startIndex, laterCount, endIndex, messages, isRowVisible, hasMore, olderPending, threadId, dispatch, transcriptKey, setBottomFollow, holdRowForPrepend]);
 
   const triggerAutoLater = () => {
-    if (anchorState.current.expanding || drawFromRef.current || laterCount === 0) return;
+    if (drawFromRef.current || laterCount === 0) return;
+    if (anchorState.current.expanding) {
+      // A stale prepend lock whose request never marked `olderPending` must never block scrolling downward.
+      if (!olderPending && anchorState.current.pendingStepId === null) {
+        anchorState.current.pendingPrependAnchor = null;
+        anchorState.current.expanding = false;
+      } else {
+        return;
+      }
+    }
     anchorState.current.expanding = stepWindow(windowLater, true);
   };
   const latestAutoEarlier = useRef(triggerAutoEarlier);
@@ -816,7 +823,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
   };
   const canScrollUp = () => canScroll() || hiddenCount > 0 || Boolean(hasMore);
   const jumpToLatest = () => {
-    Object.assign(anchorState.current, { pendingStepId: null, pendingStepAnchor: null, pendingPrependAnchor: null, expanding: false });
+    resetAnchorLocks(anchorState.current);
     deferredPrependPending.current = false;
     deferredFirstFramePending.current = false;
     cancelCompositorGuard();
@@ -843,7 +850,16 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
 
   const finishTouch = () => {
     touchActive.current = false;
-    if (!momentumActive.current) flushDeferredRef.current();
+    const el = scrollRef.current;
+    if (el) lastScrollSample.current = { top: clampScrollTop(el), time: Date.now() };
+    if (momentumActive.current) return;
+    if (touchGestured.current && isTouchScrollPlatform() && committedScrollable.current) {
+      // Wait one settle window after touchend so an immediately following momentum flick isn't intercepted by compositorGuard.
+      scheduleMomentumSettle();
+      return;
+    }
+    touchGestured.current = false;
+    flushDeferredRef.current();
   };
 
   const scrollHandlers = {
@@ -907,7 +923,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; liv
       const programmatic = expected !== null && Math.abs(top - expected) <= PROGRAMMATIC_SCROLL_TOLERANCE_PX;
       if (expected !== null) programmaticScrollTop.current = null;
       const guard = compositorGuard.current;
-      if (!programmatic && guard?.isActive() && isTouchScrollPlatform() && !touchActive.current) {
+      if (!programmatic && guard?.isActive() && isTouchScrollPlatform() && !touchActive.current && !touchGestured.current) {
         const measured = anchorViewportDrift(el, transcriptRef.current, guard.anchor);
         if (measured && Math.abs(measured.drift) > COMPOSITOR_GUARD_DRIFT_PX) {
           applyProgrammaticScrollTop(el, measured.target);

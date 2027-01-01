@@ -240,4 +240,30 @@ describe("navigation while a reconnect snapshot is in flight", () => {
     expect(state.bots[0]!.messages.map((m) => m.id)).toEqual(["brand-new-0", "brand-new-1"]);
     expect(state.bots[0]!.hasMore).toBe(false);
   });
+
+  it.each(["bot", "group"] as const)("does not resurrect deleted head messages when reconnect hydrate reports incoming.hasMore === false (%s)", (owner) => {
+    const initialMessages = [line("m0"), line("m1"), line("m2"), line("m3")];
+    flushSync(() => dispatch({
+      type: "hydrate",
+      bots: [{ ...bot("a"), messages: initialMessages, hasMore: false, activeLeafId: "m3" }],
+      groups: [{ ...room("a"), messages: initialMessages, hasMore: false }],
+      sections: [],
+      computerControl: {},
+    }));
+
+    // Server pruned/deleted m0 on another device and confirms full history starts at m1 (hasMore: false).
+    const trimmed = [line("m1"), line("m2"), line("m3")];
+    flushSync(() => dispatch({
+      type: "hydrate",
+      bots: [{ ...bot("a"), messages: trimmed, hasMore: false, activeLeafId: "m3" }],
+      groups: [{ ...room("a"), messages: trimmed, hasMore: false }],
+      sections: ["trimmed"],
+      computerControl: {},
+      preserveNavigation: false,
+    }));
+
+    const target = owner === "bot" ? state.bots[0]! : state.groups[0]!;
+    expect(target.messages.map((m) => m.id)).toEqual(["m1", "m2", "m3"]);
+    expect(target.hasMore).toBe(false);
+  });
 });

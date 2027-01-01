@@ -898,7 +898,11 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
             data-transcript-top-sentinel=""
             className={cn(
               "flex w-full items-center justify-center gap-2 text-xs text-ink-tertiary",
-              olderPending ? "py-3" : hiddenCount > 0 || bot.hasMore ? "h-2 pointer-events-none" : "h-0 overflow-hidden pointer-events-none",
+              olderPending
+                ? "py-3"
+                : hiddenCount > 0 || bot.hasMore
+                  ? "h-2 pointer-events-none"
+                  : "pointer-events-none absolute top-0 left-0 h-0 overflow-hidden",
             )}
             aria-hidden={!olderPending}
           >

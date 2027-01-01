@@ -166,10 +166,12 @@ describe("topSentinelRef persistence across olderPending in ChatView and GroupVi
     expect(pendingNode).toBe(beforeNode);
     expect(pendingNode.getAttribute("aria-hidden")).toBe("false");
 
-    olderResolve!(new Response(JSON.stringify({ messages: makeMessages(20, "older-b"), hasMore: true })));
+    olderResolve!(new Response(JSON.stringify({ messages: makeMessages(20, "older-b"), hasMore: false })));
     await vi.waitFor(() => expect(container.querySelector<HTMLElement>("[data-transcript-top-sentinel]")?.getAttribute("aria-hidden")).toBe("true"));
     const afterNode = container.querySelector<HTMLElement>("[data-transcript-top-sentinel]")!;
     expect(afterNode).toBe(beforeNode);
+    // When !olderPending && hiddenCount === 0 && !hasMore, the sentinel stays mounted but leaves flex flow so flex-gap adds 0px.
+    expect(afterNode.className).toContain("absolute");
   });
 
   it("keeps the exact same topSentinel DOM node in GroupView across olderPending true -> false", async () => {
@@ -192,6 +194,7 @@ describe("topSentinelRef persistence across olderPending in ChatView and GroupVi
     const beforeNode = container.querySelector<HTMLElement>("[data-transcript-top-sentinel]");
     expect(beforeNode).not.toBeNull();
     expect(beforeNode!.getAttribute("aria-hidden")).toBe("true");
+    expect(beforeNode!.className).not.toContain("absolute");
 
     flushSync(() => dispatch({ type: "loadOlderMessages", threadId: "room-thread-sentinel" }));
     await vi.waitFor(() => expect(olderResolve).not.toBeNull());
@@ -199,9 +202,10 @@ describe("topSentinelRef persistence across olderPending in ChatView and GroupVi
     expect(pendingNode).toBe(beforeNode);
     expect(pendingNode.getAttribute("aria-hidden")).toBe("false");
 
-    olderResolve!(new Response(JSON.stringify({ messages: makeMessages(20, "older-g"), hasMore: true })));
+    olderResolve!(new Response(JSON.stringify({ messages: makeMessages(20, "older-g"), hasMore: false })));
     await vi.waitFor(() => expect(container.querySelector<HTMLElement>("[data-transcript-top-sentinel]")?.getAttribute("aria-hidden")).toBe("true"));
     const afterNode = container.querySelector<HTMLElement>("[data-transcript-top-sentinel]")!;
     expect(afterNode).toBe(beforeNode);
+    expect(afterNode.className).toContain("absolute");
   });
 });
