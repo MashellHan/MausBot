@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 
-import { build, type Plugin, type Rollup } from "vite";
+import { build, type Plugin, type Rolldown } from "vite";
 import { describe, expect, it } from "vitest";
 
 import { crashArea } from "../src/lib/crash-area.ts";
@@ -35,16 +35,49 @@ const MODULES: Record<string, string> = {
 };
 
 /** The files a build makes, each with the files it loads at once and the modules whose code is in it. */
-async function filesOf(input: Record<string, string>, more: Plugin[] = []) {
+async function filesOf(input: Record<string, string>, more: Plugin[] = [], overrides: Record<string, string> = {}) {
+  const modules = { ...MODULES, ...overrides };
+  const resolveVirtual = (id: string, importer?: string) => {
+    if (id in modules) return id;
+    if (importer && id.startsWith(".")) {
+      const dir = importer.slice(0, importer.lastIndexOf("/") + 1);
+      const base = new URL(id, `file://${dir}`).pathname;
+      for (const suffix of ["", ".ts", ".tsx", "/index.ts"]) {
+        if (`${base}${suffix}` in modules) return `${base}${suffix}`;
+      }
+    }
+    return null;
+  };
   const { output } = await build({
     configFile: false, logLevel: "silent",
-    plugins: [{ name: "modules", enforce: "pre", resolveId: (id) => (id in MODULES ? id : null), load: (id) => MODULES[id] ?? null }, pageFiles(STARTS), ...more],
+    plugins: [{ name: "modules", enforce: "pre", resolveId: resolveVirtual, load: (id) => modules[id] ?? null }, pageFiles(STARTS), ...more],
     build: {
       write: false, minify: false, modulePreload: false,
-      rollupOptions: { input, output: { chunkFileNames: "[name].js", entryFileNames: "[name].js" } },
+      rolldownOptions: { input, output: { chunkFileNames: "[name].js", entryFileNames: "[name].js" } },
     },
-  }) as Rollup.RollupOutput;
-  return Object.fromEntries(output.filter((file) => file.type === "chunk").map((file) => [file.name, { loads: file.imports.map((name) => name.replace(".js", "")).sort(), has: Object.keys(MODULES).filter((id) => file.modules[id]?.renderedLength).sort() }]));
+  }) as Rolldown.RolldownOutput;
+  return Object.fromEntries(output.filter((file) => file.type === "chunk").map((file) => [file.name, { loads: file.imports.map((name) => name.replace(".js", "")).sort(), has: Object.keys(modules).filter((id) => file.modules[id]?.renderedLength).sort() }]));
+}
+
+function forceChunk(name: string, targetId: string, chunkName: string): Plugin {
+  return {
+    name,
+    outputOptions(options) {
+      const current = typeof options.codeSplitting === "object" && options.codeSplitting ? options.codeSplitting : {};
+      const [first, ...rest] = current.groups ?? [];
+      const baseName = typeof first?.name === "function" ? first.name : () => null;
+      return {
+        ...options,
+        codeSplitting: {
+          ...current,
+          groups: [
+            { ...first, name: (id, ctx) => (id === targetId ? chunkName : baseName(id, ctx)) },
+            ...rest,
+          ],
+        },
+      };
+    },
+  };
 }
 const PAGES = { index: "/src/main.tsx", rail: "/src/rail.tsx" };
 
@@ -86,13 +119,7 @@ describe("the files of the built page", () => {
   });
 
   it("stop the build when any chunk imports a page entry chunk", async () => {
-    const glued: Plugin = {
-      name: "glued-entry",
-      outputOptions: (options) => ({
-        ...options,
-        manualChunks: (id, api) => (id === "/src/places-rail.tsx" ? "rail" : (options.manualChunks as Rollup.GetManualChunk)(id, api)),
-      }),
-    };
+    const glued = forceChunk("glued-entry", "/src/places-rail.tsx", "rail");
     await expect(filesOf(PAGES, [glued])).rejects.toThrow(/must not import a page entry chunk[^]*App\.js -> rail\.js/);
   });
 
@@ -104,7 +131,7 @@ describe("the files of the built page", () => {
   });
 
   it("stop the build when such a part loads the app after all", async () => {
-    const glued: Plugin = { name: "glued", outputOptions: (options) => ({ ...options, manualChunks: (id, api) => (id === "/src/frame.tsx" ? "App" : (options.manualChunks as Rollup.GetManualChunk)(id, api)) }) };
+    const glued = forceChunk("glued", "/src/frame.tsx", "App");
     await expect(filesOf(PAGES, [glued])).rejects.toThrow(/open without the app[^]*index: \/src\/window\.tsx/);
   });
 
@@ -112,6 +139,21 @@ describe("the files of the built page", () => {
     const files = await filesOf(PAGES);
     expect(files.math?.has).toEqual(["/src/math.ts"]);
     expect(files.App?.loads).not.toContain("math");
+  });
+
+  it("preserve chained re-exports and prune unused extensionless relative barrel targets without colliding on sibling paths", async () => {
+    const files = await filesOf(PAGES, [], {
+      "/src/chat.tsx": `import "/x/node_modules/react-markdown/index.js"; import { bold } from "/src/words-outer.ts"; globalThis.show = (text) => text.includes("$") ? import("/src/math.ts").then((math) => math.typeset(text)) : bold(text);`,
+      "/src/words-outer.ts": `export { bold } from "./words";`,
+      "/src/words.ts": `// export { bold } from "./unused-commented";\nexport { bold } from "./bold"; export { formula } from "./formula"; export { helper } from "./nested";`,
+      "/src/nested/index.ts": `export const helper = () => "nested";`,
+      "/src/other/index.ts": `export const other = () => "other";`,
+    });
+    expect(files["App-for-index"]?.has).toContain("/src/bold.ts");
+    expect(files.math?.has).toEqual(["/src/math.ts"]);
+    expect(files.App?.loads).not.toContain("math");
+    expect(files["App-for-index"]?.has).not.toContain("/src/formula.ts");
+    expect(files["App-for-index"]?.has).not.toContain("/src/nested/index.ts");
   });
 
   it("keep what a library needs beside it, so it loads nothing of the app", async () => {

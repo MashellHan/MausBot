@@ -66,21 +66,27 @@ Choose a low-latency region close to the user and Mac mini (for example, Singapo
 
 ### 2.2 Cloudflare Pages Build
 
-Configure the Cloudflare Pages project:
+Configure the Cloudflare Pages project for fast, root-only PWA builds (skipping docs/worker workspaces and Electron binary downloads):
 
-- **Build command:** `pnpm install --frozen-lockfile && pnpm build`
+- **Environment variables:**
+  - `SKIP_DEPENDENCY_INSTALL=true`
+  - `ELECTRON_SKIP_BINARY_DOWNLOAD=1`
+  - `NODE_VERSION=24` (matches repository root `.node-version`)
+- **Build command:** `pnpm install --filter . --frozen-lockfile && pnpm build:pages`
 - **Build output directory:** `dist`
+- **Preview deployments / Preview branches:** `None` (production branch `main` only)
+- **Build watch paths:** restrict to frontend/PWA paths (`src/**`, `public/**`, `shared/**`, `packages/phone-protocol/**`, `infra/deploy/pwa-cf/**`, `index.html`, `rail.html`, `vite.config.ts`, `scripts/page-files.ts`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.node-version`)
 
-`pnpm build` runs `vite build` and automatically copies `deploy/pwa-cf/public/_headers` to `dist/_headers` alongside `dist/manifest.webmanifest` and `dist/sw.js`. That guarantees:
+`pnpm build:pages` runs pure client-side `vite build` (Vite 8 Rolldown + OXC, `reportCompressedSize: false`, skipping redundant server/protocol `tsc` that GitHub CI already enforces) while preserving `pageFiles` chunk-isolation guards and automatically copying `infra/deploy/pwa-cf/public/_headers` to `dist/_headers` alongside `dist/manifest.webmanifest`, `dist/sw.js`, and `dist/mini-app-frame.html`. That guarantees:
 
-- `/`, `/index.html`, and `/sw.js` are served with `Cache-Control: no-cache` so service worker updates propagate immediately.
+- `/`, `/index.html`, `/sw.js`, and `/mini-app-frame` are served with `Cache-Control: no-cache` so service worker updates and isolated sandbox shells propagate immediately.
 - `/assets/*` hashed bundles are served with `Cache-Control: public, max-age=31536000, immutable`.
 - Strict `Content-Security-Policy` allows `https://relay.mxhan.com`, `wss://relay.mxhan.com`, and `blob:` receipt previews while blocking framing and object embeds.
 
-Verify locally after `pnpm build`:
+Verify locally after `pnpm build:pages`:
 
 ```bash
-ls -l dist/_headers dist/manifest.webmanifest dist/sw.js
+ls -l dist/index.html dist/rail.html dist/mini-app-frame.html dist/_headers dist/manifest.webmanifest dist/sw.js
 ```
 
 ### 2.3 Optional Same-Origin API Proxy Worker (Independently Deployable / Revertible)

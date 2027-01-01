@@ -1,20 +1,18 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createRequire } from "node:module";
+import * as acorn from "acorn";
 
-// TypeScript 7 does not export its old source parser; the Vite React plugin already depends on Babel.
-const require = createRequire(import.meta.url);
-const { parseSync } = createRequire(require.resolve("@vitejs/plugin-react"))("@babel/core");
+// TypeScript 7 does not export a JS AST parser; parse entrypoints with acorn.
 const children = (node) => Object.values(node).flatMap((value) => Array.isArray(value) ? value : [value])
   .filter((value) => value && typeof value === "object" && typeof value.type === "string");
-const functionTypes = new Set(["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression", "ObjectMethod", "ClassMethod", "ClassPrivateMethod"]);
+const functionTypes = new Set(["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression"]);
 
 export function electronReadyAwaits(source, filename = "entry.mjs") {
-  const tree = parseSync(source, { filename, babelrc: false, configFile: false, parserOpts: { sourceType: "module" } });
+  const tree = acorn.parse(source, { ecmaVersion: "latest", sourceType: "module", locations: true, allowHashBang: true });
   const apps = new Set();
   const modules = new Set();
-  for (const statement of tree.program.body) {
+  for (const statement of tree.body) {
     if (statement.type !== "ImportDeclaration" || statement.source.value !== "electron") continue;
     for (const binding of statement.specifiers) {
       if (binding.type === "ImportDefaultSpecifier" || binding.type === "ImportNamespaceSpecifier") modules.add(binding.local.name);
@@ -36,7 +34,7 @@ export function electronReadyAwaits(source, filename = "entry.mjs") {
     }
     for (const child of children(node)) visit(child);
   };
-  visit(tree.program);
+  visit(tree);
   return errors;
 }
 
