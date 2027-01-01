@@ -752,7 +752,10 @@ export function Composer({
             />
           </div>
         )}
-        <div className={singleRow ? cn("min-w-0 flex-1 px-3 py-1.5", inlineAttachments && attachments.length > 0 ? "rounded-[22px]" : "rounded-[26px]", ELEVATED_FLOAT) : "contents"}>
+        <div
+          data-mobile-composer-pill={singleRow ? "" : undefined}
+          className={singleRow ? cn("min-w-0 flex-1 px-3 py-1.5", inlineAttachments && attachments.length > 0 ? "rounded-[22px]" : "rounded-[26px]", ELEVATED_FLOAT) : "contents"}
+        >
         {replyToId && <ComposerReplyStrip message={availableReply} fallbackName={bot?.name} onClear={onClearReply} />}
         {inlineAttachments && attachments.length > 0 && <ComposerAttachments {...attachmentProps} compact showNotice={false} listenDrop={false} />}
         <div data-composer-row className={cn("flex items-end", simpleDock ? "gap-1.5" : "gap-1", !singleRow && !simpleDock && "@max-[30rem]/composer:flex-wrap", stacked && "flex-wrap")}>

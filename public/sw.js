@@ -1,8 +1,9 @@
 const CACHE_PREFIX = "omb-pwa-shell-";
-const CACHE_NAME = `${CACHE_PREFIX}v34`;
+const CACHE_NAME = `${CACHE_PREFIX}v35`;
 const MINI_APP_FRAME_SHELL_KEY = "/mini-app-frame";
 const ASSET_CACHE_PREFIX = "omb-pwa-assets-";
-const ASSET_CACHE_NAME = `${ASSET_CACHE_PREFIX}v4`;
+const ASSET_CACHE_NAME = `${ASSET_CACHE_PREFIX}v5`;
+const SW_SKIP_WAITING_TYPE = "SKIP_WAITING";
 const MAX_CACHED_ASSETS = 192;
 const NAV_NETWORK_TIMEOUT_MS = 3_000;
 const STALE_ASSET_HEAL_COOLDOWN_MS = 30_000;
@@ -552,6 +553,15 @@ self.addEventListener("pushsubscriptionchange", (event) => {
 self.addEventListener("message", (event) => {
   const data = event && event.data;
   if (!data || typeof data !== "object") return;
+  if (data.type === SW_SKIP_WAITING_TYPE) {
+    if (typeof self.skipWaiting === "function") {
+      const task = Promise.resolve(self.skipWaiting()).catch(() => undefined);
+      if (typeof event.waitUntil === "function") {
+        event.waitUntil(task);
+      }
+    }
+    return;
+  }
   if (data.type === SW_SET_BADGE_TYPE) {
     const reason = typeof data.reason === "string" && data.reason ? data.reason : "sw-msg";
     const task = syncSwBadge(data.unreadCount, "sw-msg", reason);

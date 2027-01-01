@@ -90,6 +90,23 @@ describe("pwa-viewport keyboard tracking & composer dock ergonomics", () => {
       keyboardOpen: true,
       offsetTop: 0,
     });
+    // iPhone 430x873 & 390x844 standalone: transient 0px visualHeight or resting overscroll offsetTop must never clip the composer dock
+    expect(
+      computeViewportMetrics({ layoutHeight: 873, visualHeight: 0, offsetTop: 48 }),
+    ).toEqual({
+      visualHeight: 873,
+      keyboardInset: 0,
+      keyboardOpen: false,
+      offsetTop: 0,
+    });
+    expect(
+      computeViewportMetrics({ layoutHeight: 844, visualHeight: 844, offsetTop: 34 }),
+    ).toEqual({
+      visualHeight: 844,
+      keyboardInset: 0,
+      keyboardOpen: false,
+      offsetTop: 0,
+    });
     expect(KEYBOARD_INSET_THRESHOLD_PX).toBe(96);
   });
 
