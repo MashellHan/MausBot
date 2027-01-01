@@ -24,14 +24,19 @@ export interface ViewportMetrics {
 
 export function computeViewportMetrics(input: ViewportMetricInput): ViewportMetrics {
   const layoutHeight = Math.max(0, Math.round(input.layoutHeight));
-  const visualHeight = Math.max(0, Math.round(input.visualHeight));
+  const rawVisualHeight = Math.max(0, Math.round(input.visualHeight));
   const offsetTop = Math.max(0, Math.round(input.offsetTop ?? 0));
   const baselineHeight = Math.max(layoutHeight, Math.round(input.baselineHeight ?? 0));
+  // Guard against transient iOS standalone WebKit visualViewport.height === 0 or <160px frames on cold launch/resume.
+  const visualHeight = rawVisualHeight >= 160 ? rawVisualHeight : layoutHeight;
   const layoutShrink = Math.max(0, layoutHeight - visualHeight);
   const baselineShrink = Math.max(0, baselineHeight - visualHeight);
   const shrinkFromLayout = layoutShrink > KEYBOARD_INSET_THRESHOLD_PX;
   const shrinkFromBaseline = Boolean(input.inputFocused) && baselineShrink > KEYBOARD_INSET_THRESHOLD_PX;
   const keyboardOpen = shrinkFromLayout || shrinkFromBaseline;
+  // When the OS keyboard is closed, ignore transient non-zero offsetTop (overscroll rubber-band / standalone resume)
+  // so `#root` is never shifted downward and clipping the bottom composer dock off-screen.
+  const effectiveOffsetTop = keyboardOpen ? offsetTop : 0;
   const keyboardInset = keyboardOpen
     ? Math.max(layoutShrink, baselineShrink)
     : Math.max(0, layoutHeight - visualHeight - offsetTop);
@@ -39,7 +44,7 @@ export function computeViewportMetrics(input: ViewportMetricInput): ViewportMetr
     visualHeight,
     keyboardInset,
     keyboardOpen,
-    offsetTop,
+    offsetTop: effectiveOffsetTop,
   };
 }
 
@@ -189,6 +194,9 @@ export function usePwaViewportVars(): void {
     };
     const onOrientationChange = () => scheduleSettle(true);
     const onFocusChange = () => scheduleSettle(false);
+    const onResume = () => {
+      if (document.visibilityState === "visible") scheduleSettle(true);
+    };
 
     sync({ allowScrollReset: true });
     vv.addEventListener("resize", onViewportChange);
@@ -196,6 +204,8 @@ export function usePwaViewportVars(): void {
     window.addEventListener("resize", onViewportChange);
     window.addEventListener("scroll", onViewportScroll, { passive: true });
     window.addEventListener("orientationchange", onOrientationChange);
+    window.addEventListener("pageshow", onOrientationChange);
+    document.addEventListener("visibilitychange", onResume);
     document.addEventListener("focusin", onFocusChange);
     document.addEventListener("focusout", onFocusChange);
 
@@ -209,6 +219,8 @@ export function usePwaViewportVars(): void {
       window.removeEventListener("resize", onViewportChange);
       window.removeEventListener("scroll", onViewportScroll);
       window.removeEventListener("orientationchange", onOrientationChange);
+      window.removeEventListener("pageshow", onOrientationChange);
+      document.removeEventListener("visibilitychange", onResume);
       document.removeEventListener("focusin", onFocusChange);
       document.removeEventListener("focusout", onFocusChange);
       root.style.removeProperty("--omb-vvh");

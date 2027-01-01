@@ -36,18 +36,29 @@ describe("mobile PWA UI surface, header isolation, composer pill, and SW cache r
     const composer = read("src/components/Composer.tsx");
     const plusMenu = read("src/components/ComposerPlusMenu.tsx");
     const elevated = read("src/components/elevated.ts");
+    const css = read("src/styles.css");
 
     expect(elevated).toContain("export const ELEVATED_CARD = \"bg-composer ring-[0.5px] ring-ink/10\";");
     expect(elevated).toContain("export const ELEVATED_FLOAT = `${ELEVATED_CARD} shadow-(--shadow-float)`;");
+    expect(composer).toContain('data-mobile-composer-pill={singleRow ? "" : undefined}');
     expect(composer).toContain('singleRow ? cn("min-w-0 flex-1 px-3 py-1.5", inlineAttachments && attachments.length > 0 ? "rounded-[22px]" : "rounded-[26px]", ELEVATED_FLOAT) : "contents"');
     expect(composer).toContain("placeholder:text-ink-tertiary");
     expect(composer).toContain("data-composer-backdrop");
     expect(plusMenu).toContain("rounded-full bg-composer text-ink ring-1 ring-composer-ring shadow-(--shadow-float)");
     expect(plusMenu).not.toMatch(/bg-composer[^\n]*\n[^\n]*bg-ink\/\[0\.05\]/);
+
+    // Explicit mobile pill border, >=44px height, shadow, and focus-within rules cover every skin (including transparent --color-composer-ring).
+    expect(css).toContain("[data-mobile-composer-pill] {");
+    expect(css).toContain("min-height: 44px;");
+    expect(css).toContain("border: 1px solid color-mix(in srgb, var(--color-ink) 16%, transparent);");
+    expect(css).toContain("[data-mobile-composer-pill]:focus-within {");
+    expect(css).toContain('[data-tour="composer"] [data-composer-plus] {');
   });
 
-  it("bumps the PWA service worker shell cache to v34 to evict broken CSS shells", () => {
+  it("bumps the PWA service worker shell cache to v35 and asset cache to v5 with safe SKIP_WAITING handling", () => {
     const sw = read("public/sw.js");
-    expect(sw).toContain('const CACHE_NAME = `${CACHE_PREFIX}v34`;');
+    expect(sw).toContain('const CACHE_NAME = `${CACHE_PREFIX}v35`;');
+    expect(sw).toContain('const ASSET_CACHE_NAME = `${ASSET_CACHE_PREFIX}v5`;');
+    expect(sw).toContain('const SW_SKIP_WAITING_TYPE = "SKIP_WAITING";');
   });
 });
