@@ -794,7 +794,9 @@ process.stdin.on("data", (chunk) => {
         }
         break;
       }
-      case "config/read":
+      case "config/read": {
+        const path = process.env.FAKE_CODEX_INSTRUCTIONS_FILE;
+        const instructions = path && existsSync(path) ? readFileSync(path, "utf8") : process.env.FAKE_CODEX_INSTRUCTIONS ?? null;
         logStartup("config/read");
         if (process.env.FAKE_CODEX_CONFIG_HOLD_FILE && existsSync(process.env.FAKE_CODEX_CONFIG_HOLD_FILE) && !msg.released) {
           const held = process.env.FAKE_CODEX_CONFIG_HOLD_FILE;
@@ -840,8 +842,7 @@ process.stdin.on("data", (chunk) => {
                     harmless_name: { env: { DISPLAY_LABEL: "innocuous-config-secret-7a9c" } },
                   },
                 }),
-              developer_instructions: process.env.FAKE_CODEX_INSTRUCTIONS_FILE && existsSync(process.env.FAKE_CODEX_INSTRUCTIONS_FILE)
-                ? readFileSync(process.env.FAKE_CODEX_INSTRUCTIONS_FILE, "utf8") : process.env.FAKE_CODEX_INSTRUCTIONS ?? null,
+              developer_instructions: instructions,
               shell_environment_policy: shellEnvironmentPolicy(),
               features: Object.fromEntries(process.argv.flatMap((arg, index) => {
                 const match = process.argv[index - 1] === "-c" ? /^features\.(\w+)=(true|false)$/.exec(arg) : null;
@@ -852,6 +853,7 @@ process.stdin.on("data", (chunk) => {
           },
         });
         break;
+      }
       case "thread/resume":
         dump();
         developerInstructions = msg.params?.developerInstructions ?? "";

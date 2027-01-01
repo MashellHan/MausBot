@@ -465,6 +465,7 @@ itHost("T7 queues a root on the computer seat at the wait ceiling and continues 
   const ui = join(home, "static");
   const stateFile = join(home, "vm.json");
   const dumpFile = join(home, "dump.json");
+  const secondFile = join(home, "second.json");
   const promptsFile = join(home, "prompts.ndjson");
   const finishFile = join(home, "finish");
   let output = "";
@@ -489,9 +490,9 @@ itHost("T7 queues a root on the computer seat at the wait ceiling and continues 
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
   };
-  const dumpFor = (botId: string): Promise<any> => until((): any => {
-    if (!existsSync(dumpFile)) return null;
-    try { const sent = JSON.parse(readFileSync(dumpFile, "utf8")); return sent.mcpConfig?.mcpServers?.computer?.env?.OMB_CONTROL_URL?.includes(botId) ? sent : null; } catch { return null; }
+  const dumpFor = (botId: string, file = dumpFile): Promise<any> => until((): any => {
+    if (!existsSync(file)) return null;
+    try { const sent = JSON.parse(readFileSync(file, "utf8")); return sent.mcpConfig?.mcpServers?.computer?.env?.OMB_CONTROL_URL?.includes(botId) ? sent : null; } catch { return null; }
   }, Boolean);
   const gate = (sent: any) => createControlClient({ url: sent.mcpConfig.mcpServers.computer.env.OMB_CONTROL_URL, token: sent.mcpConfig.mcpServers.computer.env.OMB_CONTROL_TOKEN }).state(true);
   const taskOf = (botId: string, threadId: string) => api("GET", "/api/bots?messages=0").then(({ body }) =>
@@ -508,10 +509,11 @@ itHost("T7 queues a root on the computer seat at the wait ceiling and continues 
     writeFileSync(join(home, "user-data", "cua-connection.json"), JSON.stringify({
       mode: "embedded", status: "ready", socketPath: join(home, "cua.sock"), mcpCommand: "/fixture/cua-driver", mcpArgs: ["mcp"], mcpEnv: {},
     }), { mode: 0o600 });
-    writeFileSync(join(data, "config.json"), JSON.stringify({ instances: { claude: {
+    const provider = (file: string) => ({
       driver: "claudeAgent", config: { cli: join(ROOT, "server/testing/fake-claude-cli.ts") },
-      environment: { FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_DUMP: dumpFile, FAKE_CLAUDE_PROMPTS: promptsFile, FAKE_CLAUDE_SLOW_FINISH_GATE: finishFile },
-    } } }));
+      environment: { FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_DUMP: file, FAKE_CLAUDE_PROMPTS: promptsFile, FAKE_CLAUDE_SLOW_FINISH_GATE: finishFile },
+    });
+    writeFileSync(join(data, "config.json"), JSON.stringify({ instances: { claude: provider(dumpFile), second: provider(secondFile) } }));
     const proc = spawn(process.execPath, ["--import", pathToFileURL(join(ROOT, "server/testing/group-local-vm-hooks.mjs")).href,
       "--import", pathToFileURL(join(ROOT, "server/testing/desktop-parent.mjs")).href, join(ROOT, "server/index.ts")], {
       cwd: ROOT, env: {
@@ -550,11 +552,11 @@ itHost("T7 queues a root on the computer seat at the wait ceiling and continues 
     const parkedChip = chat.find((message) => chipText(message).includes("Parked — it continues automatically when the computer is free"));
     expect(parkedChip, JSON.stringify(chat.map(chipText))).toBeDefined();
     expect(chipText(parkedChip)).toContain("Seat Holder");
-    const { bot: second } = await apiOk("POST", "/api/bots", { name: "Seat Second", settings: { approvalMode: "ask" } });
+    const { bot: second } = await apiOk("POST", "/api/bots", { name: "Seat Second", modelSelection: { instanceId: "second", model: "claude-sonnet-5" }, settings: { approvalMode: "ask" } });
     const { task: wait2 } = await apiOk("POST", `/api/bots/${second.id}/tasks`, {});
     await apiOk("POST", `/api/bots/${second.id}/messages`, { text: "T7-JOB-2: use the screen as well.", threadId: wait2.threadId });
     await until(() => taskOf(second.id, wait2.threadId), (task) => task?.busy === true);
-    expect((await withAnswer(base, wait2.threadId, gate(await dumpFor(second.id)))).held).toBe(true);
+    expect((await withAnswer(base, wait2.threadId, gate(await dumpFor(second.id, secondFile)))).held).toBe(true);
     const root2 = (await until(() => roots().find((row) => row.assignee?.destination?.threadId === wait2.threadId), (row) => row?.status === "queued"))!;
     expect(root2).toMatchObject({ status: "queued", executions: 1, continuation: { note: expect.stringContaining(SEAT_FREE), count: 1 } });
     expect(root2.createdAt).toBeGreaterThan(root.createdAt);
