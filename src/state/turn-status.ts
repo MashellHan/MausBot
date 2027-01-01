@@ -210,7 +210,7 @@ export function noteTurnEvent(event: RuntimeEvent): void {
       return put(threadId, { ...live, status: null, startedTools: undefined, automation: undefined, recentAutomation: undefined, plan: undefined, waiting: "retry" });
     case "request.resolved":
       // The wait for the person or for a computer was not the call running.
-      if (event.blocking !== false) {
+      if ((event as { blocking?: boolean }).blocking !== false) {
         const seen = toolTurnSeen.get(toolSeenKey(threadId, turnId));
         seen?.forEach((_, itemId) => seen.set(itemId, Date.now()));
       }

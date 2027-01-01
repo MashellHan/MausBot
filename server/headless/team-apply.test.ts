@@ -597,9 +597,9 @@ describe("team export", () => {
   });
 
   it("writes a bot's cards into the file, with a key in one taken out, and applying that file leaves the server's cards alone", async () => {
-    const exportContext = (c: Rec, out: string) => ({ verb: "team export", flags: { out }, positionals: [], env: {}, io: { out: () => undefined, err: () => undefined, readStdin: async () => "" },
+    const exportContext = (c: ReturnType<typeof workspace>["client"], out: string): VerbContext => ({ verb: "team export", flags: { out }, positionals: [], env: {}, io: { out: () => undefined, err: () => undefined, readStdin: async () => "" },
       output: new Output({ out: () => undefined, err: () => undefined, readStdin: async () => "" }, {}), client: async () => c,
-      signal: new AbortController().signal, defaultWaitMs: 1_000 } as VerbContext);
+      signal: new AbortController().signal, defaultWaitMs: 1_000 });
     const KEY = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789";
     const { client, writes, state } = workspace();
     await reconcile(client, file(), options());

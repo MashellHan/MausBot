@@ -39,7 +39,7 @@ const rowIds = () => [...host.querySelectorAll<HTMLElement>("[data-sidebar-threa
 const button = (text: string, within: ParentNode = document) => [...within.querySelectorAll<HTMLElement>("button")].find((node) => node.textContent?.includes(text)) ?? null;
 const press = async (target: HTMLElement | null) => { expect(target).not.toBeNull(); await act(async () => { target!.click(); }); };
 const viewing = (): SidebarViewing => ({ view: readSidebarView(), show: "all", setShow: vi.fn(), filtering: false, narrowed: "", bots: <T,>(list: readonly T[]): T[] => [...list], rooms: <T,>(list: readonly T[]): T[] => [...list] }) as unknown as SidebarViewing;
-const menu = () => render(createElement(SidebarViewMenu, { viewing: viewing(), density: "comfortable", focus: false, phone: false, canHide: true, forced: false, unread: { open: false, toggle: vi.fn() }, sections: { interactive: false, foldAll: vi.fn() }, sectionIds: [], className: "", iconSize: 16 }));
+const menu = () => render(createElement(SidebarViewMenu, { viewing: viewing(), density: "comfortable", phone: false, canHide: true, forced: false, sections: { interactive: false, foldAll: vi.fn() }, sectionIds: [], className: "", iconSize: 16 }));
 
 beforeEach(() => {
   document.documentElement.dataset.reducedMotion = "true";
