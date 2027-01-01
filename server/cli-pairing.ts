@@ -4,6 +4,7 @@ import qrcode from "qrcode-terminal";
 
 import { phoneAppAcceptsLink } from "../packages/phone-protocol/src/pairing-code.ts";
 import { cliCommand, commandFor, type CommandWriter, type ServerPlace } from "./cli-invocation.ts";
+import { checkReach } from "./cli-reach.ts";
 import { readListenUrl } from "./listen-url.ts";
 import type { PhoneRelayStatus } from "./phone-relay.ts";
 
@@ -19,6 +20,21 @@ export async function runningElsewhere<T extends ServerPlace>(options: T, answer
   const running = await atRunningServer(options, answers), nobody = `No MausBot server answers on port ${options.port}`;
   if (running.port !== options.port) return { running, text: `${nobody}. The one in this data folder runs on port ${running.port}` };
   return { running: null, text: `${nobody} or from the data folder ${options.dataDir}. If yours runs on another port or in another folder, add its --port or --data-dir. To start one: ${commandFor(options)("serve")}` };
+}
+
+/** The request went through a proxy, so the server took it for another machine's. */
+export function refusedAsRemote(status: number, body: unknown): boolean {
+  const error = (body as { error?: unknown } | null)?.error;
+  return status === 403 && typeof error === "string" && error.includes("pair this device to use the server remotely");
+}
+
+/** For a named port that is a proxy: this folder's server at its own port, unless the proxy leads to another one, and what to tell the person. */
+export async function runningBehindProxy<T extends ServerPlace>(options: T, isFolders: (port: number) => Promise<boolean>): Promise<{ running: T | null; text: string }> {
+  const running = await atRunningServer(options, isFolders), proxy = `Port ${options.port} is a proxy in front of a MausBot server, which makes codes only on its own port`;
+  if (running.port === options.port) return { running: null, text: `${proxy}. No server answers from the data folder ${options.dataDir}. Use the server's own --port, or add its --data-dir.` };
+  const reach = await checkReach(running.port, `http://127.0.0.1:${options.port}`);
+  if (!reach.ok && reach.kind === "other-server") return { running: null, text: `${proxy}. This data folder's server is a different one, on port ${running.port}. Use the --port of the one behind the proxy, or add its --data-dir.` };
+  return { running, text: `${proxy}. The one in this data folder runs on port ${running.port}` };
 }
 
 /** The desktop app owns this server, so only the app (or a paired device) may mint a code: say where pairing works instead. */

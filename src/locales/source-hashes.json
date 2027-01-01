@@ -2792,6 +2792,8 @@
       "server.moves.connectorStayedProgram": "64c1f5480ff4883da60905d87ec2e869a18bb9142ea66ff2757c982a21e3a733",
       "server.moves.webhookMoved": "6570c8f483d2f2e0b4b0b3c45aef41bdf82fb037646fbb3a8113ef2466998d74",
       "server.noAi.admin": "7732e23d067e2ec0fdca743fdc75ed5731ab6d782af7ac22da1d3c29cd23b0e1",
+      "server.noAi.defaultSignedOut": "90ad6b66308d8866eb75b67210caef2752d73b46c0ce66b6ae704fba1bae85f5",
+      "server.noAi.defaultNotReady": "4e855dcf27cd1001766937d53f8d13ff29d70a0892165f921465662335ee19e3",
       "server.noAi.member": "0f76cb1596fc712ca7ba6cdca319539d35ff3490722d75a2fe069676ede3bb28",
       "server.noAi.memberNoOwner": "4b0f4593fc0a095e5a1803aa90a076852e5ec669d7c07883f1c7c48367f75767",
       "server.noAi.nobodyHere": "6285845c69556e94fdfe19c222085a18604b20f8f4c577205c0ee2ca82098e6c",

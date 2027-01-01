@@ -18,6 +18,8 @@ import { applyOpenCodeContextWindow, disableOpenCodeAutomations, disableOpenCode
 import { createAcpDriver, type AccountErrorCode, type AcpConfig, type AcpSupport } from "./core.ts";
 import { offeredModels } from "./config-options.ts";
 import { SESSION_STEERING, type AcpRequestSteer } from "./steer.ts";
+import { catalogPrices, preferredOpenCodeFallback, preferredOpenCodeModel } from "./opencode-free-models.ts";
+export { isFreeOpenCodeModel, preferredOpenCodeModel } from "./opencode-free-models.ts";
 import { declareTypedOpenCodeModel } from "./opencode-typed-model.ts";
 import { versionFromProbe } from "./version-probe.ts";
 export { isOpenCodeV2OrNewer, openCodeSubagentsRunInBackground } from "./opencode-config.ts";
@@ -52,8 +54,6 @@ export const OPENCODE_STEER: AcpRequestSteer = {
 };
 
 const NO_MODELS: ModelCatalog = { default: "", options: [] };
-
-const catalogPrices = new WeakMap<ModelCatalog, Pick<ParsedModels, "free" | "paid">>();
 
 const DISCOVERY_PROBE_TTL_MS = 30_000;
 /** How long a listing OpenCode 2 runs stays open for its own catalog refresh to land (2.2.5 fetched 11 MB in 4 s). */
@@ -185,22 +185,6 @@ function localModelRecord(record: Record<string, unknown>): boolean {
   } catch {
     return false;
   }
-}
-
-export function isFreeOpenCodeModel(id: string, catalog?: ModelCatalog): boolean {
-  const prices = catalog && catalogPrices.get(catalog);
-  if (prices?.free.includes(id)) return true;
-  if (prices?.paid.includes(id)) return false;
-  return /(?:^|[-_/])free$/iu.test(id);
-}
-
-/** OpenCode 2 with a key picks a paid model on its own, so a free model wins unless the catalog is all paid. */
-export function preferredOpenCodeModel(offered: readonly string[], current?: string | null, catalog?: ModelCatalog): string {
-  if (current && offered.includes(current) && isFreeOpenCodeModel(current, catalog)) return current;
-  const free = offered.filter((id) => isFreeOpenCodeModel(id, catalog));
-  return free.find((id) => id.startsWith("opencode/"))
-    ?? free[0]
-    ?? (current && offered.includes(current) ? current : offered[0] ?? "");
 }
 
 interface ParsedModels {
@@ -730,7 +714,7 @@ const support = (
   loadCatalog: OpenCodeCatalogLoader,
   ownAccess = new Map<string, boolean>(),
   sources: OpenCodeModelSources = {},
-): AcpSupport & { disposeCatalog(): void } => {
+): AcpSupport & { disposeCatalog(): void; standInModel(model: string, listed: ModelCatalog): string | null } => {
   let activeContext: DiscoveryContext | undefined;
   const currentCache = () => activeContext?.superseded ? undefined : activeContext?.cache;
   let priceCatalog: ModelCatalog | undefined;
@@ -766,6 +750,8 @@ const support = (
   };
   return {
     disposeCatalog() { if (activeContext) activeContext.superseded = true; },
+    standInModel: (model, listed) => preferredOpenCodeFallback(listed.options.map((option) => option.id), null, listed.default, model,
+      priceCatalog ?? currentCache()?.lastSuccessfulCatalog),
     driverKind: "opencodeGo",
     displayName: "OpenCode",
     models: NO_MODELS,
@@ -969,26 +955,22 @@ export function createOpenCodeDriver(
   return {
     ...driver,
     async create(input) {
-      const ownAccess = new Map<string, boolean>();
-      let disposed = false;
+      const ownAccess = new Map<string, boolean>(); let disposed = false;
       const discover: OpenCodeCatalogLoader = async (...args) => {
         if (disposed) throw new Error("OpenCode instance is disposed");
         const catalog = await loadCatalog(...args);
         if (disposed) throw new Error("OpenCode instance is disposed");
         return catalog;
       };
-      const hooks = support(discover, ownAccess, schedule);
-      const instance = await createAcpDriver(hooks).create(input);
+      const hooks = support(discover, ownAccess, schedule), instance = await createAcpDriver(hooks).create(input);
       const dispose = instance.dispose.bind(instance);
       instance.dispose = async () => { disposed = true; hooks.disposeCatalog(); await dispose(); };
-      instance.prepareModelList = keepOpenCodeModelsFresh(instance, input.instanceId, { ...schedule,
-        configMtimeMs: () => openCodeConfigMtimeMs({ ...process.env, ...input.environment }) });
+      instance.prepareModelList = keepOpenCodeModelsFresh(instance, input.instanceId, { ...schedule, configMtimeMs: () => openCodeConfigMtimeMs({ ...process.env, ...input.environment }) });
+      instance.standInModel = (model) => hooks.standInModel(model, instance.models);
       const read = instance.snapshot.bind(instance);
       instance.snapshot = async () => {
-        const snapshot = await read();
-        const own = ownAccess.get(input.instanceId);
-        return snapshot.state === "available" && snapshot.authenticated === true && own !== undefined
-          && openCodeFreeFallback(own, instance.models) ? { ...snapshot, freeFallback: true } : snapshot;
+        const snapshot = await read(), own = ownAccess.get(input.instanceId);
+        return snapshot.state === "available" && snapshot.authenticated === true && own !== undefined && openCodeFreeFallback(own, instance.models) ? { ...snapshot, freeFallback: true } : snapshot;
       };
       return instance;
     },

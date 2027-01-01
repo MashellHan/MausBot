@@ -40,7 +40,7 @@ import { clearLeftoverTailscaleServe, DEFAULT_HTTPS_SERVE_PORTS, explainTailscal
 import { defaultSetupIo, SetupCancelled, type SetupIo } from "./cli-prompts.ts";
 import { HEADLESS_VERB_NAMES, usage } from "./cli-usage.ts";
 import { normalizePhoneOrigin, phonePairingInstructions, runPhoneSetup } from "./cli-phone-setup.ts";
-import { atRunningServer, browserSignInLines, desktopOwnedRefusal, formatSessions, pairingBlock, RELAY_NOT_WITH_TUNNEL, relayPairingBlock, runningElsewhere, showRelayPairing } from "./cli-pairing.ts";
+import { atRunningServer, browserSignInLines, desktopOwnedRefusal, formatSessions, pairingBlock, refusedAsRemote, RELAY_NOT_WITH_TUNNEL, relayPairingBlock, runningBehindProxy, runningElsewhere, showRelayPairing } from "./cli-pairing.ts";
 import { askForSignInCode } from "./cli-sign-in-code.ts"; import { cliCommand, cliPrefix, commandFor, serviceTrustHelp, type ServerPlace } from "./cli-invocation.ts"; import { defaultDataDir, type DataHomes } from "./data-dir.ts";
 import { checkReach, envPublicUrl, lanProblem, localLinkBase, noRouteLines, publicUrlProblem, reachLines, waitForReach, type Route } from "./cli-reach.ts";
 import { lanUrl } from "./lan-address.ts"; import { requireDeclaredNode } from "./old-node.mjs";
@@ -361,11 +361,13 @@ async function mintPairing(server: ServerPlace, options: { label?: string; clien
 
 /** Never asks anything: the running server's own address (its routes) goes in the link. */
 export async function runPair(options: CliOptions): Promise<number> {
-  if (!(await serverUp(options.port))) {
-    const { running, text } = await runningElsewhere(options, serverUp); console.error(running ? `${text}, so the code is for that one. For another server, add its --port.` : text);
-    if (running) options = running; else return 1;
+  const ask = (port: number) => api(port, "/api/auth/pairing").catch(() => ({ status: 0, body: {} as any }));
+  let advertised = await serverUp(options.port) ? await ask(options.port) : null;
+  if (!advertised || refusedAsRemote(advertised.status, advertised.body)) {
+    const { running, text } = await (advertised ? runningBehindProxy(options, (port) => isWorkspaceRunning({ ...options, port })) : runningElsewhere(options, serverUp)); console.error(running ? `${text}, so the code is for that one. For another server, add its --port.` : text);
+    if (!running) return 1;
+    options = running; advertised = await ask(options.port);
   }
-  const advertised = await api(options.port, "/api/auth/pairing").catch(() => ({ status: 0, body: {} as any }));
   const origin = options.publicUrl ?? (typeof advertised.body?.publicUrl === "string" ? advertised.body.publicUrl : undefined);
   console.log(await mintPairing(options, { label: options.label, client: options.client, publicUrl: origin, phone: options.phone, ttlMs: options.pairTtlMs }));
   if (origin && origin.startsWith("https:") && !isLoopbackHost(new URL(origin).hostname)) {

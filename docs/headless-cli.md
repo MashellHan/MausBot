@@ -73,7 +73,7 @@ redaction the transcript uses). Durations are written `90`, `90s`, `5m`, `2h` or
 | Exit code | Meaning |
 |---|---|
 | 0 | Done |
-| 1 | Failed, stopped or stalled, or a step was refused |
+| 1 | Failed, stopped or stalled, no AI is connected, or a step was refused |
 | 2 | The command line or a file is wrong |
 | 3 | Someone must answer (a question or an approval card) |
 | 4 | Timed out (the work keeps running) |

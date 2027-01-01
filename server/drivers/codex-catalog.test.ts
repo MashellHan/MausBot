@@ -164,6 +164,43 @@ describe("readCodexModelCatalog", () => {
     expect(catalog.options.map((option) => option.id)).toEqual(["gpt-fake-default", "gpt-page-two", "gw::local-model"]);
   });
 
+  it("sends a model_catalog_url listing to the provider that serves it", async () => {
+    chmodSync(FAKE_CLI, 0o755);
+    const home = scratchHome({
+      "config.toml": [
+        'model = "gpt-fake-default"',
+        'model_provider = "openmausbot"',
+        "",
+        "[model_providers.openmausbot]",
+        'name = "openmausbot"',
+        'base_url = "http://127.0.0.1:15722/v1"',
+        'model_catalog_url = "http://127.0.0.1:15722/v1/models"',
+        'wire_api = "responses"',
+        "",
+      ].join("\n"),
+    });
+
+    const catalog = await readCodexModelCatalog(
+      { HOME: home, PATH: process.env.PATH },
+      async (url) => {
+        expect(String(url)).toBe("http://127.0.0.1:15722/v1/models");
+        return new Response(JSON.stringify({
+          models: [
+            { slug: "gpt-fake-default", display_name: "GPT Fake Default" },
+            { slug: "gpt-page-two", display_name: "GPT Page Two" },
+          ],
+        }), { status: 200 });
+      },
+      FAKE_CLI,
+    );
+
+    expect(catalog.default).toBe("openmausbot::gpt-fake-default");
+    expect(catalog.options.map((option) => option.id)).toEqual(["openmausbot::gpt-fake-default", "openmausbot::gpt-page-two"]);
+    expect(catalog.options.map((option) => option.label)).toEqual(["GPT Fake Default", "GPT Page Two"]);
+    expect(catalog.options.every((option) => option.custom)).toBe(true);
+    expect(catalog.options.map((option) => decodeCodexSelection(option.id).modelProvider)).toEqual(["openmausbot", "openmausbot"]);
+  });
+
   it("adds a Fast row after each model that offers Fast and does not already run on it", async () => {
     chmodSync(FAKE_CLI, 0o755);
     const catalog = await readCodexModelCatalog(
@@ -251,6 +288,7 @@ describe("readCodexModelCatalog", () => {
     );
 
     expect(catalog.options.map((option) => option.id)).toEqual(["gw::gpt-fake-default", "gw::gpt-page-two"]);
+    expect(catalog.options.map((option) => option.label)).toEqual(["GPT Fake Default", "GPT Page Two"]);
   });
 
   it("emits every distinct non-default fast tier (Fast and Ultrafast) without dropping later tiers", async () => {
