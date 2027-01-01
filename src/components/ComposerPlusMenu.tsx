@@ -232,9 +232,8 @@ export function ComposerPlusMenu({ onAttach, onAttachPhoto, onTakePhoto: _onTake
     <span
       data-composer-plus
       className={cn(
-        "flex size-11 items-center justify-center rounded-full bg-composer text-ink ring-1 ring-composer-ring transition-colors",
-        // An ink tint, not a fill token: in some skins the control fill is the composer's own colour.
-        open ? "bg-ink/[0.12]" : "bg-ink/[0.05] hover:bg-ink/[0.1]",
+        "flex size-11 items-center justify-center rounded-full bg-composer text-ink ring-1 ring-composer-ring shadow-(--shadow-float) transition-colors",
+        open ? "bg-raised-hover" : "hover:bg-raised",
       )}
     >
       <Plus size={22} aria-hidden="true" />
