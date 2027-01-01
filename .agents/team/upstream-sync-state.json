@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "e1db4f961b5a0969170d47a5d55ca2e862620e99",
-  "lastSyncedUpstreamTag": "v0.1.227-377-ge1db4f961b",
-  "lastSyncedAt": "2026-12-31",
+  "lastSyncedUpstreamSha": "455e0c147ffee7f5587f3cb6ef6f0101b873f881",
+  "lastSyncedUpstreamTag": "v0.1.227-478-g455e0c147f",
+  "lastSyncedAt": "2027-01-01",
   "lastSyncPrs": [
     "#2073",
     "#2074",
@@ -459,7 +459,8 @@
     "#3396",
     "#3397",
     "#3398",
-    "#3399"
+    "#3399",
+    "#3448"
   ],
   "explicitDispositions": [
     {
@@ -13259,6 +13260,26 @@
       "decision": "DEFERRED",
       "forkPrs": [],
       "reason": "My Cloud / cross-device bot move suite; deferred per Daily Scrum 2026-12-31 dispatch awaiting product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#11127"
+      ],
+      "upstreamSha": "9511d44e2f",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3448"
+      ],
+      "reason": "Batch 32 P01: isolate second waiting bot launch dump in server/runtime-roots.e2e.test.ts (preserving fork FAKE_CLAUDE_PROMPTS) and read FAKE_CODEX_INSTRUCTIONS_FILE before signaling config/read in server/testing/fake-codex-app-server.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#11107"
+      ],
+      "upstreamSha": "455e0c147f",
+      "decision": "DEFERRED",
+      "forkPrs": [],
+      "reason": "feat/app-watch (default-off email watch, 312 files, cloudflare/composio-broker migration 0008_follow_only.sql, coupled to deferred #11000 bot-suggestions, #9484 self-improving-loop, and My Cloud cross-device bot move suite; relay ws@8.23.4 already patched on fork by #3381). Deferred pending product decision."
     }
   ],
   "historicalGapBackfill": {
