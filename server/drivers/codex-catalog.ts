@@ -409,6 +409,7 @@ interface CodexProvider {
   envKey?: string;
   wireApi?: string;
   auth?: CodexProviderAuth;
+  modelCatalogUrl?: string;
 }
 
 interface CodexToml {
@@ -521,6 +522,7 @@ function parseCodexToml(text: string): CodexToml {
     if (key === "base_url") section.provider.baseUrl = value;
     if (key === "env_key") section.provider.envKey = value;
     if (key === "wire_api") section.provider.wireApi = value;
+    if (key === "model_catalog_url") section.provider.modelCatalogUrl = value;
   }
 
   if (pendingArgs) {
@@ -542,32 +544,14 @@ function parseCodexToml(text: string): CodexToml {
   return result;
 }
 
-function readText(path: string): string | null {
-  try {
-    return readFileSync(path, "utf8");
-  } catch {
-    return null;
-  }
-}
-
-function listDir(path: string): string[] {
-  try {
-    return readdirSync(path);
-  } catch {
-    return [];
-  }
-}
-
+function readText(path: string): string | null { try { return readFileSync(path, "utf8"); } catch { return null; } }
+function listDir(path: string): string[] { try { return readdirSync(path); } catch { return []; } }
 function providerName(provider: string, known: Map<string, CodexProvider>): string {
   return providerLabel(known.get(provider)?.name) ?? providerLabel(provider) ?? "Local connection";
 }
-
 function niceLabel(model: string, provider: string, known: Map<string, CodexProvider>): string {
   const host = providerName(provider, known);
-  return qualifiedModelLabel(model, host, {
-    redundantWhen: () => host === provider,
-    decorate: (facet) => ` (${facet})`,
-  });
+  return qualifiedModelLabel(model, host, { redundantWhen: () => host === provider, decorate: (facet) => ` (${facet})` });
 }
 
 type CatalogFacts = {
@@ -876,10 +860,12 @@ export async function readCodexModelCatalog(
   return catalog;
 }
 
-/** codex-cli 0.171.0 lists the models of `model_catalog_json` in place of OpenAI's and sends them to the configured provider. */
-function catalogFileProvider(config: CodexToml): string | null {
+/** Codex lists a custom provider's `model_catalog_json` (0.171.0) or `model_catalog_url` (0.166.0) in place of OpenAI's. */
+function catalogListingProvider(config: CodexToml): string | null {
   const provider = config.modelProvider;
-  if (!config.modelCatalogJson || !provider || provider === OFFICIAL_CODEX_PROVIDER || !PROVIDER_ID.test(provider)) return null;
+  if (!provider || provider === OFFICIAL_CODEX_PROVIDER || !PROVIDER_ID.test(provider)) return null;
+  const catalogUrl = config.providers.find((entry) => entry.id === provider)?.modelCatalogUrl;
+  if (!config.modelCatalogJson && !catalogUrl) return null;
   return provider;
 }
 
@@ -896,7 +882,7 @@ async function catalogAround(
   if (!mainText) return mergeLocalInject(official, env, fetchImpl);
 
   const main = parseCodexToml(mainText);
-  const listingProvider = listedByCli ? catalogFileProvider(main) : null;
+  const listingProvider = listedByCli ? catalogListingProvider(main) : null;
   const listed = listingProvider ? official.options.filter((option) => codexTierOf(option.id) === null) : [];
   if (listingProvider) official = { default: encodeCodexSelection(listingProvider, official.default), options: [] };
   const known = new Map(main.providers.map((provider) => [provider.id, provider]));
@@ -910,6 +896,14 @@ async function catalogAround(
     }
   }
   const metadata = collectCatalogMetadata(home, known, main.modelCatalogJson, main.modelProvider);
+  if (listingProvider) {
+    for (const option of listed) {
+      const encoded = encodeCodexSelection(listingProvider, option.id), current = metadata.get(encoded);
+      if ((option.label && !current?.label) || (option.effortLevels && !current?.effortLevels)) {
+        metadata.set(encoded, { ...current, ...(option.label && !current?.label ? { label: option.label } : {}), ...(option.effortLevels && !current?.effortLevels ? { effortLevels: option.effortLevels } : {}) });
+      }
+    }
+  }
   const extras: Array<{ provider: string; model: string }> = [];
 
   const remember = (provider: string | undefined, model: string | undefined) => {

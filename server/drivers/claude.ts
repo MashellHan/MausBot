@@ -1,3 +1,6 @@
+import { STEERED_CONTINUATION_GRACE_MS, STEERED_CONTINUATION_SILENCE_MS, steerGraceScale, steerSilenceScale } from "./claude-steer-timing.ts";
+export { STEERED_CONTINUATION_GRACE_MS, STEERED_CONTINUATION_SILENCE_MS } from "./claude-steer-timing.ts";
+
 // Claude Code over stream-json both ways: prompt on stdin, one retained CLI process per thread,
 // each turn settled by the CLI's own `result` frame.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -291,17 +294,8 @@ function askSummary(ask: Ask): string {
   return askInputSummary(ask.input) ?? ask.tool ?? "tool";
 }
 
-/** How long after a `result` the CLI may announce, with `init`, the native turn for a steer sent
- * after the last model call (about 60 ms on 2.1.282). */
-export const STEERED_CONTINUATION_GRACE_MS = 2_000;
-
-/** How long a steered continuation may stay silent after its `init` (2.1.282 sends `status` within
- * milliseconds) before the turn closes on the held result. */
-export const STEERED_CONTINUATION_SILENCE_MS = 30_000;
-
-const fakeTimerScale = (name: string) => Number(process.env[name] ?? "1") || 1;
-const steerGraceScale = () => fakeTimerScale("FAKE_CLAUDE_STEER_GRACE_SCALE");
-const steerSilenceScale = () => fakeTimerScale("FAKE_CLAUDE_STEER_SILENCE_SCALE");
+/** How long an interrupted turn may take to end with its `result` before its process is stopped. */
+export const INTERRUPT_SETTLE_MS = 10_000;
 
 /** In a folder of its own, which the bot box puts back read-only: a bind of the file alone would keep showing the box the
  * copy it was started with after a turn renames a new token over it. */
@@ -1525,8 +1519,14 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
                   if (session.turn !== t || t.settled) return;
                   if (t.stopRequested || session.closing) return;
                   t.continuationGrace = null;
-                  if (t.deferred) settleResult(t.deferred);
-                }, STEERED_CONTINUATION_GRACE_MS * steerGraceScale());
+                  if (session.replaysUserMessages && t.pendingSteers.size > 0) {
+                    emit({ ...base(threadId, t.turnId), type: "runtime.error", message: "Claude did not start the steered message; the turn was closed. Please retry it." });
+                    closeSession(threadId, "steered message did not start");
+                    settle(false, "steer_timeout", t.deferred?.cost ?? null, t.deferred?.usage);
+                  } else if (t.deferred) settleResult(t.deferred);
+                }, session.replaysUserMessages && t.pendingSteers.size > 0
+                  ? STEERED_CONTINUATION_SILENCE_MS * steerSilenceScale()
+                  : STEERED_CONTINUATION_GRACE_MS * steerGraceScale());
                 t.continuationGrace.unref?.();
               };
               t.armGrace();

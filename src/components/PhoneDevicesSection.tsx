@@ -256,11 +256,14 @@ export function PairDeviceDialog({ c, state, onClose, secureAddress = false, pla
     if (secureAddress) start();
   }, [secureAddress, start]);
   // Back from the sign-in: with it, Anywhere is chosen; cancelled, the same screen as before.
+  const signingIn = useRef(false);
+  const checkingSignIn = c.phase === "verifying" && (c.accountBusy || c.account?.status === "connecting");
   useEffect(() => {
     if (step !== "sign-in") return;
     if (signedIn) { setPicked("relay"); setStep("consent"); return; }
-    if (c.phase !== "sign-in") setStep("consent");
-  }, [step, signedIn, c.phase]);
+    if (c.phase === "sign-in") signingIn.current = true;
+    else if (signingIn.current && !checkingSignIn) { signingIn.current = false; setStep("consent"); }
+  }, [step, signedIn, c.phase, checkingSignIn]);
   const begin = async () => {
     if (!await c.act((bridge) => setRoute(bridge, picked, true))) return;
     setStep("pairing");

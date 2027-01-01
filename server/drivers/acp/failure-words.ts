@@ -22,12 +22,13 @@ function mcpStartFailure(message: string, provider: string) {
   return server === "composio" ? noticeFailure("chat.notice.acpMcpAppsFailed", { provider }) : noticeFailure("chat.notice.acpMcpServerFailed", { server, provider });
 }
 
+interface ReportedFacts { message: string; text?: ServerText; limitResetsAt?: number; shared?: { message: string; text: ServerText } }
 /** A failure the agent reported as an ordinary reply, already in the words the person reads. */
 export class AcpReportedFailure extends Error {
-  readonly facts: { message: string; text?: ServerText; limitResetsAt?: number };
+  readonly facts: ReportedFacts;
   readonly acpUsageLimit: boolean;
 
-  constructor(facts: { message: string; text?: ServerText; limitResetsAt?: number }, usageLimit: boolean) {
+  constructor(facts: ReportedFacts, usageLimit: boolean) {
     super(facts.message);
     this.facts = facts;
     this.acpUsageLimit = usageLimit;
@@ -63,7 +64,7 @@ export function acpLimitFacts(input: {
 }
 
 export function acpRuntimeFailure(error: unknown, provider: string, account?: { message?: string; text?: ServerText }): {
-  message: string; text?: ServerText; limit?: "engine"; limitResetsAt?: number;
+  message: string; text?: ServerText; limit?: "engine"; limitResetsAt?: number; shared?: { message: string; text: ServerText };
 } {
   if (account?.message !== undefined) return { message: account.message, text: account.text };
   if (error instanceof AcpReportedFailure) return error.facts;

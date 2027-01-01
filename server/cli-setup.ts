@@ -17,7 +17,7 @@ import { ProviderRegistry, type InstallResult } from "./harness/registry.ts";
 import { OPENCODE_STANDALONE } from "./drivers/acp/opencode-release.ts";
 import { BUILT_IN_DRIVERS } from "./drivers/builtIn.ts";
 import { defaultSetupIo, SetupCancelled, type SetupIo } from "./cli-prompts.ts";
-import { API_ENDPOINTS, fetchSetupModels, normalizeApiUrl, verifySetupCompletion } from "./cli-api-setup.ts";
+import { API_ENDPOINTS, ApiKeyDoubted, ApiKeyRefused, fetchSetupModels, normalizeApiUrl, verifySetupCompletion } from "./cli-api-setup.ts";
 
 type Inspection = { snapshot: ProviderSnapshot; models: ModelCatalog };
 interface SetupDependencies {
@@ -310,12 +310,28 @@ export async function runSetup(
             key = (await io.secret(`API key for ${url} (hidden): `)).trim();
           }
           if (!key) throw new Error("An API key is required. Nothing was saved.");
+          const untilKeyAccepted = async <T>(check: () => Promise<T>): Promise<T> => {
+            for (;;) {
+              try { return await check(); }
+              catch (error) {
+                if (!(error instanceof ApiKeyDoubted)) throw error;
+                io.log(error.message);
+                if (reuse) io.log("A new key is saved as a new connection. Bots on this one keep the old key.");
+                const retyped = (await io.secret(error instanceof ApiKeyRefused
+                  ? "Paste the API key again, or press Enter to skip (hidden): "
+                  : "The key may still be right. Press Enter to move on, or paste the key again (hidden): ")).trim();
+                if (!retyped) throw error;
+                key = retyped;
+                reuse = false;
+              }
+            }
+          };
           io.log("Checking the model catalog…");
           let models: ModelCatalog["options"];
-          try { models = await deps.models(url, key); }
+          try { models = await untilKeyAccepted(() => deps.models(url, key)); }
           catch (error) {
             if (error instanceof SetupCancelled) throw error;
-            io.log(error instanceof Error ? error.message : "Could not load this model catalog.");
+            if (!(error instanceof ApiKeyDoubted)) io.log(error instanceof Error ? error.message : "Could not load this model catalog.");
             if (!await io.confirm("Enter an exact chat model ID and check it directly instead?", false)) throw error;
             const manual = (await io.ask("Chat model ID: ")).trim();
             if (!manual) throw new Error("A model ID is required. Nothing was saved.");
@@ -326,9 +342,11 @@ export async function runSetup(
             ? cfg.defaultModelSelection?.model : previousModel;
           io.log("Choose a chat model; image, audio and embedding-only models cannot reply here.");
           model = await chooseModel(io, { default: typeof preferredModel === "string" ? preferredModel : "", options: models });
-          if (!await io.confirm("Send one short test message? Your API provider may charge for this request.", true)) throw new SetupCancelled();
-          if (routingProvider) await deps.verify(url, key, model, routingProvider);
-          else await deps.verify(url, key, model);
+          await untilKeyAccepted(async () => {
+            if (!await io.confirm("Send one short test message? Your API provider may charge for this request.", true)) throw new SetupCancelled();
+            if (routingProvider) await deps.verify(url, key, model, routingProvider);
+            else await deps.verify(url, key, model);
+          });
           io.log("Test reply received.");
           // API additions never change the URL or key behind an existing bot, and a new instance inherits no global overrides.
           id = reuse && prior ? prior[0] : `api-${randomUUID().slice(0, 8)}`;
@@ -340,7 +358,7 @@ export async function runSetup(
         break;
       } catch (error) {
         if (error instanceof SetupCancelled) throw error;
-        io.log(error instanceof Error ? error.message : "This connection could not be set up.");
+        if (!(error instanceof ApiKeyDoubted)) io.log(error instanceof Error ? error.message : "This connection could not be set up.");
         io.log("Your saved connection and model have not changed.");
         const recovery = await io.choose("What would you like to do?", [
           "Try this connection again", "Choose another connection or API key", "Cancel setup",

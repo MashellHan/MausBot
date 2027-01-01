@@ -2956,6 +2956,8 @@
   "server.moves.connectorStayedProgram": "{name} ist auf {computer} geblieben, als deine Bots zu My Cloud umgezogen sind. Bots hier können es also nicht nutzen: Es braucht {program}, das My Cloud nicht hat.",
   "server.moves.webhookMoved": "Jetzt, wo ich auf {place} lebe, hat mein Webhook „{name}“ eine neue Adresse. Öffne Automatisierungen, wähle bei „{name}“ die Option „Adresse kopieren“ und füge sie in die App ein, die Daten dorthin sendet.",
   "server.noAi.admin": "Verbinde zuerst eine KI, damit Bots antworten können.",
+  "server.noAi.defaultSignedOut": "{bot} hat noch keine KI. Neue Bots nutzen {name}, und dort ist niemand angemeldet. Melde dich bei {name} an oder wähle eine andere KI für {bot}.",
+  "server.noAi.defaultNotReady": "{bot} hat noch keine KI. Neue Bots nutzen {name}, und das ist nicht bereit. Richte {name} ein oder wähle eine andere KI für {bot}.",
   "server.noAi.member": "{owner} muss eine KI verbinden, bevor Bots antworten können. Ich habe Bescheid gegeben.",
   "server.noAi.memberNoOwner": "Der Inhaber des Teams muss eine KI verbinden, bevor Bots antworten können. Ich sage Bescheid, sobald er das Team zum ersten Mal öffnet.",
   "server.noAi.nobodyHere": "Es ist noch keine KI verbunden, daher kann nichts laufen.",

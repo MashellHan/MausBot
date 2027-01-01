@@ -509,7 +509,9 @@ export interface EngineInstall {
 export function clientInstall(install: EngineInstall | undefined): EngineInstall | undefined {
   if (!install) return undefined;
   const { standalone: _pins, ...shown } = install;
-  return shown;
+  const windows = shown.command?.win32;
+  // PowerShell runs npm.ps1 for a bare `npm`, and Windows' default execution policy blocks every .ps1.
+  return windows ? { ...shown, command: { ...shown.command, win32: windows.replace(/^npm /, "npm.cmd ") } } : shown;
 }
 
 /** `${platform}-${arch}`, with `-musl` on a Linux without glibc. */
@@ -713,6 +715,8 @@ export interface ProviderInstance {
    * when this sign-in has none to report. Rejects when the read could not finish. Security: through the CLI only, never
    * by reading its stored login. */
   readonly readPlanUsage?: () => Promise<unknown>;
+  /** The model a turn runs, and says it runs, in place of `model` while the engine's list lacks it; null when none stands in. */
+  standInModel?(model: string): string | null;
   readonly adapter: ProviderAdapter;
   snapshot(): Promise<ProviderSnapshot>;
   /** Cheap one-shot text call (titles, summaries); the signal is a best-effort cap. */
