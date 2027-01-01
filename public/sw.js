@@ -1,6 +1,6 @@
 const CACHE_PREFIX = "omb-pwa-shell-";
-const CACHE_NAME = `${CACHE_PREFIX}v32`;
-const MINI_APP_FRAME_SHELL_KEY = "/mini-app-frame.html";
+const CACHE_NAME = `${CACHE_PREFIX}v33`;
+const MINI_APP_FRAME_SHELL_KEY = "/mini-app-frame";
 const ASSET_CACHE_PREFIX = "omb-pwa-assets-";
 const ASSET_CACHE_NAME = `${ASSET_CACHE_PREFIX}v4`;
 const MAX_CACHED_ASSETS = 192;
@@ -10,7 +10,7 @@ let lastStaleAssetHealAt = 0;
 let assetPruneInFlight = null;
 const APP_SHELL_URLS = [
   "/",
-  "/mini-app-frame.html",
+  "/mini-app-frame",
   "/boot-theme.js",
   "/manifest.webmanifest",
   "/app-icon.svg",

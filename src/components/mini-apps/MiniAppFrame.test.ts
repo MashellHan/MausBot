@@ -1312,7 +1312,7 @@ describe("persistent Mini App frame", () => {
     const posted = vi.spyOn(view, "postMessage");
     expect(mount.iframe.getAttribute("sandbox")).toBe("allow-scripts allow-forms");
     expect(mount.iframe.hasAttribute("srcdoc")).toBe(false);
-    expect(mount.iframe.getAttribute("src") ?? "").toMatch(/^\/mini-app-frame\.html#shell=/);
+    expect(mount.iframe.getAttribute("src") ?? "").toMatch(/^\/mini-app-frame#shell=/);
     const token = decodeURIComponent((mount.iframe.getAttribute("src") ?? "").split("#shell=")[1] ?? "");
     window.dispatchEvent(new MessageEvent("message", {
       source: view as unknown as MessageEventSource,
