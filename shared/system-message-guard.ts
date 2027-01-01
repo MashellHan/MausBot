@@ -5,9 +5,27 @@
 // regurgitate these blocks into the assistant message stream.
 
 const PREAMBLE_REGEX = /^(?:The following is a|Notice: This is a)\s*<SYSTEM_(?:MESSAGE|NOTIFICATION)>[^\n]*\n?/gim;
-const SYSTEM_TAG_BLOCK_REGEX = /(?:(?:The following is a|Notice: This is a)\s*<SYSTEM_(?:MESSAGE|NOTIFICATION)>[^\n]*\n*)?<SYSTEM_(?:MESSAGE|NOTIFICATION)>[\s\S]*?<\/SYSTEM_(?:MESSAGE|NOTIFICATION)>/gi;
-const UNCLOSED_SYSTEM_TAG_REGEX = /(?:(?:The following is a|Notice: This is a)\s*<SYSTEM_(?:MESSAGE|NOTIFICATION)>[^\n]*\n*)?<SYSTEM_(?:MESSAGE|NOTIFICATION)>[\s\S]*$/gi;
+/** Opens a leaked block: a preamble sentence with its opener, or an opener alone. */
+const BLOCK_START_REGEX = /(?:(?:The following is a|Notice: This is a)\s*)?<SYSTEM_(?:MESSAGE|NOTIFICATION)>/gi;
 const ORPHANED_TAG_REGEX = /<\/?SYSTEM_(?:MESSAGE|NOTIFICATION)>/gi;
+
+const BLOCK_END_REGEX = /<\/SYSTEM_(?:MESSAGE|NOTIFICATION)>/gi;
+
+/** Removes each leaked block, opened at its start in turn. An unclosed opener takes the rest of the text. Every opener
+ * is met once: the text is not re-scanned from each of them. */
+function stripSystemTagBlocks(text: string): string {
+  let out = "", at = 0;
+  for (;;) {
+    BLOCK_START_REGEX.lastIndex = at;
+    const start = BLOCK_START_REGEX.exec(text);
+    if (!start) return out + text.slice(at);
+    const end = start.index + start[0].length;
+    BLOCK_END_REGEX.lastIndex = end;
+    if (!BLOCK_END_REGEX.test(text)) return out + text.slice(at, start.index);
+    out += text.slice(at, start.index);
+    at = BLOCK_END_REGEX.lastIndex;
+  }
+}
 // Single-token UPPER_SNAKE_CASE wait markers (e.g. WAIT_FOR_FIN_TRADER_0950_PATROL, WAITING_FOR_TASK) emitted by
 // agents pausing for a background task; never user-facing prose.
 const INTERNAL_WAIT_MARKER_REGEX = /^(?:WAIT|WAITING)_FOR_[A-Z0-9]+(?:_[A-Z0-9]+)*$/;
@@ -119,8 +137,7 @@ function stripTeammateReports(text: string): string {
 /** Strips leaked harness system messages and prompt injection preambles from text. */
 export function stripLeakedSystemHarnessMessages(text: string | null | undefined): string {
   if (!text || typeof text !== "string") return "";
-  let result = text.replace(SYSTEM_TAG_BLOCK_REGEX, "");
-  result = result.replace(UNCLOSED_SYSTEM_TAG_REGEX, "");
+  let result = stripSystemTagBlocks(text);
   result = result.replace(PREAMBLE_REGEX, "");
   result = result.replace(ORPHANED_TAG_REGEX, "");
   result = stripDigests(result);
