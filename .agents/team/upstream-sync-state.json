@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "455e0c147ffee7f5587f3cb6ef6f0101b873f881",
-  "lastSyncedUpstreamTag": "v0.1.227-478-g455e0c147f",
+  "lastSyncedUpstreamSha": "612c1a73136e580d3e22f2277f0ed13609c86b01",
+  "lastSyncedUpstreamTag": "v0.1.227-724-g612c1a7313",
   "lastSyncedAt": "2027-01-01",
   "lastSyncPrs": [
     "#2073",
@@ -460,7 +460,13 @@
     "#3397",
     "#3398",
     "#3399",
-    "#3448"
+    "#3448",
+    "#3467",
+    "#3468",
+    "#3471",
+    "#3474",
+    "#3476",
+    "#3479"
   ],
   "explicitDispositions": [
     {
@@ -13280,6 +13286,74 @@
       "decision": "DEFERRED",
       "forkPrs": [],
       "reason": "feat/app-watch (default-off email watch, 312 files, cloudflare/composio-broker migration 0008_follow_only.sql, coupled to deferred #11000 bot-suggestions, #9484 self-improving-loop, and My Cloud cross-device bot move suite; relay ws@8.23.4 already patched on fork by #3381). Deferred pending product decision."
+    },
+    {
+      "upstreamPrs": [
+        "#11319"
+      ],
+      "upstreamSha": "87ee1ed690",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3471"
+      ],
+      "reason": "Batch 33 P05: Chrome/CDP browser target accuracy & frame geometry overhaul; omitted absent browser-plan.ts, script-tool.*, and browser-script.e2e.test.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#11218"
+      ],
+      "upstreamSha": "786fb3b549",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Upstream commercial SDK 5/75 customer pricing docs; 6/7 files absent on fork (LICENSING.md, apps/docs/*, docs/platform-*.md, packages/mausbot-sdk/README.md)."
+    },
+    {
+      "upstreamPrs": [
+        "#11326"
+      ],
+      "upstreamSha": "06e1000c5b",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3468",
+        "#3479"
+      ],
+      "reason": "Batch 33 P03 (codex/jan01-desktop): Linux GPU passthrough mapped to infra/deploy/* & infra/compose.yaml, self-hosted MCP link, MCP approval cards, macOS permission prompt opt-out, open working folder, sidebar thread sort, starter cards, long tool-call duration, mobile quote editor; omitted absent point-and-ask/direct-speech/own-places/WelcomeJobs/BotFiles/pr-screenshots/apps/docs; i18n synced in #3479."
+    },
+    {
+      "upstreamPrs": [
+        "#11325"
+      ],
+      "upstreamSha": "8398f39d4b",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3476",
+        "#3479"
+      ],
+      "reason": "Batch 33 P04 (codex/jan01-setup): Antigravity SQLite promptTokens telemetry & async skill staging, Codex custom provider model_catalog_url, Claude steer timing & stop-and-send, routine recovery, OpenCode download/stand-in, sign-in/pair/Windows Node fixes; omitted absent cli-local-server/cli-ports/copilot/grok-build/cloud-sign-in-rows; i18n synced in #3479."
+    },
+    {
+      "upstreamPrs": [
+        "#11327"
+      ],
+      "upstreamSha": "f00e893351",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3474",
+        "#3479"
+      ],
+      "reason": "Batch 33 P02 (codex/jan01-engine): decider & extractor reasoning effort + Droid ACP parity & session-pool.ts/support.ts extraction preserving fork #3449/#3371/#3352/#3351 ACP invariants; omitted absent grok-build/*, fake-cursor-sdk.ts, source-coverage-map.json, and @cursor/sdk bump; i18n synced in #3479."
+    },
+    {
+      "upstreamPrs": [
+        "#11328"
+      ],
+      "upstreamSha": "612c1a7313",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3467",
+        "#3479"
+      ],
+      "reason": "Batch 33 P01 (codex/jan01-guard): memory upkeep over-budget archiving & CJK rules, harness bus flush barrier & tool-event preservation, Boat redirect:\"error\" guard in server/boat.ts, composio-broker Cloud grant rate limit in infra/cloudflare/composio-broker/*, infra/connector/src/agent.ts, single-pass system-message-guard, team-files/team-move-in guards, quiet-status/quiet-watch; omitted absent connector/rust/*, small-pictures.*, skill-burger/*; i18n synced in #3479."
     }
   ],
   "historicalGapBackfill": {
