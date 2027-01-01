@@ -42,6 +42,9 @@ export type BrowserProfile = z.output<typeof legacyBrowserProfileSchema>;
 
 export type BrowserEngineKind = "agent-browser" | "chrome";
 
+/** Hardware GPU acceleration for the new Chrome engine on Linux (containers and servers). */
+export type BrowserGpuMode = "off" | "auto" | "vulkan" | "gl";
+
 /** `attachCdpUrl`: a running Chrome that My Chrome profiles attach to. Config only, never env: the ambient environment must not redirect a bot's browser. */
 export const browserEngineConfigSchema = z.object({
   attachCdpUrl: z.string().trim().max(2048).refine((value) => value === "" || isValidCdpTarget(value),
@@ -57,10 +60,13 @@ export const browserEngineConfigSchema = z.object({
   cloudDisplay: z.boolean().optional(),
   /** The user agent the desktop pane presents: Electron's own ("native", the default) or without its Electron token ("cleaned"). */
   paneIdentity: z.enum(["native", "cleaned"]).optional(),
+  /** Opt-in GPU acceleration for the new Chrome engine on Linux (e.g. a Docker container with /dev/dri or NVIDIA passthrough). */
+  gpu: z.enum(["off", "auto", "vulkan", "gl"]).optional(),
 });
 
 export const browserEnginePatchSchema = browserEngineConfigSchema.extend({
   idleTimeoutMinutes: browserEngineConfigSchema.shape.idleTimeoutMinutes.nullable(),
+  gpu: browserEngineConfigSchema.shape.gpu.nullable(),
 });
 
 export interface BrowserEngineConfig {
@@ -71,10 +77,21 @@ export interface BrowserEngineConfig {
   surface?: "stream" | "pane";
   cloudDisplay?: boolean;
   paneIdentity?: "native" | "cleaned";
+  gpu?: BrowserGpuMode;
 }
 
 export function browserEngineKind(cfg: { browserEngine?: BrowserEngineConfig }): BrowserEngineKind {
   return cfg.browserEngine?.engine === "chrome" ? "chrome" : "agent-browser";
+}
+
+/** Hardware GPU acceleration for the new Chrome engine on Linux: config wins over OMB_BROWSER_GPU, off by default. */
+export function browserGpuMode(cfg: { browserEngine?: BrowserEngineConfig }, env: NodeJS.ProcessEnv = process.env): BrowserGpuMode {
+  if (cfg.browserEngine?.gpu !== undefined) return cfg.browserEngine.gpu;
+  const raw = env.OMB_BROWSER_GPU?.trim().toLowerCase() ?? "";
+  if (raw === "1" || raw === "true" || raw === "yes" || raw === "on" || raw === "auto") return "auto";
+  if (raw === "vulkan") return "vulkan";
+  if (raw === "gl" || raw === "egl" || raw === "vaapi") return "gl";
+  return "off";
 }
 
 /** The desktop pane needs the Chrome engine too: it is that engine's browser, shown natively. */

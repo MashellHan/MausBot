@@ -4,7 +4,7 @@ import * as boat from "../boat.ts";
 import { boatCreateRecoverySnapshot, retireDeletedBoatCreate } from "../boat-create-idempotency.ts";
 import { boatDeletionSnapshot } from "../boat-delete-journal.ts";
 import { browserEngineStatus, browserSessionId } from "../browser-engine.ts";
-import { browserEngineKind } from "../browser/config.ts";
+import { browserEngineKind, browserGpuMode } from "../browser/config.ts";
 import type { BrowserCleanupCoordinator, BrowserCleanupRequest } from "../browser-lifecycle-cleanup.ts";
 import { finalizeBrowserCleanupMutation, requireBrowserCleanupAcknowledged } from "../browser-lifecycle-cleanup.ts";
 import type { BrowserLive } from "../browser-live.ts";
@@ -280,7 +280,9 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         }
       }
       const disablingBuiltInBrowser = patch.features?.browser === false && builtInBrowserEnabled(cfg);
-      const switchingBrowserEngine = patch.browserEngine?.engine !== undefined && patch.browserEngine.engine !== browserEngineKind(cfg);
+      const nextBrowserGpu = patch.browserEngine?.gpu === null ? browserGpuMode({}) : patch.browserEngine?.gpu;
+      const switchingBrowserEngine = (patch.browserEngine?.engine !== undefined && patch.browserEngine.engine !== browserEngineKind(cfg))
+        || (nextBrowserGpu !== undefined && nextBrowserGpu !== browserGpuMode(cfg));
       const removedBrowserProfileIds = patch.browserProfiles === undefined
         ? []
         : (cfg.browserProfiles ?? [])
