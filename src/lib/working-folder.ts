@@ -2,8 +2,9 @@ import { useCallback, useState } from "react";
 
 import { t } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
-import { isPlaceId } from "../../shared/place-ids";
 import { canOpenHostFolder, openFolderBridge, openHostFolder, type OpenHostFolderResult } from "./open-host-folder";
+
+const isPlaceId = (value: unknown): value is string => typeof value === "string" && /^(?:cloud|s[0-9a-f]{8}):(?=.)/.test(value);
 
 type WithFolder = Pick<Bot, "id" | "cwd"> & { cwd: string };
 

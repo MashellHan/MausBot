@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { ArrowDownUp, Check, ChevronsDownUp, ChevronsUpDown, Eye, MessagesSquare, PanelLeft, PanelLeftOpen, RotateCcw, SlidersHorizontal, X } from "lucide-react";
 
 import { groupDisplayName } from "@/lib/group-name";

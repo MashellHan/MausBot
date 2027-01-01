@@ -57,7 +57,7 @@ describe("mcp-elicitation-form", () => {
       expect(fields![0]).toEqual({
         name: "env",
         kind: "string",
-        choices: ["staging", "production"],
+        choiceValues: new Map([["staging", "staging"], ["production", "production"]]),
         ask: {
           question: "env: Target deployment environment",
           header: "Environment",

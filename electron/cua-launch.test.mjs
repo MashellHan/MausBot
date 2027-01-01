@@ -366,13 +366,13 @@ it("persists the macOS permission prompt opt-out and blocks retries until turned
     await expect(cua.startCua()).resolves.toMatchObject({ mode: "unavailable", reasonCode: "permission-prompts-disabled" });
     await expect(cua.requestComputerUse()).resolves.toMatchObject({ enabled: false, status: "unavailable", reasonCode: "permission-prompts-disabled" });
     await expect(retry(event)).resolves.toMatchObject({ enabled: false, status: "unavailable", reasonCode: "permission-prompts-disabled" });
-    expect(fixture.permissionAsks).toBe(0);
+    expect(fixture.permissionCalls).toEqual([]);
     expect(fixture.hosts).toHaveLength(0);
 
     await expect(setOptOut(event, false)).resolves.toEqual({ disabled: false });
     expect(getOptOut(event)).toEqual({ disabled: false });
     expect(fixture.hosts).toHaveLength(1);
-    expect(fixture.permissionAsks).toBe(0);
+    expect(fixture.permissionCalls.filter(([kind, prompt]) => kind === "accessibility" && prompt === true)).toHaveLength(0);
   } finally {
     vi.restoreAllMocks();
   }

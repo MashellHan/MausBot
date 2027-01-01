@@ -317,10 +317,9 @@ describe.each([true, false])("a tool call that does not return (advanced: %s)", 
     engine({ type: "turn.progress", itemId: "build", ...step, quiet: { kind: "idle" } } as Partial<RuntimeEvent>);
     begin("build");
     render(busyBot([ask, { ...linear, tool: { ...linear.tool!, ok: true } }, row("build", "Bash", { step }, Date.now())]));
-    expect(statusLine()).toContain("idle, no output yet");
     expect(long()).toBeUndefined();
     beat(3 * 60);
-    expect(statusLine()).toContain("Running npm run build · idle, no output yet · still running, 3 min");
+    expect(statusLine()).toContain("Running npm run build · still running, 3 min");
   });
 
   it("is still named once a call made beside it has ended, but not once the turn went on to later steps", () => {

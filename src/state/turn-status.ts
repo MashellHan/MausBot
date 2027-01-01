@@ -203,7 +203,7 @@ export function noteTurnEvent(event: RuntimeEvent): void {
       return put(threadId, { ...live, waiting: "resource", recentAutomation: undefined });
     case "turn.wait_ended": {
       const seen = toolTurnSeen.get(toolSeenKey(threadId, turnId));
-      seen?.forEach((_, itemId) => seen.set(itemId, at));
+      seen?.forEach((_, itemId) => seen.set(itemId, Date.now()));
       return put(threadId, { ...live, waiting: undefined });
     }
     case "turn.retrying":
@@ -212,7 +212,7 @@ export function noteTurnEvent(event: RuntimeEvent): void {
       // The wait for the person or for a computer was not the call running.
       if (event.blocking !== false) {
         const seen = toolTurnSeen.get(toolSeenKey(threadId, turnId));
-        seen?.forEach((_, itemId) => seen.set(itemId, at));
+        seen?.forEach((_, itemId) => seen.set(itemId, Date.now()));
       }
       if (live !== current) put(threadId, live);
       return;
@@ -272,6 +272,7 @@ export function forgetTurnLive(): void {
   const affected = new Set<string>([...threads.keys(), ...lastFrames.keys(), ...listeners.keys()]);
   threads.clear();
   lastFrames.clear();
+  missedAt = Date.now();
   toolTurnSeen.clear();
   lastStartedTurn.clear();
   for (const threadId of affected) notify(threadId);

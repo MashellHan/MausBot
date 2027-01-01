@@ -134,8 +134,7 @@ export function useTurnNow(bot: Pick<Bot, "id" | "name" | "threadId">, messages:
   }, [subagentSummary, pack]);
   const status = live.status?.itemId && live.startedTools?.some((tool) => tool.id === live.status?.itemId) ? live.status : null;
   const steps = useMemo(() => nowSteps(messages, status), [messages, status]);
-  const step = useMemo(() => runningStep(messages, live, !advanced), [messages, live, advanced]);
-  const quiet = live.status && "quiet" in live.status ? live.status.quiet : undefined;
+  const step = useMemo(() => (planSummary || subagentSummary ? undefined : runningStep(messages, live, !advanced)), [planSummary, subagentSummary, messages, live, advanced]);
   const tail = status?.activity === "command" && "tail" in status ? status.tail : undefined;
   const remote = typeof window !== "undefined" && window.ogb?.remoteClient?.active === true;
   const openActivity = remote ? undefined : () => {
@@ -168,7 +167,6 @@ export function useTurnNow(bot: Pick<Bot, "id" | "name" | "threadId">, messages:
       : (subagentSummary?.phase ?? phase ?? (notice ? `notice:${notice}` : undefined)),
     lang: language,
     pack,
-    quiet,
     step,
     stepCount: advanced ? live.toolSteps : undefined,
     cardLabel: t("chat.now.title", { name: bot.name }),
