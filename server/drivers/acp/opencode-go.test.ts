@@ -1309,8 +1309,8 @@ describe("OpenCode after a login added since its process started", () => {
     });
     const recorder = recordEvents(instance.adapter);
     fixtures.push({ scratch, instance, recorder });
-    const run = async (model: string) => {
-      const { turnId } = await instance.adapter.sendTurn({ threadId: "t-login", text: "hello", model });
+    const run = async (model: string, threadId = "t-login") => {
+      const { turnId } = await instance.adapter.sendTurn({ threadId, text: "hello", model });
       const done = await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
       return { done, events: recorder.events.filter((event) => event.turnId === turnId) };
     };
@@ -1336,17 +1336,18 @@ describe("OpenCode after a login added since its process started", () => {
     expect(f.launches()).toBe(2);
   });
 
-  it("never swaps a model the catalog lists for another one, and retries on a fresh process", async () => {
+  it.each([
+    ["in the same conversation", "t-login"],
+    ["in a new conversation, which joins the process that already runs", "t-new"],
+  ])("runs a model the catalog lists on a fresh process when the running one lacks it, %s", async (_where, threadId) => {
     const f = await open();
     expect((await f.run("opencode/big-pickle")).done).toMatchObject({ ok: true });
     writeFileSync(f.modelsFile, `opencode/big-pickle,${added}`);
-    const stale = await f.run(added);
-    expect(stale.done).toMatchObject({ ok: false });
-    expect(stale.events.some((event) => event.type === "runtime.notice")).toBe(false);
-    expect(stale.events.find((event) => event.type === "runtime.error")).toMatchObject({ message: expect.stringContaining(added) });
-    expect(f.prompts()).toBe(1);
-    const retry = await f.run(added);
-    expect(retry.done).toMatchObject({ ok: true });
+    const { done, events } = await f.run(added, threadId);
+    expect(done).toMatchObject({ ok: true });
+    expect(events.filter((event) => event.type === "runtime.notice" || event.type === "runtime.error")).toEqual([]);
+    expect(events.filter((event) => event.type === "session.started").at(-1)).toMatchObject({ model: added });
+    expect(f.prompts()).toBe(2);
     expect(f.launches()).toBe(2);
   });
 });
