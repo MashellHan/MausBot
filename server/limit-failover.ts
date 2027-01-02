@@ -69,6 +69,8 @@ export interface LimitFailover {
   why?: "signed-out";
   /** Only the usage meter held the engine, not a refusal: the conversation goes back once the meter no longer holds it. */
   meter?: true;
+  /** Set when partial-reply recovery retargeted onto a backup pinned to this thread. */
+  requiresPin?: boolean;
 }
 
 /** With no reset time known, a conversation tries its own engine again no sooner than this. */
@@ -138,6 +140,16 @@ export class LimitFailovers {
     const kept = chained
       ? { why: earlier.why, meter: earlier.meter, at: earlier.at, held: earlier.held } : {};
     this.rows = [...this.rows.filter((row) => row.threadId !== failover.threadId), { ...failover, from, resetsAt, ...kept }].slice(-500);
+    this.save();
+  }
+
+  /** Moves a recorded failover onto a newer backup after a partial-reply recovery switched models again. */
+  retarget(botId: string, threadId: string, current: ModelSelection, next: ModelSelection, pinned = false): void {
+    const row = this.rows.find((entry) => entry.botId === botId && entry.threadId === threadId);
+    if (!row || !sameModelSelection(row.to, current)) return;
+    row.to = next;
+    if (pinned) row.requiresPin = true;
+    else delete row.requiresPin;
     this.save();
   }
 

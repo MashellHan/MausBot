@@ -302,7 +302,7 @@ export class RuntimeCoordinator implements Coordinator {
   enqueue(source: RoomAddress, generation: string, parentId: string | undefined, target: RoomAddress, text: string,
     options: HandoffOptions = {}): { node: HandoffView; duplicate: boolean } {
     this.ready();
-    const { approvalGranted = false, rework = false, requestBatchKey, fanOut, thread } = options;
+    const { approvalGranted = false, rework = false, requestBatchKey, fanOut, thread, otherChoice } = options;
     const mode = options.mode ?? "work";
     const parent = parentId ? this.store.get(parentId) : this.store.get(generation);
     if (!parent) throw new Error(parentId ? NOT_RUNNING : NO_TURN);
@@ -321,13 +321,14 @@ export class RuntimeCoordinator implements Coordinator {
     if (!answersSender(parent, mode, target) && reply === "resume" && (own ? lineage.slice(0, -1) : lineage).some(n => ancestorOf(address(n), target))) throw new Error(ANCESTOR);
     if (this.stoppedFor(root, target.botId)) throw new Error(STOPPED_AGAIN);
     const siblings = this.store.children(parent.id);
+    const sameChoice = (threadId: string) => !otherChoice || !otherChoice(threadId);
     const existing = siblings.findLast(c => c.assignee.botId === target.botId && c.assignee.destination.groupId === target.groupId && c.brief === brief && c.mode === mode
-      && (!own || c.assignee.destination.threadId === target.threadId));
+      && (!own || c.assignee.destination.threadId === target.threadId) && (own || sameChoice(c.assignee.destination.threadId)));
     if (existing && !(rework && isTerminal(existing))) return { node: view(existing, parent), duplicate: true };
     const limited = this.handoffLimit?.refusal(target.botId, () => this.live().filter(a => a.parentId !== undefined).length, parent.origin.kind === "person" ? "user" : "outside");
     if (limited) throw new Error(limited);
     if (mode === "work" && !rework && !own && siblings.some(c => c.mode === "work" && kindOf(c.assignee.destination.groupId, parent) === kind &&
-      c.assignee.destination.groupId === target.groupId && c.assignee.botId === target.botId && c.status === "completed")) throw new Error(ALREADY_COMPLETED);
+      c.assignee.destination.groupId === target.groupId && c.assignee.botId === target.botId && c.status === "completed" && sameChoice(c.assignee.destination.threadId))) throw new Error(ALREADY_COMPLETED);
     if (kind === "work" && target.groupId && lineage.some(n => n.assignee.destination.groupId === target.groupId)) throw new Error(ROOM_ANCESTOR);
     // A bot's own threads wait on it by design and can never ask it back (the ancestor rule above), so no two bots can cross.
     const waiting = own || mode === "notify" || target.groupId !== undefined ? undefined : this.waitingOn(source, target);
@@ -864,7 +865,11 @@ export class RuntimeCoordinator implements Coordinator {
     for (;;) {
       if (signal.aborted) return { kind: "failed", outcome: "stopped", text: "" };
       const first = this.store.get(firstId);
-      if (first?.status === "completed") return { kind: "completed", text: `${JOINED_NOTE}\n${first.result.replace(`${JOINED_NOTE}\n`, "")}` };
+      if (first?.status === "completed") {
+        // The first thread may have been moved to another model while it worked.
+        if (!this.host.shareAnswer?.(this.project(first), this.project(a))) return undefined;
+        return { kind: "completed", text: `${JOINED_NOTE}\n${first.result.replace(`${JOINED_NOTE}\n`, "")}` };
+      }
       if (!first || isTerminal(first)) return undefined;
       this.runtime.progress(a.id);
       await Promise.race([stopped, new Promise<void>(resolve => setTimeout(resolve, JOIN_POLL_MS))]);

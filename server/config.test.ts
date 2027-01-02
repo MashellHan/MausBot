@@ -1033,6 +1033,7 @@ describe("saving the newer sections", () => {
       teammateSkills: "review",
       maxTurnToolCalls: 42,
       attachmentsMaxBytes: 1073741824,
+      disabledEngines: ["claudeAgent"],
       localVm: { maxInstances: 2 },
       features: { showToolCalls: true },
       onboarding: { version: 3 },

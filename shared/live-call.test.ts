@@ -1,10 +1,35 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  callPauseMs, CALL_PAUSE_MS_CHOICES, CALL_PAUSE_MS_DEFAULT, clampAppend, commentaryChunks, DEFAULT_LIVE_HISTORY_LIMITS, formatCallDuration, FULL_ANSWER_IN_CHAT,
-  joinFragments, LIVE_HISTORY_MIN, LIVE_HISTORY_PROVIDER_CAPS,
-  LiveTranscript, liveCallRowText, liveHistoryCaps, resolveLiveHistoryLimits,
+  botCallVoice, callPauseMs, CALL_PAUSE_MS_CHOICES, CALL_PAUSE_MS_DEFAULT, clampAppend, commentaryChunks, CODEX_LIVE_VOICE_OPTIONS, codexLiveVoice, DEFAULT_LIVE_HISTORY_LIMITS, formatCallDuration, FULL_ANSWER_IN_CHAT,
+  geminiLiveVoice, isBotLiveVoice, joinFragments, LIVE_HISTORY_MIN, LIVE_HISTORY_PROVIDER_CAPS,
+  LIVE_VOICE_OPTIONS, LiveTranscript, liveCallRowText, liveHistoryCaps, resolveLiveHistoryLimits,
 } from "./live-call.ts";
+
+describe("Live call voices", () => {
+  it("recognises GPT-Live, Gemini Live and Codex voices and picks a bot's voice for its provider", () => {
+    expect(LIVE_VOICE_OPTIONS[0]).toEqual({ id: "marin", label: "Marin (default)" });
+    expect(isBotLiveVoice("cedar")).toBe(true);
+    expect(isBotLiveVoice("Kore")).toBe(true);
+    expect(geminiLiveVoice("Kore")).toBe("Kore");
+    expect(geminiLiveVoice("cedar")).toBe("Puck");
+    expect(botCallVoice("cedar", "marin", false)).toBe("cedar");
+    expect(botCallVoice("Kore", "Charon", true)).toBe("Kore");
+    expect(botCallVoice("Kore", "marin", false)).toBe("marin");
+    expect(CODEX_LIVE_VOICE_OPTIONS[0]).toEqual({ id: "juniper", label: "Juniper (default)" });
+    expect(isBotLiveVoice("juniper")).toBe(true);
+    expect(botCallVoice("cove", "juniper", "codex")).toBe("cove");
+    expect(botCallVoice("cedar", "juniper", "codex")).toBe("juniper");
+    expect(botCallVoice("juniper", "marin", false)).toBe("marin");
+    expect(codexLiveVoice("sol")).toBe("sol");
+    expect(codexLiveVoice("marin")).toBe("juniper");
+    expect(codexLiveVoice(undefined)).toBe("juniper");
+    for (const voice of [undefined, "", "unknown", "Nuri", " nuri "]) {
+      expect(isBotLiveVoice(voice)).toBe(false);
+      expect(botCallVoice(voice, "marin", false)).toBe("marin");
+    }
+  });
+});
 
 describe("The pause that ends a person's turn in a call", () => {
   it("keeps the 1.7 s default among the offered choices, and falls back for values this build cannot use", () => {

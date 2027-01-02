@@ -10,6 +10,7 @@ import type { EngineCliReason } from "../../shared/engine-cli-reason";
 import { imeComposing } from "@/lib/send-key";
 import { t } from "@/lib/i18n";
 import { Select } from "./Select";
+import { useDisableEngine } from "./HiddenProviders";
 
 interface ProbeResult {
   ok: boolean;
@@ -181,6 +182,7 @@ export function CustomPicker({ instance, cliDefault, onClose, onSaved }: {
 export function EngineAdvanced({ instance }: { instance: InstanceInfo }) {
   const { refreshInstances } = useStore();
   const showInstances = useShowInstances();
+  const disableAction = useDisableEngine();
   const [open, setOpen] = useState(false);
   const cliMotion = useMenuMotion(open);
   const [switching, setSwitching] = useState(false);
@@ -200,6 +202,7 @@ export function EngineAdvanced({ instance }: { instance: InstanceInfo }) {
     if (switching || updating) return;
     setSwitching(true);
     setError(null);
+    disableAction.clearError();
     api(`/api/instances/${encodeURIComponent(instance.instanceId)}`, {
       method: "PATCH",
       body: JSON.stringify({ cli: "" }),
@@ -214,6 +217,7 @@ export function EngineAdvanced({ instance }: { instance: InstanceInfo }) {
     if (switching || updating) return;
     setSwitching(true);
     setError(null);
+    disableAction.clearError();
     api(`/api/instances/${encodeURIComponent(instance.instanceId)}`, { method: "PATCH", body: JSON.stringify({ hidden: true }) })
       .then((answer) => showInstances(answer).catch(() => {}))
       .catch((e) => setError(e.message))
@@ -225,6 +229,7 @@ export function EngineAdvanced({ instance }: { instance: InstanceInfo }) {
     setUpdating(true);
     setUpdatedVersion(null);
     setError(null);
+    disableAction.clearError();
     api(`/api/instances/${encodeURIComponent(instance.instanceId)}/claude-update`, {
       method: "POST",
       body: JSON.stringify({}),
@@ -280,11 +285,21 @@ export function EngineAdvanced({ instance }: { instance: InstanceInfo }) {
             type="button"
             data-hide-engine={instance.instanceId}
             onClick={hide}
-            disabled={switching || updating}
+            disabled={switching || updating || disableAction.busy !== null}
             title={t("engines.hideHint")}
             className="shrink-0 text-[12px] text-ink-secondary hover:text-ink disabled:opacity-50"
           >
             {t("engines.hide")}
+          </button>
+          <button
+            type="button"
+            data-disable-engine={instance.driverKind}
+            onClick={() => { setError(null); disableAction.disable(instance.driverKind); }}
+            disabled={switching || updating || disableAction.busy !== null}
+            title={t("engines.disableHint")}
+            className="shrink-0 text-[12px] text-ink-secondary hover:text-ink disabled:opacity-50"
+          >
+            {disableAction.busy === instance.driverKind ? t("engines.disabling") : t("engines.disable")}
           </button>
           <button
             onClick={() => setOpen((v) => !v)}
@@ -302,7 +317,7 @@ export function EngineAdvanced({ instance }: { instance: InstanceInfo }) {
         {updatedVersion && (
           <div role="status" className="mt-1 text-[12px] text-success">{t("engines.claudeUpdated", { version: updatedVersion })}</div>
         )}
-        {error && <div role="alert" className="mt-1 text-[12px] text-danger">{error}</div>}
+        {(error || disableAction.error) && <div role="alert" className="mt-1 text-[12px] text-danger">{error ?? disableAction.error}</div>}
         {cliMotion.shown && (
           <div className={cliMotion.className} {...cliMotion.exitProps}>
             <CustomPicker

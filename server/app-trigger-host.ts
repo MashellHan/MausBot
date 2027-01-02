@@ -200,7 +200,7 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
     try {
       listing = listTriggers({
         botId: ownerId, triggerId: url.searchParams.get("triggerId") ?? undefined, routines: deps.routines().listRoutines().filter((routine) => context.routineShown?.(routine) ?? true),
-        webhooks: deps.webhooks.list(), appTriggers: manager.list(), runs: deps.routines().listRuns(), timeZone: deps.timeZone(), now: Date.now(),
+        webhooks: deps.webhooks.list(), appTriggers: manager.list(), runs: deps.routines().listRuns(), timeZone: deps.timeZone(), webhookBase: deps.webhookBase(), now: Date.now(),
       });
     } finally {
       finish?.();

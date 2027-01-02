@@ -216,14 +216,18 @@ export function oneOf<T extends string>(raw: string | undefined, name: string, a
   return raw as T;
 }
 
+/** Drain-on-stop deployments often host large data directories whose startup takes longer than a minute. */
+const DRAIN_READY_TIMEOUT_MS = 10 * 60_000;
+
 /** How long `serve` waits for the server's HTTP health before giving up: `OMB_SERVE_READY_TIMEOUT_MS`,
- * else 60s. A bare number is milliseconds, as the name says; `5m` and the like also read. An unreadable value keeps
- * the default; a machine with a cold start needs this without a rebuild. */
+ * else 10m when `OMB_DRAIN_ON_STOP=1`, else 60s. A bare number is milliseconds, as the name says; `5m` and the like
+ * also read. An unreadable value keeps the default; a machine with a cold start needs this without a rebuild. */
 export function serveReadyTimeoutMs(env: NodeJS.ProcessEnv): number {
+  const fallback = env.OMB_DRAIN_ON_STOP?.trim() === "1" ? DRAIN_READY_TIMEOUT_MS : 60_000;
   const raw = env.OMB_SERVE_READY_TIMEOUT_MS?.trim();
-  if (!raw) return 60_000;
+  if (!raw) return fallback;
   try { return parseDuration(/^\d+$/.test(raw) ? `${raw}ms` : raw, "OMB_SERVE_READY_TIMEOUT_MS", { min: 5_000, max: 3_600_000 }); }
-  catch { return 60_000; }
+  catch { return fallback; }
 }
 
 /** The UI folder `serve` hands the server: a pre-set OMB_STATIC_DIR, else the bundled one. */

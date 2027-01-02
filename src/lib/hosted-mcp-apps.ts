@@ -21,6 +21,8 @@ export interface HostedMcpApp {
   readonly description: LocaleKey;
   /** What signing in grants, and who owns the service's own approvals. Shown on the card and on the server's row. */
   readonly notice: LocaleKey;
+  /** Its notice tells the person to give it a webhook's address. */
+  readonly webhook?: true;
   /** Search words besides the label and the description. */
   readonly keywords: string;
 }
@@ -55,6 +57,7 @@ export const HOSTED_MCP_APPS = [
     icon: { glyph: Mail },
     description: "agentmail.description",
     notice: "agentmail.notice",
+    webhook: true,
     keywords: "agentmail email inbox mail address send reply",
   },
   {
@@ -75,6 +78,7 @@ export const HOSTED_MCP_APPS = [
     icon: { glyph: RadioTower },
     description: "telnyx.description",
     notice: "telnyx.notice",
+    webhook: true,
     keywords: "telnyx phone number numbers sms text call calls international",
   },
   {
@@ -84,6 +88,7 @@ export const HOSTED_MCP_APPS = [
     icon: { glyph: Smartphone },
     description: "agentphone.description",
     notice: "agentphone.notice",
+    webhook: true,
     keywords: "agentphone phone number sms text call calls",
   },
   {

@@ -11,12 +11,21 @@
 //   FAKE_PI_STEER_REFUSE  answer a steer with an explicit success:false
 //   FAKE_PI_STEER_OUT_OF_ORDER  hold the first steer until a second arrives, then refuse the first and accept the second
 //   FAKE_PI_CONTEXT_WINDOW  positive token count attached to every listed model
+//   FAKE_PI_COMMANDS  JSON list get_commands answers ({name, description?, source}); "unsupported" refuses get_commands.
+//     FAKE_PI_COMMANDS_DELAY_MS answers it that much later.
+//     A prompt starting with an "extension" command's /name is answered {disposition: "handled"} with no run, like pi
 
 import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { playStreamScript, streamScript, type StreamScript } from "./stream-script.ts";
 
 const mode = process.env.FAKE_PI_MODE ?? "happy";
+const extensionCommand = (message: string): boolean => {
+  const listed = process.env.FAKE_PI_COMMANDS;
+  if (!listed || listed === "unsupported" || !message.startsWith("/")) return false;
+  const name = message.slice(1).split(/\s/)[0];
+  return (JSON.parse(listed) as Array<{ name: string; source?: string }>).some((command) => command.name === name && command.source === "extension");
+};
 const listedWindow = Number(process.env.FAKE_PI_CONTEXT_WINDOW);
 const modelWindow = Number.isFinite(listedWindow) && listedWindow > 0 ? { contextWindow: listedWindow } : {};
 function profileModels() {
@@ -368,6 +377,16 @@ function handle(cmd: any) {
       else send(response);
       return;
     }
+    case "get_commands": {
+      const listed = process.env.FAKE_PI_COMMANDS;
+      if (listed === "unsupported") send({ type: "response", command: "get_commands", success: false, error: "Unknown command: get_commands" });
+      else {
+        const answer = () => send({ type: "response", command: "get_commands", success: true, data: { commands: listed ? JSON.parse(listed) : [] } });
+        const delay = Number(process.env.FAKE_PI_COMMANDS_DELAY_MS ?? 0);
+        if (delay > 0) setTimeout(answer, delay); else answer();
+      }
+      return;
+    }
     case "get_state":
       send({ type: "response", command: "get_state", success: true, data: {
         model: null, thinkingLevel: "off", isStreaming: false, isCompacting: false,
@@ -434,6 +453,10 @@ function handle(cmd: any) {
             JSON.stringify({ prompt: { message: cmd.message, ...(Array.isArray(cmd.images) ? { images: cmd.images } : {}) } }) + "\n",
           );
         } catch {}
+      }
+      if (extensionCommand(String(cmd.message ?? ""))) {
+        send({ type: "response", command: "prompt", success: true, data: { disposition: "handled" } });
+        return;
       }
       send({ type: "response", command: "prompt", success: true });
       if (mode === "omp-start-fail") {

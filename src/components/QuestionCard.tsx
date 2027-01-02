@@ -138,7 +138,11 @@ export function QuestionCard({
     if (sending || !card?.requestId) return;
     const answers = questions.map((_, index) => answersOf(final[index] ?? EMPTY));
     if (!answers.some((entry) => entry.length > 0) || questions.some((question, index) => !question.optional && !answers[index]!.length)) return;
-    const message = card.questionRequest ? formatQuestionAnswers(questions, answers) : cardAnswerFor(card, answers[0]![0]!);
+    const encoded = questions.map((question, index) => {
+      const draft = final[index] ?? EMPTY;
+      return question.multiSelect && draft.custom.trim() ? { picked: draft.picked, custom: draft.custom } : answers[index]!;
+    });
+    const message = card.questionRequest ? formatQuestionAnswers(questions, encoded) : cardAnswerFor(card, answers[0]![0]!);
     if (!message) return;
     setFailed(false);
     setSent({ kind: "answer", answer: message, ...(label ? { label } : {}) });

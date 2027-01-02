@@ -34,6 +34,8 @@ import { useBotEditor } from "./bot-settings/BotEditorContext";
 import { pathForFile } from "@/components/ComposerAttachments";
 import { ResultsDestination, resultsOfPlace, RoutineAudience } from "@/components/routines/ResultsDestination";
 import { RoutineOptionCheckbox } from "@/components/routines/RoutineOptionCheckbox";
+import { RoutineStandingRules } from "@/components/routines/RoutineStandingRules";
+import { joinStanding, splitStanding } from "../../shared/standing-rules";
 import { CronScheduleFields } from "@/components/routines/CronScheduleFields";
 import { cronChoiceFor, cronDraftFor, cronEditorValue, isCronChoice, type CronChoice } from "@/components/routines/cron-editor";
 import { useAdvancedMode } from "@/lib/interface-mode";
@@ -278,9 +280,9 @@ export function EventEditor({
   );
   const [intervalTimeoutDefaultApplied, setIntervalTimeoutDefaultApplied] = useState(Boolean(existingRoutine));
   const [overlap, setOverlap] = useState<"skip" | "queue">(existingRoutine?.overlap ?? "skip"); const [maxAiRunsPerDay, setMaxAiRunsPerDay] = useState<number | null>(existingRoutine?.maxAiRunsPerDay ?? null); const [checkAccounts, setCheckAccounts] = useState(existingRoutine?.accounts ?? {}); const [misfire, setMisfire] = useState<"skip" | "catch_up">(existingRoutine?.misfire ?? "catch_up"); const [catchUpMaxMinutes, setCatchUpMaxMinutes] = useState<number | null>(existingRoutine?.catchUpMaxMinutes ?? null);
-  const [continuity, setContinuity] = useState(Boolean(existingRoutine?.continuity));
+  const [continuity, setContinuity] = useState(existingRoutine ? Boolean(existingRoutine.continuity) : true);
   const [sameConversation, setSameConversation] = useState(existingRoutine ? existingRoutine.sameConversation === true : true);
-  const [runOnStartup, setRunOnStartup] = useState(Boolean(existingRoutine?.runOnStartup)); const [pushLine, setPushLine] = useState(existingRoutine?.pushLine ?? ""); const [lendComputer, setLendComputer] = useState(Boolean(existingRoutine?.useLentComputer));
+  const [runOnStartup, setRunOnStartup] = useState(Boolean(existingRoutine?.runOnStartup)); const [pushLine, setPushLine] = useState(existingRoutine?.pushLine ?? ""); const [lendComputer, setLendComputer] = useState(Boolean(existingRoutine?.useLentComputer)); const [pauseAfterFiring, setPauseAfterFiring] = useState(Boolean(existingRoutine?.pauseAfterFiring));
   const [recurrence, setRecurrence] = useState<RecurrenceChoice>(seed.limitReset ? "limit_reset" : recurrenceFor(schedule, initialAt));
   const [limitReset, setLimitReset] = useState<LimitResetChoice>(schedule.type === "limit_reset" ? schedule : { engine: seed.limitReset?.engine ?? "", repeat: "once" });
   const [cronDraft, setCronDraft] = useState(() => cronDraftFor(schedule.type === "cron" ? schedule : undefined, initialAt));
@@ -329,9 +331,9 @@ export function EventEditor({
   const roomMembers = selectedRoom ? activeRoomMembers(selectedRoom, state.bots) : bots;
   const isRoomGoal = kind === "routine" && routineTarget === "room-goal"; const isRoomMessage = kind === "routine" && routineTarget === "room-message", isRoomTarget = isRoomGoal || isRoomMessage; const ownerBotId = isRoomMessage && selectedRoom && !roomMembers.some((bot) => bot.id === botIds[0]) ? preferredRoomLead(selectedRoom, state.bots, botIds[0])?.id ?? "" : botIds[0] ?? "";
   const allowsSameConversation = routineTarget === "bot" && recurrence !== "limit_reset";
-  const showSameConversation = kind === "routine" && allowsSameConversation && recurrence !== "none";
+  const showSameConversation = kind === "routine" && allowsSameConversation && recurrence !== "none", ruled = kind === "routine" && routineTarget === "bot";
   // The lent computer is offered only where it can work, and never to a routine that keeps one conversation.
-  const sameConversationOn = showSameConversation && sameConversation, lendAllowed = !sameConversationOn && recurrence !== "limit_reset", showLend = kind === "routine" && routineTarget === "bot" && !creatingBot && existingRoutine?.sourceThreadId === undefined && (state.config?.routineLending === true || existingRoutine?.useLentComputer === true);
+  const sameConversationOn = showSameConversation && sameConversation, lendAllowed = !sameConversationOn && recurrence !== "limit_reset", showLend = kind === "routine" && routineTarget === "bot" && !creatingBot && existingRoutine?.sourceThreadId === undefined && (state.config?.routineLending === true || existingRoutine?.useLentComputer === true); const showPauseAfterFiring = kind === "routine" && routineTarget === "bot" && recurrence !== "none" && recurrence !== "limit_reset" && existingRoutine?.deliver !== "brief";
   const cloudHome = state.config?.cloudHome === true;
   const at = fromLocalDateAndTime(date, startTime, existingRoutine || existingCall ? initialAt : undefined);
   const endAt = at + durationMinutes * 60_000;
@@ -467,7 +469,7 @@ export function EventEditor({
           durationMinutes,
           timeoutMinutes, ...(routineTarget === "bot" && recurrence !== "none" ? { maxAiRunsPerDay } : { maxAiRunsPerDay: null }),
           overlap, ...(existingRoutine?.checks ? { accounts: Object.keys(checkAccounts).length ? checkAccounts : null } : {}), misfire, ...(misfire === "catch_up" && catchUpMaxMinutes ? { catchUpMaxMinutes } : existingRoutine ? { catchUpMaxMinutes: null } : {}),
-          continuity: routineTarget === "bot" && recurrence !== "none" && continuity,
+          continuity: routineTarget === "bot" && recurrence !== "none" && continuity, pauseAfterFiring: showPauseAfterFiring ? pauseAfterFiring : false,
           sameConversation: showSameConversation ? sameConversation
             : !allowsSameConversation && existingRoutine?.sameConversation ? false : undefined,
           runOnStartup: recurrence !== "none" && runOnStartup, ...(creatingBot ? {} : { pushLine: pushLine.trim() || null }), ...(showLend ? { useLentComputer: routineTarget === "bot" && lendAllowed && lendComputer } : {}),
@@ -927,10 +929,11 @@ export function EventEditor({
           {advanced && resultsControl}{advanced && pushLineControl}
           <div className="flex items-start gap-4">
             <FileText size={18} className="mt-2.5 shrink-0 text-ink-secondary" />
-            <textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={5} aria-label={t("routines.editor.descriptionLabel")} placeholder={isRoomMessage ? t("routines.editor.roomMessagePlaceholder") : isRoomGoal ? t("routines.goal.instructionsPlaceholder") : kind === "routine" ? (advanced ? t("routines.event.instructionsPlaceholder") : t("routines.editor.instructionsPlaceholder")) : t("routines.event.agendaPlaceholder")} className="min-w-0 flex-1 resize-y rounded-xl border border-hairline/50 bg-inset px-3.5 py-3 text-[13px] leading-relaxed text-ink outline-none placeholder:text-ink-tertiary focus:border-accent" />
+            <textarea value={ruled ? splitStanding(description).body : description} onChange={(event) => setDescription(ruled ? joinStanding(event.target.value, splitStanding(description).rules) : event.target.value)} rows={5} aria-label={t("routines.editor.descriptionLabel")} placeholder={isRoomMessage ? t("routines.editor.roomMessagePlaceholder") : isRoomGoal ? t("routines.goal.instructionsPlaceholder") : kind === "routine" ? (advanced ? t("routines.event.instructionsPlaceholder") : t("routines.editor.instructionsPlaceholder")) : t("routines.event.agendaPlaceholder")} className="min-w-0 flex-1 resize-y rounded-xl border border-hairline/50 bg-inset px-3.5 py-3 text-[13px] leading-relaxed text-ink outline-none placeholder:text-ink-tertiary focus:border-accent" />
           </div>
+          {ruled && <RoutineStandingRules value={description} onChange={setDescription} indented />}
           {kind === "routine" && existingRoutine?.checks && <RoutineCheckAccountsField checks={existingRoutine.checks} scopes={bots.find((bot) => bot.id === botIds[0])?.connectorScopes} value={checkAccounts} onChange={setCheckAccounts} />}
-          {kind === "routine" && routineTarget === "bot" && recurrence !== "none" && <RoutineOptionCheckbox label={t("routines.continuityLabel")} help={t("routines.continuityHelp")} checked={continuity} onChange={setContinuity} indented={advanced} />}
+          {kind === "routine" && routineTarget === "bot" && recurrence !== "none" && <RoutineOptionCheckbox label={t("routines.continuityLabel")} help={t("routines.continuityHelp")} checked={continuity} onChange={setContinuity} indented={advanced} />}{showPauseAfterFiring && <RoutineOptionCheckbox label={t("routines.pauseAfterFiringLabel")} help={t("routines.pauseAfterFiringHelp")} checked={pauseAfterFiring} onChange={setPauseAfterFiring} indented={advanced} />}
           {showSameConversation && <RoutineOptionCheckbox label={t("routines.sameConversationLabel")} help={t("routines.sameConversationHelp")} checked={sameConversation} onChange={setSameConversation} indented={advanced} />}
           {showLend && lendAllowed && <RoutineOptionCheckbox label={t("routines.editor.lentComputerLabel")} help={t("routines.editor.lentComputerHelp")} checked={lendComputer} onChange={setLendComputer} indented={advanced} />}
 

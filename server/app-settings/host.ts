@@ -219,17 +219,39 @@ export function createAppSettings(deps: AppSettingsDeps) {
     entry.settle(outcome);
   }
 
+  const isBatchValue = (value: unknown): boolean =>
+    Boolean(value && typeof value === "object" && (
+      ("botIds" in value && (value as { botIds?: unknown }).botIds !== undefined)
+      || ("assignments" in value && (value as { assignments?: unknown }).assignments !== undefined)
+    ));
+
   /** Applies the change, posts its applied card with Undo, and logs it in the decision log. */
   async function apply(turn: Turn, bot: BotRecord, entry: WritableEntry, value: unknown, change?: string, person?: string) {
-    const before = structuredClone(await entry.current(value));
-    const was = entry.read();
-    const refusal = await entry.write(value);
-    if (refusal) {
-      releaseWrite(turn);
-      return refuse(409, refusal);
+    let before: unknown;
+    let was = "";
+    let shownChange = change;
+    let skipped: Array<{ botId: string; name: string; reason: string }> = [];
+    if (entry.writeBatch && isBatchValue(value)) {
+      const batch = await entry.writeBatch(value);
+      if (batch.refusal) {
+        releaseWrite(turn);
+        return refuse(409, batch.refusal);
+      }
+      before = batch.before;
+      shownChange = batch.change;
+      skipped = batch.skipped ?? [];
+    } else {
+      before = structuredClone(await entry.current(value));
+      was = entry.read();
+      const refusal = await entry.write(value);
+      if (refusal) {
+        releaseWrite(turn);
+        return refuse(409, refusal);
+      }
     }
-    const after = entry.read();
-    const shown: Shown = change === undefined ? { before: was, after } : { after: change };
+    const afterRead = entry.read();
+    const after = entry.undoTag ? entry.undoTag(before) : structuredClone(await entry.current(value));
+    const shown: Shown = shownChange === undefined ? { before: was, after: afterRead } : { after: shownChange };
     const requestId = randomUUID();
     const language = deps.language(turn.threadId);
     const notSet = (value: string) => value || serverLine(language, "server.appSettings.notSet");
@@ -239,10 +261,13 @@ export function createAppSettings(deps: AppSettingsDeps) {
       card: { title: serverLine(language, "server.appSettings.changed", { label: entry.label }), subtitle: shown.before === undefined ? shown.after : `${notSet(shown.before)} → ${notSet(shown.after)}`,
         options: [], requestId, tool: TOOL, fixedOptions: true, appSettingRequest, answered: "allow", dismissed: true, autoApplied: true },
     });
-    undoable.set(requestId, { entry, before, after: structuredClone(await entry.current(value)), target: value, ...(person ? { person } : {}) });
+    undoable.set(requestId, { entry, before, after, target: value, ...(person ? { person } : {}) });
     appendDecision(deps.dataDir, { threadId: turn.threadId, requestId, botId: turn.botId, botName: bot.name, tool: TOOL, summary: `${entry.id}: ${said(shown)}`, decision: "auto-approved", source: "app-settings" });
-    const done = change === undefined ? `Changed ${entry.label} from ${text(was)} to ${text(after)}.` : `Done: ${change}. ${entry.label} now: ${text(after)}.`;
-    return reply(200, { text: `${done} The user can undo it from the card in the conversation.` });
+    const done = shownChange === undefined ? `Changed ${entry.label} from ${text(was)} to ${text(afterRead)}.` : `Done: ${shownChange}. ${entry.label} now: ${text(afterRead)}.`;
+    const skippedNote = skipped.length
+      ? ` Skipped ${skipped.length} ${skipped.length === 1 ? "bot" : "bots"}: ${skipped.map((item) => `${item.name} (${item.reason})`).join("; ")}${skipped.at(-1)!.reason.endsWith(".") ? "" : "."}`
+      : "";
+    return reply(200, { text: `${done}${skippedNote} The user can undo it from the card in the conversation.` });
   }
 
   async function set(turn: Turn, body: Record<string, unknown>, ended?: AbortSignal) {
@@ -442,12 +467,13 @@ export function createAppSettings(deps: AppSettingsDeps) {
       if (current.undone) return { claimed: true, state: "already_undone" };
       const change = undoable.get(args.requestId);
       if (!change || current.answered !== "allow" || current.appSettingRequest?.tier !== "safe" || change.entry.tier !== "safe") return { claimed: true, state: "invalid", error: "This change can't be undone here.", status: 409 };
-      if (!isDeepStrictEqual(await change.entry.current(change.target), change.after)) return { claimed: true, state: "invalid", error: UNDO_STALE, status: 409, stale: true };
+      const currentTag = change.entry.undoTag ? change.entry.undoTag(change.before) : await change.entry.current(change.target);
+      if (!isDeepStrictEqual(currentTag, change.after)) return { claimed: true, state: "invalid", error: UNDO_STALE, status: 409, stale: true };
       const refusal = change.before === undefined && change.entry.id !== "bots.defaultModel"
         ? "The earlier value is not one that can be set back." : await change.entry.write(change.before);
       if (refusal) {
         if (change.before !== undefined || change.entry.id === "bots.defaultModel") {
-          change.after = structuredClone(await change.entry.current(change.target));
+          change.after = change.entry.undoTag ? change.entry.undoTag(change.before) : structuredClone(await change.entry.current(change.target));
         }
         return { claimed: true, state: "invalid", error: refusal, status: 409 };
       }

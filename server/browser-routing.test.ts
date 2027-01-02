@@ -606,6 +606,7 @@ describe("Deliverable D.7 — Main / New / start_thread / coordinate_bots thread
         bot: (id) => byId.get(id) ?? null,
         taskByThread: (_botId, threadId) => tasks.get(threadId),
         projectBotForTask: (botId) => byId.get(botId) ?? null,
+        activePath: () => [],
       },
       registry: {
         instances: () => [],

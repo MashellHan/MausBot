@@ -28,14 +28,16 @@ export const MAX_BACKUPS = 5;
 
 const NO_SELECTION = { instanceId: "", model: "" };
 /** One model of one account: a bot's backups may share an account, never a model. */
-const modelKey = (instanceId: string, model: string) => `${instanceId}\u0000${model}`;
+export const modelKey = (instanceId: string, model: string) => `${instanceId}\u0000${model}`;
 const NOTHING_PROBED: ReadonlySet<string> = new Set();
 
-function BackupChooser({ bot, current, exclude, onPick, label, title, buttonRef, className, children, ...rest }: {
+/** `main`: the menu chooses the bot's own AI, so nothing in it compares with that AI. */
+export function BackupChooser({ bot, current, exclude, onPick, main: choosesMain = false, label, title, buttonRef, className, children, ...rest }: {
   bot: Bot;
   current: Backup | null;
   exclude: ReadonlySet<string>;
   onPick: (backup: Backup) => void;
+  main?: boolean;
   label: string;
   title?: string;
   buttonRef?: RefObject<HTMLButtonElement | null>;
@@ -125,7 +127,7 @@ function BackupChooser({ bot, current, exclude, onPick, label, title, buttonRef,
     });
     const main = state.instances.find((instance) => instance.instanceId === bot.modelSelection.instanceId);
     const groups = built.groups.map((group) => {
-      const note = backupNote(main, group.instance);
+      const note = choosesMain ? null : backupNote(main, group.instance);
       return note ? { ...group, note } : group;
     });
     return { ...built, groups, ...(current ? {} : { current: null }) };
@@ -172,7 +174,7 @@ function BackupChooser({ bot, current, exclude, onPick, label, title, buttonRef,
           id={menuId}
           data-backup-menu
           role="dialog"
-          aria-label={t("botPanel.backups.choose")}
+          aria-label={t(choosesMain ? "model.simple.model" : "botPanel.backups.choose")}
           aria-modal="false"
           tabIndex={-1}
           {...motion.exitProps}
@@ -200,7 +202,7 @@ function BackupChooser({ bot, current, exclude, onPick, label, title, buttonRef,
             onPick={(instance, model, variant) => {
               if (instance.policy) return;
               const main = state.instances.find((candidate) => candidate.instanceId === bot.modelSelection.instanceId);
-              const problem = main ? recoveryCapabilityProblem(main, instance) : null;
+              const problem = main && !choosesMain ? recoveryCapabilityProblem(main, instance) : null;
               if (problem) {
                 dispatch({
                   type: "error",
@@ -220,7 +222,7 @@ function BackupChooser({ bot, current, exclude, onPick, label, title, buttonRef,
             })}
             onSetUp={manage}
             onCheckAgain={checkAgain}
-            onManage={manage}
+            onManage={choosesMain ? undefined : manage}
           />
         </div>,
         document.body,

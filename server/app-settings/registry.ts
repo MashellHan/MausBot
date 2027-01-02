@@ -22,7 +22,7 @@ import { callRoute, type RouteReply } from "../routes/call-route.ts";
 import { engineChosen } from "../routes/instances.ts";
 import type { RouteHandler } from "../routes/table.ts";
 import { savedStepsEnabled } from "../saved-steps/saved-steps.ts";
-import { skillsLibraryEnabled } from "../skill-library.ts";
+import { libraryChiefChoices, librarySkillOptOuts, setLibraryChiefChoice, setLibrarySkillOptOut, skillsLibraryEnabled } from "../skill-library.ts";
 import { shareLearnedSkillsMode, type ShareLearnedSkillsMode } from "../skill-share.ts";
 import type { BotRecord, Store } from "../store.ts";
 
@@ -47,6 +47,12 @@ interface Base {
   /** What a person or bot sees. Never a secret: a key reads as set or not set. */
   read(): string;
 }
+export interface BatchWriteResult {
+  refusal?: string;
+  change: string;
+  before: unknown;
+  skipped?: Array<{ botId: string; name: string; reason: string }>;
+}
 /** `value` checks what the bot sends at the boundary. `current`, read just before the write, is what Undo writes back to
  * put things as they were (typed as `write` takes it); undefined when the earlier state can't be set back. `describe` is
  * for a change that does not read as before → after: the one line its applied card shows, or why a bot may not make it. */
@@ -60,7 +66,10 @@ interface Writable {
   current(value: unknown): unknown;
   preview?(value: unknown): string;
   write(value: unknown): Promise<string | null>;
+  writeBatch?(value: unknown): Promise<BatchWriteResult>;
   describe?(value: unknown): { change: string } | { refusal: string };
+  /** Optional snapshot key of targeted live fields for Undo staleness checks when `read()` returns constant text. */
+  undoTag?(before: unknown): string;
 }
 interface Secret {
   tier: "secret";
@@ -73,6 +82,11 @@ export type SettingEntry = Base & (Writable | Secret | OwnerOnly);
 export type WritableEntry = Base & Writable;
 
 export type AppRoute = "starterAwake" | "skills";
+export type ChiefChoice = boolean | "on" | "off";
+export interface BotSkillStateSnapshot {
+  optOuts: string[];
+  chiefChoices: Record<string, ChiefChoice>;
+}
 export interface RegistryDeps {
   cfg(): AppConfig;
   /** PUT /api/config as Settings does; a refusal comes back as its text. */
@@ -104,6 +118,11 @@ export interface RegistryDeps {
   engineChosen(instanceId: string): boolean;
   addEngine(path: "openai-compat" | "claude-bedrock", body: Record<string, unknown>): Promise<string | null>;
   removeEngine(instanceId: string): Promise<string | null>;
+  /** Reads and restores per-bot library opt-outs and Chief overrides around bots.skills Undo and rollback. */
+  botSkillState?: {
+    read(botId: string): BotSkillStateSnapshot;
+    restore(botId: string, state: BotSkillStateSnapshot): void;
+  };
 }
 
 /** A setting's value for a person or bot; empty when unset, so each edge can say "not set" in its own words. */
@@ -115,8 +134,8 @@ const KEY_WHERE: Partial<Record<CredentialTargetId, Where>> = {
   onePasswordToken: "Settings → Vault", boxToken: "Settings → Desktops & browser", composioApiKey: "Settings → AI",
 };
 
-export type WritableSpec = Omit<Base, "read"> & Omit<Writable, "tier" | "current" | "write" | "describe"> & {
-  tier?: Writable["tier"]; read?(): string; current(value: never): unknown; write(value: never): Promise<string | null>; describe?(value: never): { change: string } | { refusal: string };
+export type WritableSpec = Omit<Base, "read"> & Omit<Writable, "tier" | "current" | "write" | "describe" | "writeBatch" | "undoTag"> & {
+  tier?: Writable["tier"]; read?(): string; current(value: never): unknown; write(value: never): Promise<string | null>; writeBatch?(value: never): Promise<BatchWriteResult>; describe?(value: never): { change: string } | { refusal: string }; undoTag?(before: unknown): string;
 };
 /** `line` says what the new value does on the applied card; `refusal` names a value only the person sets, in Settings. */
 export type WindowPref = (id: WindowPrefId, label: string, help: string, where: Where, synonyms: string[], allowed: string,
@@ -184,7 +203,9 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
   const writable = (spec: WritableSpec): SettingEntry => ({
     ...spec, tier: spec.tier ?? "safe", read: spec.read ?? (() => display((spec.current as () => unknown)())),
     current: spec.current as Writable["current"], write: spec.write as Writable["write"],
+    ...(spec.writeBatch ? { writeBatch: spec.writeBatch as Writable["writeBatch"] } : {}),
     ...(spec.describe ? { describe: spec.describe as Writable["describe"] } : {}),
+    ...(spec.undoTag ? { undoTag: spec.undoTag } : {}),
   });
   const config = <V,>(patch: (value: V) => Record<string, unknown>) => (value: V) => deps.saveConfig(patch(value));
   const windowPref: WindowPref = (id, label, help, where, synonyms, allowed, line) => writable({
@@ -751,5 +772,23 @@ export function routeBackedRegistry(deps: {
     engineChosen: (instanceId) => engineChosen(deps.store, deps.cfg(), instanceId),
     addEngine: (path, body) => refusal(callRoute(deps.routes.instances, { method: "POST", path: `/api/instances/${path}`, body, auth })),
     removeEngine: (instanceId) => refusal(callRoute(deps.routes.instances, { method: "DELETE", path: `/api/instances/${encodeURIComponent(instanceId)}`, auth })),
+    botSkillState: {
+      read: (botId) => ({
+        optOuts: [...librarySkillOptOuts(botId)].sort(),
+        chiefChoices: Object.fromEntries([...libraryChiefChoices(botId)].sort(([a], [b]) => a.localeCompare(b))),
+      }),
+      restore: (botId, state) => {
+        const currentOptOuts = librarySkillOptOuts(botId);
+        const wantedOptOuts = new Set(state.optOuts);
+        for (const name of currentOptOuts) if (!wantedOptOuts.has(name)) setLibrarySkillOptOut(botId, name, false);
+        for (const name of wantedOptOuts) if (!currentOptOuts.has(name)) setLibrarySkillOptOut(botId, name, true);
+        const bot = deps.store.bots.find((candidate) => candidate.id === botId);
+        if (!bot) return;
+        const currentChief = libraryChiefChoices(botId);
+        for (const [name, choice] of Object.entries(state.chiefChoices)) {
+          if (typeof choice === "boolean" && currentChief.get(name) !== choice) setLibraryChiefChoice(bot, name, choice);
+        }
+      },
+    },
   });
 }

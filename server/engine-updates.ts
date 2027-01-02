@@ -10,6 +10,7 @@ import { cliProbeEnvironment } from "./cli-probe.ts";
 import { DATA_DIR, stripControlPlaneEnv } from "./config.ts";
 import type { AnyProviderDriver, StandaloneRelease } from "./contracts.ts";
 import { startDueTimer, type DueTimer } from "./due-timer.ts";
+import { engineGate, type EngineGate } from "./engine-gate.ts";
 import { acpHandshake } from "./engine-handshake.ts";
 import { enginesBinDir, enginesPrefix, npmCopyVersion, npmLatestVersion, npmModulesIn, npmPackageOf, npmRunning } from "./engine-install.ts";
 import { EngineInUse, npmCommandNames, removeNpmCopy, sweepNpmLeftovers, updateNpmEngineStaged, type StagedNpmUpdate } from "./engine-npm-update.ts";
@@ -33,10 +34,12 @@ const SWITCH_POLL_MS = 15_000;
 export interface ManagedRuntime {
   /** The version installed when a newer one is to be installed, else null; with the release channel that version came
    * from when the runtime has more than one. `skip` names the channels this pass already tried. */
-  older(skip?: readonly string[]): Promise<string | { version: string; channel: string } | null>;
+  older(skip?: readonly string[]): Promise<string | { version: string; channel: string; first?: true } | null>;
   /** Installs from `channel` (the one `older` named). Resolves with the version of the runtime it installed when that
    * is not the pinned one. */
   install(channel?: string): Promise<string | void>;
+  /** The version this app installed here and the newest one, for Update all's row; null when it installed none. */
+  versions?(): Promise<{ current: string; latest: string | null } | null>;
   folder: string;
 }
 
@@ -77,6 +80,8 @@ export interface UpdateSteps {
   standaloneVersion(release: StandaloneRelease, baseDir: string): string | null;
   installStandalone(release: StandaloneRelease, options: StandaloneInstallOptions): Promise<unknown>;
   handshake(command: string, args: readonly string[], env: NodeJS.ProcessEnv): Promise<string | null>;
+  imageVersion?(pkg: string, baseDir: string): string | null;
+  orderPath?(baseDir: string): void;
 }
 
 const STEPS: UpdateSteps = {
@@ -106,6 +111,10 @@ export interface EngineUpdaterOptions {
   now?(): number;
   steps?: Partial<UpdateSteps>;
   switchWait?: { forMs: number; everyMs: number };
+  /** Where turns on an engine wait while its copy switches. */
+  gate?: EngineGate;
+  /** Disabled driver kinds: never checked, installed, updated or listed. */
+  disabled?: () => ReadonlySet<string>;
 }
 
 interface EngineState {
@@ -129,9 +138,24 @@ type Outcome =
 
 type Move = { from: string; to: string };
 
+/** One engine the app installed, for Update all: `latest` is null while the newest npm release is not known yet. */
+export interface EngineUpdateRow {
+  driverKind: string;
+  name: string;
+  current: string;
+  latest: string | null;
+  state: "current" | "behind" | "updating" | "updated" | "waiting" | "failed";
+  reason?: string;
+}
+
 export interface EngineUpdater {
-  /** One pass over every engine now; resolves when it has finished. */
-  check(): Promise<void>;
+  /** One pass over every engine now; resolves when it has finished. `force` ignores each engine's retry backoff (a
+   * press of Update all); an engine in use still waits. */
+  check(options?: { force?: boolean }): Promise<void>;
+  /** A pass is running. */
+  running(): boolean;
+  /** Each engine the app installed, with the newest version; `fresh` asks npm for a `latest` pin's newest release. */
+  engines(options?: { fresh?: boolean }): Promise<EngineUpdateRow[]>;
   /** `autoUpdated` for an engine updated in the last week, for its row in Settings: the version it runs, when a pass moved
    * more than one of its channels. */
   shown(driverKind: string, running?: string | null): { autoUpdated?: { version: string; at: number } };
@@ -163,11 +187,19 @@ export function createEngineUpdater(options: EngineUpdaterOptions): EngineUpdate
   const now = options.now ?? Date.now;
   const log = options.log ?? ((line: string) => console.warn(line));
   const switchWait = options.switchWait ?? { forMs: SWITCH_WAIT_MS, everyMs: SWITCH_POLL_MS };
+  const gate = options.gate ?? engineGate;
   const state = readState(options.statePath);
   const startedAt = now();
   let passed = false;
   let busyRetryAt: number | null = null;
   let running: Promise<void> | null = null;
+  const lastOutcome = new Map<string, Outcome>();
+  const knownLatest = new Map<string, string>();
+  const switchedOff = (plan: EnginePlan): boolean => options.disabled?.().has(plan.driverKind) === true;
+  const activePlans = () => {
+    const off = options.disabled?.();
+    return off?.size ? options.plans.filter((plan) => !off.has(plan.driverKind)) : options.plans;
+  };
 
   const save = () => {
     try {
@@ -203,22 +235,42 @@ export function createEngineUpdater(options: EngineUpdaterOptions): EngineUpdate
   const engineBusy = (plan: EnginePlan): boolean =>
     engineInUse(plan) || [plan.npm, ...(plan.pin.formerNpm ?? [])].some((pkg) => pkg && npmRunning(pkg, baseDir));
 
-  /** Run just before a new copy takes over: it must answer the engine's handshake, and the engine must be free. */
-  const beforeSwitch = (plan: EnginePlan, aborted: { busy: boolean }) => async (command: string): Promise<string | null> => {
+  /** Run just before a new copy takes over: it must answer the engine's handshake, and the engine must be free. The
+   * engine's gate is shut from then until `switching.open()`, once the switch is done or failed. */
+  const beforeSwitch = (plan: EnginePlan, aborted: { busy: boolean }, switching: { open?: () => void }) => async (command: string): Promise<string | null> => {
+    if (switchedOff(plan)) {
+      aborted.busy = true;
+      return "it was disabled";
+    }
     if (plan.pin.acp) {
       const env = { ...cliProbeEnvironment(), ...plan.standalone?.runEnv };
       stripControlPlaneEnv(env as Record<string, string | undefined>);
       const refused = await steps.handshake(command, plan.pin.acp, env);
       if (refused) return refused;
     }
-    for (const until = now() + switchWait.forMs; engineInUse(plan);) {
+    for (const until = now() + switchWait.forMs; ;) {
+      if (switchedOff(plan)) {
+        aborted.busy = true;
+        return "it was disabled";
+      }
+      if (!engineInUse(plan)) {
+        const open = await gate.shut(plan.driverKind);
+        if (open && !switchedOff(plan) && !engineInUse(plan)) {
+          switching.open = open;
+          return null;
+        }
+        open?.();
+        if (switchedOff(plan)) {
+          aborted.busy = true;
+          return "it was disabled";
+        }
+      }
       if (now() >= until) {
         aborted.busy = true;
         return "it is still in use";
       }
       await new Promise((resolveWait) => setTimeout(resolveWait, switchWait.everyMs).unref?.());
     }
-    return null;
   };
 
   const configuredInto = (pkg: string): boolean => {
@@ -240,18 +292,22 @@ export function createEngineUpdater(options: EngineUpdaterOptions): EngineUpdate
     let outcome: Outcome = { kind: "current" };
     if (current === null || isNewerVersion(release.version, current)) {
       if (engineBusy(plan)) return { kind: "busy" };
+      if (switchedOff(plan)) return { kind: "waiting" };
       const aborted = { busy: false };
+      const switching: { open?: () => void } = {};
       try {
-        await steps.installStandalone(release, { baseDir, beforeSwitch: beforeSwitch(plan, aborted) });
+        await steps.installStandalone(release, { baseDir, beforeSwitch: beforeSwitch(plan, aborted, switching) });
       } catch (error) {
         if (aborted.busy) return { kind: "waiting" };
         return { kind: "failed", from, to: release.version, reason: error instanceof Error ? error.message : String(error) };
+      } finally {
+        switching.open?.();
       }
       outcome = { kind: "updated", from, to: release.version };
     }
     // The npm copies an earlier install left go only once the app's own build is in place, and never one a setting runs.
     for (const { pkg } of npmCopies) {
-      if (engineBusy(plan) || configuredInto(pkg)) continue;
+      if (switchedOff(plan) || engineBusy(plan) || configuredInto(pkg)) continue;
       await steps.removeNpm(pkg, baseDir).catch((error: unknown) => {
         if (!(error instanceof EngineInUse)) log(`Engine update: ${plan.name}'s old copy (${pkg}) could not be removed: ${error instanceof Error ? error.message : String(error)}`);
       });
@@ -267,18 +323,24 @@ export function createEngineUpdater(options: EngineUpdaterOptions): EngineUpdate
     if (target === LATEST) {
       try {
         target = await steps.npmLatest(pkg, baseDir);
+        knownLatest.set(pkg, target);
       } catch (error) {
         return { kind: "failed", from: current, to: LATEST, reason: error instanceof Error ? error.message : String(error) };
       }
     }
     if (!isNewerVersion(target, current)) return { kind: "current" };
+    if (switchedOff(plan)) return { kind: "waiting" };
     const aborted = { busy: false };
+    const switching: { open?: () => void } = {};
     try {
-      await steps.updateNpm({ pkg, version: target, baseDir, cli: plan.cli, beforeSwitch: beforeSwitch(plan, aborted) });
+      await steps.updateNpm({ pkg, version: target, baseDir, cli: plan.cli, beforeSwitch: beforeSwitch(plan, aborted, switching) });
     } catch (error) {
       if (aborted.busy || error instanceof EngineInUse) return { kind: "waiting" };
       return { kind: "failed", from: current, to: target, reason: error instanceof Error ? error.message : String(error) };
+    } finally {
+      switching.open?.();
     }
+    steps.orderPath?.(baseDir);
     return { kind: "updated", from: current, to: target };
   }
 
@@ -301,8 +363,9 @@ export function createEngineUpdater(options: EngineUpdaterOptions): EngineUpdate
     let failed: Extract<Outcome, { kind: "failed" }> | undefined;
     let busyAfter = false;
     for (;;) {
+      if (switchedOff(plan)) break;
       const found = await managed.older(tried);
-      if (found === null) break;
+      if (found === null || switchedOff(plan)) break;
       if (engineBusy(plan)) {
         if (!moves.length && !failed) return { kind: "busy" };
         busyAfter = true;
@@ -333,19 +396,21 @@ export function createEngineUpdater(options: EngineUpdaterOptions): EngineUpdate
     return Math.min(cap, FIRST_RETRY_MS * 2 ** Math.min(failures - 1, 10));
   };
 
-  async function pass(): Promise<void> {
+  async function pass(force = false): Promise<void> {
     await steps.sweep(baseDir).catch(() => {});
     let waiting = false;
     let changed = false;
-    for (const plan of options.plans) {
+    for (const plan of activePlans()) {
+      if (switchedOff(plan)) continue;
       const engine = state.engines[plan.driverKind] ?? {};
-      if (engine.retryAt !== undefined && engine.retryAt > now()) continue;
+      if (!force && engine.retryAt !== undefined && engine.retryAt > now()) continue;
       let outcome: Outcome;
       try {
         outcome = await updateOne(plan);
       } catch (error) {
         outcome = { kind: "failed", from: "?", to: plan.pin.target, reason: error instanceof Error ? error.message : String(error) };
       }
+      lastOutcome.set(plan.driverKind, outcome);
       if (outcome.kind === "busy" || outcome.kind === "waiting" || ("busyAfter" in outcome && outcome.busyAfter)) waiting = true;
       const moves = outcome.kind === "updated" ? outcome.moves ?? [{ from: outcome.from, to: outcome.to }] : outcome.kind === "failed" ? outcome.moves ?? [] : [];
       for (const move of moves) log(`Engine update: ${plan.name} ${move.from} → ${move.to}`);
@@ -374,19 +439,72 @@ export function createEngineUpdater(options: EngineUpdaterOptions): EngineUpdate
     if (!passed) return startedAt + ENGINE_UPDATE_START_DELAY_MS;
     const times = [(state.checkedAt ?? startedAt) + ENGINE_UPDATE_EVERY_MS];
     if (busyRetryAt !== null) times.push(busyRetryAt);
-    for (const engine of Object.values(state.engines)) if (engine.failures && engine.retryAt !== undefined) times.push(engine.retryAt);
+    const off = options.disabled?.();
+    for (const [driverKind, engine] of Object.entries(state.engines)) {
+      if (off?.has(driverKind)) continue;
+      if (engine.failures && engine.retryAt !== undefined) times.push(engine.retryAt);
+    }
     return Math.min(...times);
   };
 
-  const check = (): Promise<void> => {
-    running ??= pass().finally(() => { running = null; });
+  const check = (checkOptions: { force?: boolean } = {}): Promise<void> => {
+    running ??= pass(checkOptions.force === true).finally(() => { running = null; });
     return running;
   };
 
+  const installedVersion = (plan: EnginePlan): string | null => {
+    const standalone = plan.standalone ? steps.standaloneVersion(plan.standalone, baseDir) : null;
+    if (standalone) return standalone;
+    for (const pkg of [plan.npm, ...(plan.pin.formerNpm ?? [])]) {
+      const version = pkg ? steps.npmVersion(pkg, baseDir) : null;
+      if (version) return version;
+    }
+    return null;
+  };
+
+  async function newest(plan: EnginePlan, fresh: boolean): Promise<string | null> {
+    if (plan.standalone) return plan.standalone.version;
+    if (plan.pin.target !== LATEST) return plan.pin.target;
+    if (!plan.npm) return null;
+    if (fresh || !knownLatest.has(plan.npm)) {
+      try {
+        knownLatest.set(plan.npm, await steps.npmLatest(plan.npm, baseDir));
+      } catch {
+        return knownLatest.get(plan.npm) ?? null;
+      }
+    }
+    return knownLatest.get(plan.npm) ?? null;
+  }
+
+  async function engines({ fresh = false } = {}): Promise<EngineUpdateRow[]> {
+    const rows: EngineUpdateRow[] = [];
+    for (const plan of activePlans()) {
+      if (switchedOff(plan)) continue;
+      const copy = installedVersion(plan);
+      const managed = !copy && plan.managed?.versions ? await plan.managed.versions().catch(() => null) : null;
+      const current = copy ?? managed?.current;
+      if (!current) continue;
+      const latest = managed ? managed.latest : await newest(plan, fresh);
+      const behind = latest !== null && isNewerVersion(latest, current);
+      const last = lastOutcome.get(plan.driverKind);
+      const row: EngineUpdateRow = { driverKind: plan.driverKind, name: plan.name, current, latest, state: behind ? "behind" : "current" };
+      if (running && behind) row.state = "updating";
+      else if (last?.kind === "updated" && !behind) row.state = "updated";
+      else if ((last?.kind === "busy" || last?.kind === "waiting") && behind) row.state = "waiting";
+      else if (last?.kind === "failed" && (behind || latest === null)) Object.assign(row, { state: "failed", reason: last.reason.split("\n")[0] });
+      rows.push(row);
+    }
+    const off = options.disabled?.();
+    return off?.size ? rows.filter((row) => !off.has(row.driverKind)) : rows;
+  }
+
   return {
     check,
+    running: () => running !== null,
+    engines,
     dueAt,
     shown(driverKind, running) {
+      if (options.disabled?.().has(driverKind)) return {};
       const engine = state.engines[driverKind];
       if (!engine?.updatedTo || engine.updatedAt === undefined || now() - engine.updatedAt >= SHOW_UPDATED_MS) return {};
       const versions = engine.updatedVersions ?? [engine.updatedTo];

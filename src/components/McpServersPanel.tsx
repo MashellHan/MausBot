@@ -28,6 +28,7 @@ import { Switch } from "./SettingsPrimitives";
 import { TooltipIconButton } from "./TooltipIconButton";
 import { ClaudeCodeSwitches } from "./ClaudeCodeSwitches";
 import { HostedMcpIcon } from "./HostedMcpIcon";
+import { WebhookReachNote } from "./automations/WebhookReachNote";
 import { HostedMcpAppCard, McpSignInProgress, OwnMcpServerTile, mcpProbeFailureReason, type McpProbeSnapshot } from "./McpServerHostedCards";
 import type { McpMessage } from "./McpResultBudgetField";
 import { McpServerEditor, type McpServerSubmission } from "./McpServerEditor";
@@ -774,6 +775,7 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
                   </div>
                   {hosted && <div className="mt-3 text-[12px] leading-relaxed text-ink-secondary">
                     <p>{t(hosted.notice)}</p>
+                    {"webhook" in hosted && <WebhookReachNote className="mt-2" />}
                     <details className="mt-2">
                       <summary className="cursor-pointer font-medium text-ink">{t("hostedMcp.access")}</summary>
                       <p className="mt-2">{t("hostedMcp.accessHint")}</p>

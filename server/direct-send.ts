@@ -1,15 +1,18 @@
 // What a one-to-one send carries into acceptDirectSend (server/index.ts), and the receipt it answers with.
+import { admit, type AdmissionState } from "./admission.ts";
 import type { FollowUp } from "../shared/follow-up.ts";
 import type { ProgressiveIntakeMeta } from "../shared/progressive-intake.ts";
 import type { ResolvedSender, SteerQueueReason } from "../shared/wire.ts";
 import type { DataContext } from "./data-context.ts";
+import type { RecoveryLimit } from "./host/limit-takeover.ts";
+import type { ReplyTarget } from "./replies.ts";
 import type { Message, Store } from "./store.ts";
 import type { UsageTrigger } from "./usage-ledger.ts";
-import { newId, type SteerOutcome } from "./contracts.ts";
+import { newId, type ModelSelection, type SteerOutcome } from "./contracts.ts";
 import { spokenLineFields } from "./live-call-record.ts";
 import { cancelledChatFollowup, dispatchingBotFollowup, saveChatFollowup, settleChatFollowups, type FollowupPayload } from "./message-db.ts";
 import { acceptedSendMatch } from "./send-idempotency.ts";
-import { queuedSteeredMessage } from "./steer-queue.ts";
+import { queuedSteeredMessage, queueSteeredMessage } from "./steer-queue.ts";
 
 /** What came with the person's words for the bot to read, ahead of them in the turn. */
 export interface DirectApp {
@@ -47,6 +50,8 @@ export interface DirectSendInput {
   tagAnswers?: true;
   /** The sender is the team's Owner or an Admin, so a typed stop may end someone else's run. */
   admin?: boolean;
+  /** When the line was typed, if it waited before arriving here. */
+  typedAt?: number;
 }
 
 export type DirectSendReceipt =
@@ -152,4 +157,76 @@ export function recordDirectSteer(
     ...(!confirmed ? { steerUnconfirmed: true } : {}), ...(intake ? { intake } : {}), ...spokenLineFields(via, callId),
     ...(dataContext ? { dataContext } : {}), ...(fromApp ? { fromApp } : {}), ...(pointedRefs ? { pointed: pointedRefs } : {}),
   });
+}
+
+export type DirectLine = Pick<DirectSendInput, "botId" | "threadId" | "text" | "sendId" | "sender" | "fromDevice" | "via" | "callId" | "dataContext" | "app" | "mentions" | "apps" | "tagAnswers" | "typedAt"> & {
+  replyTo?: ReplyTarget;
+  trigger?: UsageTrigger;
+  userMessage?: Message;
+  attemptedRecoveryModels?: readonly ModelSelection[];
+  recoveryLimits?: RecoveryLimit[];
+  onDispatch?: (accepted: boolean) => void;
+};
+
+interface DirectHost {
+  state: AdmissionState;
+  prompt(): string;
+  why(threadId: string, reason: SteerQueueReason | undefined): string | undefined;
+  start(botId: string, text: string, options: Omit<DirectLine, "botId" | "text" | "attemptedRecoveryModels"> & { attemptedRecoveryModels?: ModelSelection[]; allowRoomTurnElsewhere: true }): Promise<Message>;
+}
+
+export async function deliverDirect(host: DirectHost, line: DirectLine) {
+  const { botId, threadId, text, replyTo, sendId, sender, fromDevice, trigger, via, callId, dataContext, app, mentions, apps, tagAnswers, typedAt } = line;
+  const decision = admit("direct", {}, host.state);
+  if (decision.action === "queue") {
+    if (line.attemptedRecoveryModels) throw new DirectSendRefused(409, { code: "recovery_busy", error: "Conversation busy" });
+    const queued = queueSteeredMessage(botId, threadId, text, {
+      replyToId: replyTo?.id,
+      sendId,
+      dataContext, fromApp: app?.fromApp, pointedRefs: app?.pointed, mentions, tagAnswers,
+      reason: decision.reason,
+      prompt: host.prompt(),
+      sender,
+      ...(fromDevice ? { fromDevice } : {}),
+      trigger,
+      via,
+      callId,
+      reaction: replyTo?.reactedWith,
+    });
+    return { ok: true as const, queued: true as const, queueId: queued.id, threadId, at: queued.queuedAt, reason: decision.reason, why: host.why(threadId, decision.reason) };
+  }
+  const message = await host.start(botId, text, {
+    threadId, replyTo, sendId, sender, ...(fromDevice ? { fromDevice } : {}), trigger, via, callId, dataContext, app, mentions, apps, tagAnswers,
+    ...(typedAt !== undefined ? { typedAt } : {}), onDispatch: line.onDispatch,
+    ...(line.attemptedRecoveryModels ? { userMessage: line.userMessage, attemptedRecoveryModels: [...line.attemptedRecoveryModels], recoveryLimits: line.recoveryLimits } : {}),
+    allowRoomTurnElsewhere: true,
+  });
+  return { ok: true as const, threadId, message };
+}
+
+export function createDirectDelivery(host: Pick<DirectHost, "start" | "why"> & {
+  atCapacity(botId: string, threadId: string): boolean;
+  threadBusy(botId: string, threadId: string): boolean;
+  groupTurn(botId: string, threadId: string): boolean;
+  parksBehindCoordination(botId: string, threadId: string): boolean;
+  prompt(line: DirectLine): string;
+}) {
+  function directDelivery(line: DirectLine) {
+    const { botId, threadId } = line;
+    return deliverDirect({
+      state: {
+        atCapacity: host.atCapacity(botId, threadId),
+        threadBusy: host.threadBusy(botId, threadId),
+        groupTurn: host.groupTurn(botId, threadId),
+        parksBehindCoordination: host.parksBehindCoordination(botId, threadId),
+      },
+      start: host.start, why: host.why,
+      prompt: () => host.prompt(line),
+    }, line);
+  }
+
+  function startOrQueueDirectMessage(botId: string, threadId: string, text: string, replyTo?: ReplyTarget, sendId?: string, sender?: ResolvedSender, trigger?: UsageTrigger, via?: "call", callId?: string, dataContext?: DataContext, app?: DirectApp, mentions?: string[], apps?: string[], fromDevice?: string, tagAnswers?: true, typedAt?: number) {
+    return directDelivery({ botId, threadId, text, replyTo, sendId, sender, fromDevice, trigger, via, callId, dataContext, app, mentions, apps, tagAnswers, typedAt });
+  }
+  return { directDelivery, startOrQueueDirectMessage };
 }

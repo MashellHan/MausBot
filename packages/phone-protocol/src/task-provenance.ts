@@ -1,3 +1,5 @@
+import type { ModelSelection } from "./wire.ts";
+
 /** The bot that opened a thread on itself or a teammate. */
 export interface TaskOpenedBy {
   botId: string;
@@ -10,6 +12,9 @@ export interface TaskOpenedBy {
   /** coordinate_bots opened it with thread "new" for one hand-off: it closes, and leaves the sidebar, once its result is
    * back (server/host/finished-work.ts). start_thread never sets it. */
   oneShot?: true;
+  /** The model coordinate_bots chose for this thread alone. If the thread's model cannot run when the hand-off starts, it
+   * fails instead of falling back to the bot's model. A repeat of the same choice is recognised even if the thread's model later changes. */
+  pickedModel?: ModelSelection;
   /** Epoch ms this thread closes at, set when the person stopped the work handed to it: a new message there before then
    * takes it off and keeps the thread open. Older servers ignore it. */
   closesAt?: number;
