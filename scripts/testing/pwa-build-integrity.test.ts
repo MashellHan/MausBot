@@ -130,6 +130,23 @@ describe("pwa-build-integrity", () => {
     expect(looksLikeHtml("export const x = 1;")).toBe(false);
   });
 
+  it("extracts expressionless TemplateLiteral dynamic imports emitted by Vite 8 minification", () => {
+    const parsed = parseJsModuleDependencies(
+      "export const loadApp = () => import(`./App-999.js`); export const loadDynamic = (name) => import(`./${name}.js`);",
+      "/assets/index-AAA111.js",
+    );
+    expect(parsed.ok).toBe(true);
+    expect(parsed.dynamicImports).toEqual(["/assets/App-999.js"]);
+
+    const dir = createFixtureDist({
+      "assets/index-AAA111.js":
+        'import { helper } from "./shared-DDD444.js"; export const boot = () => [helper(), import(`./App-EEE555.js`), import(`./missing-tpl-chunk.js`)];',
+    });
+    const report = verifyDistIntegrity(dir);
+    expect(report.ok).toBe(false);
+    expect(report.errors.some((e) => e.includes("/assets/missing-tpl-chunk.js") && e.includes("Missing asset"))).toBe(true);
+  });
+
   it("detects missing dynamic chunks referenced through minified/mangled Vite 8 mapDeps helpers", () => {
     const dir = createFixtureDist({
       "assets/index-AAA111.js":
