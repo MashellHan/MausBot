@@ -628,7 +628,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const showThreads = useShowThreads();
   const remoteClient = window.ogb?.remoteClient?.active === true;
   const { capabilities } = useDesktopCapabilities();
-  const phone = useMediaQuery(PHONE_LAYOUT, false), homeLayout = usePhoneHomeLayout();
+  const phone = useMediaQuery(PHONE_LAYOUT, false), finePointer = useMediaQuery("(pointer: fine)"), homeLayout = usePhoneHomeLayout();
   const remotePwa = isRemotePwaMode();
   const remotePwaPhone = phone && remotePwa;
   const importReturnRef = useRef<HTMLButtonElement>(null);
@@ -823,7 +823,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   for (const group of sectionedRooms) {
     if (!sectionNames.includes(group.section!)) sectionNames.push(group.section!);
   }
-  const drops = botDrag.arrange({ enabled: (sections.interactive || density === "icons") && !phone && view.sort === "manual", withinList: density === "icons", main: saved.unsectionedBots, sectioned: saved.sectionedBots, departments: sectionNames, bots: state.bots, taken: departmentNames(state) });
+  const drops = botDrag.arrange({ enabled: (sections.interactive || density === "icons") && (!phone || finePointer) && view.sort === "manual", withinList: density === "icons", main: saved.unsectionedBots, sectioned: saved.sectionedBots, departments: sectionNames, bots: state.bots, taken: departmentNames(state) });
   const naturalSectionIds = [
     ...(pinnedBots.length > 0 && !universalPins && (!simpleDesk || raw) ? [PINNED_SECTION_ID] : []),
     ...(unsectionedRooms.length > 0 ? [CHANNELS_SECTION_ID] : []),

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { TEAM_LEFT_REFUSAL } from "../../shared/cloud-hints";
+import { forgetCachedInventory } from "./connected-apps-cache";
 import { clearPwaAuth, isRemotePwaMode } from "./pwa-config";
 import { readSessionState, rememberTeamSignIn, type SessionState } from "./session";
 import { forgetSharedSession } from "./session-reuse";
@@ -68,6 +69,7 @@ export function markSessionEnded(options?: { clearStoredPwaAuth?: boolean }): vo
   }
   if (ended) return;
   ended = true;
+  forgetCachedInventory();
   try { sessionStorage.setItem(ENDED_KEY, "1"); } catch { }
   for (const listener of listeners) listener();
 }

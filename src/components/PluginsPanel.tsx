@@ -13,6 +13,7 @@ import { reserveConnectionPage, type PendingAuthorization } from "@/lib/connecto
 import { mcpSignInLink } from "@/lib/mcp-sign-in";
 import { pollConnector } from "@/lib/connector-poll";
 import { connectorConnect } from "@/lib/product-events";
+import { accountTitle, type NamedAccount } from "../../shared/connector-account-link";
 import { managedConnectorUnavailableReason } from "../../shared/connector-availability";
 import { isConnectorToolGrantShape } from "@/lib/connector-grants";
 import {
@@ -54,11 +55,9 @@ export { ServiceIcon, type ToolkitCard } from "./ServiceIcon";
 
 export { preloadConnectedApps, type ConnectorInventory } from "@/lib/connected-apps";
 
-export function disconnectAccountConfirmation(
-  service: string,
-  account: { id: string; alias?: string },
-) {
-  const identity = account.alias ? `“${account.alias}” (${account.id})` : `“${account.id}”`;
+export function disconnectAccountConfirmation(service: string, account: NamedAccount) {
+  const title = accountTitle(account, []), rest = [account.name, account.id].filter((one) => one && one !== title);
+  const identity = `“${title}”${rest.length ? ` (${rest.join(", ")})` : ""}`;
   return t("connectors.disconnectOnlyConfirm", { identity, service });
 }
 

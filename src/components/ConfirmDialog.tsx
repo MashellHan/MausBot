@@ -132,7 +132,7 @@ export function ConfirmDialogCard({
           <h2 id="confirm-dialog-title" className="text-[15px] font-semibold text-ink">
             {title}
           </h2>
-          <p id="confirm-dialog-body" className="mt-1.5 text-[13px] leading-relaxed text-ink-secondary">
+          <p id="confirm-dialog-body" className="mt-1.5 break-words text-[13px] leading-relaxed text-ink-secondary">
             {body}
           </p>
         </div>
