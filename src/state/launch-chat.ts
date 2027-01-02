@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { popoutAddress } from "@/lib/chat-popout";
 import { useUnsentSendsShown } from "@/lib/drafts";
 import { isRemotePwaMode } from "@/lib/pwa-config";
 import { reopenUnsentNewChat } from "./new-chat";
@@ -18,6 +19,7 @@ export function useLaunchChat(state: AppState, showThreads: boolean, dispatch: (
   const askedBefore = useRef(asked);
   const launch = useRef<{ openedOn: string; settled: boolean } | null>(null);
   useEffect(() => {
+    if (popoutAddress()) return;
     if (!state.hydrated || !state.config || state.cachedHydrated || launch.current?.settled || asked !== askedBefore.current) return;
     const first = !launch.current;
     if (!first && !unsentShown) return;

@@ -41,7 +41,7 @@ export const ChatBusyContext = createContext(false);
 export const MESSAGE_ROW = "data-message-row";
 export const SELECTING_TEXT_ATTR = "data-selecting-text";
 
-const INTERACTIVE = "a, button, input, textarea, select, summary, label, [role=button], [contenteditable=true]";
+export const INTERACTIVE = "a, button, input, textarea, select, summary, label, [role=button], [contenteditable=true]";
 const OWN_MENU_MEDIA = "img, video, audio";
 const LONG_PRESS_MS = 450;
 const TOUCH_CONTEXT_GUARD_MS = 800;

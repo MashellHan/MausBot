@@ -28,7 +28,7 @@ import { githubRefFromProps, remarkGithubRefs } from "@/lib/github-refs";
 import { remarkInlineCodeUrls } from "@/lib/inline-code-urls";
 import { GITHUB_REF_ICONS, LinkHoverCard } from "@/components/LinkHoverCard";
 import { useThreadLinkMenu } from "@/components/ThreadLinkMenu";
-import { looksLikeThreadRefUrl, parseThreadRefUrl, resolveThreadRefAddress, remarkThreadRefs, textHasCrossBotThreadRef } from "../lib/thread-refs";
+import { looksLikeThreadRefUrl, parseThreadRefUrl, resolveChatLink, resolveThreadRefAddress, remarkThreadRefs, textHasCrossBotThreadRef } from "../lib/thread-refs";
 import { openMediaCopy } from "./message-media-click";
 import { MarkdownImagePreview, MessageFolderFiles, OutsideWorkspaceFile, saveFailureText, useLocalFileSave, type MessageAttachmentContext } from "./AttachmentPreview";
 import { useMessageFileOutsideWorkspace } from "./outside-workspace-probe";
@@ -658,6 +658,7 @@ interface MessageScope {
   sourceStart?: number;
   threads: ThreadRefsValue["threads"];
   currentBotId?: string;
+  originThreadId?: string;
   delivered?: DeliveredFiles;
   originals?: DeliveredFiles;
 }
@@ -709,7 +710,7 @@ function MarkdownImage(props: ComponentProps<"img"> & ExtraProps) {
 function MarkdownLink({ href, children, ...rest }: { href?: string; children?: ReactNode }) {
   // SAFETY: react-markdown hands hast data-* attributes through as string props
   const props = rest as Record<string, unknown>;
-  const { threads, currentBotId, message, delivered, originals } = useContext(MessageScopeContext);
+  const { threads, currentBotId, originThreadId, message, delivered, originals } = useContext(MessageScopeContext);
   const linkMenu = useThreadLinkMenu(href), openPage = usePageOpener({ beside: true });
   if (!href) return <span className="break-words">{children}</span>;
   if (isUseMyComputerUrl(href)) return <UseMyComputerLink>{children}</UseMyComputerLink>;
@@ -717,6 +718,8 @@ function MarkdownLink({ href, children, ...rest }: { href?: string; children?: R
   const ref = address ? resolveThreadRefAddress(threads, address, currentBotId) : null;
   if (ref) return <ThreadLink target={ref} ambiguous={ref.ambiguous}>{children}</ThreadLink>;
   if (address || looksLikeThreadRefUrl(href)) return <span className="break-words">{children}</span>;
+  const chat = resolveChatLink(threads, href, originThreadId ?? currentBotId);
+  if (chat) return <ThreadLink target={chat} ambiguous={false}>{children}</ThreadLink>;
   const localPath = localFilePath(href);
   if (localPath) {
     const copy = delivered && Object.hasOwn(delivered, fileName(localPath)) ? delivered[fileName(localPath)] : undefined;
@@ -819,8 +822,7 @@ const MARKDOWN_COMPONENTS: Components = {
   },
 };
 
-// A thread link is "#" directly before a title, or an app link. A heading's "## " never reaches the plugin as text.
-const MAY_LINK_THREAD = /#[^\s#]|openmausbot/i;
+const MAY_LINK_THREAD = /#[^\s#]|openmausbot|\\?\/chat\\?\//i;
 const NO_THREAD_REFS: ThreadRefsValue = { threads: [] };
 
 // One plugin list for everything every message shares; a message adds mentions only when it has an "@" and thread
@@ -947,7 +949,7 @@ function ChatMarkdownComponent({ text, sourceStart, message, mentionPeers = NO_M
     return <StreamSourceContext value={whole}>{parse(whole, null)}</StreamSourceContext>;
   };
   // A message still streaming has no saved files to fetch yet.
-  const scope = { message: streaming ? undefined : message, imageOffsets: streaming ? undefined : parts[0]?.imageOffsets, sourceStart, threads, currentBotId, delivered, originals };
+  const scope = { originThreadId: message?.threadId, message: streaming ? undefined : message, imageOffsets: streaming ? undefined : parts[0]?.imageOffsets, sourceStart, threads, currentBotId, delivered, originals };
   return (
     <MessageScopeContext.Provider value={scope}>
       <div data-look="bot-text" className="chat-md min-w-0 [&>:where(:not(:first-child))]:mt-2">

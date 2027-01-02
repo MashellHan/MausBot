@@ -140,7 +140,28 @@ export function mergePreservedOlderMessages(
   };
 }
 
-export function keepBotNavigation(previous: Bot | undefined, incoming: Bot, preserve: boolean, taskIdsAtStart?: ReadonlySet<string>): Bot {
+/** A snapshot that moves a bot off the thread a chat's own window shows it on. The window keeps that thread: it is the
+ * chat it was opened for, or one switched to inside it, and not whichever thread the server names the bot on. */
+export const snapshotMovesChat = (previous: Pick<Bot, "threadId"> | undefined, incoming: Pick<Bot, "threadId">, ownWindow: boolean): boolean =>
+  ownWindow && previous !== undefined && incoming.threadId !== previous.threadId;
+
+/** Whether a snapshot leaves the page on `previous`'s thread: in a chat's own window when the snapshot moves the bot
+ * (`snapshotMovesChat`), the transcript kept with it being the one from before the snapshot. Elsewhere only the person's
+ * own navigation while a snapshot that keeps navigation loaded keeps it. */
+export function staysOnThread(
+  previous: Pick<Bot, "threadId" | "switchingTo"> | undefined,
+  incoming: Pick<Bot, "threadId">,
+  since: Readonly<Record<string, number>> | undefined,
+  current: Readonly<Record<string, number>>,
+  preserve: boolean,
+  ownWindow: boolean,
+): boolean {
+  return previous !== undefined && (snapshotMovesChat(previous, incoming, ownWindow) || (preserve && navigatedSince(previous, since, current)));
+}
+
+/** `refresh`: the thread is kept across a snapshot that named another, so the messages kept are the ones from before it
+ * and are to be read again (`awaitingThreadSnapshot`). */
+export function keepBotNavigation(previous: Bot | undefined, incoming: Bot, preserve: boolean, taskIdsAtStart?: ReadonlySet<string>, refresh = false): Bot {
   if (!previous) return incoming;
   if (!preserve) {
     const merged = mergePreservedOlderMessages(previous, incoming);
@@ -152,12 +173,19 @@ export function keepBotNavigation(previous: Bot | undefined, incoming: Bot, pres
     threadId: previous.threadId,
     tasks: keepNewTasks(previous.tasks, incoming.tasks, taskIdsAtStart),
     switchingTo: previous.switchingTo,
-    awaitingThreadSnapshot: previous.awaitingThreadSnapshot,
+    awaitingThreadSnapshot: refresh || previous.awaitingThreadSnapshot,
     messages: previous.messages,
     hasMore: previous.hasMore,
     activeLeafId: previous.activeLeafId,
     pinnedMessageId: previous.pinnedMessageId,
   };
+}
+
+/** The frames a snapshot leaves buffered: those of a conversation still awaited once it is in, whose transcript a read
+ * still under way brings, so that what reached the page meanwhile is replayed on it. Every other buffer goes, the
+ * snapshot holding what was buffered for those conversations. */
+export function awaitedBuffers<T>(buffered: Readonly<Record<string, T>>, owners: readonly Pick<Bot, "threadId" | "awaitingThreadSnapshot">[]): Record<string, T> {
+  return Object.fromEntries(Object.entries(buffered).filter(([threadId]) => owners.some((owner) => owner.awaitingThreadSnapshot && owner.threadId === threadId)));
 }
 
 export function keepGroupNavigation(previous: Group | undefined, incoming: Group, preserve: boolean, taskIdsAtStart?: ReadonlySet<string>): Group {

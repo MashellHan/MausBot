@@ -199,6 +199,17 @@ export function textHasCrossBotThreadRef(text: string, threads: readonly ThreadR
   return false;
 }
 
+const PLACED_KEY = /^(cloud|s[0-9a-f]{8}):(?=.)/;
+
+export function resolveChatLink(threads: ThreadRefCandidate[], href: string, origin?: string) {
+  const chatId = /^\/chat\/([\w-]+)$/.exec(href)?.[1];
+  if (!chatId) return null;
+  const key = PLACED_KEY.exec(origin ?? "")?.[1] ?? null;
+  const targetId = key ? `${key}:${chatId}` : chatId;
+  const matches = threads.filter((thread) => thread.threadId === targetId);
+  return matches.length === 1 ? matches[0] : null;
+}
+
 export function resolveThreadRefAddress(
   threads: ThreadRefCandidate[],
   address: ThreadRefAddress,

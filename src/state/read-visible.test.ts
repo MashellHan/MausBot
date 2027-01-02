@@ -1,6 +1,19 @@
-import { expect, it } from "vitest";
-import { markVisibleBotThreadsRead, markVisibleGroupThreadsRead } from "./read-visible";
+import { afterEach, expect, it, vi } from "vitest";
+import { ownChatWaitEnded } from "@/lib/chat-popout";
+import { markVisibleBotThreadsRead, markVisibleGroupThreadsRead, openedBySelect } from "./read-visible";
 import type { AppState, BotAnnouncement, Group } from "./store";
+
+afterEach(() => vi.unstubAllGlobals());
+
+it("a select opens a chat's own window's chat alone until that chat is on screen, and any thread elsewhere", () => {
+  const own = { thread: "side", bot: "bot" };
+  expect(openedBySelect("main", own)).toBeUndefined();
+  expect(openedBySelect("side", own)).toBe("side");
+  expect(openedBySelect(undefined, own)).toBeUndefined();
+  expect(openedBySelect("main", null)).toBe("main");
+  ownChatWaitEnded();
+  expect(openedBySelect("main", own)).toBe("main");
+});
 
 it("marks both visible bot threads read while leaving a hidden task unread", () => {
   const bot = { id: "bot", unread: true, tasks: [

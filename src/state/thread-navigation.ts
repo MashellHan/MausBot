@@ -91,6 +91,23 @@ export function markedThread(bot: Pick<NotificationThreadOwner, "threadId" | "ma
   return marked[0]?.task.threadId ?? null;
 }
 
+/** Of a bot's own conversations, the one its row opens: the thread its mark is about, unless that is the one the bot opens
+ * to, or with the bot on screen the very thread it shows; else the one the bot opens to. No mark counts on a team, where
+ * a bot's row is the person's own chat. */
+export function botRowThread(bot: Pick<NotificationThreadOwner, "threadId" | "mainThreadId" | "tasks">, threadsShown: boolean, onScreen: boolean): string {
+  const home = botOpensTo(bot, threadsShown);
+  const marked = teamChats() ? null : markedThread(bot, threadsShown);
+  return !marked || marked === home || (onScreen && marked === bot.threadId) ? home : marked;
+}
+
+/** The conversation a bot's menu opens in a window of its own: the one a switch of the bot is still going to, which the
+ * sidebar already marks as current; else of the bot's own conversations, the one its row opens. On a team, where the row
+ * opens the person's chat with the bot, the window opens the conversation the bot is on. */
+export function botWindowThread(bot: BotRow, threadsShown: boolean, onScreen: boolean): string {
+  if (bot.switchingTo !== undefined) return bot.switchingTo;
+  return teamChats() ? bot.threadId : botRowThread(bot, threadsShown, onScreen);
+}
+
 /** A click on a bot's row or tile opens its blank chat when a message sent there still waits to be sent, else the bot's
  * main/current conversation directly (or focuses a waiting step), instead of jumping into an older unread or background thread.
  * On a team a bot's row is the person's own chat. */

@@ -37,6 +37,7 @@ import { VoiceSetupDialog } from "./lazy-screens";
 import { openBotSettings } from "./bot-panel/panel-link";
 import { MENU_SHEET } from "./menu-recipe";
 import { TurnsCallBar } from "./TurnsCallBar";
+import { planFinalOnlySpeech } from "@/lib/turns-final-only";
 import type { KeyId } from "./keys/key-catalog";
 
 type Phase = "listening" | "sending" | "working" | "speaking";
@@ -554,6 +555,7 @@ function Call({ bot }: { bot: Bot }) {
   );
 
   const spokenIds = useRef<Set<string>>(new Set());
+  const stoppedTurns = useRef(new Set<string>());
   const started = useRef(false);
   if (!started.current) {
     started.current = true;
@@ -782,6 +784,12 @@ function Call({ bot }: { bot: Bot }) {
     }
     const fresh = newSince(messages, spokenIds.current);
     if (!fresh.length) return;
+    if (config?.tts?.speakOnlyFinal) {
+      const plan = planFinalOnlySpeech(fresh, Boolean(bot.busy), stoppedTurns.current);
+      for (const id of plan.seen) spokenIds.current.add(id);
+      if (plan.speak) void sayThenListen(plan.speak);
+      return;
+    }
     const reply = [...fresh].reverse().find((m) => m.role === "bot" && m.kind === "text" && m.text?.trim());
     const chip = [...fresh].reverse().find((m) => m.kind === "activity" && m.tool?.spoken);
     for (const m of fresh) spokenIds.current.add(m.id);
@@ -793,7 +801,7 @@ function Call({ bot }: { bot: Bot }) {
         if (stillMine && phaseRef.current === "speaking") move("working");
       });
     }
-  }, [messages, approval, question, phase, bot.busy, bot.name, hush, listen, move, say, sayThenListen]);
+  }, [messages, approval, question, phase, bot.busy, bot.name, hush, listen, move, say, sayThenListen, config?.tts?.speakOnlyFinal]);
 
   useEffect(() => {
     if (bot.busy) {

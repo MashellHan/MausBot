@@ -1,3 +1,5 @@
+import { popoutAddress } from "./chat-popout";
+
 export interface ThreadRefAddress {
   threadId: string;
   botId?: string;
@@ -53,7 +55,8 @@ export function threadWebRefUrl(ref: { botId: string; threadId: string }, base: 
   }
 }
 
-/** `?thread=<threadId>&bot=<botId>` on the web app's address: a chat link that works outside the app. */
+/** `?thread=<threadId>&bot=<botId>` on the web app's address: a chat link that works outside the app. A chat's own window
+ * keeps its address, so a reload finds the same chat. */
 export function takeThreadLinkFromLocation(): string | null {
   const location = window.location;
   if (!location) return null;
@@ -61,8 +64,10 @@ export function takeThreadLinkFromLocation(): string | null {
   const thread = params.get("thread");
   if (thread === null) return null;
   const bot = params.get("bot");
-  params.delete("thread");
-  params.delete("bot");
+  if (!popoutAddress()) {
+    params.delete("thread");
+    params.delete("bot");
+  }
   const search = params.toString();
   window.history.replaceState(null, "", location.pathname + (search ? `?${search}` : "") + location.hash);
   return THREAD_URL_PREFIX + encodeURIComponent(thread) + (bot === null ? "" : "?bot=" + encodeURIComponent(bot));
