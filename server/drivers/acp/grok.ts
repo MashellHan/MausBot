@@ -508,6 +508,7 @@ export const GROK_SUPPORT: AcpSupport = {
   },
   askTool: "ask_user_question",
   displayName: "Grok",
+  nativeCompaction: true,
   images: true,
   acceptsUnadvertisedImages: grokAcceptsUnadvertisedImages,
   allowReplayImageFallback: true,
