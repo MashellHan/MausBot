@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vit
 
 import { bindSafetyFloor } from "../safety-floor-gate.ts";
 
-import { acpAnswersAlone, acpCarriesCommand, acpFileEditWithin, acpFileReadWithin, acpPermissionCommand, acpShellRequest, answersAlone, permissionCommand } from "./permission-command.ts";
+import { acpAnswersAlone, acpCarriesCommand, acpFileEditWithin, acpFileReadWithin, acpPermissionCommand, acpSessionOperationKey, acpShellRequest, answersAlone, permissionCommand } from "./permission-command.ts";
+import { rememberSessionAllow } from "./acp/session-pool.ts";
 
 const CWD = "/home/user/work";
 
@@ -214,5 +215,70 @@ describe("the never-list on an ACP request", () => {
       symlinkSync(outside, parent);
       expect(acpFileReadWithin({ kind: "read", locations: [{ path: join(nestedRoot, "SKILL.md") }] }, [nestedRoot])).toBe(false);
     }
+  });
+});
+
+describe("acpSessionOperationKey and sessionAllows bounds", () => {
+  it("produces deterministic keys regardless of input property order and returns null for empty input", () => {
+    expect(acpSessionOperationKey({ kind: "execute", title: "Run" })).toBeNull();
+    expect(acpSessionOperationKey({ kind: "execute", title: "Run", rawInput: {} })).toBeNull();
+
+    const first = acpSessionOperationKey({
+      kind: "edit",
+      title: "Edit",
+      rawInput: { b: 2, a: 1, nested: { y: true, x: "ok" } },
+      locations: [{ path: "/work/a.ts" }],
+    });
+    const second = acpSessionOperationKey({
+      kind: "edit",
+      title: "Edit",
+      rawInput: { nested: { x: "ok", y: true }, a: 1, b: 2 },
+      locations: [{ path: "/work/a.ts" }],
+    });
+    expect(first).toBeTruthy();
+    expect(first).toBe(second);
+  });
+
+  it("fails safe to null for huge payloads, deeply nested objects, or oversized arrays", () => {
+    expect(acpSessionOperationKey({
+      kind: "edit",
+      title: "Write big file",
+      rawInput: { path: "/work/bundle.js", content: "x".repeat(40_000) },
+    })).toBeNull();
+
+    let deep: Record<string, unknown> = { leaf: "ok" };
+    for (let i = 0; i < 12; i++) deep = { child: deep };
+    expect(acpSessionOperationKey({
+      kind: "edit",
+      title: "Deep edit",
+      rawInput: deep,
+    })).toBeNull();
+
+    expect(acpSessionOperationKey({
+      kind: "edit",
+      title: "Wide array",
+      rawInput: { items: Array.from({ length: 600 }, (_, i) => i) },
+    })).toBeNull();
+  });
+
+  it("evicts oldest sessionAllows entries once the per-thread cap is reached", () => {
+    const allows = new Map<string, Set<string>>();
+    for (let i = 0; i < 300; i++) {
+      rememberSessionAllow(allows, "thread-1", `op-${i}`, 256);
+    }
+    const entries = allows.get("thread-1")!;
+    expect(entries.size).toBe(256);
+    expect(entries.has("op-0")).toBe(false);
+    expect(entries.has("op-43")).toBe(false);
+    expect(entries.has("op-44")).toBe(true);
+    expect(entries.has("op-299")).toBe(true);
+
+    // Re-adding an existing key refreshes its recency so the next eviction drops op-45 instead.
+    rememberSessionAllow(allows, "thread-1", "op-44", 256);
+    rememberSessionAllow(allows, "thread-1", "op-300", 256);
+    expect(entries.size).toBe(256);
+    expect(entries.has("op-44")).toBe(true);
+    expect(entries.has("op-45")).toBe(false);
+    expect(entries.has("op-300")).toBe(true);
   });
 });
