@@ -266,6 +266,58 @@ describe("loading a language", () => {
     expect(await page.loadLocale("fr")).toBe("fr");
     expect(page.t("rail.thisComputer")).toBe("Cet ordinateur");
   });
+
+  it("loads the small core pack first and merges the rest pack in place with a locale notification", async () => {
+    vi.resetModules();
+    const page = await import("./i18n");
+    const packs = await import("@/locales");
+    const nonCoreKey = "settings.account.emails" as const;
+    const initialRevision = page.activeLocaleRevision();
+    const listener = vi.fn();
+    const stop = page.subscribeLocale(listener);
+    try {
+      expect(packs.isLocaleFullLoaded("en")).toBe(false);
+      expect(packs.en[nonCoreKey]).toBeUndefined();
+
+      expect(await page.loadLocale("zh-CN", { prefetchRest: false })).toBe("zh");
+      expect(packs.isLocaleFullLoaded("zh")).toBe(false);
+      expect(page.t("rail.thisComputer")).toBe("这台电脑");
+      expect(packs.locales.zh?.[nonCoreKey]).toBeUndefined();
+
+      const zhRef = packs.locales.zh;
+      await packs.loadLocaleFullPack("zh");
+      expect(packs.locales.zh).toBe(zhRef);
+      expect(packs.isLocaleFullLoaded("zh")).toBe(true);
+      expect(packs.locales.zh?.[nonCoreKey]).toBeTruthy();
+      expect(page.activeLocaleRevision()).toBeGreaterThan(initialRevision);
+      expect(listener).toHaveBeenCalled();
+
+      await packs.loadLocaleFullPack("en");
+      expect(packs.isLocaleFullLoaded("en")).toBe(true);
+      expect(packs.en[nonCoreKey]).toBeTruthy();
+    } finally {
+      stop();
+    }
+  });
+
+  it("hydrates the remainder pack automatically when t() encounters a non-core key before background prefetch finishes", async () => {
+    vi.resetModules();
+    const page = await import("./i18n");
+    const packs = await import("@/locales");
+    const nonCoreKey = "settings.account.emails" as const;
+
+    await page.loadLocale("zh", { prefetchRest: false });
+    expect(packs.isLocaleFullLoaded("zh")).toBe(false);
+    expect(packs.isLocaleFullLoaded("en")).toBe(false);
+
+    // Calling t() on a non-core key returns safely without throwing and triggers async hydration.
+    expect(page.t(nonCoreKey)).toBe(nonCoreKey);
+    await vi.waitFor(() => {
+      expect(packs.isLocaleFullLoaded("zh")).toBe(true);
+      expect(packs.isLocaleFullLoaded("en")).toBe(true);
+    });
+    expect(page.t(nonCoreKey)).not.toBe(nonCoreKey);
+  });
 });
 
 describe("page language", () => {

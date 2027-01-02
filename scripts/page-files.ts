@@ -15,7 +15,9 @@ const LAZY_LIBRARIES: ReadonlyArray<readonly [file: string, packages: RegExp]> =
   ["vendor-codemirror", /[\\/]node_modules[\\/](codemirror|@codemirror|@lezer)[\\/]/],
   ["vendor-novnc", /[\\/]node_modules[\\/]@novnc[\\/]/],
 ];
-const ENGLISH = "src/locales/en.json";
+const VIRTUAL_LOCALE_CORE_PREFIX = "\0virtual:locale-core/";
+const VIRTUAL_LOCALE_REST_PREFIX = "\0virtual:locale-rest/";
+const ENGLISH_FULL_FILE = "src/locales/en.json";
 /** Lists of all that the app opens on demand. A small page has them whole and draws next to nothing of them. */
 const APP_LISTS = /[\\/]src[\\/]components[\\/]lazy-[a-z]+\.tsx$/;
 const RESOLVE_SUFFIXES = [
@@ -228,7 +230,15 @@ function withSmallShared(start: Set<string>, apart: Set<string>, graph: GraphCac
 function plan(at: PageStarts, ids: readonly string[], graph: GraphCache): Map<string, string> {
   const planned = new Map<string, string>();
   const put = (id: string, file: string) => { if (!planned.has(id)) planned.set(id, file); };
-  for (const id of ids) if (isAt(id, ENGLISH)) put(id, "locale-en");
+  for (const id of ids) {
+    if (id.startsWith(VIRTUAL_LOCALE_CORE_PREFIX)) {
+      put(id, `locale-${id.slice(VIRTUAL_LOCALE_CORE_PREFIX.length)}-core`);
+    } else if (id.startsWith(VIRTUAL_LOCALE_REST_PREFIX)) {
+      put(id, `locale-${id.slice(VIRTUAL_LOCALE_REST_PREFIX.length)}-rest`);
+    } else if (isAt(id, ENGLISH_FULL_FILE)) {
+      put(id, "locale-en");
+    }
+  }
   // With all it needs, or its file and a file of the app would import each other.
   const putLibraries = (libraries: typeof LIBRARIES) => { for (const [file, packages] of libraries) for (const id of loadedWith(ids.filter((id) => packages.test(id)), graph)) put(id, file); };
   putLibraries(LIBRARIES);

@@ -5,6 +5,7 @@ import type { Connect, Plugin } from "vite";
 import { configDefaults, defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { localeCorePlugin } from "./scripts/locale-core-plugin.mjs";
 import { pageFiles } from "./scripts/page-files.ts";
 import { DurationSequencer } from "./scripts/testing/duration-sequencer.ts";
 import { hostE2eOnly, portableE2eFiles } from "./scripts/testing/host-e2e.ts";
@@ -63,7 +64,7 @@ const include = [
 ];
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), railPage(), pwaCloudflareHeaders(), pageFiles()],
+  plugins: [localeCorePlugin(), react(), tailwindcss(), railPage(), pwaCloudflareHeaders(), pageFiles()],
   build: {
     // Vite 8 defaults cssMinify to LightningCSS with Safari 16.4 targets, which lowers
     // light-dark() into undefined --lightningcss-light/--lightningcss-dark variables
