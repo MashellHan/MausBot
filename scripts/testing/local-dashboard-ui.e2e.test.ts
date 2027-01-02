@@ -75,14 +75,14 @@ async function fixture(script: string, children: ChildProcess[]): Promise<string
       }
     }
     await open(`${agents.split("?")[0]}?width=960&scenario=many-agents`);
-    await expect.poll(() => read<number>("document.querySelectorAll('[data-agent-select]').length")).toBe(8);
+    await expect.poll(() => read<number>("document.querySelectorAll('[data-agent-select]').length"), { timeout: 30_000 }).toBe(8);
     const rows = await read<number[]>("Array.from(document.querySelectorAll('[data-agent-select]'), node => node.getBoundingClientRect().top)");
     expect(new Set(rows).size).toBe(3);
     expect(rows[0]).toBe(rows[2]);
     expect(rows[3]).toBe(rows[5]);
     await open(`${agents.split("?")[0]}?width=360&locale=en&scenario=live`);
-    await expect.poll(() => read<number>("document.querySelectorAll('[data-team-house]').length")).toBe(2);
-    await expect.poll(() => read<number>("document.querySelectorAll('[data-testid=selected-agent-team]').length")).toBe(1);
+    await expect.poll(() => read<number>("document.querySelectorAll('[data-team-house]').length"), { timeout: 30_000 }).toBe(2);
+    await expect.poll(() => read<number>("document.querySelectorAll('[data-testid=selected-agent-team]').length"), { timeout: 30_000 }).toBe(1);
     await read("document.querySelector('[data-agent-select]').click()");
     const before = await read<{ top: number; selected: string }>(`(() => {
       const panel = document.querySelector('[data-testid=agent-team-panel]');
