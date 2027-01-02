@@ -162,7 +162,7 @@ describe("instant boot shell theme and CSP invariants", () => {
         ...bindMap(winMap),
       } as Record<string, unknown>,
       navigator: { serviceWorker: bindMap(swMap) },
-      caches: { keys: async () => ["omb-pwa-shell-v29", "omb-pwa-shell-v30", "omb-pwa-assets-v4"], delete: async (key: string) => { deletedCaches.push(key); return true; } },
+      caches: { keys: async () => ["omb-pwa-shell-v29", "omb-pwa-shell-v30", "omb-pwa-assets-v4", "unrelated-cache"], delete: async (key: string) => { deletedCaches.push(key); return true; } },
       document: {
         documentElement: { dataset: {} as Record<string, string>, style: { colorScheme: "", setProperty: () => {} } },
         querySelector: (sel: string) => (sel === "[data-boot-shell]" ? (shellReady ? shell : null) : { setAttribute: () => {} }),
@@ -194,7 +194,7 @@ describe("instant boot shell theme and CSP invariants", () => {
     const first = runBootThemeHarness({}, 200_000);
     first.fireSwMessage({ type: "omb:stale-asset-reload" });
     await flushMicrotasks();
-    expect(first.deletedCaches).toEqual(["omb-pwa-shell-v29", "omb-pwa-shell-v30"]);
+    expect(first.deletedCaches).toEqual(["omb-pwa-shell-v29", "omb-pwa-shell-v30", "omb-pwa-assets-v4"]);
     expect(first.reload).toHaveBeenCalledTimes(1);
     expect(first.store.get("omb-stale-module-reload-at")).toBe("200000");
 
@@ -208,7 +208,7 @@ describe("instant boot shell theme and CSP invariants", () => {
     expect(reloadBtn).toBeDefined();
     reloadBtn?.onclick?.();
     await flushMicrotasks();
-    expect(second.deletedCaches).toEqual(["omb-pwa-shell-v29", "omb-pwa-shell-v30"]);
+    expect(second.deletedCaches).toEqual(["omb-pwa-shell-v29", "omb-pwa-shell-v30", "omb-pwa-assets-v4"]);
     expect(second.reload).toHaveBeenCalledTimes(1);
   });
 
