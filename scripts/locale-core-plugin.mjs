@@ -133,6 +133,9 @@ export const CORE_LOCALE_EXACT_KEYS = new Set([
   "systemPermissions.settings.manage",
   "chat.notice.cutOffByRestart",
   "approval.held.undelivered",
+  "team.defaultGroup.teamHub",
+  "room.fallbackBot",
+  "room.viaApi",
 ]);
 
 export function isCoreLocaleKey(key) {
