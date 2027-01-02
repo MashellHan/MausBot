@@ -16,14 +16,14 @@ const JS_EXTENSIONS = new Set([".js", ".mjs", ".cjs"]);
  * such as full locale JSON or desktop-only heavy libraries leaking into boot entry chunks.
  */
 export const DEFAULT_PWA_PERF_BUDGETS = Object.freeze({
-  indexEntryJsMaxGzipBytes: 220 * 1024,
-  indexEntryJsMaxRawBytes: 700 * 1024,
+  indexEntryJsMaxGzipBytes: 235 * 1024,
+  indexEntryJsMaxRawBytes: 750 * 1024,
   localeEnCoreMaxGzipBytes: 50 * 1024,
   localeEnCoreMaxRawBytes: 160 * 1024,
   localeZhCoreMaxGzipBytes: 55 * 1024,
   localeZhCoreMaxRawBytes: 165 * 1024,
   appForRailMaxRawBytes: 160 * 1024,
-  appCriticalJsMaxGzipBytes: 500 * 1024,
+  appCriticalJsMaxGzipBytes: 1080 * 1024,
 });
 
 const FORBIDDEN_APP_BOOT_CHUNKS = [

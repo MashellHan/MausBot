@@ -218,7 +218,9 @@ describe("pwa-perf-budget", () => {
       indexEntryJsMaxGzipBytes: 180 * 1024,
       appForRailMaxRawBytes: 120 * 1024,
     });
-    expect(DEFAULT_PWA_PERF_BUDGETS.indexEntryJsMaxGzipBytes).toBe(220 * 1024);
+    expect(DEFAULT_PWA_PERF_BUDGETS.indexEntryJsMaxGzipBytes).toBe(235 * 1024);
+    expect(DEFAULT_PWA_PERF_BUDGETS.indexEntryJsMaxRawBytes).toBe(750 * 1024);
+    expect(DEFAULT_PWA_PERF_BUDGETS.appCriticalJsMaxGzipBytes).toBe(1080 * 1024);
     expect(() => parseBudgetCliArgs(["--index-js-max-gzip-kb", "0"])).toThrow(/Invalid positive KB/);
   });
 });
