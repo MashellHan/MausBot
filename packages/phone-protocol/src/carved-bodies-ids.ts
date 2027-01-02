@@ -33,6 +33,6 @@ export const CARVED_BODY_NAMES: Record<CarvedBodyId, string> = {
   laddu: "Laddu",
   chakli: "Chakli",
   jalebi: "Jalebi",
-  katli: "Katli",
+  katli: "Kaju katli",
   karanji: "Karanji",
 };
