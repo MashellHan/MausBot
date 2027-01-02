@@ -90,6 +90,11 @@ export function queuedPointed(payload: FollowupPayload): { pointed?: Message["po
   return payload.pointedRefs?.length ? { pointed: payload.pointedRefs } : {};
 }
 
+/** Reference data stays on the queued line, separate from its own words. */
+export function queuedMessageContext(item: Pick<FollowupPayload, "dataContext">): Pick<Message, "dataContext"> {
+  return item.dataContext ? { dataContext: item.dataContext } : {};
+}
+
 /** `first`: ahead of everything queued but the person's own messages sent before it; with `aheadOfOthers` (the person
  * whose request runs, where several people write), ahead of everyone else's too. Live enqueue and restore share this, so
  * the two orders cannot drift. */
@@ -162,7 +167,7 @@ export function queueSteeredMessage(
   botId: string,
   threadId: string,
   text: string,
-  options: { prompt?: string; replyToId?: string; sendId?: string; blockedBy?: "images"; dataContext?: Message["dataContext"]; reason?: SteerQueueReason; unattended?: boolean; peerAsk?: Message["peerAsk"]; origin?: WorkOrigin; sender?: ResolvedSender; fromDevice?: string; trigger?: UsageTrigger; callId?: string; via?: "call"; reaction?: string; fromApp?: Message["fromApp"]; pointedRefs?: Message["pointed"]; relay?: Message["relay"]; rowId?: string; showInSnapshot?: boolean; first?: boolean; queuedAt?: number; mentions?: string[]; tagAnswers?: true; aheadOfOthers?: string; modification?: true; originalRequestId?: string } = {},
+  options: { prompt?: string; replyToId?: string; sendId?: string; blockedBy?: "images"; dataContext?: Message["dataContext"]; reason?: SteerQueueReason; unattended?: boolean; peerAsk?: Message["peerAsk"]; origin?: WorkOrigin; sender?: ResolvedSender; fromDevice?: string; trigger?: UsageTrigger; callId?: string; via?: "call"; reaction?: string; fromApp?: Message["fromApp"]; pointedRefs?: Message["pointed"]; relay?: Message["relay"]; rowId?: string; showInSnapshot?: boolean; first?: boolean; queuedAt?: number; typedAt?: number; mentions?: string[]; tagAnswers?: true; aheadOfOthers?: string; modification?: true; originalRequestId?: string } = {},
 ): QueuedSteer {
   const id = newId();
   const entry = queues.get(threadId) ?? { botId, items: [] };
@@ -308,7 +313,7 @@ export function drainSteeredMessages(
             text: item.text,
             replyToId: item.replyToId,
             sendId: item.sendId,
-            ...(item.dataContext ? { dataContext: item.dataContext } : {}),
+            ...queuedMessageContext(item),
             queueId: item.messageId,
             ...(original ? { originalRequestId: original.id } : {}),
             peerAsk: item.peerAsk,

@@ -372,8 +372,9 @@ describe("rename_thread on the conversation the turn speaks in", () => {
     expect(stranger.renamed).toEqual([]);
   });
 });
+
 describe("chat_folders on the sender's own folders and threads", () => {
-  function setup(opts: { owns?: boolean } = {}) {
+  function setup(opts: { owns?: boolean; mainThreadId?: string } = {}) {
     const bot = { ...lead, projects: [{ id: "f-clients", name: "Clients", emoji: "💼" }, { id: "f-a", name: "Same" }, { id: "f-b", name: "same" }] } as BotRecord;
     const own = [{ ...task("t-own", "Today"), projectId: "f-clients" } as TaskRecord, task("t-old", "Acme review"), { ...task("t-hidden", "Owner only"), projectId: "f-clients" } as TaskRecord];
     const created: Array<[string, string, string | null | undefined]> = [];
@@ -395,6 +396,7 @@ describe("chat_folders on the sender's own folders and threads", () => {
       const route = createInternalThreadRoutes({
         store: store as never, coordinator: {} as never,
         from: lead, fromThreadId: "t-own", ownsThread: () => opts.owns ?? true, shown: (id) => id !== "t-hidden",
+        ...(opts.mainThreadId !== undefined ? { mainThreadId: () => opts.mainThreadId } : {}),
         threadBusy: () => false, queuedThreadPosition: () => null, queuedReason: () => "",
         readBody: async () => body,
         personRequestedWithdrawal: () => false, samePerson: () => false, waitingForPerson: () => false, stopWaiting: async () => {},
@@ -459,6 +461,23 @@ describe("chat_folders on the sender's own folders and threads", () => {
     expect((await call("POST", "/api/internal/folders/move", { moveThreadId: 3, folder: "Clients" })).status).toBe(400);
     expect((await setup({ owns: false }).call("POST", "/api/internal/folders/move", { folder: "Clients" })).status).toBe(403);
     expect(patched).toEqual([]);
+  });
+
+  it("refuses moving the bot's main thread into a folder, allows ungrouping it, and omits it from folder lists", async () => {
+    const { call, patched } = setup({ mainThreadId: "t-own" });
+    const listed = await call("GET", "/api/internal/folders");
+    expect(listed.status).toBe(200);
+    expect(listed.answer.folders).toEqual([
+      { id: "f-clients", name: "Clients", emoji: "💼", threads: [] },
+      { id: "f-a", name: "Same", threads: [] },
+      { id: "f-b", name: "same", threads: [] },
+    ]);
+    const refused = await call("POST", "/api/internal/folders/move", { moveThreadId: "t-own", folder: "Clients" });
+    expect(refused.status).toBe(409);
+    expect(patched).toEqual([]);
+    const ungrouped = await call("POST", "/api/internal/folders/move", { moveThreadId: "t-own", folder: "" });
+    expect(ungrouped.status).toBe(200);
+    expect(patched).toEqual([["bot-lead", "t-own", { projectId: undefined }]]);
   });
 });
 

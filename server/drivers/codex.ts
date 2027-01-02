@@ -5,16 +5,15 @@ import { codexContextReading } from "./codex-usage.ts";
 import { CODEX_PLAN_TOOL_ARGS, codexToolSurfaceArgs } from "./codex-tool-surface.ts";
 import { codexShellDisabled, codexTurnConfigArgs } from "./codex-guest.ts"; import { shellOff } from "./shell-off.ts"; import { withTrailingTurnClock } from "../turn-clock.ts";
 import { TEAM_TOOLS_FAILED, customAmong, teamToolsFailed } from "./team-tools.ts";
-import { enabledMcpMounts, mcpStartupTracker, supportsMcpStartup } from "./codex-mcp-startup.ts";
+import { enabledMcpMounts, mcpStartupError, mcpStartupWaitMs } from "./codex-mcp-startup.ts";
 import { boxAdmittedEnv, boxProxyEnvNames, codexInSeccompBox, customServerEnvBox, type McpApprovalMode, type McpConfigTarget, mountMcpServer } from "./codex-mcp-mount.ts"; import { withSkillBox } from "./skill-reads.ts";
 import { reportUnsupportedCalls, rolloutMark, type RolloutMark } from "./codex-unsupported-calls.ts";
 // The `codex` CLI headless over its app-server JSON-RPC (NDJSON on stdio): completion is
 // `turn/completed`, approvals arrive as server→client requests, resumeCursor is the codex thread id.
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
-import { join } from "node:path";
-import { homedir } from "node:os";
-import { codexConfigMcp, codexConfigRunsServer, codexMcpDisableArgs, namedMcpMounts } from "./codex-mcp-names.ts";
+import { join } from "node:path"; import { homedir } from "node:os";
+import { codexConfigMcp, codexConfigRunsServer, codexAskedMcpTool, codexMcpDisableArgs, configuredMcpServerName, namedMcpMounts } from "./codex-mcp-names.ts";
 
 import { stripCredentialEnv, stripWorkspaceCredentialEnv } from "../config.ts";
 import { laterStartup, openStartupModelCatalog, startupRefreshNow, unconfirmedModelCatalog, writeStartupModelCache } from "../startup-model-catalog.ts";
@@ -52,14 +51,14 @@ import { augmentedPath } from "../env-path.ts";
 import { classifyError, computeBackoff, interruptibleDelay, RETRY_MAX_ATTEMPTS } from "./retry.ts"; import { movePrivateConfigs, sweepPrivateConfigs } from "../mcp-private-config.ts"; import { assertPipes, codexLaunchFailure, codexTurnStart } from "./codex-launch-failed.ts"; import { redactSecretsInText } from "../redact.ts";
 import { appendNative } from "./native.ts";
 import { mayAnswerAlone } from "./auto-approve-gate.ts"; import { permissionLaunchCwd, shellRequest } from "./permission-command.ts";
-import { commandSummary, toolDetailPreview } from "../tool-summary.ts";
+import { commandSummary, toolDetailPreview, toolResultPreview } from "../tool-summary.ts";
 import { codexDeveloperInstructions, codexInstructionLimit, codexTurnInstructions, noteCodexCompaction, syncCodexInstructions } from "./codex-instructions.ts";
 import { rosterContextNote, volatileContextNote, withContextNote } from "./prompt-split.ts";
 import type { ApprovalMode } from "../../shared/approval-mode.ts";
 import { CodexDeviceAuthController } from "./codex-device-auth.ts"; import { messageItem } from "../harness/text-items.ts";
 import { codexAccountEmail, codexHome, readCodexRateLimits } from "./codex-identity.ts";
 import { keepChatsOutOfCodexHistory, linkSharedCodexHome } from "./codex-shared-home.ts";
-import { grantedPermissions, additionalPermissionSummary, mcpAppApprovalForm, mcpAppApprovalText, mcpElicitationDeclined } from "./codex-app-approval.ts"; import { openCodexElicitationForm } from "./mcp-elicitation-form.ts";
+import { grantedPermissions, additionalPermissionSummary, mcpAppApprovalForm, mcpAppApprovalText, mcpElicitationDeclined, plainRecord } from "./codex-app-approval.ts"; import { openCodexElicitationForm } from "./mcp-elicitation-form.ts";
 import { CODEX_TOOL_CONVERSION_REFUSAL, CONNECTION_INPUT_REFUSAL, isCodexToolConversionRefusal } from "../../shared/failed-turn.ts";
 import { archivedNativeCodexThread, CODEX_MISSING_CREDENTIALS, codexConnectionInputRefused, CODEX_SIGN_IN_EXPIRED, codexInvalidEncryptedContent, codexLimitFacts, codexNotSignedIn, CodexRpcError, codexSignInExpired, codexPlanModelRefused, codexResumeRebuild, codexSignInRefused, codexUserError, codexUserFailure, type CodexRoute } from "./codex-errors.ts";
 import { codexTierOf } from "./codex-tier.ts"; import { codexChatgptLoginMark, codexLoginCheck, codexLoginStamp, keptCodexLogin, readCodexLogin, refreshCodexAccount } from "./codex-login.ts";
@@ -70,7 +69,7 @@ import { parseProtocolAskQuestions, questionChoices } from "../../shared/ask-que
 import { codexQuestionReply, openAsyncQuestion, type CodexAsk } from "./codex-questions.ts"; import { planChanges } from "./plan-checklist.ts";
 import { codexReleaseUpdate, codexUpdateCommand } from "./codex-update.ts";
 export { codexUpdateCommand };
-import { customApprovalParams, namedApprovalParams, permissionProfileUnsupported, withResolvedSandbox, type CodexApprovalParams } from "./codex-approval-config.ts"; import { CodexConnection, codexConfigDigest, codexContractDiff, codexIdentityInputs, codexOwnLoginNow, codexSpawnContract, codexWarmSessions, type CodexIdentityInputs } from "./codex-warm.ts"; import { codexCompactSession } from "./codex-compact.ts"; import { AGENTS_TOOL_TIMEOUT_SECONDS } from "./agents-tool-limit.ts"; import { COMPUTER_PROXY_TIMEOUT_MS } from "../harness-budget.ts";
+import { customApprovalParams, namedApprovalParams, permissionProfileUnsupported, withResolvedSandbox, type CodexApprovalParams } from "./codex-approval-config.ts"; import { CodexConnection, codexConfigDigest, codexContractDiff, codexIdentityInputs, codexOwnLoginNow, codexSpawnContract, codexWarmSessions, type CodexIdentityInputs } from "./codex-warm.ts"; import { codexCompactAdapter } from "./codex-compact.ts"; import { AGENTS_TOOL_TIMEOUT_SECONDS } from "./agents-tool-limit.ts"; import { COMPUTER_PROXY_TIMEOUT_MS } from "../harness-budget.ts";
 import { isEffortLevel } from "../../shared/model-selection.ts";
 import { canUseMcpServer } from "../../shared/tool-scope.ts";
 import { assertToolScopeSupported } from "../../shared/tool-scope-support.ts";
@@ -464,7 +463,9 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         }
         for (const name of ["data", "email", "device", "icloudcalendar"] as const) if (turn.integrations?.[name]) mountSelected(name, name, turn.integrations[name]);
         // A `-c` override merges with a same-named server in config.toml, so such a server mounts under its own name.
-        const customMounts = namedMcpMounts(Object.entries(turn.integrations?.custom ?? {}).filter(([name, server]) => turn.toolScope !== undefined || !codexConfigRunsServer(codexConfig, name, server)),
+        const custom = Object.entries(turn.integrations?.custom ?? {});
+        const nativeMounts = new Set(custom.filter(([name, server]) => turn.toolScope === undefined && codexConfigRunsServer(codexConfig, name, server)).map(([name]) => name));
+        const customMounts = namedMcpMounts(custom.filter(([name]) => !nativeMounts.has(name)),
           [...declaredInCodexConfig, ...selectedMcp.keys(), ...(turn.integrations?.phone ? ["openmausbot_phone"] : [])]);
         for (const { name, mountName, server } of customMounts) {
           if (mountName !== name) noteRenamedMcpServer(name, mountName);
@@ -528,7 +529,6 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       let codexTurnId: string | null = null;
       let startingNativeTurn = false;
       const earlyNotifications: any[] = [];
-      const mcpStartup = reused ? null : mcpStartupTracker(child);
       let mcpFailed = false, keepable: { configDigest: string; cwd: string; identity: CodexIdentityInputs; provider: string | null; model: string | null; carried: Carried } | null = null;
       const state = {
         settled: false,
@@ -563,6 +563,8 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       const request = (method: string, params: unknown, timeoutMs = codexRpcTimeoutMs(method)) =>
         new Promise<any>((resolve, reject) => {
           const id = connection.nextId++;
+          const opensThread = method === "thread/start" || method === "thread/resume";
+          if (opensThread) connection.beginThread();
           if (method === "config/read") connection.sensitiveResponseIds.add(id);
           // A wedged app-server can accept stdin and never reply.
           const timer = setTimeout(() => {
@@ -572,15 +574,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
           rpcPending.set(id, {
             resolve: (v) => {
               clearTimeout(timer);
-              if (method === "thread/start" || method === "thread/resume") {
-                // Notifications can follow the thread response in one stdout chunk.
-                const returnedId = v?.thread?.id;
-                const requestedId = method === "thread/resume"
-                  && params && typeof params === "object" && "threadId" in params
-                  ? params.threadId : null;
-                if (typeof returnedId === "string" && returnedId) codexThreadId = returnedId;
-                else if (typeof requestedId === "string" && requestedId) codexThreadId = requestedId;
-              }
+              if (opensThread) codexThreadId = connection.bindThread(v?.thread?.id, method === "thread/resume" ? plainRecord(params)?.threadId : null);
               if (method === "turn/start") {
                 if (typeof v?.turn?.id !== "string" || !v.turn.id) {
                   reject(new Error("Codex did not return a native turn id"));
@@ -644,7 +638,9 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
           if (active.get(threadId)?.stop !== stop) return;
           active.delete(threadId);
           const invalidated = state.invalidatedSessionId ?? invalidatedSessionId;
-          emit({ ...base(threadId, turnId), type: "turn.completed", ok, stopReason, cost: null, ...(state.usage ? { usage: state.usage } : {}), ...customAmong(customMounts.filter(({ mountName }) => mcpStartup?.failed().includes(mountName)).map(({ name }) => name), turn.integrations?.custom), ...(!ok && invalidated ? { invalidatedSessionId: invalidated } : {}) });
+          const failed = new Set(connection.mcpStartup?.failed());
+          const failedCustom = [...nativeMounts].filter(name => failed.has(name)).concat(customMounts.filter(({ mountName }) => failed.has(mountName)).map(({ name }) => name));
+          emit({ ...base(threadId, turnId), type: "turn.completed", ok, stopReason, cost: null, ...(state.usage ? { usage: state.usage } : {}), ...customAmong(failedCustom, turn.integrations?.custom), ...(!ok && invalidated ? { invalidatedSessionId: invalidated } : {}) });
         };
         if (ok && contract && keepable && codexThreadId && !stopRequested && !abandoned && !disposed && !mcpFailed
           && warm.keep(threadId, { connection, contract, nativeThreadId: codexThreadId, ...keepable })) return complete();
@@ -733,10 +729,8 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
           });
           return;
         }
-        // Codex asks 'Allow the <server> MCP server to run tool "<tool>"?'. The tool runs from the
-        // first quote to the closing `"?`, so `web_search" …` cannot pass for web_search.
         const mcpMessage = typeof params.message === "string" ? params.message : "";
-        const mcpTool = isLegacyMcpPermission ? / to run tool "(.*)"\?$/.exec(mcpMessage)?.[1] : undefined;
+        const mcpTool = isLegacyMcpPermission ? codexAskedMcpTool(mcpMessage) : undefined;
         const searchedServer = isLegacyMcpPermission && typeof params.serverName === "string" && directoryMounts.has(params.serverName);
         const asksAbout = (tool: string) => mcpMessage === `Allow the ${params.serverName} MCP server to run tool "${tool}"?`;
         if (searchedServer && (asksAbout(SEARCH_TOOL) || asksAbout(DESCRIBE_TOOL))) {
@@ -756,6 +750,8 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
             : isQuestion
               ? "ask_user"
               : "shell";
+        const customServer = isLegacyMcpPermission && !mcpAppApproval ? configuredMcpServerName(params.serverName, Object.keys(turn.integrations?.custom ?? {}), customMounts) : undefined;
+        const askedTool = searchedServer && asksAbout(CALL_TOOL) ? runs : mcpTool && asksAbout(mcpTool) ? mcpTool : undefined;
         const permissionResult = (allow: boolean) =>
           isMcpPermission
             ? allow
@@ -813,7 +809,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
           requestId,
           requestType: isQuestion ? "question" : "permission",
           tool,
-          summary, ...mcpAppApprovalText(mcpAppApproval),
+          summary, ...mcpAppApprovalText(mcpAppApproval), ...(customServer && askedTool ? { mcpTool: { server: customServer, tool: askedTool } } : {}),
           ...shellRequest(shell, params.cwd ?? (
             !params.threadId || params.threadId === codexThreadId ? commandCwd : undefined
           )),
@@ -907,9 +903,8 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       };
       const handleNotification = (msg: any) => {
         const p = msg.params ?? {};
-        // MCP servers start with the thread, before it has an id; this process serves this turn alone.
         if (msg.method === "mcpServer/startupStatus/updated") {
-          mcpStartup?.record(p); mcpFailed ||= p.status === "failed" || p.status === "cancelled";
+          mcpFailed ||= p.status === "failed" || p.status === "cancelled";
           if (!teamToolsNoticed && teamToolsFailed(p)) {
             teamToolsNoticed = true;
             emit({ ...base(threadId, turnId), type: "runtime.notice", message: TEAM_TOOLS_FAILED });
@@ -1036,13 +1031,13 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
                 });
               }
             } else if (["commandExecution", "fileChange", "mcpToolCall", "webSearch"].includes(item.type)) {
+              const ok = item.status !== "failed" && item.status !== "declined";
               emit({
                 ...base(threadId, turnId),
                 type: "item.completed",
                 itemType: "tool",
                 itemId: item.id,
-                ok: item.status !== "failed" && item.status !== "declined",
-                output: toolDetailPreview(item.type === "commandExecution" ? { output: item.aggregatedOutput, exitCode: item.exitCode } : item.type === "mcpToolCall" ? item.error ?? item.result : item.type === "fileChange" ? item.changes : item.action),
+                ok, ...toolResultPreview(item.type === "commandExecution" ? { output: item.aggregatedOutput, exitCode: item.exitCode } : item.type === "mcpToolCall" ? item.error ?? item.result : item.type === "fileChange" ? item.changes : item.action, ok),
               });
               if (item.type === "mcpToolCall" && !isOwnScreenTool(item.server, item.tool, ownScreen)) {
                 for (const img of extractMcpImages(item.result)) {
@@ -1346,7 +1341,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
           rolloutAt = rolloutMark(started?.thread?.path);
           startedModel = started?.model ?? null;
         }
-        if (!codexThreadId) throw new Error("Codex did not return a native thread id");
+        if (!codexThreadId || connection.nativeThreadId !== codexThreadId || !connection.mcpStartup) throw new Error("Codex did not return a native thread id");
         const { deliverVolatile, hadVolatile, deliverRoster, hadRoster, commitVolatile, resetSession } = await syncCodexInstructions(threadId, codexThreadId, developerInstructions,
           promptSplit ? turn.systemVolatile ?? "" : "", resumedNativeThread, request, Boolean(turn.mentionTurn), Boolean(turn.recoveryText?.trim()), { roster: promptSplit ? turn.systemRoster ?? "" : "", configUpdated: !reused, layout, limit: codexInstructionLimit(loginMark() !== null, selection.modelProvider), log: (msg) => appendNative(threadId, { dir: "out", source: "codex.instructions", msg }) });
         if (resetSession) { droppedSession = resetSession; return relaunch(resetSession.replace("-", "_"), "Codex did not shut down while moving this conversation to a fresh session", "rpc_error"); }
@@ -1375,15 +1370,19 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
             ...(turn.effort ? { effort: turn.effort } : {}), ...(selection.serviceTier ? { serviceTierForTurn: selection.serviceTier } : {}),
           });
         };
-        const waitNames = supportsMcpStartup(initialized?.userAgent) ? enabledMcpMounts([...selectedMcp.keys(), ...directMounts], effectiveConfig, turn.toolScope !== undefined) : [];
-        const mcpReady = !mcpStartup || await mcpStartup.settled(waitNames, stopSignal.signal);
-        if (!mcpReady || stopRequested || state.settled) return releaseSlot();
-        try {
-          await startTurn();
-        } catch (error) {
-          if (reused || !approvalParams.fallback || !permissionProfileUnsupported(error)) throw error;
-          approvalParams = approvalParams.fallback;
-          await startTurn();
+        const waitNames = enabledMcpMounts([...selectedMcp.keys(), ...directMounts, ...nativeMounts], effectiveConfig, turn.toolScope !== undefined);
+        for (;;) {
+          const receipt = await connection.mcpStartup.readiness(waitNames, stopSignal.signal, initialized?.userAgent, mcpStartupWaitMs(waitNames, effectiveConfig));
+          if (receipt.status === "aborted" || stopRequested || state.settled || abandoned || !connection.alive) return releaseSlot();
+          if (receipt.status !== "ready") {
+            releaseSlot();
+            emit({ ...base(threadId, turnId), type: "runtime.error", ...mcpStartupError(receipt, promptSubmitted) });
+            return settle(false, `mcp_startup_${receipt.status}`);
+          }
+          try { await startTurn(); break; } catch (error) {
+            if (!approvalParams.fallback || !permissionProfileUnsupported(error)) throw error;
+            approvalParams = approvalParams.fallback;
+          }
         }
         // Only after turn/start accepted the input may the receipt claim delivery.
         if (commitVolatile) commitVolatile();
@@ -1582,7 +1581,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       // Codex may run a server of that name from config.toml itself, through a proxy only it knows (CODEX_HOME/.env).
       connectsUrlMcp: (name, server) => { const env = childEnv(); return connectsItself(server.url, env) && !codexConfigMcp(env).names.has(name); },
       sendTurn,
-      compactSession: codexCompactSession({ instanceId, warm, active, turnId: newId, providerOf: (model) => codexThreadSelection({ routedProvider: routed ? routedProvider : undefined, plan }, model).modelProvider,
+      ...codexCompactAdapter({ instanceId, warm, active, turnId: newId, providerOf: (model) => codexThreadSelection({ routedProvider: routed ? routedProvider : undefined, plan }, model).modelProvider,
         refusal: () => disposed ? "this provider was removed" : planSigningOut ? "this account is being disconnected" : null }),
       interruptTurn: async (threadId) => {
         await active.get(threadId)?.stop();

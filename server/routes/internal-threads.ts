@@ -27,13 +27,13 @@ export function createInternalThreadRoutes(deps: {
   from: BotRecord;
   fromThreadId: string;
   ownsThread(botId: string, threadId: string): boolean;
+  /** The bot's current main thread, which stays outside folders. */
+  mainThreadId?(botId: string): string | undefined;
   /** A turn that may use the lent Mac sees only owner-only conversations: a title is words too. */
   shown(threadId: string): boolean;
   /** The same answer for one pass over many threads made without a pause: what does not depend on the thread (may this
    * turn use the lent computer) is worked out once for the pass, not once per thread. Never kept past the pass. */
   shownIn?(): (threadId: string) => boolean;
-  /** Made ahead of a blank chat's first message and still empty: no bot sees it. */
-  prepared?(threadId: string): boolean;
   /** Made ahead of a blank chat's first message and still empty (server/prepared-threads.ts): no bot sees it. */
   prepared?(threadId: string): boolean;
   threadBusy(botId: string, threadId: string): boolean;
@@ -163,9 +163,11 @@ export function createInternalThreadRoutes(deps: {
       if (!deps.ownsThread(from.id, fromThreadId)) {
         return json(res, 403, { error: "source conversation does not belong to sender" });
       }
+      const mainId = () => deps.mainThreadId?.(from.id);
       if (method === "GET") {
         const folders = store.bot(from.id)?.projects ?? [];
-        const shown = shownNow(), own = store.tasks(from.id).filter((one) => one.projectId && shown(one.threadId));
+        const main = mainId();
+        const shown = shownNow(), own = store.tasks(from.id).filter((one) => one.projectId && one.threadId !== main && shown(one.threadId));
         return json(res, 200, {
           folders: folders.map((folder) => ({
             ...folder, threads: own.filter((one) => one.projectId === folder.id).map((one) => ({ threadId: one.threadId, title: one.title })),
@@ -199,6 +201,9 @@ export function createInternalThreadRoutes(deps: {
       if (wanted && named.length === 0) return json(res, 404, { error: `you have no folder named "${wanted}" — create it first, or call chat_folders with action list` });
       if (named.length > 1) return json(res, 409, { error: `you have ${named.length} folders named "${wanted}" — use the folder id from chat_folders list` });
       const folder = named[0];
+      if (folder && threadId === mainId()) {
+        return json(res, 409, { error: `#${task.title} is your main thread and stays outside folders` });
+      }
       if (!store.patchTask(from.id, threadId, { projectId: folder?.id })) return json(res, 404, { error: "that thread is gone" });
       return json(res, 200, { threadId, title: task.title, folder: folder ?? null });
     }

@@ -152,6 +152,8 @@ export interface Assignment {
   /** While parked: the exact question for the person. */
   /** Its reply only acknowledged: its requester takes no turn for it (status-reply.ts). */
   statusOnly?: boolean;
+  /** The person spoke directly in this child's conversation since it started: root requester stays quiet on completed settlement. */
+  humanIntervened?: boolean;
   question?: string;
   /** While parked: when the person was reminded of it, so a restart never reminds them twice. */
   remindedAt?: number;
@@ -376,6 +378,8 @@ export interface TurnRunner {
   away?(a: Assignment): boolean;
   /** Additional workspace and interrupted-subtask context for a restart wakeup note. */
   restartMeta?(a: Assignment, children: readonly Assignment[]): RestartRecoveryMeta | undefined;
+  /** True when the person spoke directly in this child's conversation since it started. */
+  humanInChild?(a: Assignment, parent?: Assignment): boolean;
 }
 
 export interface Clock {

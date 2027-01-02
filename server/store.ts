@@ -62,7 +62,7 @@ export type {
 export type { GroupTask as GroupTaskRecord, BotProject as BotProjectRecord } from "../shared/wire.ts";
 export type { InstalledPlaybook, InstalledPackageMetadata, MausColor, MausExpression } from "../shared/wire.ts";
 
-export type Message = WireMessage & { /** Server-only: the original user request a queued modification continues. */ originalRequestId?: string; /** The turn an attach_file line was sent in; never makes it that turn's reply. */ sentInTurn?: string; /** Server-set only: a Cloud home's routine run prompt line, when that run was the owner's (cloud-lending.ts). */ ownerRoutineId?: string; /** Server-set only: the control a room widget answer pressed, which the room transcript replays. */ widgetPress?: { label: string; action: import("../shared/widget.ts").WidgetAction } };
+export type Message = WireMessage & { /** Server-only: the message answered an open AskUserQuestion card. */ answersRequest?: true; /** Server-only: the original user request a queued modification continues. */ originalRequestId?: string; /** The turn an attach_file line was sent in; never makes it that turn's reply. */ sentInTurn?: string; /** Server-set only: a Cloud home's routine run prompt line, when that run was the owner's (cloud-lending.ts). */ ownerRoutineId?: string; /** Server-set only: when a line that waited before it came here was typed. */ typedAt?: number; /** Server-set only: the control a room widget answer pressed, which the room transcript replays. */ widgetPress?: { label: string; action: import("../shared/widget.ts").WidgetAction } };
 
 export interface GroupPackageStamp {
   installId: string;
@@ -176,6 +176,7 @@ export const sectionKey = (section?: string | null): string => section?.trim() |
 export function mentionedBots<T extends { id?: string; name: string; hidden?: boolean }>(text: string, peers: T[], picked: readonly string[] = []): T[] {
   return resolveMentions(text, peers, picked).bots;
 }
+
 
 export class Store {
   private readonly desktopReceipts: Set<string>;
@@ -1004,6 +1005,8 @@ export class Store {
 
   messagesFor(threadId: string): Message[] { return this.thread(threadId).messages; }
   message(threadId: string, messageId: string): Message | undefined { const loaded = this.threads.get(threadId); return loaded ? loaded.messages.find((m) => m.id === messageId) : mdb.readMessage(threadId, messageId) ?? undefined; }
+  messageBySendId(threadId: string, sendId: string): Message | undefined { const loaded = this.threads.get(threadId); if (loaded) return loaded.messages.find((m) => m.sendId === sendId); return mdb.readMessageBySendId(threadId, sendId) ?? (existsSync(messagesFile(threadId)) ? this.messagesFor(threadId).find((m) => m.sendId === sendId) : undefined); }
+  appMessagesFor(threadId: string): Message[] { const loaded = this.threads.get(threadId); if (loaded) return loaded.messages.filter((m) => m.kind === "app"); return existsSync(messagesFile(threadId)) ? this.messagesFor(threadId).filter((m) => m.kind === "app") : mdb.readThreadAppMessages(threadId); }
   newestMessageId(threadId: string): string | undefined { return newestMessageId(threadId, this.threads.get(threadId)); }
 
   /** Legacy rows without a parentId chain only on a full load, so a bounded page missing that context falls back to one. */
@@ -1052,9 +1055,13 @@ export class Store {
     return this.patchMessage(threadId, message.id, { turnTerminal: true, turnCompletedAt: Date.now() });
   }
 
+  private messageBotId(threadId: string, message: Pick<Message, "role" | "from">): string | undefined {
+    return message.role === "bot" ? message.from?.botId ?? this.botByThread(threadId)?.id : undefined;
+  }
+
   appendMessage(threadId: string, message: Omit<Message, "id" | "at"> & { at?: number }, command?: Command): Message {
     const t = this.thread(threadId);
-    const full: Message = { id: newId(), at: Date.now(), parentId: t.activeLeafId, ...redactBotAuthored(withOrigin(message), message.role === "bot" ? message.from?.botId ?? this.botByThread(threadId)?.id : undefined) };
+    const full: Message = { id: newId(), at: Date.now(), parentId: t.activeLeafId, ...redactBotAuthored(withOrigin(message), this.messageBotId(threadId, message)) };
     const persist = () => { mdb.appendMessage(threadId, full); return full; };
     const committed = command ? runCommand(command, persist) : persist();
     if (committed.id !== full.id) return committed;
@@ -1076,7 +1083,7 @@ export class Store {
     const t = this.thread(threadId);
     const anchorExists = anchorId !== undefined && t.messages.some((m) => m.id === anchorId);
     if (!anchorExists || t.activeLeafId === anchorId) return this.appendMessage(threadId, message);
-    const full: Message = { id: newId(), at: Date.now(), ...redactBotAuthored(withOrigin(message), message.role === "bot" ? message.from?.botId ?? this.botByThread(threadId)?.id : undefined), parentId: anchorId };
+    const full: Message = { id: newId(), at: Date.now(), ...redactBotAuthored(withOrigin(message), this.messageBotId(threadId, message)), parentId: anchorId };
     const children = t.messages.filter((m) => m.parentId === anchorId);
     t.messages.push(full); this.threads.grew(threadId, full);
     mdb.insertMessage(threadId, full);
@@ -1170,7 +1177,8 @@ export class Store {
     const t = this.thread(threadId);
     const idx = t.messages.findLastIndex((m) => m.id === messageId);
     if (idx === -1) return null;
-    const next = { ...t.messages[idx], ...patch, card: patch.card ?? t.messages[idx].card };
+    const merged = { ...t.messages[idx], ...patch, card: patch.card ?? t.messages[idx].card };
+    const next = redactBotAuthored(merged, this.messageBotId(threadId, merged));
     // Persist before memory: a failed write must not mark a card answered that a restart shows pending.
     let applied = false;
     const persist = () => { mdb.updateMessage(threadId, next); applied = true; return next; };

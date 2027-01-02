@@ -61,6 +61,12 @@ describe("pageMessage", () => {
     }
   });
 
+  it("strips server-only answersRequest metadata from client pages", () => {
+    const message: Message = { id: "m1", role: "user", kind: "text", at: 1, text: "Explain this", answersRequest: true };
+    expect(pageMessage(message)).toEqual({ id: "m1", role: "user", kind: "text", at: 1, text: "Explain this" });
+    expect(message.answersRequest).toBe(true);
+  });
+
   it("still drops a screen's picture", () => {
     const screen = { id: "s1", role: "bot", kind: "screen", at: 1, text: "", png: "iVBOR" } as Message;
     expect(pageMessage(screen)).toEqual({ id: "s1", role: "bot", kind: "screen", at: 1, text: "", hasImage: true });

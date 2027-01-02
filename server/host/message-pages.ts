@@ -16,7 +16,15 @@ export function pageSize(raw: string | null): number | null | undefined {
   return Math.min(size, MESSAGE_PAGE_MAX);
 }
 
-export function slimMessage(message: Message, lookup?: MessageLookup): Message | Record<string, unknown> {
+/** Provenance and server-only flags belong to the stored message and provider, not the client wire. */
+export function withoutServerMessageContext(message: Message): Message {
+  if (message.answersRequest === undefined) return message;
+  const { answersRequest: _answersRequest, ...rest } = message;
+  return rest;
+}
+
+export function slimMessage(stored: Message, lookup?: MessageLookup): Message | Record<string, unknown> {
+  const message = withoutServerMessageContext(stored);
   const wait = waitContinuationPlaceholder(message, lookup);
   if (wait) return wait;
   if (message.kind !== "screen" || !message.png) return message;
@@ -46,7 +54,10 @@ export function messagePages(store: Pick<Store, "messagesFor" | "messagesTail" |
     if (limit === undefined) {
       const lookup = (id: string) => readMessage(threadId, id);
       return {
-        messages: store.messagesFor(threadId).map((message) => waitContinuationPlaceholder(message, lookup) ?? message),
+        messages: store.messagesFor(threadId).map((message) => {
+          const clean = withoutServerMessageContext(message);
+          return waitContinuationPlaceholder(clean, lookup) ?? clean;
+        }),
         activeLeafId: store.activeLeaf(threadId),
       };
     }

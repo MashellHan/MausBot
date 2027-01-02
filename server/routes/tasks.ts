@@ -9,6 +9,7 @@ import type { Handoffs } from "../delta-context.ts";
 import type { hostedModelPolicy } from "../hosted-models.ts";
 import type { PhoneSecretSubmissionRegistry } from "../phone-secret.ts";
 import { ownerOrAdmin, type RequestAuth } from "../request-auth.ts";
+import { mainThread } from "../main-thread.ts";
 import { taskCreationKey } from "../send-idempotency.ts";
 import type { RoutineManager } from "../routines.ts";
 import type { SkillReview } from "../skill-review.ts";
@@ -63,6 +64,8 @@ export interface TaskRouteDeps {
   sharedWorkspaceFullAccessEnabled(): boolean;
   supportsApprovalMode(selection: ModelSelection, mode: ApprovalMode): boolean;
   threadBusy(botId: string, threadId: string): boolean;
+  /** The bot's current main thread, which stays outside folders. */
+  mainThreadId?(botId: string): string | undefined;
   /** Conversations a blank chat makes ahead of its first message, when this server starts engines ahead at all. */
   prepared?: { threads: Pick<PreparedThreads, "add" | "land" | "has" | "discard">; allowed(): boolean };
   broadcast(payload: Record<string, unknown>): void;
@@ -389,7 +392,11 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
       const patch: Parameters<typeof store.patchTask>[2] = {};
       if (body.projectId !== undefined) {
         if (body.projectId === null) patch.projectId = undefined;
-        else if (typeof body.projectId === "string" && store.project(current.id, body.projectId)) patch.projectId = body.projectId;
+        else if (typeof body.projectId === "string" && store.project(current.id, body.projectId)) {
+          const mainId = deps.mainThreadId ? deps.mainThreadId(current.id) : mainThread(store.tasks(current.id), current.mainThreadChoice);
+          if (m[2] === mainId) return json(res, 400, { error: "cannot move the main thread into a folder" });
+          patch.projectId = body.projectId;
+        }
         else return json(res, 400, { error: "projectId must belong to this bot, or null to ungroup the thread" });
       }
       if (body.title !== undefined) {

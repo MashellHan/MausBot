@@ -37,13 +37,13 @@ import type { ReplyTarget } from "../replies.ts";
 import { denyNotification, type RequestAnswers } from "../request-card.ts";
 import { requestFromDevice, type RequestAuth } from "../request-auth.ts";
 import type { RoutineManager } from "../routines.ts";
-import { acceptedSendMatch, parseSendId } from "../send-idempotency.ts";
+import { matchAcceptedSend, parseSendId, sameEditParent } from "../send-idempotency.ts";
 import { pendingDirectSend, settleRecordedSteers, type DirectSendInput, type DirectSendReceipt } from "../direct-send.ts";
 import { cancelSteeredMessage, hasQueuedSteeredMessages, holdSteeredQueue, queuedSteerRowId, queuedSteerSender, restoreHeldSteeredQueue, settleHeldSteeredQueue, withQueueHeldBack } from "../steer-queue.ts";
 import { handleBotQueueReorder } from "./bot-queue-reorder.ts";
 import { routeRunOwners, type Actor, type RouteRunOwners } from "../host/run-owner.ts";
 import type { BotRecord, GroupRecord, Message, Store } from "../store.ts";
-import { extractSteerImages } from "../turn-images.ts";
+import { extractSteerImages } from "../turn-images.ts"; import { withoutServerMessageContext } from "../host/message-pages.ts";
 import { followupFacts, helperFollowup, helperFollowupBody, mayFollowUp } from "../helper-followup.ts";
 import type { UsageTrigger } from "../usage-ledger.ts";
 import { forgetSendingSession, noteSendingSession } from "../sending-sessions.ts";
@@ -72,7 +72,7 @@ type Behavior = "allow" | "deny" | "answer";
 export interface BotMessageRouteDeps extends RequestAnswers {
   store: Pick<Store,
     | "activeLeaf" | "activePath" | "appendMessage" | "bot" | "botByThread" | "bots" | "groupByThread" | "messagesFor"
-    | "patchMessage" | "patchTask" | "projectBotForTask" | "setActiveLeaf" | "setTaskAskedAt" | "taskByThread" | "tasks">;
+    | "patchMessage" | "patchTask" | "projectBotForTask" | "setActiveLeaf" | "setTaskAskedAt" | "taskByThread" | "tasks"> & Partial<Pick<Store, "appMessagesFor" | "message" | "messageBySendId">>;
   registry: Pick<ProviderRegistry, "get">;
   /** The words for a turn with no AI to answer with; on a team, having told who can connect one. */
   noAiRefusal?(threadId: string, sender: ResolvedSender | undefined, instanceId?: string): Error | null;
@@ -279,9 +279,9 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         const goalRefused = directSendRefusal(bot.id, threadId);
         if (goalRefused) return json(res, goalRefused.status, goalRefused.body);
         const goalSendId = parseSendId(body.sendId);
-        const accepted = goalSendId ? acceptedSendMatch(store.messagesFor(threadId), goalSendId, typed, undefined, "goal") : null;
+        const accepted = goalSendId ? matchAcceptedSend(store.messageBySendId ? store.messageBySendId(threadId, goalSendId) : store.messagesFor(threadId).find((message) => message.sendId === goalSendId), typed, undefined, "goal") : null;
         if (accepted?.kind === "conflict") return json(res, 409, { error: "sendId already belongs to another message" });
-        if (accepted?.kind === "match") return json(res, 202, { ok: true, threadId, message: accepted.message });
+        if (accepted?.kind === "match") return json(res, 202, { ok: true, threadId, message: withoutServerMessageContext(accepted.message) });
         if (answerNever && waitsOnCard(store.activePath(threadId))) return json(res, 409, CARD_WAITING_BODY);
         const message = goals.start(bot.id, threadId, typed, { sendId: goalSendId, sender: messageSender(auth) });
         store.setTaskAskedAt(bot.id, threadId, message.at, { reopen: true });
@@ -309,7 +309,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       const refused = directSendRefusal(bot.id, threadId);
       if (refused) return json(res, refused.status, refused.body);
       const queuedAgain = Boolean(sendId && pendingDirectSend(bot.id, threadId, sendId));
-      const alreadySent = queuedAgain || Boolean(sendId && store.messagesFor(threadId).some((message) => message.sendId === sendId));
+      const alreadySent = queuedAgain || Boolean(sendId && (store.messageBySendId ? store.messageBySendId(threadId, sendId) : store.messagesFor(threadId).find((message) => message.sendId === sendId)));
       if (answerNever && !alreadySent && waitsOnCard(store.activePath(threadId))) return json(res, 409, CARD_WAITING_BODY);
       const appSent = fromAnApp ? prepareAppMessage(store, threadId, body.appMessage) : null;
       if (appSent && !appSent.ok) return json(res, appSent.status, { error: appSent.error });
@@ -340,7 +340,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         return json(res, 409, userError("serverError.chat.answerSent"));
       }
       const dataContext = press || appSent ? undefined : parseDataContext(body.dataContext);
-      const retried = alreadySent || Boolean(sendId && (store.messagesFor(threadId).some((message) => message.sendId === sendId) || pendingDirectSend(bot.id, threadId, sendId) || directSendPending?.(bot.id, threadId, sendId)));
+      const retried = alreadySent || Boolean(sendId && ((store.messageBySendId ? store.messageBySendId(threadId, sendId) : store.messagesFor(threadId).find((message) => message.sendId === sendId)) || pendingDirectSend(bot.id, threadId, sendId) || directSendPending?.(bot.id, threadId, sendId)));
       const slot = appSent ? appMessageRate.reserve(`${threadId}:${appSent.messageId}`, sendId) : null;
       if (appSent && !slot) return json(res, 429, { error: "This app has sent too many messages. Wait a while, or type your message." });
       // A relay is not the person at this screen: it never carries what their apps last showed.
@@ -351,8 +351,8 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       const sender = messageSender(auth);
       const refine = !guarded && !press && !appSent && !pointed && !miniAppDev && !pageAttached ? refineFocus(text) : null;
       // A resent /refine answers with the line already saved and starts no second review.
-      const resent = refine !== null && retried && sendId ? acceptedSendMatch(store.messagesFor(threadId), sendId, text) : null;
-      if (resent?.kind === "match") return json(res, 202, { ok: true, threadId, message: resent.message });
+      const resent = refine !== null && retried && sendId ? matchAcceptedSend(store.messageBySendId ? store.messageBySendId(threadId, sendId) : store.messagesFor(threadId).find((message) => message.sendId === sendId), text) : null;
+      if (resent?.kind === "match") return json(res, 202, { ok: true, threadId, message: withoutServerMessageContext(resent.message) });
       const reviewLine = (report: ReviewReport) => {
         const line = reviewLineState(report);
         if (line) deps.reviewSkillsLine?.(bot.id, threadId, line);
@@ -429,7 +429,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         appContext?.deliver();
         if (relayed && target && onBehalfOf) relayedReaction(threadId, target.id, onBehalfOf, relayed);
         // An older server ignores `page`; this tells MausBot the page reached the bot.
-        return json(res, 202, browserPage ? { ...receipt, page: true } : receipt);
+        return json(res, 202, { ...receipt, ...("message" in receipt && receipt.message ? { message: withoutServerMessageContext(receipt.message) } : {}), ...(browserPage ? { page: true } : {}) });
       } catch (error) {
         slot?.release();
         settleSend?.(false);
@@ -545,7 +545,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         deps.onQueueSettled?.(bot.threadId, queueIds);
         if (sameRun && (auth.kind === "session" || DESKTOP_MANAGED)) waitOnTurn?.(held.items, messages, steered === "steered");
         if (!current.busy && hasQueuedSteeredMessages(bot.id, bot.threadId)) drainQueuedSends();
-        return json(res, 200, { ok: true, steered: true, threadId: bot.threadId, messages, queueIds });
+        return json(res, 200, { ok: true, steered: true, threadId: bot.threadId, messages: messages.map(withoutServerMessageContext), queueIds });
       }
       if (delivered) {
         // No destination left: settle, so a restart cannot replay words a dead turn may have run.
@@ -643,9 +643,9 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (textRefused) return json(res, 400, { error: textRefused });
       const text = String(body.text ?? "").trim();
       if (!text) return json(res, 400, { error: "text required" });
-      const threadMessages = store.messagesFor(bot.threadId);
-      const source = threadMessages.find((msg) => msg.id === messageId);
-      if (!source || source.role !== "user" || source.kind !== "text" || isWaitContinuation(source, (id) => threadMessages.find((message) => message.id === id))) {
+      const source = store.message ? store.message(bot.threadId, messageId) : store.messagesFor(bot.threadId).find((msg) => msg.id === messageId);
+      const lookup = (id: string) => store.message ? store.message(bot.threadId, id) : store.messagesFor(bot.threadId).find((message) => message.id === id);
+      if (!source || source.role !== "user" || source.kind !== "text" || isWaitContinuation(source, lookup)) {
         return json(res, 404, { error: "only user messages can be edited" });
       }
       const notYoursToRetry = owners.retryRefusal(auth, bot.threadId, source.sender);
@@ -653,11 +653,11 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       // Before the busy guard: a retried edit's own fork is what is busy.
       const sendId = parseSendId(body.sendId);
       if (sendId) {
-        const accepted = acceptedSendMatch(threadMessages, sendId, text, source.replyToId);
-        if (accepted.kind === "conflict" || (accepted.kind === "match" && (accepted.message.parentId ?? null) !== (source.parentId ?? null))) {
+        const accepted = matchAcceptedSend(store.messageBySendId ? store.messageBySendId(bot.threadId, sendId) : store.messagesFor(bot.threadId).find((msg) => msg.sendId === sendId), text, source.replyToId);
+        if (accepted.kind === "conflict" || (accepted.kind === "match" && !sameEditParent(store, bot.threadId, source, accepted.message))) {
           return json(res, 409, { error: "sendId already belongs to another message" });
         }
-        if (accepted.kind === "match") return json(res, 202, { ok: true, message: accepted.message });
+        if (accepted.kind === "match") return json(res, 202, { ok: true, message: withoutServerMessageContext(accepted.message) });
       }
       // Synchronous from here: startTurn flips busy before the next request, so two racing edits cannot both pass.
       if (threadBusy(bot.id, bot.threadId)) return json(res, 409, userError("serverError.chat.busyEdit"));
@@ -681,7 +681,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       const dataContext = parseDataContext(body.dataContext) ?? (text === source.text ? source.dataContext : undefined);
       const message = await startTurn(bot.id, text, { threadId: bot.threadId, editedMessageId: messageId, replyTo, sendId, trigger: usageTriggerFor(auth), dataContext,
         ...(CLOUD_HOME ? { sender: messageSender(auth) } : {}) });
-      return json(res, 202, { ok: true, message });
+      return json(res, 202, { ok: true, message: withoutServerMessageContext(message) });
     }
 
     m = path.match(/^\/api\/bots\/([\w-]+)\/active-branch$/);
@@ -774,7 +774,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
             return json(res, 409, { error: error instanceof Error ? error.message : "the late answer could not be queued" });
           }
         }
-        return json(res, 200, { ok: true, outcome });
+        return outcome === "ambiguous" ? json(res, 409, { error: "That redacted option is ambiguous. Pick an unambiguous option or enter custom text." }) : json(res, 200, { ok: true, outcome });
       });
     }
     m = path.match(/^\/api\/threads\/([\w-]+)\/respond$/);
@@ -902,7 +902,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
             return json(res, 409, { error: error instanceof Error ? error.message : "the late answer could not be queued" });
           }
         }
-        return json(res, 200, { ok: true, outcome });
+        return outcome === "ambiguous" ? json(res, 409, { error: "That redacted option is ambiguous. Pick an unambiguous option or enter custom text." }) : json(res, 200, { ok: true, outcome });
       });
     }
     m = path.match(/^\/api\/bots\/([\w-]+)\/interrupt$/);

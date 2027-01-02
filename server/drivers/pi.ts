@@ -14,13 +14,12 @@ import { augmentedPath } from "../env-path.ts";
 import { describeSpawnFailure, execCliBoxed, killCliTree, spawnCli } from "../procs.ts";
 import { instanceEnvNames } from "../bot-box/env.ts";
 import { engineHomes } from "../engine-homes/engine-homes.ts";
-import { readPromptSplitReceipt, splitSessionPrompt, writePromptSplitReceipt, deletePromptSplitReceipt, promptHalves, withRosterNote } from "./prompt-split.ts";
-import type { PromptSplitReceipt } from "./prompt-split.ts";
+import { readPromptSplitReceipt, splitSessionPrompt, writePromptSplitReceipt, deletePromptSplitReceipt, promptHalves, withRosterNote, type PromptSplitReceipt } from "./prompt-split.ts";
 import { createPiCommandCache, leadingPiCommand, loadPiCommands, piCommandsWithin, piSendsCommandsAsTyped, piUserWords, SLASH_TURN_WAIT_MS } from "./pi-commands.ts";
 import type { SessionSlashCommand } from "../../shared/runtime-events.ts";
 import { SPAWNED_PROXIES } from "../proxy-paths.ts";
-import { commandSummary, toolDetailPreview } from "../tool-summary.ts";
-
+import { redactSecretsInText } from "../redact.ts";
+import { COMMAND_SUMMARY_MAX, commandSummary, toolDetailPreview, toolResultPreview } from "../tool-summary.ts";
 import type {
   DriverCreateInput,
   ModelCatalog,
@@ -595,13 +594,18 @@ export const PiDriver: ProviderDriver<PiConfig> = {
             return;
           }
           case "tool_execution_end": {
+            const result = evt.result as { details?: { resultReceipt?: unknown } } | undefined;
+            const raw = (["verified", "failed", "blocked", "pending", "uncertain", "partial"] as const).find(value => value === result?.details?.resultReceipt);
+            const resultReceipt = evt.isError && (raw === "partial" || raw === "verified") ? "failed" : raw;
             emit({
               ...base(threadId, turnId),
               type: "item.completed",
               itemType: "tool",
               itemId: evt.toolCallId,
               ok: !evt.isError,
-              output: toolDetailPreview(evt.result),
+              ...(result?.details && Object.hasOwn(result.details, "resultReceipt")
+                ? { output: JSON.stringify({ result: toolDetailPreview(evt.result) }), ...(resultReceipt ? { resultReceipt } : {}) }
+                : toolResultPreview(evt.result, !evt.isError)),
             });
             return;
           }
@@ -614,10 +618,12 @@ export const PiDriver: ProviderDriver<PiConfig> = {
               const isQuestion = isSelect || evt.method === "input";
               const selectOptions: string[] = isSelect && Array.isArray(evt.options)
                 ? evt.options.filter((option): option is string => typeof option === "string") : [];
-              const summary = String(evt.title ?? (isQuestion ? "pi has a question" : "pi wants confirmation")).slice(0, isQuestion ? MAX_QUESTION_TEXT : 200);
+              const labels = selectOptions.map(option => redactSecretsInText(option, turn.botId));
+              const title = String(evt.title ?? (isQuestion ? "pi has a question" : "pi wants confirmation"));
+              const summary = redactSecretsInText(title, turn.botId).slice(0, isQuestion ? MAX_QUESTION_TEXT : COMMAND_SUMMARY_MAX);
               const question = isSelect
                 ? (parseAskQuestions({
-                    questions: [{ question: summary, options: selectOptions }],
+                    questions: [{ question: summary, options: labels }],
                   }) ?? [])[0]
                 : undefined;
               const choices = question?.options.length ? question.options.map((option) => option.label) : undefined;
@@ -634,7 +640,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
                     ? questionAnswersByQuestion(decision.message ?? "", [question])[question.question] ?? decision.message ?? ""
                     : decision.message ?? "";
                   // pi expects the original option, not the capped display label; never guess between two.
-                  const matched = selectOptions.filter(option => parseChoices([option], 1)?.[0] === value);
+                  const matched = selectOptions.filter((_, index) => parseChoices([labels[index]], 1)?.[0] === value);
                   send(matched.length > 1
                     ? { type: "extension_ui_response", id: reqId, cancelled: true }
                     : { type: "extension_ui_response", id: reqId, value: matched[0] ?? value });

@@ -847,6 +847,7 @@ export class Runtime {
     if (n.reportedAt !== undefined) return;
     const now = this.clock.now();
     const parent = n.parentId ? this.store.get(n.parentId) : undefined;
+    if (n.parentId && !n.humanIntervened && this.safe("humanInChild", () => this.runner.humanInChild?.(n, parent)) === true) n.humanIntervened = true;
     if (!ownTurn) {
       this.safe("report", () => this.runner.report(n, parent));
       if (this.lastThrew) { this.reportDue.add(n.id); return; }
@@ -898,7 +899,7 @@ export class Runtime {
   private nothingToAnswer(n: Assignment): boolean {
     if (n.requester.kind !== "person" && n.requester.kind !== "bot_turn") return false;
     const news = settledSince(this.store, n);
-    return news.length > 0 && news.every(c => c.status === "completed" && c.statusOnly === true);
+    return news.length > 0 && news.every(c => c.status === "completed" && (c.statusOnly === true || c.humanIntervened === true));
   }
 
   private parkObsoleteResume(n: Assignment, now?: number): boolean {
