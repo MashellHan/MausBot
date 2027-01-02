@@ -78,7 +78,7 @@ export function parseCloudSummary(input) {
   const hold = record(input.hold) && moment(input.hold.until) ? { until: input.hold.until, ...(homecoming ? { homecoming } : {}) } : null;
   const formerOrigins = parseFormerOrigins(input.formerOrigins, origin);
   return { status, ...(origin ? { origin } : {}), ...(formerOrigins.length ? { formerOrigins } : {}), ...(setup ? { setup } : {}), ...(retryAt ? { retryAt } : {}), ...(disk ? { disk } : {}), ...(unreachable ? { unreachable } : {}), ...(power ? { power } : {}),
-    ...(input.moves === true ? { moves: true } : {}), ...(hold ? { hold } : {}) };
+    ...(input.moves === true ? { moves: true } : {}), ...(input.botMoves === true ? { botMoves: true } : {}), ...(hold ? { hold } : {}) };
 }
 
 const UNREACHABLE_TEXT = Object.freeze({ host: "native.cloud.unreachable.host", no_answer: "native.cloud.unreachable.noAnswer" });

@@ -8,7 +8,7 @@ import { followHeldTails, noteAppPagePatch } from "./held-tails";
 export { MESSAGE_PAGE_SIZE } from "./message-history";
 import { use, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createAppStore } from "./app-store"; import { readOneBot } from "./bot-read"; import { sameJson } from "./same-json"; import { forgetSharedSession } from "@/lib/session-reuse"; import { StoreContext, StoreSourceContext } from "./store-context";
-import { addForkOptimistic, reduceForkPanel, removeForkOptimistic, runForkEffect, type ForkPanelAction, type ForkPanelState } from "./fork-panel";
+import { addForkOptimistic, panelBesideNext, reduceForkPanel, removeForkOptimistic, runForkEffect, type ForkPanelAction, type ForkPanelState } from "./fork-panel";
 import { flushSync } from "react-dom";
 import type { BotMovedTo, BotVisibility, CardAnswerer, CloudBackend, ConnectorToolGrant, EffortLevel, InstalledPackageMetadata, LiveCallState, ServerFrame, GroupThreadUsage, ResolvedSender, SteerQueueReason, WireBot, WireGroup, WireTask, OptionCardData as WireOptionCard } from "../../shared/wire"; import type { InstanceEndpointInfo } from "../../shared/claude-endpoint";
 import { movesThreadToTop } from "../../shared/wire"; import type { DefaultBotFields } from "../../shared/default-bot";
@@ -22,7 +22,7 @@ import { bumpThreadUpdatedAt, mergeTaskStamps, rewindThreadUpdatedAt } from "./t
 import { prepareThreadSwitch, closeTrayUnlessShown, closeUnpinnedTray, dropPendingSwitch, focusSwitchedWait, openThread, visibleNotificationThread, withRememberedTrayPin } from "./thread-navigation";
 import { patchGroupTask } from "./thread-edits"; import { unreadBeyondFrame, wholeBotFrame } from "./bot-thread-frame";
 import type { EngineInstall } from "./engine-install"; import { useLaunchChat } from "./launch-chat";
-import { leafAfterOptimisticRollback, nextLiveSendNonce, optimisticMessageId, optimisticUserMessage, sendArrived, sendReconciled } from "./optimistic-send"; import { applyDirectSendReceipt, applyGroupSendReceipt, applySteerQueuedReceipt } from "./send-receipt"; import { confirmSend } from "@/lib/drafts"; import { createOptimisticIntake, mergeMessageIntake, type ConcurrentWorkerMeta, type MessageIntake } from "@/lib/progressive-intake-ui";
+import { leafAfterOptimisticRollback, nextLiveSendNonce, optimisticMessageId, optimisticUserMessage, sendArrived, sendReconciled } from "./optimistic-send"; import { applyDirectSendReceipt, applyGroupSendReceipt, applySteerQueuedReceipt } from "./send-receipt"; import { confirmSend, type UnsentNewChat } from "@/lib/drafts"; import { createOptimisticIntake, mergeMessageIntake, type ConcurrentWorkerMeta, type MessageIntake } from "@/lib/progressive-intake-ui";
 import { applyRoomSnapshot, patchedGroups, roomAnswers, type GroupSnapshotAction } from "./room-frames";
 import { savedStateAction, type SavedOwner, type SavedSnapshot } from "./saved-state";
 import { createOlderMessagesLoader } from "./older-message-pages";
@@ -406,7 +406,7 @@ export interface InstanceInfo extends InstanceEndpointInfo {
   icon?: import("../../shared/provider-icon").ProviderIcon; /** An OpenAI-compatible server recognised as Ollama. */ serverKind?: "ollama";
   readOnly?: boolean;
   ownSignIn?: boolean;
-  trialCredit?: "active" | "used_up" | "ended"; /** Refused now and back by itself: a plan's credit, never a trial's. */ creditReturns?: boolean;
+  trialCredit?: "active" | "used_up" | "ended"; /** Refused, and it may be back by itself: a plan's credit, never a trial's. */ creditReturns?: boolean;
   managed?: { organizationId: string; organizationName: string };
   policy?: { organizationName: string; reason: string; team?: boolean };
   snapshot: {
@@ -675,7 +675,7 @@ export type Action =
       replyToId?: string;
       threadId?: string;
       dataContext?: import("../../shared/data-context").DataContext; pointed?: Array<import("../../shared/app-frame/point").PointedElement | import("../../shared/browser-pick").BrowserPick>; openPage?: import("../lib/open-page").OpenPage; mode?: "chat" | "goal";
-      followUp?: import("../../shared/follow-up").FollowUp; mentions?: string[]; apps?: string[]; /** `left`: the blank chat it was sent in is off screen. */ onError?: (left?: boolean) => void;
+      followUp?: import("../../shared/follow-up").FollowUp; mentions?: string[]; apps?: string[]; inPanel?: boolean; /** A message sent again: the blank chat it was first sent in. */ newChat?: UnsentNewChat; /** `left`: the blank chat it was sent in is off screen. */ onError?: (left?: boolean) => void;
     }
   | { type: "pendingQueued"; threadId: string; queueId: string; text: string; reason?: SteerQueueReason; pointed?: Array<QueuedPointedElement | import("../../shared/browser-pick").BrowserPick>; pointedChips?: QueuedPointedChip[]; mentions?: string[]; replyToId?: string; channelMode?: "chat" | "goal" }
   | { type: "consumePendingQueued"; threadId: string; queueId: string }
@@ -704,7 +704,7 @@ export type Action =
       rememberCommand?: boolean; allowTurn?: boolean;
       onError?: (message: string) => void;
     } & SkillDecisions)
-  | { type: "newTask"; botId: string; projectId?: string; cwd?: string; onCreated?: () => void; onError?: (message: string) => void; blankChat?: number }
+  | { type: "newTask"; botId: string; projectId?: string; cwd?: string; onCreated?: () => void; onError?: (message: string) => void; blankChat?: number; /** The blank chat opened again as it was left. */ left?: UnsentNewChat }
   | { type: "switchTask"; botId: string; threadId: string; whole?: true; focusWait?: true; preserveSidebar?: true }
   | { type: "switchTaskFailed"; botId: string; threadId: string }
   | { type: "taskSwitched"; bot: Bot; taskAtStart?: Task }
@@ -1072,7 +1072,7 @@ function reduceApp(state: AppState, action: Action): AppState {
             room.messages, room.lastReadMessageId, room.hasMore),
           activeView: "chat",
           selectedId: action.id,
-          forkPanel: action.keepPanel && state.forkPanel?.ownerId === action.id ? state.forkPanel : null,
+          forkPanel: action.keepPanel && state.forkPanel?.ownerId === action.id ? state.forkPanel : panelBesideNext(state, action.id, room.threadId),
           groups: state.groups.map((g) => {
             if (g.id !== action.id) return g;
             const tasks = g.tasks?.map((task) => task.threadId === g.threadId ? { ...task, unread: false } : task);
@@ -1093,7 +1093,7 @@ function reduceApp(state: AppState, action: Action): AppState {
             : state.unreadDivider,
           activeView: "chat",
           selectedId: action.id,
-          forkPanel: action.keepPanel && state.forkPanel?.ownerId === action.id ? state.forkPanel : null,
+          forkPanel: action.keepPanel && state.forkPanel?.ownerId === action.id ? state.forkPanel : panelBesideNext(state, action.id, opened?.switchingTo ?? opened?.threadId),
         },
         action.id,
         "switch",
@@ -1610,7 +1610,7 @@ function reduceApp(state: AppState, action: Action): AppState {
       return sentState;
     }
     case "switchGroupTask":
-      return state.selectedId === action.groupId && state.activeView === "chat" ? { ...closeTrayUnlessShown(state, action.groupId, action.threadId), forkPanel: null } : state;
+      return state.selectedId === action.groupId && state.activeView === "chat" ? { ...closeTrayUnlessShown(state, action.groupId, action.threadId), forkPanel: panelBesideNext(state, action.groupId, action.threadId) } : state;
     case "newGroupTask":
       return state.selectedId === action.groupId && state.activeView === "chat" ? closeUnpinnedTray(state) : state;
     case "deleteTask":

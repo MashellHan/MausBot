@@ -81,6 +81,7 @@ import { useRoomPanelShown } from "@/lib/room-panel";
 import { NotificationBell, NotificationRail } from "@/components/NotificationBell";
 import { PwaBottomNav, resolvePwaBottomTab, unreadNotificationCount, type PwaBottomTab } from "@/components/PwaBottomNav";
 import { useNotificationFeed } from "@/lib/notification-preferences";
+import { shareNotificationChoices } from "@/lib/notify";
 import { PwaNotificationBanner } from "@/components/PwaNotificationBanner";
 import { installWebPushSwSync, syncAppBadge, syncPushSubscriptionOnForeground } from "@/lib/web-push";
 import { PHONE_TOP_BUTTON } from "@/components/SidebarSimpleTop";
@@ -239,6 +240,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   useConnectLink(dispatch, Boolean(config?.team));
   useExternalChatLinks({ hydrated, read: store.state }, dispatch);
   useDesktopNotificationOpens({ hydrated, read: store.state }, dispatch);
+  useEffect(() => shareNotificationChoices(), []);
   useNewBotFromOtherPlace(hydrated === true, useCallback(() => dispatch({ type: "newBot" }), [dispatch]));
   usePresence({ hydrated, language: config?.language, read: store.state }, dispatch);
   useTeamPresence({ activeView, selectedId, bots, groups, newChat });

@@ -67,7 +67,7 @@ describe("ThreadChip", () => {
     renderToStaticMarkup(createElement(Capture));
     findElement(tree, "data-thread-chip")!.props.onClick!();
     expect(fixture.dispatch.mock.calls.map(([action]) => action)).toEqual([
-      { type: "select", id: "scout" },
+      { type: "select", id: "scout", keepPanel: true },
       { type: "switchTask", botId: "scout", threadId: "qa-245" },
       { type: "revealThread", threadId: "qa-245" },
     ]);

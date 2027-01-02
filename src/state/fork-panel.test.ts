@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { addForkOptimistic, reduceForkPanel, type ForkPanelState } from "./fork-panel";
+import { openBotThread } from "./thread-navigation";
 import { visibleMessages } from "./snapshot-navigation";
 import { initialState, reducer, type AppState, type Message } from "./store";
 
@@ -86,4 +87,46 @@ it("keeps loading-time branch choices while following later descendants, not ear
   const patched = reduceForkPanel(loading, { type: "forkPanelMessage", threadId: "fork", message: child, patch: true });
   expect(reduceForkPanel(patched, { type: "forkPanelLoaded", threadId: "fork", loadId: "load-2",
     messages: [source], activeLeafId: source.id }).forkPanel?.activeLeafId).toBe(source.id);
+});
+
+const twoBots = (beside: boolean, held = { ownerId: "bot", threadId: "other" }) => ({
+  ...initialState, activeView: "chat", selectedId: "bot",
+  bots: [
+    { id: "bot", threadId: "main", messages: [], tasks: [{ threadId: "main" }, { threadId: "other" }, { threadId: "third" }] },
+    { id: "second", threadId: "s1", messages: [], tasks: [{ threadId: "s1" }] },
+  ],
+  forkPanel: { ...panel(), ...held, beside },
+}) as unknown as AppState;
+const held = (state: AppState) => state.forkPanel?.threadId ?? null;
+
+it("a conversation opened beside the chat stays while the chat moves to others, and a fork still closes", () => {
+  const moves = [
+    { type: "switchTask", botId: "bot", threadId: "third" },
+    { type: "select", id: "second" },
+    { type: "newTask", botId: "bot", blankChat: 1 },
+  ] as const;
+  for (const move of moves) expect(held(reducer(twoBots(true), move)), move.type).toBe("other");
+  for (const move of moves.slice(0, 2)) expect(held(reducer(twoBots(false), move)), move.type).toBeNull();
+});
+
+it("closes the conversation beside once the chat shows that same one", () => {
+  expect(held(reducer(twoBots(true), { type: "switchTask", botId: "bot", threadId: "other" }))).toBeNull();
+  expect(held(reducer(twoBots(true, { ownerId: "second", threadId: "s1" }), { type: "select", id: "second" }))).toBeNull();
+});
+
+it("opening another of that bot's conversations keeps the one beside, even when it is the bot's current one", () => {
+  for (const threadsShown of [false, true]) {
+    let current = { ...twoBots(true, { ownerId: "bot", threadId: "main" }), selectedId: "second" } as AppState;
+    openBotThread((action) => { current = reducer(current, action); }, current.bots[0]!, "third", threadsShown);
+    expect(held(current), `threadsShown=${threadsShown}`).toBe("main");
+    expect(held(reducer(current, { type: "switchTaskFailed", botId: "bot", threadId: "third" })), "the chat is back on it").toBeNull();
+
+    let same = { ...twoBots(true, { ownerId: "bot", threadId: "third" }), selectedId: "second" } as AppState;
+    openBotThread((action) => { same = reducer(same, action); }, same.bots[0]!, "third", threadsShown);
+    expect(held(same), `same target threadsShown=${threadsShown}`).toBeNull();
+
+    let fork = { ...twoBots(false, { ownerId: "bot", threadId: "main" }), selectedId: "second" } as AppState;
+    openBotThread((action) => { fork = reducer(fork, action); }, fork.bots[0]!, "third", threadsShown);
+    expect(held(fork), `fork threadsShown=${threadsShown}`).toBeNull();
+  }
 });
