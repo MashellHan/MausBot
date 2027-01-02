@@ -10,7 +10,6 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useStore, type Bot } from "@/state/store";
 import { Select } from "../Select";
-import { FailedLine } from "../team/TeamPageRow";
 import { suggestedName } from "../WebhookTrigger";
 import { useAccountChoices } from "./account-choices";
 import { accountTitle } from "../../../shared/connector-account-link";
@@ -150,7 +149,11 @@ export function AppEventEditor({ trigger, bots, initialBotId, onClose, onSaved }
           {(trigger || appEntry) && (
             <div className="grid gap-3 sm:grid-cols-2">
               {trigger && accountField}
-              <FailedLine failure={unread} className="px-0 text-[13px] sm:col-span-2" />
+              {unread && (
+                <p role="alert" className="px-0 text-[13px] leading-5 text-ink-secondary sm:col-span-2">
+                  {unread.text}{unread.again && <> <button type="button" onClick={unread.again} className="text-ink underline underline-offset-2">{t("common.tryAgain")}</button></>}
+                </p>
+              )}
               {gmail ? [
                 filterField("from", t("automations.editor.appEvent.from"), "acme.com"),
                 filterField("subject", t("automations.editor.appEvent.subject"), "order"),

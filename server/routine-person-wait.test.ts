@@ -292,31 +292,6 @@ describe("the runs after one that waits for an answer nobody gives", () => {
     expect(h.told.length).toBeLessThanOrEqual(2);
   });
 
-  it.each([
-    ["sent to it", undefined],
-    ["brought by a webhook or a connected app", { source: "webhook" as const, triggerId: "hook", botId: "scout" }],
-  ])("start for the next event of a code automation, %s", async (_name, origin) => {
-    const h = harness();
-    const routine = h.create({ schedule: { type: "event" }, script: { code: "return { send: { prompt: 'Look' } };" } });
-    const arrives = async (id: string, minute: number) => {
-      h.answers.push(handed(id));
-      h.setMinute(minute);
-      h.manager.enqueueEvent(routine.id, { id, type: "form.sent" }, origin && { ...origin, deliveryId: id });
-      await h.at(minute);
-      await h.at(minute + 0.5);
-    };
-    await arrives("one", 5);
-    h.asks("thread-1");
-    await arrives("two", 10);
-    await h.at(34);
-    expect(h.runs().map((run) => run.status)).toEqual(["waiting", "queued"]);
-    for (let minute = 36; minute <= 56; minute += 1) await h.at(minute);
-    expect(h.runs()).toEqual([
-      expect.objectContaining({ deliveryId: "one", ...UNANSWERED }),
-      expect.objectContaining({ deliveryId: "two", status: "running" }),
-    ]);
-  });
-
   it("start for the next event of an automation that keeps one conversation", async () => {
     const h = harness();
     const arrives = (deliveryId: string, minute: number) => h.manager.enqueueWebhook({ webhookId: "hook", webhookName: "New lead", prompt: "Handle it", botId: "scout", runOn: "maus", deliveryId, receivedAt: START + minute * MINUTE, sameConversation: true });

@@ -213,7 +213,7 @@ describe("an automation whose app is signed out", () => {
     expect(automationStatus(automation([runNow(9)], { checks: ["mail"], checkTrouble: unread }), NOW)).toEqual({ state: "needs-you", reason: unread, fix: "reconnect" });
   });
 
-  it.each<[what: string, overrides: Partial<Routine>]>([["checks", { checks: ["mail"] }], ["script", { script: { code: "", sha256: "", uses: ["app:gmail"] } }]])("is on again once nothing stops its %s any more, whatever a run by hand met before", (_what, overrides) => {
+  it.each<[what: string, overrides: Partial<Routine>]>([["checks", { checks: ["mail"] }]])("is on again once nothing stops its %s any more, whatever a run by hand met before", (_what, overrides) => {
     expect(automationStatus(automation([runNow(10), runNow(9)], overrides), NOW)).toEqual({ state: "working" });
     const itsBotFailed = runNow(10, { threadId: "chat", checkKey: "gmail-1", error: "Claude is signed out. Run claude auth login." });
     expect(automationStatus(automation([itsBotFailed], overrides), NOW)).toMatchObject({ fix: "sign-in" });

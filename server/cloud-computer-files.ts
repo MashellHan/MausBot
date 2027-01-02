@@ -5,7 +5,7 @@
 // only inside the bot's working folder, judged after every existing link is followed, and never under its secret folder.
 import { randomBytes } from "node:crypto";
 import { constants, lstatSync, mkdirSync, realpathSync, renameSync, rmSync, statfsSync } from "node:fs";
-import { open, type FileHandle } from "node:fs/promises";
+import { open } from "node:fs/promises";
 import { BlockList, isIP } from "node:net";
 import { basename, dirname, isAbsolute, join, posix, relative, win32 } from "node:path";
 import { assertBoatNotDeleting, boatAccount, boatErrorMessage, boatFetch } from "./boat.ts";

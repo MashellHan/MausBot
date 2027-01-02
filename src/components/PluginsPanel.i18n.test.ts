@@ -36,7 +36,7 @@ describe("plugins modal translation", () => {
   });
 
   it("keeps the account identity verbatim inside the translated confirmation", () => {
-    setLocale("pt-br");
+    setLocale("de");
     const confirmation = disconnectAccountConfirmation("Gmail", { id: "ca_work", alias: "work" });
     expect(confirmation).toContain("“work” (ca_work)");
     expect(confirmation).toBe(

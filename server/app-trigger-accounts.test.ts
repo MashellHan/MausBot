@@ -7,7 +7,7 @@ import { brokerClient, BrokerError, type AppTriggerBroker } from "./app-trigger-
 import { WorkingAccounts } from "./app-trigger-accounts.ts";
 import { createAppTriggerHost, type AppTriggerHostDeps } from "./app-trigger-host.ts";
 import { AppTriggerRequestService, type AppTriggerRequestCard } from "./app-trigger-requests.ts";
-import { AppTriggerManager, type AppEventWatches, type AppTriggerInput, type AppTriggerManagerOptions } from "./app-triggers.ts";
+import { AppTriggerManager, type AppTriggerInput, type AppTriggerManagerOptions } from "./app-triggers.ts";
 import { RoutineManager } from "./routines.ts";
 import { startBrokerFake, type BrokerFake } from "./testing/broker-fake.ts";
 
@@ -520,10 +520,6 @@ const switchedOff = (triggerId: string) =>
   broker.harness.deliver({ id: "off_1", type: "composio.trigger.disabled", timestamp: new Date().toISOString(), metadata: { trigger_id: triggerId, user_id: owner.userId }, data: {} });
 
 describe("the service says an account expired", () => {
-  const watchOnly = (): AppEventWatches => ({
-    wanted: () => [{ botId: "inbox", app: "gmail", event: EVENT, accountId: sales, config: {}, conversations: null }], receive: () => {}, lost: () => {},
-  });
-
   it("marks its automations first, and then tells of it once", async () => {
     const told: unknown[] = [];
     const triggers = manager({ accountExpired: (accountId) => { told.push([accountId, ...triggers.list().map(({ problem }) => problem?.kind)]); } });

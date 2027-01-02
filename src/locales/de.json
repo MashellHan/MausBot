@@ -1401,6 +1401,7 @@
   "connectors.disconnect": "Trennen",
   "connectors.disconnectAria": "{account} von {service} trennen",
   "connectors.disconnectConfirm": "{identity} von {service} trennen? Nur dieses {service}-Konto wird widerrufen. Deine anderen {service}-Konten bleiben verbunden.",
+  "connectors.disconnectOnlyConfirm": "{identity} von {service} trennen? Nur dieses {service}-Konto wird getrennt. Deine anderen {service}-Konten bleiben verbunden.",
   "connectors.empty.errorDesc": "Wiederhol die Verbindungsprüfung, bevor du ein weiteres Konto hinzufügst.",
   "connectors.empty.errorTitle": "Verbundene Apps konnten nicht geladen werden",
   "connectors.empty.loadingDesc": "Deine Konten erscheinen hier, sobald die sichere Verbindungsprüfung fertig ist.",

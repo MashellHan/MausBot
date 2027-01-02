@@ -5,6 +5,7 @@ import { t } from "@/lib/i18n";
 import { connectorDescription } from "@/lib/app-catalog";
 import { reusableConnectionUrl, type PendingAuthorization } from "@/lib/connector-oauth";
 import {
+  accountStatusLabel,
   accountToReconnect,
   connectorActionLabel,
   hasActiveConnection,
@@ -255,7 +256,7 @@ export function AppTileView({ card, serviceStatus, pendingUrl, aliasDraft, busy,
         )}
         {accounts.length > 0 && (
           <div className="mt-1.5 space-y-0.5">
-            {accounts.map(accountRow)}
+            {[...accounts.filter((account) => !needsReconnect(account)), ...accounts.filter(needsReconnect)].map(accountRow)}
           </div>
         )}
         {(serviceStatus?.connected || included) && (() => {

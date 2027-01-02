@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { SIGN_IN_SCHEMES } from "../../../shared/connector-accounts";
+import { SIGN_IN_SCHEMES } from "../../../../shared/connector-accounts";
 
 export interface InstallationRow {
   id: string;

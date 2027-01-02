@@ -20,7 +20,7 @@ import {
 import { givenLabel } from "../shared/connector-account-link.ts";
 import { appLabel } from "./app-event-catalog.ts";
 import { eventBlock, eventPreview, eventPrompt, matchesFilter, mergeEventBlock } from "./app-events.ts";
-import { ACCOUNT_NOT_ALLOWED, accountFor, accountProblem, accountStands, switchAccount, WorkingAccounts, type ConnectedApps, type TriggerAccount } from "./app-trigger-accounts.ts";
+import { accountFor, accountProblem, accountStands, switchAccount, WorkingAccounts, type ConnectedApps, type TriggerAccount } from "./app-trigger-accounts.ts";
 import { BrokerError, type AppTriggerBroker, type BrokerEvent, type BrokerInventory, type BrokerTriggerType } from "./app-trigger-broker.ts";
 import { countTooMany, noteDrops, renewCopy } from "./app-trigger-drops.ts";
 import { AppTriggerError } from "./app-trigger-error.ts";
