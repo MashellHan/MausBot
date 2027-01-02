@@ -11,6 +11,7 @@ vi.mock("@/state/store", async (importOriginal) => {
 });
 
 const { MemoryPage } = await import("./pages");
+const { MemoryTextEditor } = await import("./MemoryTextEditor");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const bot = { id: "scout", threadId: "t1", name: "Scout", title: "", description: "", notifications: true, color: "green", unread: false, messages: [],
@@ -79,8 +80,47 @@ it("opens the whole MEMORY.md as text from What it remembers and saves it agains
   expect(host.textContent).toContain("Standup is at 10:30.");
 });
 
-it("never overwrites a note the bot wrote while the text was open: the person reloads or overwrites", async () => {
+it("merges what the person typed with what the bot wrote meanwhile without losing either note", async () => {
   await open();
+  await type("# Memory\n\n- Prefers long replies.\n- Signing on Friday.\n");
+  files["MEMORY.md"] = "# Memory\n\n- Prefers short replies.\n- Counterparty is Supermouse Ltd.\n";
+  await click(host.querySelector('[data-panel-done="memory-text"]'));
+  const both = "# Memory\n\n- Prefers long replies.\n- Signing on Friday.\n- Counterparty is Supermouse Ltd.\n";
+  expect(puts).toHaveLength(2);
+  expect(files["MEMORY.md"]).toBe(both);
+  expect(textarea()).toBeNull();
+  expect(host.textContent).toContain("Signing on Friday.");
+  expect(host.textContent).toContain("Counterparty is Supermouse Ltd.");
+});
+
+it("recognizes its own draft when a save's answer is lost", async () => {
+  await open();
+  const fetchMock = vi.mocked(fetch);
+  const real = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementationOnce(async (input, init) => {
+    await real(input as string, init);
+    throw new TypeError("Failed to fetch");
+  });
+  await type("# Memory\n\n- Prefers short replies.\n- Signing on Fri");
+  await click(host.querySelector('[data-panel-done="memory-text"]'));
+  expect(files["MEMORY.md"]).toBe("# Memory\n\n- Prefers short replies.\n- Signing on Fri");
+  await type("# Memory\n\n- Prefers short replies.\n- Signing on Friday");
+  await click(host.querySelector('[data-panel-done="memory-text"]'));
+  expect(files["MEMORY.md"]).toBe("# Memory\n\n- Prefers short replies.\n- Signing on Friday");
+  expect(textarea()).toBeNull();
+});
+
+it("never overwrites a note the bot wrote in manual-conflict mode: the person reloads or overwrites", async () => {
+  const onDone = vi.fn();
+  const initial = files["MEMORY.md"]!;
+  await act(async () => root.render(createElement(MemoryTextEditor, {
+    bot,
+    doc: { path: "MEMORY.md", text: initial, hash: hash(initial), exists: true },
+    mine: false,
+    mergeOnConflict: false,
+    onDone,
+  })));
+  await settle();
   await type("# Memory\n\n- Mine.\n");
   files["MEMORY.md"] += "- The bot's note.\n";
   await click(host.querySelector('[data-panel-done="memory-text"]'));
@@ -93,17 +133,26 @@ it("never overwrites a note the bot wrote while the text was open: the person re
   await type(`${textarea()!.value}- Mine.\n`);
   await click(host.querySelector('[data-panel-done="memory-text"]'));
   expect(files["MEMORY.md"]).toBe("# Memory\n\n- Prefers short replies.\n- The bot's note.\n- Mine.\n");
-  expect(textarea()).toBeNull();
+  expect(onDone).toHaveBeenCalledOnce();
 });
 
-it("can overwrite the bot's version on purpose", async () => {
-  await open();
+it("can overwrite the bot's version on purpose in manual-conflict mode", async () => {
+  const onDone = vi.fn();
+  const initial = files["MEMORY.md"]!;
+  await act(async () => root.render(createElement(MemoryTextEditor, {
+    bot,
+    doc: { path: "MEMORY.md", text: initial, hash: hash(initial), exists: true },
+    mine: false,
+    mergeOnConflict: false,
+    onDone,
+  })));
+  await settle();
   await type("# Memory\n\n- Only this.\n");
   files["MEMORY.md"] += "- The bot's note.\n";
   await click(host.querySelector('[data-panel-done="memory-text"]'));
   await click(button("Overwrite with mine"));
   expect(files["MEMORY.md"]).toBe("# Memory\n\n- Only this.\n");
-  expect(textarea()).toBeNull();
+  expect(onDone).toHaveBeenCalledOnce();
 });
 
 it("Cancel leaves the file alone", async () => {
@@ -127,8 +176,16 @@ it("closes the text when the person moves to another bot, so coming back shows t
   expect(host.querySelector('[data-panel-link="memory-text"]')).toBeTruthy();
 });
 
-it("keeps every earlier draft when Reload is needed twice", async () => {
-  await open();
+it("keeps every earlier draft when Reload is needed twice in manual-conflict mode", async () => {
+  const initial = files["MEMORY.md"]!;
+  await act(async () => root.render(createElement(MemoryTextEditor, {
+    bot,
+    doc: { path: "MEMORY.md", text: initial, hash: hash(initial), exists: true },
+    mine: false,
+    mergeOnConflict: false,
+    onDone: vi.fn(),
+  })));
+  await settle();
   await type("# Memory\n\n- First draft.\n");
   files["MEMORY.md"] += "- The bot's note.\n";
   await click(host.querySelector('[data-panel-done="memory-text"]'));

@@ -121,7 +121,7 @@ const serverRows = (places, folders, how) => {
  * @param {{ enabled: boolean, onOpen: () => void, onReload: () => void } | null} [input.settingsFile] Open Settings File and
  *   Reload Settings, beside Settings… on macOS and in the File menu elsewhere; off unless This computer is on screen.
  */
-export function buildApplicationMenu({ environments, activeId, onSwitch, onAddFromClipboard, onConnect, onForget, onOpenSettings, onOrganizationSignIn, onAddCloud, sublabels = {}, places = null, home = null, localPlace = true, openAtLogin = null, settingsFile = null, t = nativeText.englishText.t }) {
+export function buildApplicationMenu({ environments, activeId, onSwitch, onAddFromClipboard, onConnect, onForget, onOpenSettings, onOrganizationSignIn, onAddCloud, sublabels = {}, places = null, home = null, localPlace = true, openAtLogin = null, openMedia = null, settingsFile = null, t = nativeText.englishText.t }) {
   const isMac = process.platform === "darwin";
   const active = environments.find((e) => e.id === activeId) ?? null;
   const saved = (id) => environments.find((e) => e.id === id) ?? null;
@@ -183,6 +183,7 @@ export function buildApplicationMenu({ environments, activeId, onSwitch, onAddFr
     submenu: [
       role(t, "about", "native.role.about", { app: app.name }),
       settings,
+      ...(isMac && openMedia ? [{ id: "open-media", label: t("native.menu.openMedia"), type: "checkbox", checked: openMedia.checked, click: () => openMedia.onToggle(!openMedia.checked) }] : []),
       ...fileItems,
       ...atLogin,
       { type: "separator" },

@@ -62,6 +62,8 @@ export interface DesktopPrefs {
   /** True until the person turns the window's frame off. */
   windowFrame(): boolean;
   setWindowFrame(on: boolean): void;
+  openMedia(): boolean;
+  setOpenMedia(enabled: boolean): void;
 }
 /** The window's frame, this desktop's choice, as Settings reads and changes it. */
 export interface WindowFrameState {

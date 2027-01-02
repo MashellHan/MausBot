@@ -49,7 +49,7 @@ export function installOneHome(deps: Omit<SendDeps, "local" | "move" | "moveSess
    * bots as home, and the frozen copy is never deleted while one does (one-home-stayed.mjs). */
   dataDir?(): string;
 }): ReturnType<typeof installCloudSend> & {
-  keep: { state(): KeepHereState; set(on: boolean): Promise<void> };
+  keep: { state(): KeepHereState; set(on: boolean): Promise<void>; /** Whether turning it off would move them: the Admin lets everything move. */ takesAll(): boolean };
   /** The profile that is this computer's own copy now (one-home-stayed.mjs), or null. */
   stayed(): string | null;
   /** The profile that is this computer's own copy now (one-home-stayed.mjs), or null. */

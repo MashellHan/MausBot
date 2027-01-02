@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { Maximize2, Minimize2 } from "lucide-react";
 
@@ -7,17 +7,22 @@ import type { BotDocumentConflict } from "@/lib/bot-documents";
 import { cn } from "@/lib/cn";
 import { intlLocale, t } from "@/lib/i18n";
 import { saveMemoryDoc, type MemoryDoc } from "@/lib/memory";
+import { mergeNotes, type MergedNotes } from "@/lib/merge-notes";
 import { utf8Bytes } from "@/lib/soul";
 import type { Bot } from "@/state/store";
 import { ConflictNotice } from "../bot-settings/MemorySection";
 import { inputCls } from "../bot-settings/field";
 import { buttonCls, Card, ColRow } from "./rows";
 
-export function MemoryTextEditor({ bot, doc, mine, document = false, onDirtyChange, onDone }: {
+const MERGE_TRIES = 4;
+
+export function MemoryTextEditor({ bot, doc, mine, document = false, mergeOnConflict = !document, onDirtyChange, onDone }: {
   bot: Bot;
   doc: MemoryDoc;
   mine: boolean;
   document?: boolean;
+  /** When true, automatically merge non-mirror-drift conflicts with `mergeNotes` and retry saving. Defaults to true on the Memory page. */
+  mergeOnConflict?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
   onDone: (saved: MemoryDoc | null) => void;
 }) {
@@ -26,6 +31,7 @@ export function MemoryTextEditor({ bot, doc, mine, document = false, onDirtyChan
     file={doc.path}
     doc={doc}
     document={document}
+    mergeOnConflict={mergeOnConflict}
     onDirtyChange={onDirtyChange}
     save={(text, expectedHash) => saveMemoryDoc(bot.id, doc.path, text, expectedHash, mine)}
     onDone={onDone}
@@ -35,11 +41,12 @@ export function MemoryTextEditor({ bot, doc, mine, document = false, onDirtyChan
 type VersionedText = { text: string; hash: string };
 type WriteResult<T> = { ok: true; doc: T } | ({ ok: false } & BotDocumentConflict);
 
-export function MarkdownTextEditor<T extends VersionedText>({ botName, file, doc, document = false, maxBytes, showConflictCurrent, renderPreview, onDirtyChange, save, onDone }: {
+export function MarkdownTextEditor<T extends VersionedText>({ botName, file, doc, document = false, mergeOnConflict = false, maxBytes, showConflictCurrent, renderPreview, onDirtyChange, save, onDone }: {
   botName?: string;
   file: string;
   doc: T;
   document?: boolean;
+  mergeOnConflict?: boolean;
   maxBytes?: number;
   showConflictCurrent?: boolean;
   renderPreview?: (draft: string, region: Ref<HTMLElement>) => ReactNode;
@@ -58,8 +65,20 @@ export function MarkdownTextEditor<T extends VersionedText>({ botName, file, doc
   const [wide, setWide] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const previewRegion = useRef<HTMLElement>(null);
+  const onDisk = useRef({ text: doc.text, hash: doc.hash });
+  const latest = useRef(doc.text);
+  const unanswered = useRef(new Set<string>());
+  const running = useRef<Promise<void> | null>(null);
+  const caret = useRef<[number, number] | null>(null);
+  const composing = useRef<{ ended: Promise<void>; end: () => void } | null>(null);
   const focusDraft = () => (renderPreview ? previewRegion.current : field.current)?.focus();
   const firstRender = useRef(true);
+  useLayoutEffect(() => {
+    const element = field.current;
+    if (!element || !caret.current) return;
+    element.setSelectionRange(...caret.current);
+    caret.current = null;
+  }, [text]);
   useEffect(() => {
     if (document) return;
     if (firstRender.current) firstRender.current = false;
@@ -69,7 +88,10 @@ export function MarkdownTextEditor<T extends VersionedText>({ botName, file, doc
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; };
+    return () => {
+      mounted.current = false;
+      composing.current?.end();
+    };
   }, []);
 
   useEffect(() => {
@@ -79,26 +101,77 @@ export function MarkdownTextEditor<T extends VersionedText>({ botName, file, doc
 
   const bytes = maxBytes === undefined ? 0 : utf8Bytes(text);
   const over = maxBytes !== undefined && bytes > maxBytes;
-  const write = async (expectedHash: string) => {
+  const applyMerged = ({ text: merged, move }: MergedNotes, nextBase: { text: string; hash: string }) => {
+    const element = field.current;
+    if (element && element.ownerDocument.activeElement === element && merged !== latest.current) {
+      caret.current = [move(element.selectionStart), move(element.selectionEnd)];
+    }
+    onDisk.current = nextBase;
+    latest.current = merged;
+    setBase(nextBase);
+    setText(merged);
+  };
+  const write = async (expectedHash: string, autoMerge = mergeOnConflict) => {
     if (saving || over || conflict?.mirrorDrift) return;
+    while (running.current) await running.current;
+    if (!mounted.current) return;
     setSaving(true);
     setError(null);
-    try {
-      const result = await save(text, expectedHash);
-      if (!mounted.current) return;
-      if (result.ok) onDone(result.doc);
-      else setConflict(result);
-    } catch (cause) {
-      if (mounted.current) setError(cause instanceof Error && cause.message ? cause.message : t(document ? "botDocuments.saveFailed" : "botPanel.library.memoryError"));
-    } finally {
-      if (mounted.current) setSaving(false);
-    }
+    const run = (async () => {
+      try {
+        let nextHash = expectedHash;
+        const limit = autoMerge ? MERGE_TRIES : 1;
+        for (let tries = 0; tries < limit; tries += 1) {
+          const draft = latest.current;
+          const disk = onDisk.current;
+          if (maxBytes !== undefined && utf8Bytes(draft) > maxBytes) return;
+          unanswered.current.add(draft);
+          const result = await save(draft, nextHash);
+          const ownDraft = !result.ok && unanswered.current.has(result.current);
+          unanswered.current.clear();
+          if (!mounted.current) return;
+          if (result.ok) {
+            onDisk.current = { text: result.doc.text, hash: result.doc.hash };
+            setBase({ text: result.doc.text, hash: result.doc.hash });
+            setConflict(null);
+            onDone(result.doc);
+            return;
+          }
+          if (!autoMerge || result.mirrorDrift) {
+            setConflict(result);
+            return;
+          }
+          await composing.current?.ended;
+          if (!mounted.current) return;
+          const merged = mergeNotes(ownDraft ? result.current : disk.text, latest.current, result.current);
+          const nextBase = { text: result.current, hash: result.currentHash };
+          applyMerged(merged, nextBase);
+          nextHash = result.currentHash;
+          if (merged.text === result.current) {
+            setConflict(null);
+            onDone({ ...doc, text: result.current, hash: result.currentHash });
+            return;
+          }
+          if (tries + 1 >= limit) setConflict(result);
+        }
+      } catch (cause) {
+        if (mounted.current) setError(cause instanceof Error && cause.message ? cause.message : t(document ? "botDocuments.saveFailed" : "botPanel.library.memoryError"));
+      } finally {
+        if (mounted.current) setSaving(false);
+      }
+    })();
+    running.current = run;
+    await run;
+    running.current = null;
   };
   const reload = () => {
     if (!conflict) return;
     // A second Reload keeps the first kept draft too.
     setSavedDraft((kept) => (kept === null || kept === text ? text : `${kept}\n\n${text}`));
-    setBase({ text: conflict.current, hash: conflict.currentHash });
+    const nextBase = { text: conflict.current, hash: conflict.currentHash };
+    onDisk.current = nextBase;
+    latest.current = conflict.current;
+    setBase(nextBase);
     setText(conflict.current);
     setConflict(null);
     focusDraft();
@@ -110,7 +183,7 @@ export function MarkdownTextEditor<T extends VersionedText>({ botName, file, doc
         {conflict && (conflict.mirrorDrift
           ? <p role="alert" className="text-[13px] text-danger">{conflict.reason ?? t("botDocuments.soulMirrorDrift")}</p>
           : <ConflictNotice botName={botName} reason={conflict.reason} current={showConflictCurrent ? conflict.current : undefined}
-              busy={saving} overwriteDisabled={over} onReload={reload} onOverwrite={() => void write(conflict.currentHash)} />)}
+              busy={saving} overwriteDisabled={over} onReload={reload} onOverwrite={() => void write(conflict.currentHash, false)} />)}
         <textarea
           ref={field}
           data-memory-text=""
@@ -122,7 +195,19 @@ export function MarkdownTextEditor<T extends VersionedText>({ botName, file, doc
           aria-invalid={over || undefined}
           dir="auto"
           readOnly={saving}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => {
+            latest.current = event.target.value;
+            setText(event.target.value);
+          }}
+          onCompositionStart={() => {
+            let end = () => {};
+            const ended = new Promise<void>((resolve) => { end = resolve; });
+            composing.current = { ended, end };
+          }}
+          onCompositionEnd={() => {
+            composing.current?.end();
+            composing.current = null;
+          }}
         />
         {renderPreview?.(text, previewRegion)}
         {over && <p role="status" className="text-[12px] text-danger">

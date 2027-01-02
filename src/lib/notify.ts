@@ -1,7 +1,8 @@
+import { notifyBanner } from "../../electron/notify-banner.mjs";
 import type { Notification } from "../../shared/notification";
 import { plainPreviewText } from "../../shared/plain-preview";
 import { t } from "./i18n";
-import { finishedNotificationsEnabled, notificationSoundsEnabled } from "./notification-preferences";
+import { finishedNotificationsEnabled, notificationSoundsEnabled, subscribeNotificationPreferences } from "./notification-preferences";
 import { getWebPushClientSnapshot, isStandalonePwa } from "./web-push";
 
 export type NotifyFrame = Notification;
@@ -31,6 +32,18 @@ export interface NotificationBotIdentity {
 
 export function buildNotificationOptions(bot: NotificationBotIdentity): NotificationOptions {
   return { tag: `openmausbot:${bot.id}`, icon: bot.avatarUrl ?? undefined };
+}
+
+const notificationChoices = () => {
+  const finished = finishedNotificationsEnabled();
+  return { sounds: notificationSoundsEnabled(), finished, reports: finished };
+};
+
+/** The desktop app shows a bot's notifications itself while it has no window, by this device's choices: kept there now and at each change. */
+export function shareNotificationChoices(): () => void {
+  const share = () => void window.ogb?.desktopNotifications?.keepChoices?.(notificationChoices()).catch(() => {});
+  share();
+  return subscribeNotificationPreferences(share);
 }
 
 function buildDeepLinkUrl(frame: NotifyFrame): string {
@@ -109,19 +122,19 @@ export function showNotification(
   const hasNotificationGlobal = typeof Notification !== "undefined";
   const hasServiceWorker = typeof navigator !== "undefined" && "serviceWorker" in navigator && Boolean(navigator.serviceWorker);
   if (!hasNotificationGlobal && !(isStandalonePwa() && hasServiceWorker)) return;
-  if (frame.kind === "done" && !finishedNotificationsEnabled()) return;
+  // Entries saved before the harness spoke plain text still carry Markdown.
+  const banner = notifyBanner({ ...frame, body: plainPreviewText(frame.body) }, notificationChoices(), { place: placeName, picture: avatarUrl ?? undefined });
+  if (!banner) return;
   const spend = frame.kind === "spend";
   if (!spend && isPageAttended() && visibleThreadId === frame.threadId) return;
   if (hasNotificationGlobal && Notification.permission !== "granted") return;
 
-  const title = placeName ? `${placeName} · ${frame.title}` : frame.title;
-  // Entries saved before the harness spoke plain text still carry Markdown.
-  const body = plainPreviewText(frame.body);
+  const { title, body, tag, picture, silent } = banner;
   const options: NotificationOptions = {
     body,
-    ...buildNotificationOptions({ id: frame.botId, avatarUrl }),
-    ...(spend ? { tag: "openmausbot:spend", icon: undefined } : {}),
-    ...(notificationSoundsEnabled() ? {} : { silent: true }),
+    tag,
+    icon: picture,
+    ...(silent ? { silent } : {}),
   };
   const shownByPage = () => {
     // When this standalone PWA has an active Web Push subscription for this kind, the server pushes it via sw.js.

@@ -936,7 +936,7 @@ describe("notification routing", () => {
       const dispatch = vi.fn();
       openThread(dispatch, { botId: "runner", threadId: "detached-thread" }, { bots: [...named, { id: "runner", name: "Runner", threadId: "runner-thread", tasks: [] }], groups }, true);
       expect(dispatch.mock.calls.map(([action]) => action)).toEqual([
-        { type: "select", id: "bot-1" },
+        { type: "select", id: "bot-1", keepPanel: true },
         { type: "switchTask", botId: "bot-1", threadId: "detached-thread" },
         { type: "revealThread", threadId: "detached-thread" },
       ]);
@@ -956,7 +956,7 @@ describe("notification routing", () => {
       const dispatch = vi.fn();
       expect(openThread(dispatch, { botId: "bot-1", threadId: "detached-thread" }, { bots: named, groups }, true)).toBe(true);
       expect(dispatch.mock.calls.map(([action]) => action)).toEqual([
-        { type: "select", id: "bot-1" },
+        { type: "select", id: "bot-1", keepPanel: true },
         { type: "switchTask", botId: "bot-1", threadId: "detached-thread" },
         { type: "revealThread", threadId: "detached-thread" },
       ]);
@@ -1051,7 +1051,7 @@ describe("notification routing", () => {
 
     it("opens a thread a notification names as before while threads are shown", () => {
       expect(followed("later-chat", true)).toEqual([
-        { type: "select", id: "bot-1" },
+        { type: "select", id: "bot-1", keepPanel: true },
         { type: "switchTask", botId: "bot-1", threadId: "later-chat" },
       ]);
     });
