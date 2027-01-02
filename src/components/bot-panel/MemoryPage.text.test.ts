@@ -11,6 +11,7 @@ vi.mock("@/state/store", async (importOriginal) => {
 });
 
 const { MemoryPage } = await import("./pages");
+const { MemoryTextEditor } = await import("./MemoryTextEditor");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const bot = { id: "scout", threadId: "t1", name: "Scout", title: "", description: "", notifications: true, color: "green", unread: false, messages: [],
@@ -197,4 +198,50 @@ it("opens the same text full window and back, keeping what was typed, and saves 
   expect(files["MEMORY.md"]).toBe("# Memory\n\n- Typed in the panel.\n");
   expect(full()).toBeNull();
   expect(host.textContent).toContain("Typed in the panel.");
+});
+
+it("merges what the person typed with what the bot wrote meanwhile when mergeOnConflict is enabled", async () => {
+  const onDone = vi.fn();
+  const initial = files["MEMORY.md"]!;
+  await act(async () => root.render(createElement(MemoryTextEditor, {
+    bot,
+    doc: { path: "MEMORY.md", text: initial, hash: hash(initial), exists: true },
+    mine: false,
+    mergeOnConflict: true,
+    onDone,
+  })));
+  await settle();
+  await type("# Memory\n\n- Prefers long replies.\n- Signing on Friday.\n");
+  files["MEMORY.md"] = "# Memory\n\n- Prefers short replies.\n- Counterparty is Supermouse Ltd.\n";
+  await click(host.querySelector('[data-panel-done="memory-text"]'));
+  const both = "# Memory\n\n- Prefers long replies.\n- Signing on Friday.\n- Counterparty is Supermouse Ltd.\n";
+  expect(puts).toHaveLength(2);
+  expect(files["MEMORY.md"]).toBe(both);
+  expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ text: both }));
+});
+
+it("recognizes its own draft when a save's answer is lost in mergeOnConflict mode", async () => {
+  const onDone = vi.fn();
+  const initial = files["MEMORY.md"]!;
+  await act(async () => root.render(createElement(MemoryTextEditor, {
+    bot,
+    doc: { path: "MEMORY.md", text: initial, hash: hash(initial), exists: true },
+    mine: false,
+    mergeOnConflict: true,
+    onDone,
+  })));
+  await settle();
+  const fetchMock = vi.mocked(fetch);
+  const real = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementationOnce(async (input, init) => {
+    await real(input as string, init);
+    throw new TypeError("Failed to fetch");
+  });
+  await type("# Memory\n\n- Prefers short replies.\n- Signing on Fri");
+  await click(host.querySelector('[data-panel-done="memory-text"]'));
+  expect(files["MEMORY.md"]).toBe("# Memory\n\n- Prefers short replies.\n- Signing on Fri");
+  await type("# Memory\n\n- Prefers short replies.\n- Signing on Friday");
+  await click(host.querySelector('[data-panel-done="memory-text"]'));
+  expect(files["MEMORY.md"]).toBe("# Memory\n\n- Prefers short replies.\n- Signing on Friday");
+  expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ text: "# Memory\n\n- Prefers short replies.\n- Signing on Friday" }));
 });
