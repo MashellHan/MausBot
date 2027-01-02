@@ -1065,6 +1065,202 @@ class ProfileBeijingTests(unittest.TestCase):
         self.assertEqual(source["provenance"]["historyRepositories"], 0)
         self.assertTrue(all(day["knownCommits"] is None for day in source["days"]))
 
+    def test_repository_rename_normalizes_retained_prs_and_cache_without_day_conflict(self):
+        api = Api()
+        api.profile_pr_rows = [
+            ("public-pr-old", "2026-11-05T09:00:00Z", PUBLIC),
+            ("public-pr-2", "2026-11-09T09:02:00Z", PUBLIC),
+        ]
+        first = collect(api)
+        source_id = first["activeSourceIds"][0]
+        repo_id = profile.digest("github-repository", ACCOUNT["host"], PUBLIC["id"])
+        # Simulate pre-rename retained PR and cache items mixed with a post-rename repository name under the same id.
+        renamed = {**PUBLIC, "nameWithOwner": "fixture-owner/renamed-repo"}
+        prior = copy.deepcopy(first)
+        prior_state = prior["state"]["sources"][source_id]
+        prior_state["prs"][0]["repository"]["name"] = "fixture-owner/public-repo"
+        prior_state["cache"][repo_id]["items"][0]["repository"]["name"] = "fixture-owner/public-repo"
+
+        renamed_api = Api()
+        renamed_api.profile_pr_rows = [("public-pr-new", "2026-11-09T09:30:00Z", renamed)]
+        renamed_api.commit_dates = ("2026-09-11T08:00:00Z", "2026-11-09T11:00:00Z")
+
+        def run_renamed(args, timeout):
+            raw = renamed_api(args, timeout)
+            data = json.loads(raw)
+            if "data" in data and "viewer" in data["data"]:
+                viewer = data["data"]["viewer"]
+                if "contributionsCollection" in viewer:
+                    for group in viewer["contributionsCollection"]["commitContributionsByRepository"]:
+                        if group["repository"]["id"] == PUBLIC["id"]:
+                            group["repository"]["nameWithOwner"] = renamed["nameWithOwner"]
+                repo_obj = data["data"].get("repository")
+                if isinstance(repo_obj, dict) and repo_obj.get("id") == PUBLIC["id"]:
+                    repo_obj["nameWithOwner"] = renamed["nameWithOwner"]
+            return json.dumps(data)
+
+        second = profile.collect(
+            CONFIG,
+            run_renamed,
+            lambda remote, cfg: "personal",
+            at=AT,
+            previous=prior,
+            focus_start=dt.date.fromisoformat("2026-11-09"),
+        )
+        source = second["sources"][0]
+        self.assertNotEqual(source["status"], "unavailable")
+        self.assertNotIn("source_conflicting_repository_day", source["coverage"]["reasons"])
+        nov5 = next(row for row in source["days"] if row["day"] == "2026-11-05")
+        nov9 = next(row for row in source["days"] if row["day"] == "2026-11-09")
+        nov5_repo = next(repo for repo in nov5["repositories"] if repo["id"] == repo_id)
+        nov9_repo = next(repo for repo in nov9["repositories"] if repo["id"] == repo_id)
+        self.assertEqual(nov5_repo["name"], "fixture-owner/renamed-repo")
+        self.assertEqual(nov9_repo["name"], "fixture-owner/renamed-repo")
+        self.assertEqual(nov5_repo["knownPrs"], 1)
+        next_state = second["state"]["sources"][source_id]
+        self.assertTrue(all(
+            item["repository"]["name"] == "fixture-owner/renamed-repo"
+            for item in next_state["prs"] if item["repository"]["id"] == repo_id
+        ))
+        self.assertTrue(all(
+            item["repository"]["name"] == "fixture-owner/renamed-repo"
+            for item in next_state["cache"][repo_id]["items"]
+        ))
+
+    def test_observed_head_accepts_repository_rename_with_same_provider_id(self):
+        api = Api()
+        first = collect(api)
+        source_id = first["activeSourceIds"][0]
+        repo_id = profile.digest("github-repository", ACCOUNT["host"], PUBLIC["id"])
+        prior = copy.deepcopy(first)
+        # Drop live commitContributionsByRepository so collect() falls back to prior["candidates"] -> observed_head().
+        renamed_name = "fixture-owner/renamed-candidate-repo"
+        fallback_api = Api()
+
+        def run_renamed_candidate(args, timeout):
+            raw = fallback_api(args, timeout)
+            data = json.loads(raw)
+            if "data" in data and "viewer" in data["data"]:
+                viewer = data["data"]["viewer"]
+                if "contributionsCollection" in viewer:
+                    coll = viewer["contributionsCollection"]
+                    coll["totalCommitContributions"] = 0
+                    coll["totalRepositoriesWithContributedCommits"] = 0
+                    coll["commitContributionsByRepository"] = []
+                    coll["totalPullRequestContributions"] = 0
+                    coll["pullRequestContributions"] = {
+                        "totalCount": 0,
+                        "nodes": [],
+                        "pageInfo": {"hasNextPage": False, "endCursor": None},
+                    }
+                repo_obj = data["data"].get("repository")
+                if isinstance(repo_obj, dict) and repo_obj.get("id") == PUBLIC["id"]:
+                    repo_obj["nameWithOwner"] = renamed_name
+            return json.dumps(data)
+
+        second = profile.collect(
+            CONFIG,
+            run_renamed_candidate,
+            lambda remote, cfg: "personal",
+            at=AT,
+            previous=prior,
+            focus_start=dt.date.fromisoformat("2026-11-09"),
+        )
+        source = second["sources"][0]
+        self.assertNotEqual(source["status"], "unavailable")
+        self.assertNotIn("source_conflicting_repository_day", source["coverage"]["reasons"])
+        self.assertNotIn("history-default_branch_changed_during_history", source["coverage"]["reasons"])
+        cand = second["state"]["sources"][source_id]["candidates"][repo_id]
+        self.assertEqual(cand["repository"]["name"], renamed_name)
+        self.assertEqual((cand["owner"], cand["name"]), ("fixture-owner", "renamed-candidate-repo"))
+
+    def test_renamed_prior_candidate_matching_private_repository_is_excluded_and_progress_normalized(self):
+        api = Api()
+        first = collect(api)
+        source_id = first["activeSourceIds"][0]
+        repo_id = profile.digest("github-repository", ACCOUNT["host"], PUBLIC["id"])
+        private_id = profile.digest("github-repository", ACCOUNT["host"], PRIVATE["id"])
+        prior = copy.deepcopy(first)
+        prior_state = prior["state"]["sources"][source_id]
+        # Give the private repo a pre-rename name in prior["candidates"] while private supplement transiently fails.
+        prior_state["candidates"][private_id]["repository"]["name"] = "fixture-owner/old-private-name"
+        prior_state["candidates"][private_id]["owner"] = "fixture-owner"
+        prior_state["candidates"][private_id]["name"] = "old-private-name"
+        # Seed an in-progress entry for the public repo with a stale pre-rename repository name.
+        prior_state["progress"][repo_id] = {
+            "mode": "full",
+            "head": "e" * 40,
+            "branch": "main",
+            "repositoryId": PUBLIC["id"],
+            "coverageStartAt": "2026-09-10T16:00:00Z",
+            "cursor": "c1",
+            "cursors": ["c1"],
+            "seen": [],
+            "items": [{
+                "day": "2026-11-09",
+                "authoredAt": "2026-11-09T08:00:00Z",
+                "repository": {**prior_state["candidates"][repo_id]["repository"], "name": "fixture-owner/stale-name"},
+                "key": "k1",
+                "oid": "f" * 40,
+                "count": 1,
+                "merge": False,
+            }],
+            "total": 2,
+            "pages": 1,
+            "eligibilityUncertainDays": [],
+        }
+
+        fallback_api = Api()
+        fallback_api.fail_private_owner = "fixture-owner"
+        fallback_api.fail_private_phase = "defaultBranchRef"
+        fallback_api.fail_private_error = OSError("transient private lookup failure")
+
+        def run_case(args, timeout):
+            values = {args[i + 1].split("=", 1)[0]: args[i + 1].split("=", 1)[1]
+                      for i, value in enumerate(args[:-1]) if value == "-f"}
+            if values.get("name") == "old-private-name":
+                viewer = {"id": ACCOUNT["stableId"], "login": ACCOUNT["login"],
+                          "url": f"https://{ACCOUNT['host']}/{ACCOUNT['login']}"}
+                return json.dumps({"data": {"viewer": viewer, "repository": PRIVATE, "rateLimit": None}})
+            if values.get("name") == "private-repo":
+                raise OSError("transient private lookup failure")
+            raw = fallback_api(args, timeout)
+            data = json.loads(raw)
+            if "data" in data and "viewer" in data["data"]:
+                viewer = data["data"]["viewer"]
+                if "contributionsCollection" in viewer:
+                    coll = viewer["contributionsCollection"]
+                    for group in coll["commitContributionsByRepository"]:
+                        if group["repository"]["id"] == PUBLIC["id"]:
+                            group["repository"]["nameWithOwner"] = "fixture-owner/canonical-public"
+                    for node in coll["pullRequestContributions"]["nodes"]:
+                        if node["pullRequest"]["repository"]["id"] == PUBLIC["id"]:
+                            node["pullRequest"]["repository"]["nameWithOwner"] = "fixture-owner/canonical-public"
+                repo_obj = data["data"].get("repository")
+                if isinstance(repo_obj, dict) and repo_obj.get("id") == PUBLIC["id"]:
+                    repo_obj["nameWithOwner"] = "fixture-owner/canonical-public"
+            return json.dumps(data)
+
+        fallback_api.fail_private_owner = None
+        fallback_api.fail_private_phase = None
+        fallback_api.fail_private_error = None
+        second = profile.collect(
+            CONFIG,
+            run_case,
+            lambda remote, cfg: "personal",
+            at=AT,
+            previous=prior,
+            focus_start=dt.date.fromisoformat("2026-11-09"),
+        )
+        self.assertEqual(second["sources"][0]["status"], "partial")
+        self.assertIn("private_OSError", second["sources"][0]["coverage"]["reasons"])
+        next_state = second["state"]["sources"][source_id]
+        self.assertNotIn(private_id, next_state["candidates"])
+        self.assertEqual(
+            next_state["progress"][repo_id]["items"][0]["repository"]["name"],
+            "fixture-owner/canonical-public",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -318,10 +318,18 @@ def observed_head(config, profile, budget, candidate, repository_category):
     repo = repository_info(raw, profile, config, repository_category)
     branch = raw.get("defaultBranchRef")
     head = branch.get("target", {}).get("oid") if isinstance(branch, dict) else None
-    if (repo != candidate["repository"] or not isinstance(branch, dict)
+    prior_repo = candidate["repository"]
+    same_repo = (repo["id"] == prior_repo["id"]
+                 and repo["providerId"] == prior_repo["providerId"])
+    if (not same_repo or not isinstance(branch, dict)
             or branch.get("name") != candidate["branch"] or not isinstance(head, str)
             or not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", head, re.I)):
         raise ValueError("default_branch_changed_during_history")
+    if repo != prior_repo:
+        owner, name = repo["name"].split("/", 1)
+        candidate["repository"] = repo
+        candidate["owner"] = owner
+        candidate["name"] = name
     return head.lower()
 
 
@@ -603,6 +611,17 @@ def visibility_proven(profile, first, at, totals):
         return False
 
 
+def normalize_repository(saved_repo, canonical_by_id, profile, config, repository_category):
+    canonical = canonical_by_id.get(saved_repo["id"])
+    if canonical is not None:
+        return dict(canonical)
+    name = saved_repo["name"]
+    category = repository_category(f"https://{profile['host']}/{name}", config)
+    if category not in ("work", "personal", "unclassified"):
+        raise ValueError("invalid_repository_category")
+    return {**saved_repo, "category": category}
+
+
 def collect(config, run, repository_category, *, at=None, days=60, previous=None, focus_start=None):
     if type(days) is not int or days != 60:
         raise ValueError("profile_window_must_be_60_days")
@@ -642,6 +661,7 @@ def collect(config, run, repository_category, *, at=None, days=60, previous=None
         if not isinstance(cache, dict) or not isinstance(progress, dict):
             raise ValueError("Invalid GitHub event continuation")
         completed_private_pr_names = set()
+        live_canonical_by_id = {}
         try:
             incremental = (focus_start is not None and focus_start >= first
                 and isinstance(prior.get("prs"), list) and isinstance(prior.get("candidates"), dict)
@@ -652,20 +672,42 @@ def collect(config, run, repository_category, *, at=None, days=60, previous=None
             if incremental:
                 current_ids = set(typed["prRepositoryIds"])
                 private_names = {name.casefold() for name in profile["privateRepositories"]}
+                canonical_by_id = {}
+                for item in typed["commitRepositories"]:
+                    canonical_by_id[item["repository"]["id"]] = item["repository"]
+                for item in typed["prs"]:
+                    canonical_by_id[item["repository"]["id"]] = item["repository"]
+                for repo_id, saved in prior["candidates"].items():
+                    if repo_id not in canonical_by_id and isinstance(saved, dict) and isinstance(saved.get("repository"), dict):
+                        canonical_by_id[repo_id] = normalize_repository(
+                            saved["repository"], {}, profile, config, repository_category)
+                latest_pr_by_id = {}
+                for item in prior["prs"]:
+                    saved_repo = item["repository"]
+                    repo_id = saved_repo["id"]
+                    if repo_id in canonical_by_id:
+                        continue
+                    when = item.get("createdAt", "")
+                    prior_latest = latest_pr_by_id.get(repo_id)
+                    if prior_latest is None or when >= prior_latest[0]:
+                        latest_pr_by_id[repo_id] = (when, saved_repo)
+                for repo_id, (_, saved_repo) in latest_pr_by_id.items():
+                    canonical_by_id[repo_id] = normalize_repository(
+                        saved_repo, {}, profile, config, repository_category)
                 retained_private_prs = [*prior.get("privatePrs", []),
                     *(item for item in prior["prs"]
                       if item["repository"]["name"].casefold() in private_names)]
                 events = {}
                 for item in prior["prs"]:
                     saved_repo = item["repository"]
+                    normalized_repo = normalize_repository(
+                        saved_repo, canonical_by_id, profile, config, repository_category)
                     if (not first.isoformat() <= item["day"] < focus_start.isoformat()
-                            or saved_repo["name"].casefold() in private_names
+                            or (saved_repo["name"].casefold() in private_names
+                                or normalized_repo["name"].casefold() in private_names)
                             and saved_repo["id"] not in current_ids):
                         continue
-                    category = repository_category(f"https://{profile['host']}/{saved_repo['name']}", config)
-                    if category not in ("work", "personal", "unclassified"):
-                        raise ValueError("invalid_repository_category")
-                    events[item["key"]] = {**item, "repository": {**saved_repo, "category": category}}
+                    events[item["key"]] = {**item, "repository": normalized_repo}
                 events.update({item["key"]: item for item in typed["prs"]})
                 typed["prs"] = list(events.values())
                 typed["prKeys"] = set(events)
@@ -684,12 +726,15 @@ def collect(config, run, repository_category, *, at=None, days=60, previous=None
                 for repo_id, saved in prior["candidates"].items():
                     if repo_id in candidates or saved["repository"]["name"].casefold() in private_names:
                         continue
-                    category = repository_category(
-                        f"https://{profile['host']}/{saved['repository']['name']}", config)
-                    if category not in ("work", "personal", "unclassified"):
-                        raise ValueError("invalid_repository_category")
-                    updated = {**saved, "repository": {**saved["repository"], "category": category}}
+                    normalized_repo = normalize_repository(
+                        saved["repository"], canonical_by_id, profile, config, repository_category)
+                    if normalized_repo["name"].casefold() in private_names:
+                        continue
+                    owner, name = normalized_repo["name"].split("/", 1)
+                    updated = {**saved, "repository": normalized_repo, "owner": owner, "name": name}
                     updated["head"] = observed_head(config, profile, budget, updated, repository_category)
+                    if updated["repository"]["name"].casefold() in private_names:
+                        continue
                     candidates[repo_id] = updated
             history_reasons, drifted, eligibility_days = [], set(), set()
             eligibility_by_category = {category: set() for category in ("work", "personal", "unclassified")}
@@ -717,6 +762,24 @@ def collect(config, run, repository_category, *, at=None, days=60, previous=None
                     active_uncertain = set(active_uncertain_days(history_state, first, at))
                     eligibility_days.update(active_uncertain)
                     eligibility_by_category[candidate["repository"]["category"]].update(active_uncertain)
+            live_canonical_by_id = {repo_id: dict(candidate["repository"]) for repo_id, candidate in candidates.items()}
+            for item in supplemental["prs"]:
+                live_canonical_by_id.setdefault(item["repository"]["id"], dict(item["repository"]))
+            if live_canonical_by_id:
+                typed["prs"] = [
+                    {**item, "repository": dict(live_canonical_by_id[item["repository"]["id"]])}
+                    if item["repository"]["id"] in live_canonical_by_id else item
+                    for item in typed["prs"]
+                ]
+                for repo_id, canonical_repo in live_canonical_by_id.items():
+                    for store in (cache, progress):
+                        entry = store.get(repo_id)
+                        if isinstance(entry, dict) and isinstance(entry.get("items"), list):
+                            entry["items"] = [
+                                {**item, "repository": dict(canonical_repo)}
+                                if isinstance(item, dict) else item
+                                for item in entry["items"]
+                            ]
             raw_commits = {}
             for candidate in candidates.values():
                 repo_id = candidate["repository"]["id"]
@@ -776,6 +839,12 @@ def collect(config, run, repository_category, *, at=None, days=60, previous=None
             private_prs = [item for item in private_prs
                 if item["repository"]["name"].casefold() not in completed_private_pr_names]
             private_prs.extend(supplemental["prs"])
+            if live_canonical_by_id:
+                private_prs = [
+                    {**item, "repository": dict(live_canonical_by_id[item["repository"]["id"]])}
+                    if item["repository"]["id"] in live_canonical_by_id else item
+                    for item in private_prs
+                ]
             if not supplement_reasons:
                 pr_coverage_start_at = stamp(window_start(first))
             elif not incremental:
