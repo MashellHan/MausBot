@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { CarvedAvatar, REST_POSE, carvedFills, carvedGeometry } from "./CarvedAvatar";
 import { MausAvatar } from "./Avatar";
 import { CARVED_BODIES, CARVED_BODY_IDS } from "../../shared/carved-bodies";
+import { CARVED_BODY_NAMES } from "../../packages/phone-protocol/src/carved-bodies-ids";
 import { MAUS_COLORS } from "@/lib/mascot";
 
 const render = (body: (typeof CARVED_BODY_IDS)[number], color: "orange" | "purple" = "orange") =>
@@ -15,6 +16,7 @@ describe("CarvedAvatar", () => {
     for (const id of CARVED_BODY_IDS) {
       const markup = render(id);
       const body = CARVED_BODIES[id];
+      expect(CARVED_BODY_NAMES[id], id).toBe(body.name);
       expect(markup).toContain(`data-carved-body="${id}"`);
       expect(markup.match(/<rect /g)?.length, id).toBe(3);
       expect(markup.match(/<path /g)?.length, id).toBe(body.parts.length + 1 + (body.eyes.mouth ? 1 : 0));

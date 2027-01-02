@@ -16,7 +16,8 @@ import { resolvePreviewQueue, useTranscriptImageQueue } from "@/components/image
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { isClip, mediaFile, mediaFileName, mediaMeta, mediaPhase, mediaTileRatio, type MediaCard as Card, type MediaCardFile, type MediaMessage, type MediaPhase } from "@/lib/media-card";
-import { downloadRemoteUrl, isRelayMediaPath, isRemotePwaMode } from "@/lib/pwa-config";
+import { isRelayMediaPath, isRemotePwaMode } from "@/lib/pwa-config";
+import { downloadRemoteUrl } from "@/lib/pwa-media";
 import { useRemoteMediaUrl } from "@/lib/use-remote-media";
 
 function useNow(on: boolean, everyMs = 15_000): number {

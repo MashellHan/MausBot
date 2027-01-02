@@ -12,7 +12,10 @@ const mocks = vi.hoisted(() => ({
   createRootImpl: null as ((rootEl: Element) => { render: (node: ReactNode) => void }) | null,
   attemptPwaStorageBootAutoHeal: vi.fn(() => false),
   bootstrapPwaConfig: vi.fn<() => Promise<PwaPairingBootResult>>(async () => ({ status: "none" })),
+  hasPendingPwaPairHash: vi.fn(() => false),
+  hasPwaPairedHint: vi.fn(() => false),
   isRemotePwaMode: vi.fn(() => false),
+  isStaticPwaHost: vi.fn(() => false),
   remoteFetch: vi.fn(async () => ({
     json: async () => ({ capabilities: { cloudTeam: true }, label: "Acme Team" }),
   })),
@@ -23,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   bootstrapBrand: vi.fn(async () => {}),
   productName: vi.fn(() => "MausBot"),
   loadPageLanguage: vi.fn(async () => "en"),
+  loadLocaleCorePack: vi.fn(async () => ({})),
   startupLocaleTag: vi.fn(() => "en"),
   canSkipBlockingLocaleLoad: vi.fn(() => true),
   syncDocumentThemeColor: vi.fn(),
@@ -73,6 +77,7 @@ vi.mock("react-dom/client", () => ({
 }));
 
 vi.mock("./styles.css", () => ({}));
+vi.mock("./styles-boot.css", () => ({}));
 
 vi.mock("./lib/session", () => ({
   previewBrowserSignIn: mocks.previewBrowserSignIn,
@@ -83,6 +88,9 @@ vi.mock("./lib/session", () => ({
   takeInvitedEmailFromLocation: mocks.takeInvitedEmailFromLocation,
 }));
 
+vi.mock("./lib/paired-destination", () => ({
+  pairedDestination: mocks.pairedDestination,
+}));
 vi.mock("./lib/phone-pairing", () => ({
   pairedDestination: mocks.pairedDestination,
 }));
@@ -95,7 +103,10 @@ vi.mock("./lib/brand", () => ({
 vi.mock("./lib/pwa-config", () => ({
   attemptPwaStorageBootAutoHeal: mocks.attemptPwaStorageBootAutoHeal,
   bootstrapPwaConfig: mocks.bootstrapPwaConfig,
+  hasPendingPwaPairHash: mocks.hasPendingPwaPairHash,
+  hasPwaPairedHint: mocks.hasPwaPairedHint,
   isRemotePwaMode: mocks.isRemotePwaMode,
+  isStaticPwaHost: mocks.isStaticPwaHost,
   remoteFetch: mocks.remoteFetch,
 }));
 
@@ -103,6 +114,14 @@ vi.mock("./lib/language-preference", () => ({
   loadPageLanguage: mocks.loadPageLanguage,
   startupLocaleTag: mocks.startupLocaleTag,
 }));
+
+vi.mock("./locales", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./locales")>();
+  return {
+    ...actual,
+    loadLocaleCorePack: mocks.loadLocaleCorePack,
+  };
+});
 
 vi.mock("./lib/skins", () => ({
   applySkinChoice: mocks.applySkinChoice,
@@ -269,6 +288,7 @@ beforeEach(() => {
   mocks.bootstrapBrand.mockReset().mockResolvedValue(undefined);
   mocks.productName.mockReset().mockReturnValue("MausBot");
   mocks.loadPageLanguage.mockReset().mockResolvedValue("en");
+  mocks.loadLocaleCorePack.mockReset().mockResolvedValue({});
   mocks.startupLocaleTag.mockReset().mockReturnValue("en");
   mocks.canSkipBlockingLocaleLoad.mockReset().mockReturnValue(true);
   mocks.syncDocumentThemeColor.mockReset();

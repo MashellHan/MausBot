@@ -163,6 +163,7 @@ describe("the files of the built page", () => {
 
   it("plans dedicated locale-<lang>-core and locale-<lang>-rest chunks for virtual locale modules", async () => {
     const virtualMap: Record<string, string> = {
+      "virtual:locale-boot/en": "\0virtual:locale-boot/en",
       "virtual:locale-core/en": "\0virtual:locale-core/en",
       "virtual:locale-core/zh": "\0virtual:locale-core/zh",
       "virtual:locale-rest/en": "\0virtual:locale-rest/en",
@@ -173,15 +174,18 @@ describe("the files of the built page", () => {
       resolveId: (id) => virtualMap[id] ?? null,
     };
     const files = await filesOf(PAGES, [resolver], {
-      "/src/main.tsx": `import enCore from "virtual:locale-core/en"; globalThis.enCore = enCore; globalThis.loadZh = () => import("virtual:locale-core/zh"); globalThis.loadEnRest = () => import("virtual:locale-rest/en"); import("/src/App.tsx"); ${say("main")}`,
-      "\0virtual:locale-core/en": `export default { "pair.title": "Pair" };`,
-      "\0virtual:locale-core/zh": `export default { "pair.title": "配对" };`,
+      "/src/main.tsx": `globalThis.loadEnBoot = () => import("virtual:locale-boot/en"); globalThis.loadEnCore = () => import("virtual:locale-core/en"); globalThis.loadZh = () => import("virtual:locale-core/zh"); globalThis.loadEnRest = () => import("virtual:locale-rest/en"); import("/src/App.tsx"); ${say("main")}`,
+      "\0virtual:locale-boot/en": `export default { "pair.title": "Pair" };`,
+      "\0virtual:locale-core/en": `export default { "sidebar.nav.apps": "Apps" };`,
+      "\0virtual:locale-core/zh": `export default { "sidebar.nav.apps": "应用" };`,
       "\0virtual:locale-rest/en": `export default { "settings.title": "Settings" };`,
     });
+    expect(files["locale-en-boot"]?.has).toEqual(["\0virtual:locale-boot/en"]);
     expect(files["locale-en-core"]?.has).toEqual(["\0virtual:locale-core/en"]);
     expect(files["locale-zh-core"]?.has).toEqual(["\0virtual:locale-core/zh"]);
     expect(files["locale-en-rest"]?.has).toEqual(["\0virtual:locale-rest/en"]);
-    expect(files.index?.loads).toContain("locale-en-core");
+    expect(files.index?.loads).not.toContain("locale-en-boot");
+    expect(files.index?.loads).not.toContain("locale-en-core");
     expect(files.index?.loads).not.toContain("locale-en-rest");
     expect(files.index?.loads).not.toContain("locale-zh-core");
   });

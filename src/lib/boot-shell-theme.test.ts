@@ -128,7 +128,14 @@ describe("instant boot shell theme and CSP invariants", () => {
   function runBootThemeHarness(
     initialStorage: Record<string, string> = {},
     nowMs = 200_000,
-    opts: { shellReady?: boolean; localStorage?: unknown; sessionStorage?: unknown } = {},
+    opts: {
+      shellReady?: boolean;
+      localStorage?: unknown;
+      sessionStorage?: unknown;
+      navigatorLanguage?: string;
+      bootLocaleManifest?: Record<string, string>;
+      fetchImpl?: (url: string, init?: unknown) => Promise<unknown>;
+    } = {},
   ) {
     const source = readFileSync(resolve(ROOT, "public/boot-theme.js"), "utf8");
     const store = new Map<string, string>(Object.entries(initialStorage));
@@ -153,6 +160,9 @@ describe("instant boot shell theme and CSP invariants", () => {
       removeEventListener: (type: string, fn: (ev: unknown) => void) => { map.set(type, (map.get(type) ?? []).filter((f) => f !== fn)); },
     });
     const defaultLocal = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } };
+    const manifestMeta = opts.bootLocaleManifest
+      ? { getAttribute: (name: string) => (name === "content" ? JSON.stringify(opts.bootLocaleManifest) : null) }
+      : null;
     const sandbox = {
       window: {
         location: { origin: "https://mausbot.mxhan.com", reload },
@@ -161,11 +171,16 @@ describe("instant boot shell theme and CSP invariants", () => {
         matchMedia: () => ({ matches: true }),
         ...bindMap(winMap),
       } as Record<string, unknown>,
-      navigator: { serviceWorker: bindMap(swMap) },
-      caches: { keys: async () => ["omb-pwa-shell-v29", "omb-pwa-shell-v30", "omb-pwa-assets-v4"], delete: async (key: string) => { deletedCaches.push(key); return true; } },
+      navigator: { serviceWorker: bindMap(swMap), ...(opts.navigatorLanguage ? { language: opts.navigatorLanguage } : {}) },
+      ...(opts.fetchImpl ? { fetch: opts.fetchImpl } : {}),
+      caches: { keys: async () => ["omb-pwa-shell-v29", "omb-pwa-shell-v30", "omb-pwa-assets-v4", "unrelated-cache"], delete: async (key: string) => { deletedCaches.push(key); return true; } },
       document: {
         documentElement: { dataset: {} as Record<string, string>, style: { colorScheme: "", setProperty: () => {} } },
-        querySelector: (sel: string) => (sel === "[data-boot-shell]" ? (shellReady ? shell : null) : { setAttribute: () => {} }),
+        querySelector: (sel: string) => {
+          if (sel === "[data-boot-shell]") return shellReady ? shell : null;
+          if (sel === 'meta[name="omb-locale-boot"]') return manifestMeta;
+          return { setAttribute: () => {} };
+        },
         getElementById: () => null,
         createElement: makeEl,
         ...bindMap(docMap),
@@ -190,11 +205,63 @@ describe("instant boot shell theme and CSP invariants", () => {
 
   const flushMicrotasks = async () => { for (let i = 0; i < 8; i += 1) await Promise.resolve(); };
 
+  it("preloads only the active language's boot JSON from <meta name=\"omb-locale-boot\"> in parallel during <head>", async () => {
+    const fetchCalls: string[] = [];
+    const fetchImpl = vi.fn(async (url: string) => {
+      fetchCalls.push(url);
+      return { ok: true, json: async () => ({ "pair.sessionEnded": "会话已结束" }) };
+    });
+    const manifest = {
+      en: "/assets/locale-boot-en-11111111.json",
+      zh: "/assets/locale-boot-zh-22222222.json",
+      "zh-tw": "/assets/locale-boot-zh-tw-33333333.json",
+      "pt-br": "/assets/locale-boot-pt-br-44444444.json",
+    };
+
+    const zhRun = runBootThemeHarness({}, 200_000, {
+      navigatorLanguage: "zh-CN",
+      bootLocaleManifest: manifest,
+      fetchImpl,
+    });
+    expect(fetchCalls).toEqual(["/assets/locale-boot-zh-22222222.json"]);
+    const bootHandle = zhRun.sandbox.window.__ombLocaleBoot as { code: string; url: string; promise: Promise<Record<string, string> | null> };
+    expect(bootHandle.code).toBe("zh");
+    expect(await bootHandle.promise).toEqual({ "pair.sessionEnded": "会话已结束" });
+
+    fetchCalls.length = 0;
+    const twRun = runBootThemeHarness({ "omb-language": "zh-HK" }, 200_000, {
+      navigatorLanguage: "en-US",
+      bootLocaleManifest: manifest,
+      fetchImpl,
+    });
+    expect(fetchCalls).toEqual(["/assets/locale-boot-zh-tw-33333333.json"]);
+    expect((twRun.sandbox.window.__ombLocaleBoot as { code: string }).code).toBe("zh-tw");
+
+    fetchCalls.length = 0;
+    const ptRun = runBootThemeHarness({}, 200_000, {
+      navigatorLanguage: "pt",
+      bootLocaleManifest: manifest,
+      fetchImpl,
+    });
+    expect(fetchCalls).toEqual(["/assets/locale-boot-pt-br-44444444.json"]);
+    expect((ptRun.sandbox.window.__ombLocaleBoot as { code: string }).code).toBe("pt-br");
+
+    // Rejects non-/assets/ URLs safely and skips silently when manifest meta is absent.
+    fetchCalls.length = 0;
+    const badManifest = runBootThemeHarness({}, 200_000, {
+      navigatorLanguage: "zh-CN",
+      bootLocaleManifest: { zh: "https://evil.example/boot.json" },
+      fetchImpl,
+    });
+    expect(fetchCalls).toEqual([]);
+    expect(badManifest.sandbox.window.__ombLocaleBoot).toBeUndefined();
+  });
+
   it("heals stale-asset SW messages before main.tsx runs, and renders Reload UI instead of looping within cooldown", async () => {
     const first = runBootThemeHarness({}, 200_000);
     first.fireSwMessage({ type: "omb:stale-asset-reload" });
     await flushMicrotasks();
-    expect(first.deletedCaches).toEqual(["omb-pwa-shell-v29", "omb-pwa-shell-v30"]);
+    expect(first.deletedCaches).toEqual(["omb-pwa-shell-v29", "omb-pwa-shell-v30", "omb-pwa-assets-v4"]);
     expect(first.reload).toHaveBeenCalledTimes(1);
     expect(first.store.get("omb-stale-module-reload-at")).toBe("200000");
 
@@ -208,7 +275,7 @@ describe("instant boot shell theme and CSP invariants", () => {
     expect(reloadBtn).toBeDefined();
     reloadBtn?.onclick?.();
     await flushMicrotasks();
-    expect(second.deletedCaches).toEqual(["omb-pwa-shell-v29", "omb-pwa-shell-v30"]);
+    expect(second.deletedCaches).toEqual(["omb-pwa-shell-v29", "omb-pwa-shell-v30", "omb-pwa-assets-v4"]);
     expect(second.reload).toHaveBeenCalledTimes(1);
   });
 

@@ -1,8 +1,22 @@
-import { useEffect, useState } from "react";
-import { ClipboardPaste } from "lucide-react";
-import { DesktopWorkspaceSwitcher } from "../components/DesktopWorkspaceSwitcher";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { productName } from "../lib/brand";
 import { canUseClipboardPaste, extractPairCandidateFromClipboard } from "./pair-clipboard";
+
+const LazyDesktopWorkspaceSwitcher = lazy(() =>
+  import("../components/DesktopWorkspaceSwitcher").then((mod) => ({ default: mod.DesktopWorkspaceSwitcher })),
+);
+
+function ClipboardPasteIcon({ size = 13 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M11 14h10" />
+      <path d="M16 4h2a2 2 0 0 1 2 2v1.344" />
+      <path d="m17 18 4-4-4-4" />
+      <path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 1.793-1.113" />
+      <rect x="8" y="2" width="8" height="4" rx="1" />
+    </svg>
+  );
+}
 
 import {
   defaultDeviceLabel,
@@ -17,9 +31,9 @@ import {
   type EnvironmentDescriptor,
   type SessionState,
 } from "../lib/session";
-import { pairedDestination } from "../lib/phone-pairing";
+import { pairedDestination } from "../lib/paired-destination";
 import { activatePwaPairing, clearPendingPwaPairHash, initPwaAuth, parsePwaPairHash, remoteFetch, type PwaAuthRecord } from "../lib/pwa-config";
-import { requestWebPushPermissionOnGesture } from "../lib/web-push";
+import { requestWebPushPermissionOnGesture } from "../lib/web-push-gesture";
 import { tryTailnetPeerReauth } from "../lib/session-ended";
 import type { PwaPairingPayload } from "../../shared/pwa-bridge";
 import { t } from "../lib/i18n";
@@ -374,9 +388,15 @@ export function PairPage({
     }
   }
 
+  const showDesktopSwitcher = typeof window !== "undefined" && Boolean(window.ogb?.workspaces);
+
   return (
     <main className="flex min-h-[100dvh] items-center justify-center bg-app px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] text-ink">
-      <div className="absolute left-3 top-[max(1rem,env(safe-area-inset-top))] max-w-[280px]"><DesktopWorkspaceSwitcher /></div>
+      {showDesktopSwitcher ? (
+        <div className="absolute left-3 top-[max(1rem,env(safe-area-inset-top))] max-w-[280px]">
+          <Suspense fallback={null}><LazyDesktopWorkspaceSwitcher /></Suspense>
+        </div>
+      ) : null}
       <div className="w-full max-w-[420px] rounded-2xl border border-hairline/50 bg-card p-6 max-md:p-5 shadow-sm">
         {where && unencryptedPublic(where) ? <p role="alert" className="mb-4 rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-[13px] text-warning">{t("pair.notEncrypted")}</p> : null}
         {pendingPwaReplace ? (
@@ -499,7 +519,7 @@ export function PairPage({
                   onClick={() => { void pasteFromClipboard(); }}
                   className="inline-flex min-h-8 touch:min-h-10 items-center gap-1.5 rounded-full border border-hairline/60 bg-control px-3 text-[12px] font-medium text-ink hover:bg-raised active:bg-raised"
                 >
-                  <ClipboardPaste size={13} aria-hidden="true" />
+                  <ClipboardPasteIcon size={13} />
                   <span>{t("accounts.claude.codePlaceholder")}</span>
                 </button>
               ) : null}

@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
-  clearCachedMediaBlob,
   getPwaAuth,
   isRelayMediaPath,
   isRemotePwaMode,
+} from "./pwa-config";
+import {
+  clearCachedMediaBlob,
   RemoteMediaError,
   resolveRemoteMediaUrl,
   retainMediaBlobUrl,
   subscribePwaMediaReconnect,
   type MediaPoolKind,
-} from "./pwa-config";
+} from "./pwa-media";
 
 const MAX_AUTO_RECOVERY_ATTEMPTS = 2;
 
