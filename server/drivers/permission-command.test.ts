@@ -12,6 +12,12 @@ import { rememberSessionAllow } from "./acp/session-pool.ts";
 
 const CWD = "/home/user/work";
 
+it("keeps Antigravity's complete CommandLine in the session operation identity", () => {
+  const command = "echo " + "a".repeat(220);
+  const key = acpSessionOperationKey({ kind: "execute", rawInput: { CommandLine: command } });
+  expect(JSON.parse(key!)).toMatchObject({ command, input: { CommandLine: command } });
+});
+
 describe("acpPermissionCommand", () => {
   it("reads Antigravity's CommandLine/Cwd", () => {
     expect(acpPermissionCommand({

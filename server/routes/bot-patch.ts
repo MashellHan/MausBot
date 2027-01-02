@@ -1,3 +1,4 @@
+import { addsAppGrant } from "../bot-connector-access.ts";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 
@@ -105,10 +106,6 @@ export interface BotPatchRouteDeps {
   modelSwitched?(botId: string, threadId: string, before: ModelSelection, after: ModelSelection, routinesFollow: boolean): void;
   /** A bot's own thread limit changed: messages queued for a slot may start now. */
   threadLimitChanged?(): void;
-}
-
-function addsAppGrant(keys: string[], bot: BotRecord | null | undefined): boolean {
-  return keys.some(key => key.startsWith("app-tool:") && !bot?.alwaysAllow?.includes(key));
 }
 
 export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
@@ -943,6 +940,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         if (body.taskRoutingTiers && typeof body.taskRoutingTiers === "object" && !Array.isArray(body.taskRoutingTiers)) patch.taskRoutingTiers = mergeTaskRoutingTierPatch(store.bot(m[1])?.taskRoutingTiers, checkedTaskRoutingTierPatch(body.taskRoutingTiers as { free?: unknown; daily?: unknown; advanced?: unknown }, patch.taskRoutingTiers as { free?: ModelSelection | false; daily?: ModelSelection | false; advanced?: ModelSelection | false } | undefined)); bot = Object.keys(patch).length ? store.patchBot(m[1], patch) : store.bot(m[1]) ?? null;
       }
       if (!bot) return json(res, 404, { error: "no such bot" });
+      if (typeof patch.mainThreadChoice === "string" && bot.tasks?.find((task) => task.threadId === patch.mainThreadChoice)?.projectId) store.patchTask(bot.id, patch.mainThreadChoice, { projectId: undefined });
       if (body.applyToAllThreads === true && requestedApprovalMode !== "custom") store.setAllThreadApprovalMode(bot.id, requestedApprovalMode);
       if (body.memoryUpkeep === false || body.memoryEnabled === false) memoryUpkeep.dropBot(bot.id);
       if (body.cacheKeepWarm !== undefined) cacheKeepWarm.refresh();

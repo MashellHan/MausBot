@@ -21,7 +21,7 @@ export function heldRun(run: RoutineRun): RoutineRun {
 }
 
 export function cloneRun(run: RoutineRun): RoutineRun {
-  const { pauseAfterFiringHandled: _handled, backupRefusals: _refusals, ...shown } = heldRun(run);
+  const { pauseAfterFiringHandled: _handled, backupRefusals: _refusals, resultTurnId: _resultTurn, ...shown } = heldRun(run);
   return shown;
 }
 export function cloneRoutine(routine: Routine): Routine {

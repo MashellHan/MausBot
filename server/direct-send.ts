@@ -11,8 +11,8 @@ import type { UsageTrigger } from "./usage-ledger.ts";
 import { newId, type ModelSelection, type SteerOutcome } from "./contracts.ts";
 import { spokenLineFields } from "./live-call-record.ts";
 import { cancelledChatFollowup, dispatchingBotFollowup, saveChatFollowup, settleChatFollowups, type FollowupPayload } from "./message-db.ts";
-import { acceptedSendMatch } from "./send-idempotency.ts";
-import { queuedSteeredMessage, queueSteeredMessage } from "./steer-queue.ts";
+import { acceptedSendMatch, matchAcceptedSend } from "./send-idempotency.ts";
+import { queueSteeredMessage, queuedSteeredMessage } from "./steer-queue.ts";
 
 /** What came with the person's words for the bot to read, ahead of them in the turn. */
 export interface DirectApp {
@@ -82,7 +82,7 @@ export function settleRecordedSteers(ids: string[]): void {
 
 /** Called inside the send sequencer, so a direct claim left without a receipt has no live sender. */
 export function priorDirectSend(
-  store: Pick<Store, "messagesFor" | "appendMessage">, input: DirectSendInput,
+  store: Pick<Store, "messagesFor" | "appendMessage"> & Partial<Pick<Store, "messageBySendId">>, input: DirectSendInput,
   why: (threadId: string, reason: SteerQueueReason | undefined) => string | undefined,
 ): DirectSendReceipt | undefined {
   const { botId, threadId, sendId, text, replyTo } = input;
@@ -90,7 +90,9 @@ export function priorDirectSend(
   if (cancelledChatFollowup("bot", botId, threadId, sendId)) {
     throw Object.assign(new Error("this queued sendId was cancelled; send a new message to try again"), { status: 409 });
   }
-  const accepted = acceptedSendMatch(store.messagesFor(threadId), sendId, text, replyTo?.id);
+  const accepted = store.messageBySendId
+    ? matchAcceptedSend(store.messageBySendId(threadId, sendId), text, replyTo?.id)
+    : acceptedSendMatch(store.messagesFor(threadId), sendId, text, replyTo?.id);
   if (accepted.kind === "match") {
     const { message } = accepted;
     if (message.steered && !message.queueId) {
@@ -133,11 +135,11 @@ export function priorDirectSend(
 
 /** A direct steer must never be restored as pending, even if the host goes away before the adapter answers. */
 export async function sendDirectSteer(input: DirectSendInput, send: () => Promise<SteerOutcome>) {
-  const { botId, threadId, text, sender, fromDevice, replyTo, dataContext, app, via, callId } = input;
+  const { botId, threadId, text, sender, fromDevice, replyTo, dataContext, app, via, callId, typedAt = Date.now() } = input;
   const id = newId();
   const payload: FollowupPayload = {
     directSteer: true, text, sendId: input.sendId ?? id, sender, ...(fromDevice ? { fromDevice } : {}), replyToId: replyTo?.id, dataContext,
-    fromApp: app?.fromApp, pointedRefs: app?.pointed, ...spokenLineFields(via, callId),
+    fromApp: app?.fromApp, pointedRefs: app?.pointed, typedAt, ...spokenLineFields(via, callId),
   };
   saveChatFollowup({ id, kind: "bot", ownerId: botId, threadId, payload }, "dispatching");
   let outcome: SteerOutcome;
@@ -151,11 +153,11 @@ export async function sendDirectSteer(input: DirectSendInput, send: () => Promis
 export function recordDirectSteer(
   store: Pick<Store, "appendMessage">, threadId: string, payload: FollowupPayload, confirmed = false, intake?: Message["intake"],
 ) {
-  const { text, replyToId, sendId, sender, fromDevice, dataContext, fromApp, pointedRefs, via, callId } = payload;
+  const { text, replyToId, sendId, sender, fromDevice, dataContext, fromApp, pointedRefs, via, callId, typedAt } = payload;
   return store.appendMessage(threadId, {
     role: "user", kind: "text", text, replyToId, sendId, sender, ...(fromDevice ? { fromDevice } : {}), steered: true,
     ...(!confirmed ? { steerUnconfirmed: true } : {}), ...(intake ? { intake } : {}), ...spokenLineFields(via, callId),
-    ...(dataContext ? { dataContext } : {}), ...(fromApp ? { fromApp } : {}), ...(pointedRefs ? { pointed: pointedRefs } : {}),
+    ...(dataContext ? { dataContext } : {}), ...(fromApp ? { fromApp } : {}), ...(pointedRefs ? { pointed: pointedRefs } : {}), ...(typedAt !== undefined ? { typedAt } : {}),
   });
 }
 
@@ -183,7 +185,7 @@ export async function deliverDirect(host: DirectHost, line: DirectLine) {
     const queued = queueSteeredMessage(botId, threadId, text, {
       replyToId: replyTo?.id,
       sendId,
-      dataContext, fromApp: app?.fromApp, pointedRefs: app?.pointed, mentions, tagAnswers,
+      dataContext, fromApp: app?.fromApp, pointedRefs: app?.pointed, mentions, tagAnswers, typedAt,
       reason: decision.reason,
       prompt: host.prompt(),
       sender,

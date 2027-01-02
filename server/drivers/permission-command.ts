@@ -209,7 +209,7 @@ const OVER_BUDGET = Symbol("acp-operation-key-over-budget");
  * input, or when the payload exceeds depth, node, or character bounds. */
 export function acpSessionOperationKey(toolCall: any): string | null {
   const rawInput = toolCall?.rawInput;
-  const command = typeof rawInput?.command === "string" ? rawInput.command : undefined;
+  const command = acpCommands(rawInput).find((value) => typeof value === "string");
   const hasInput = rawInput && typeof rawInput === "object" && Object.keys(rawInput).length > 0;
   if (!command && !hasInput) return null;
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, watch, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
@@ -90,27 +90,15 @@ for await (const line of createInterface({ input: process.stdin })) {
       receipt({ method, sessionId: params.sessionId, marker, ...session });
       if (marker === "ACP_PICKER_IDLE") {
         const { sessionId } = params;
-        const switchFile = join(directory, "switch-model");
-        let fired = false;
-        let watcher: ReturnType<typeof watch> | undefined;
-        let poll: ReturnType<typeof setInterval> | undefined;
-        const check = () => {
-          if (fired || !existsSync(switchFile)) return;
-          fired = true;
-          watcher?.close();
-          if (poll) clearInterval(poll);
+        const watcher = setInterval(() => {
+          if (!existsSync(join(directory, "switch-model"))) return;
+          clearInterval(watcher);
           const changed = { model: models[1].id, variant: models[1].variants[0] };
           save(sessionId, changed);
           receipt({ method: "config_option_update", sessionId, ...changed });
           send({ jsonrpc: "2.0", method: "session/update", params: { sessionId,
             update: { sessionUpdate: "config_option_update", configOptions: configOptions(changed) } } });
-        };
-        try {
-          watcher = watch(directory, { persistent: false }, check);
-        } catch {}
-        poll = setInterval(check, 20);
-        poll.unref();
-        check();
+        }, 20).unref();
       }
       send({ jsonrpc: "2.0", method: "session/update", params: { sessionId: params.sessionId,
         update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: `fixture:${marker}:${session.model}:${session.variant}` } } } });
