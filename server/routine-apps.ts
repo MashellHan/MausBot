@@ -6,7 +6,7 @@ import type { Routine } from "./routines.ts";
 export type SignedOutApp = Omit<RoutineSignedOutApp, "at">;
 
 /** What decides which apps a routine needs. */
-const NEEDS_APPS_FOR = ["prompt", "target", "botId", "botIds", "checks", "accounts", "script"] as const;
+const NEEDS_APPS_FOR = ["prompt", "target", "botId", "botIds", "checks", "accounts"] as const;
 type Work = Partial<Pick<Routine, (typeof NEEDS_APPS_FOR)[number]>>;
 /** Whether a change to a routine may change which apps it needs. */
 export const needsOtherApps = (before: Work, after: Work): boolean => NEEDS_APPS_FOR.some((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]));

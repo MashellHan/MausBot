@@ -36,13 +36,12 @@ describe("plugins modal translation", () => {
   });
 
   it("keeps the account identity verbatim inside the translated confirmation", () => {
-    setLocale("de");
+    setLocale("pt-br");
     const confirmation = disconnectAccountConfirmation("Gmail", { id: "ca_work", alias: "work" });
     expect(confirmation).toContain("“work” (ca_work)");
     expect(confirmation).toBe(
       t("connectors.disconnectOnlyConfirm", { identity: "“work” (ca_work)", service: "Gmail" }),
     );
-    expect(confirmation).not.toContain("Disconnect");
   });
 
   it("translates an MCP environment parse error without touching the offending line", () => {

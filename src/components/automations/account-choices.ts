@@ -2,13 +2,17 @@ import { useEffect, useState } from "react";
 
 import { appTriggerApi, useAppTriggers, type AppEventCatalog, type AppTrigger } from "@/lib/app-triggers";
 import { t } from "@/lib/i18n";
-import type { Failure } from "../team/TeamPageRow";
+
+export interface AccountReadFailure {
+  text: string;
+  again?: () => void;
+}
 
 type Account = AppEventCatalog["apps"][number]["accounts"][number];
 
 /** The accounts its bot may use, and the one it is on even when that can't be used any more. Only that one until the
  *  others are known, and on a server that can't change it. A failed read is told only to a person who has to choose. */
-export function useAccountChoices(trigger: AppTrigger | undefined): { accounts: Account[]; unread: Failure | null } {
+export function useAccountChoices(trigger: AppTrigger | undefined): { accounts: Account[]; unread: AccountReadFailure | null } {
   const canChange = useAppTriggers().service?.changesAccount === true;
   const botId = trigger?.botId, app = trigger?.app;
   const [usable, setUsable] = useState<Account[]>([]);

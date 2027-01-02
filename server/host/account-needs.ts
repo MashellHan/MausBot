@@ -4,7 +4,6 @@ import { accountLimit } from "../../shared/connector-scopes.ts";
 import { connectorCallsIn, type ConnectorCall } from "../../shared/outbound.ts";
 import type { Routine } from "../../shared/routines.ts";
 import { sameLabel, type ConnectedAccounts, type KnownAccount } from "../connected-accounts.ts";
-import { canonicalToolkitSlug } from "../composio-project.ts";
 import { READ_APPS, type ReadApp } from "../connected-reads.ts";
 import { serviceSlugForCandidates } from "../connector-verdict.ts";
 import type { RoutineManager } from "../routines.ts";
@@ -68,10 +67,8 @@ export function createAccountNeeds(deps: AccountNeedsDeps) {
   }
   const checksRead = (routine: Routine, { app, id }: KnownAccount): boolean => isReadApp(app)
     && (routine.accounts?.[app] === id || (Boolean(routine.checks?.length) && deps.readAs(routine.id, app) === id));
-  const scriptUses = ({ script, botId }: Routine, { app }: KnownAccount): boolean =>
-    Boolean(script?.uses.some((use) => use.startsWith("app:") && canonicalToolkitSlug(use.slice(4)) === app)) && !usable(botId, app).length;
   /** Whether it was set up to use this account, run or not. */
-  const setUpOn = (routine: Routine, account: KnownAccount): boolean => checksRead(routine, account) || scriptUses(routine, account);
+  const setUpOn = (routine: Routine, account: KnownAccount): boolean => checksRead(routine, account);
   const past = (account: KnownAccount): readonly PastCall[] => deps.calls(deps.now() - USED_MS, account.app);
 
   return {

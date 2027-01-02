@@ -9,7 +9,7 @@ import type { AccountsRead } from "../connected-accounts.ts";
 import { CHECK_WAKE_MS, UNSEEN_CHECK_WAKE_MS } from "../routine-due.ts";
 import { RoutineManager } from "../routines.ts";
 import { Store } from "../store.ts";
-import { createProactive, WATCH_NAME } from "./proactive.ts";
+import { createProactive, WATCH_NAME, type ProactiveDeps } from "./proactive.ts";
 
 const dirs: string[] = [];
 afterEach(() => {

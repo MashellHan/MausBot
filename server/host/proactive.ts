@@ -232,7 +232,7 @@ export function createProactive(deps: ProactiveDeps) {
     wroteDrafts: (botId, count) => { if (botId === owner()?.id) deps.counted?.("drafted", count); },
   });
 
-  const stopped = (): boolean => Boolean(deps.frozen?.() || deps.maintenance?.() || store.botsUnreadable);
+  const stopped = (): boolean => Boolean(deps.frozen?.() || deps.maintenance?.());
   /** Security invariant: never on a team's place. */
   const signedOut = deps.signedOut && !deps.team ? createSignedOutApps({
     ...deps.signedOut, store, dataDir: deps.dataDir, routines: deps.routines, checks, mainThread: deps.mainThread, threadBusy: deps.threadBusy, notify: deps.notify,

@@ -80,7 +80,7 @@ function manager(overrides: Partial<AppTriggerManagerOptions> = {}) {
     connectedApps: async () => { if (!connected) throw new Error("not all of it could be read"); return connected; },
     runs: {
       enqueue: (input) => routines.enqueueWebhook(input),
-      merge: (triggerId, eventId, sameConversation, merge, resultsThreadId) => routines.mergeIntoQueuedRun(triggerId, eventId, sameConversation, merge, resultsThreadId),
+      merge: (triggerId, eventId, sameConversation, merge) => routines.mergeIntoQueuedRun(triggerId, eventId, sameConversation, merge),
       receipt: (triggerId, eventId) => routines.webhookRunReceipt(triggerId, eventId),
       pending: (triggerId) => routines.activeWebhookRunCount(triggerId),
       cancelQueued: (triggerId, message) => routines.cancelQueuedWebhook(triggerId, message),
@@ -131,11 +131,10 @@ describe("accountReplaced", () => {
   });
 
   it("keeps the rest of the automation: its settings, runs, counts, chat and place", async () => {
-    const triggers = manager({ canChooseEventThread: () => true });
+    const triggers = manager();
     const older = await automation(triggers, { name: "Older", filter: { from: "globex.com" } });
     const saved = await automation(triggers, { sameConversation: true });
     const newer = await automation(triggers, { name: "Newer", filter: { from: "initech.com" } });
-    await triggers.update(saved.id, { preferredThreadId: "orders" });
     await broker.deliver(saved.remote.triggerId!, { subject: "Order #7", sender: "j@acme.com" }, "msg_1");
     await drain(triggers);
     broker.setQueuedToday(owner.id, 500);

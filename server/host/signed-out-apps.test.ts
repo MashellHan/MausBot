@@ -124,17 +124,6 @@ describe("an app that was signed out", () => {
     expect(said()[0]!.text).toContain("“Inbox check”");
   });
 
-  it("is said for an automation whose script uses it, while its bot has no other account of the app", async () => {
-    const { w, said, signOut, onSchedule } = world();
-    const script = (...uses: string[]) => ({ code: "", sha256: "", uses });
-    onSchedule({ name: "Post digest", script: script("app:x", "fetch") });
-    onSchedule({ name: "Read issues", script: script("app:github") });
-    onSchedule({ name: "Watch a page", script: script("browser") });
-    await signOut({ twitter: [active("ca_1")], github: [active("ca_2"), active("ca_3")] }, { twitter: [expired("ca_1")], github: [active("ca_2"), expired("ca_3")] });
-    expect(said().map((one) => one.text)).toEqual([expect.stringContaining("“Post digest”")]);
-    expect(w.routines.map(waitsFor)).toEqual([["twitter"], [], []]);
-  });
-
   it("is said for an automation that used it in its last run, which then shows what it waits for", async () => {
     const { w, said, signOut, onSchedule, ran } = world();
     const uses = onSchedule({ name: "Triage issues" }), stopped = onSchedule({ name: "Old report" }), other = onSchedule({ name: "Weather" }), off = onSchedule({ name: "Paused", enabled: false });

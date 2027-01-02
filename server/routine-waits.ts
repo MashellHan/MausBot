@@ -126,7 +126,6 @@ export const holdingRuns = (runs: readonly RoutineRun[], now: number, live: Live
 
 function keepsBack(run: RoutineRun, next: RoutineRun, routines: readonly Routine[]): boolean {
   if (next.status !== "queued") return false;
-  if (next.event && next.checkKey === undefined) return next.routineId === run.routineId;
   return (next.checkKey !== undefined || next.triggerSource === "webhook") && laneBusy(next, routines.find((routine) => routine.id === next.routineId), [run], undefined, () => false);
 }
 
