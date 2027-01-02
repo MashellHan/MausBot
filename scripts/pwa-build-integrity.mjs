@@ -57,6 +57,21 @@ export function extractHtmlReferences(html) {
   return refs;
 }
 
+function staticStringValue(node) {
+  if (!node) return null;
+  if (node.type === "Literal" && typeof node.value === "string") return node.value;
+  if (
+    node.type === "TemplateLiteral" &&
+    Array.isArray(node.expressions) &&
+    node.expressions.length === 0 &&
+    Array.isArray(node.quasis) &&
+    node.quasis.length === 1
+  ) {
+    return node.quasis[0]?.value?.cooked ?? node.quasis[0]?.value?.raw ?? null;
+  }
+  return null;
+}
+
 function walkAst(node, visit) {
   if (!node || typeof node !== "object") return;
   visit(node);
@@ -135,14 +150,12 @@ export function parseJsModuleDependencies(code, modulePath = "/assets/entry.js")
     ) {
       const normalized = normalizeAssetPath(node.source.value, modulePath);
       if (normalized) staticSet.add(normalized);
-    } else if (
-      node.type === "ImportExpression" &&
-      node.source &&
-      node.source.type === "Literal" &&
-      typeof node.source.value === "string"
-    ) {
-      const normalized = normalizeAssetPath(node.source.value, modulePath);
-      if (normalized) dynamicSet.add(normalized);
+    } else if (node.type === "ImportExpression" && node.source) {
+      const specifier = staticStringValue(node.source);
+      if (specifier) {
+        const normalized = normalizeAssetPath(specifier, modulePath);
+        if (normalized) dynamicSet.add(normalized);
+      }
     } else if (isMapDepsInitializer(node)) {
       collectMapDepsStrings(node, mapDepsRaw);
     } else if (

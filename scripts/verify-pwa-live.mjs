@@ -365,7 +365,79 @@ function collectFatalErrors(consoleErrors, pageErrors, crashQueue) {
   return found;
 }
 
-async function runPlaywrightEngine(engineName, launcher, url, executablePath) {
+const MOBILE_4G_NETWORK = Object.freeze({
+  offline: false,
+  downloadThroughput: 200 * 1024, // 1.6 Mbps in bytes/sec
+  uploadThroughput: Math.round((750 * 1024) / 8), // 750 Kbps in bytes/sec
+  latency: 150,
+});
+const MOBILE_4G_CPU_THROTTLE_RATE = 4;
+
+/** Evaluates cold-start browser performance metrics against optional maxColdMs and HTTP 405 invariants. */
+export function evaluateColdPerfBudget(coldPerf, { maxColdMs = null } = {}) {
+  const errors = [];
+  if (!coldPerf) return errors;
+  if (coldPerf.http405Count > 0) {
+    errors.push(`cold load triggered ${coldPerf.http405Count} HTTP 405 response(s)`);
+  }
+  if (typeof maxColdMs === "number" && Number.isFinite(maxColdMs) && maxColdMs > 0) {
+    if (typeof coldPerf.mountedWallMs === "number" && coldPerf.mountedWallMs > maxColdMs) {
+      errors.push(`cold load mountedWallMs ${coldPerf.mountedWallMs}ms exceeds budget ${maxColdMs}ms`);
+    }
+    if (typeof coldPerf.fcpMs === "number" && coldPerf.fcpMs > maxColdMs) {
+      errors.push(`cold load fcpMs ${coldPerf.fcpMs}ms exceeds budget ${maxColdMs}ms`);
+    }
+  }
+  return errors;
+}
+
+/** Parses CLI flags for `scripts/verify-pwa-live.mjs`. */
+export function parseVerifyPwaLiveArgs(argv) {
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      primary: { type: "string", default: "https://mymausbot.pages.dev" },
+      secondary: { type: "string" },
+      browser: { type: "boolean", default: false },
+      perf: { type: "boolean", default: false },
+      "throttle-4g": { type: "boolean", default: false },
+      "max-cold-ms": { type: "string" },
+      "allow-drift": { type: "boolean", default: false },
+      json: { type: "boolean", default: false },
+      "timeout-ms": { type: "string", default: "20000" },
+    },
+  });
+
+  let maxColdMs = null;
+  if (values["max-cold-ms"] !== undefined) {
+    const parsed = Number(values["max-cold-ms"]);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      throw new Error(`Invalid positive millisecond value for --max-cold-ms: ${values["max-cold-ms"]}`);
+    }
+    maxColdMs = Math.round(parsed);
+  }
+
+  const throttle4g = Boolean(values["throttle-4g"]);
+  const perf = Boolean(values.perf || throttle4g || maxColdMs !== null);
+  const browser = Boolean(values.browser || perf);
+
+  return {
+    primary: values.primary,
+    secondary: values.secondary,
+    browser,
+    perf,
+    throttle4g,
+    maxColdMs,
+    allowDrift: Boolean(values["allow-drift"]),
+    json: Boolean(values.json),
+    timeoutMs: Number(values["timeout-ms"]) || 20_000,
+  };
+}
+
+async function runPlaywrightEngine(engineName, launcher, url, executablePath, browserOpts = {}) {
+  const perf = Boolean(browserOpts.perf || browserOpts.throttle4g || browserOpts.maxColdMs);
+  const throttle4g = Boolean(browserOpts.throttle4g);
+  const maxColdMs = typeof browserOpts.maxColdMs === "number" ? browserOpts.maxColdMs : null;
   const launchOpts = { headless: true, ...(executablePath ? { executablePath } : {}) };
   const browser = await launcher.launch(launchOpts);
   try {
@@ -375,16 +447,43 @@ async function runPlaywrightEngine(engineName, launcher, url, executablePath) {
       locale: "zh-CN",
     });
     const page = await context.newPage();
+    let cdpSession = null;
+    if (engineName === "chromium" && (perf || throttle4g) && typeof context.newCDPSession === "function") {
+      try {
+        cdpSession = await context.newCDPSession(page);
+        await cdpSession.send("Network.enable").catch(() => undefined);
+        await cdpSession.send("Network.setCacheDisabled", { cacheDisabled: true });
+        if (throttle4g) {
+          await cdpSession.send("Network.emulateNetworkConditions", MOBILE_4G_NETWORK);
+          await cdpSession.send("Emulation.setCPUThrottlingRate", { rate: MOBILE_4G_CPU_THROTTLE_RATE });
+        }
+      } catch {
+        cdpSession = null;
+      }
+    }
+
     const consoleErrors = [];
     const pageErrors = [];
     const assetFailures = [];
+    const http405Failures = [];
+    let phase = "cold";
+    let coldConsoleErrorCount = 0;
+    let coldHttp405Count = 0;
     page.on("console", (msg) => {
-      if (msg.type() === "error") consoleErrors.push(msg.text());
+      if (msg.type() === "error") {
+        consoleErrors.push(msg.text());
+        if (phase === "cold") coldConsoleErrorCount += 1;
+      }
     });
     page.on("pageerror", (err) => {
       pageErrors.push(err instanceof Error ? err.message : String(err));
     });
     page.on("response", (resp) => {
+      if (resp.status() === 405) {
+        const entry = `${resp.status()} ${resp.url()}`;
+        http405Failures.push(entry);
+        if (phase === "cold") coldHttp405Count += 1;
+      }
       if (resp.url().includes("/assets/") && resp.status() >= 400) {
         assetFailures.push(`${resp.status()} ${resp.url()}`);
       }
@@ -410,7 +509,64 @@ async function runPlaywrightEngine(engineName, launcher, url, executablePath) {
       };
     });
 
-    await page.goto(url, { waitUntil: "networkidle", timeout: 45_000 });
+    const collectColdPerfSample = async (mountedWallMs, idleWallMs) => {
+      const raw = await page.evaluate(() => {
+        const nav = performance.getEntriesByType?.("navigation")?.[0];
+        const paints = performance.getEntriesByType?.("paint") ?? [];
+        const fcp = paints.find((entry) => entry.name === "first-contentful-paint");
+        const resources = performance.getEntriesByType?.("resource") ?? [];
+        let totalTransferBytes = 0;
+        let totalDecodedBytes = 0;
+        const assetRows = [];
+        for (const res of resources) {
+          const transferBytes = Number(res.transferSize) || 0;
+          const decodedBytes = Number(res.decodedBodySize || res.encodedBodySize) || 0;
+          totalTransferBytes += transferBytes;
+          totalDecodedBytes += decodedBytes;
+          try {
+            const parsedUrl = new URL(res.name);
+            if (parsedUrl.pathname.startsWith("/assets/")) {
+              assetRows.push({
+                path: parsedUrl.pathname,
+                transferKB: Number((transferBytes / 1024).toFixed(1)),
+                decodedKB: Number((decodedBytes / 1024).toFixed(1)),
+                durationMs: Math.round(Number(res.duration) || 0),
+              });
+            }
+          } catch {
+            // ignore non-URL resource names
+          }
+        }
+        assetRows.sort((a, b) => (b.transferKB - a.transferKB) || (b.decodedKB - a.decodedKB));
+        return {
+          ttfbMs: nav && Number.isFinite(nav.responseStart) ? Math.round(nav.responseStart) : null,
+          dclMs: nav && Number.isFinite(nav.domContentLoadedEventEnd) ? Math.round(nav.domContentLoadedEventEnd) : null,
+          fcpMs: fcp && Number.isFinite(fcp.startTime) ? Math.round(fcp.startTime) : null,
+          resourceCount: resources.length,
+          totalTransferKB: Number((totalTransferBytes / 1024).toFixed(1)),
+          totalDecodedKB: Number((totalDecodedBytes / 1024).toFixed(1)),
+          topChunks: assetRows.slice(0, 10),
+        };
+      });
+      const sample = raw && typeof raw === "object" ? raw : {};
+      return {
+        ttfbMs: sample.ttfbMs ?? null,
+        dclMs: sample.dclMs ?? null,
+        fcpMs: sample.fcpMs ?? null,
+        mountedWallMs,
+        idleWallMs,
+        resourceCount: sample.resourceCount ?? 0,
+        totalTransferKB: sample.totalTransferKB ?? 0,
+        totalDecodedKB: sample.totalDecodedKB ?? 0,
+        consoleErrorCount: coldConsoleErrorCount,
+        http405Count: coldHttp405Count,
+        topChunks: Array.isArray(sample.topChunks) ? sample.topChunks : [],
+        throttled4g: throttle4g && Boolean(cdpSession),
+      };
+    };
+
+    const coldStartMs = Date.now();
+    await page.goto(url, { waitUntil: perf ? "domcontentloaded" : "networkidle", timeout: 45_000 });
     await page.waitForFunction(
       () => {
         const root = document.getElementById("root");
@@ -418,7 +574,18 @@ async function runPlaywrightEngine(engineName, launcher, url, executablePath) {
       },
       { timeout: 30_000 },
     );
+    const mountedWallMs = Math.max(0, Date.now() - coldStartMs);
+    if (perf && typeof page.waitForLoadState === "function") {
+      await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => undefined);
+    }
+    const idleWallMs = Math.max(mountedWallMs, Date.now() - coldStartMs);
     const cold = await inspectPage();
+    const coldPerf = perf ? await collectColdPerfSample(mountedWallMs, idleWallMs) : null;
+
+    phase = "reload";
+    if (cdpSession) {
+      await cdpSession.send("Network.setCacheDisabled", { cacheDisabled: false }).catch(() => undefined);
+    }
 
     // Wait briefly for Service Worker registration to become active before reload verification.
     await page.evaluate(async () => {
@@ -446,6 +613,8 @@ async function runPlaywrightEngine(engineName, launcher, url, executablePath) {
     const errors = [
       ...collectFatalErrors(consoleErrors, pageErrors, [...cold.crashQueue, ...reloaded.crashQueue]),
       ...assetFailures.map((entry) => `asset failure: ${entry}`),
+      ...http405Failures.map((entry) => `http 405 failure: ${entry}`),
+      ...evaluateColdPerfBudget(coldPerf, { maxColdMs }),
     ];
     if (!cold.mounted) errors.push("cold load did not finish mounting #root");
     if (!reloaded.mounted) errors.push("reload did not finish mounting #root");
@@ -459,10 +628,12 @@ async function runPlaywrightEngine(engineName, launcher, url, executablePath) {
       engine: engineName,
       executablePath: executablePath ?? "bundled",
       cold,
+      ...(coldPerf ? { coldPerf } : {}),
       reloaded,
       consoleErrors,
       pageErrors,
       assetFailures,
+      http405Failures,
       errors,
     };
   } finally {
@@ -490,10 +661,16 @@ export async function runBrowserVerification(url, options = {}) {
   const engines = [];
   const errors = [];
 
+  const browserOpts = {
+    perf: Boolean(options.perf),
+    throttle4g: Boolean(options.throttle4g),
+    maxColdMs: typeof options.maxColdMs === "number" ? options.maxColdMs : null,
+  };
+
   if (mod.chromium) {
     const chromiumPath = process.env.OMB_UI_CHROMIUM || findCachedPlaywrightChromium();
     try {
-      const res = await runPlaywrightEngine("chromium", mod.chromium, url, chromiumPath || undefined);
+      const res = await runPlaywrightEngine("chromium", mod.chromium, url, chromiumPath || undefined, browserOpts);
       engines.push(res);
       if (!res.ok) errors.push(...res.errors.map((e) => `[chromium] ${e}`));
     } catch (err) {
@@ -512,7 +689,7 @@ export async function runBrowserVerification(url, options = {}) {
 
   if (mod.webkit) {
     try {
-      const res = await runPlaywrightEngine("webkit", mod.webkit, url, undefined);
+      const res = await runPlaywrightEngine("webkit", mod.webkit, url, undefined, browserOpts);
       engines.push(res);
       if (!res.ok) errors.push(...res.errors.map((e) => `[webkit] ${e}`));
     } catch (err) {
@@ -542,14 +719,22 @@ export async function verifyPwaLive(options = {}) {
   const primaryUrl = options.primary ?? "https://mymausbot.pages.dev";
   const secondaryUrl = options.secondary ?? null;
   const allowDrift = Boolean(options.allowDrift);
-  const runBrowser = Boolean(options.browser);
+  const perf = Boolean(options.perf || options.throttle4g || options.maxColdMs);
+  const runBrowser = Boolean(options.browser || perf);
   const fetchImpl = options.fetchImpl ?? fetch;
   const timeoutMs = options.timeoutMs ?? 20_000;
 
   const primary = await verifySingleSite(primaryUrl, { fetchImpl, timeoutMs });
   const secondary = secondaryUrl ? await verifySingleSite(secondaryUrl, { fetchImpl, timeoutMs }) : null;
   const comparison = secondary ? compareSites(primary, secondary, { allowDrift }) : null;
-  const browser = runBrowser ? await runBrowserVerification(primaryUrl) : null;
+  const browser = runBrowser
+    ? await runBrowserVerification(primaryUrl, {
+      perf,
+      throttle4g: Boolean(options.throttle4g),
+      maxColdMs: typeof options.maxColdMs === "number" ? options.maxColdMs : null,
+      ...(options.playwrightLoader ? { playwrightLoader: options.playwrightLoader } : {}),
+    })
+    : null;
 
   const errors = [
     ...primary.errors,
@@ -576,34 +761,22 @@ export async function verifyPwaLive(options = {}) {
 }
 
 async function runCli() {
-  const { values } = parseArgs({
-    options: {
-      primary: { type: "string", default: "https://mymausbot.pages.dev" },
-      secondary: { type: "string" },
-      browser: { type: "boolean", default: false },
-      "allow-drift": { type: "boolean", default: false },
-      json: { type: "boolean", default: false },
-      "timeout-ms": { type: "string", default: "20000" },
-    },
-  });
+  const parsed = parseVerifyPwaLiveArgs(process.argv.slice(2));
+  const report = await verifyPwaLive(parsed);
 
-  const report = await verifyPwaLive({
-    primary: values.primary,
-    secondary: values.secondary,
-    browser: values.browser,
-    allowDrift: values["allow-drift"],
-    timeoutMs: Number(values["timeout-ms"]) || 20_000,
-  });
-
-  if (values.json) {
+  if (parsed.json) {
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   } else {
+    const chromiumPerf = report.browser?.engines?.find((e) => e.engine === "chromium")?.coldPerf;
     const summary = [
       `primary=${report.primary.origin} (${report.primary.assetsChecked} assets, ${report.primary.jsParsed} js, ${report.primary.mapDepsFound} mapDeps)`,
       ...(report.secondary
         ? [`secondary=${report.secondary.origin} (${report.secondary.assetsChecked} assets, inSync=${report.comparison?.inSync})`]
         : []),
       ...(report.browser ? [`browser=${report.browser.ok ? "ok" : "failed"}`] : []),
+      ...(chromiumPerf
+        ? [`cold=${chromiumPerf.mountedWallMs}ms (fcp=${chromiumPerf.fcpMs ?? "n/a"}ms, xfer=${chromiumPerf.totalTransferKB}KB, 405=${chromiumPerf.http405Count})`]
+        : []),
     ].join(" | ");
     if (report.ok) {
       process.stdout.write(`verify-pwa-live: OK | ${summary}\n`);
