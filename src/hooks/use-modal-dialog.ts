@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef, type FormEvent, type MouseEvent, type RefObject } from "react";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]';
 
@@ -54,4 +54,19 @@ export function useModalDialog(dialogRef: RefObject<HTMLElement | null>, onClose
       previousFocus?.focus();
     };
   }, [dialogRef]);
+}
+
+/** For the scrim around a dialog with a Save or Create button: a press beside the dialog closes it until the person has
+ * written in a multi-line field. Escape and the dialog's own buttons always close it. */
+export function useScrimClose(onClose: () => void) {
+  const written = useRef(false);
+  return {
+    onInput: (event: FormEvent) => { if (event.target instanceof HTMLTextAreaElement) written.current = true; },
+    onMouseDown: (event: MouseEvent) => {
+      if (event.target !== event.currentTarget) return;
+      // The browser moves focus out of the dialog on a press, and Escape is heard only inside it.
+      if (written.current) event.preventDefault();
+      else onClose();
+    },
+  };
 }
