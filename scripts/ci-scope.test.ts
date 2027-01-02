@@ -268,6 +268,7 @@ describe("CI outputs", () => {
       "electron/updater.test.mjs",
       "scripts/generate-locale.test.mjs",
       "scripts/locale-core-plugin.test.ts",
+      "scripts/pwa-perf-budget.test.ts",
       "scripts/testing/bot-tools-ui.e2e.test.ts",
       "scripts/testing/cloud-send-fixture.test.ts",
       "scripts/testing/department-reach-ui.e2e.test.ts",
