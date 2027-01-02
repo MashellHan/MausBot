@@ -30,6 +30,7 @@ function setup(overrides: {
   appRefusal?: (slug: string) => string | null;
   connectorMessage?: ConnectorRouteDeps["connectorMessage"];
   maybeResumeConnectors?: ConnectorRouteDeps["maybeResumeConnectors"];
+  signedOut?: ConnectorRouteDeps["signedOut"];
 } = {}) {
   const patchMessage = vi.fn();
   const connections = vi.fn();
@@ -57,6 +58,7 @@ function setup(overrides: {
     ...overrides.composio,
   };
 
+  const accountsRemoved = vi.fn();
   const handler = createConnectorRoutes({
     cfg: () => ({}),
     store: { patchMessage },
@@ -65,6 +67,8 @@ function setup(overrides: {
     nativeToolListing: overrides.nativeToolListing ?? (() => ({ email: { tools: ["read_mail"] } })),
     managedPolicy: { appRefusal: vi.fn(overrides.appRefusal ?? (() => null)) },
     routineHolds: () => ({ connections }),
+    accountsRemoved,
+    ...(overrides.signedOut ? { signedOut: overrides.signedOut } : {}),
     session: () => ({ id: "s1", scopes: ["admin"] } as never),
     visibleFor: () => ({ bot: () => true, level: () => "chat", hides: () => false }),
     mayCarryOn: () => false,
@@ -113,6 +117,7 @@ function setup(overrides: {
     composio,
     patchMessage,
     connections,
+    accountsRemoved,
     added,
     removed,
     settleServices,
@@ -300,6 +305,103 @@ describe("createConnectorRoutes", () => {
     ] as const) {
       expect((await call(method, path)).out).toBe(PASS);
     }
+  });
+});
+
+function cardSetup(connector: Partial<ConnectorCardData> = {}, signedOut?: ConnectorRouteDeps["signedOut"]) {
+  let card: ConnectorCardData | null = { slug: "gmail", label: "Gmail", description: "", status: "authorizing", resumeKey: "request-1", ...connector };
+  const asked: Array<{ answer(status: string, accounts?: unknown[]): void; refuse(): void }> = [];
+  const composioAnswer = () => new Promise<any>((resolve, reject) => {
+    asked.push({ answer: (status, accounts) => resolve({ gmail: { connected: status === "ACTIVE", pending: status === "INITIATED", status, accounts } }), refuse: () => reject(new Error("refused")) });
+  });
+  const change = (patch: Partial<ConnectorCardData>) => { card = { ...card!, ...patch }; };
+  const patchMessage = vi.fn((_thread: string, _id: string, patch: Partial<WireMessage>) => { card = patch.connector!; });
+  const settled = vi.fn();
+  const cardAuth = { kind: "session", session: { id: "s1", email: "ada@acme.test" }, scopes: ["admin"] } as unknown as RequestAuth;
+  const route = createConnectorRoutes({
+    cfg: () => ({}),
+    managedPolicy: { appRefusal: () => null },
+    routineHolds: () => ({ connections: () => {} }),
+    connectionHealth: { added: () => {}, removed: () => {} },
+    composio: { connectionStatus: composioAnswer, authorizeService: composioAnswer, normalizeAccountAlias: (alias?: string) => alias, connectionsOwner: () => "ada", ownerChanges: () => 0 },
+    session: () => ({ id: "s1", scopes: ["admin"] }),
+    visibleFor: () => ({ bot: () => true, level: () => "chat", hides: () => false }),
+    mayCarryOn: () => false, signedOut,
+    connectorMessage: () => card && { id: "card-1", kind: "connector", connector: card } as WireMessage,
+    store: { patchMessage }, connectCardSettle: { card: settled, services: () => {} },
+    maybeResumeConnectors: () => { if (card?.status === "connected" && !card.dismissed && !card.stopped) change({ resumed: true }); return true; },
+  } as unknown as ConnectorRouteDeps);
+  const call = async (method: string, action: string, body = {}) => {
+    const path = `/api/bots/iris/connector-cards/card-1/${action}`;
+    const json = vi.fn();
+    await route({ req: {} as IncomingMessage, res: {} as ServerResponse, path, method, auth: cardAuth, json, readBody: async () => ({ threadId: "t1", ...body }), url: new URL(`http://localhost${path}?threadId=t1`) } as unknown as RouteContext);
+    return json.mock.calls[0]?.[2];
+  };
+  return { asked, call, card: () => card, settled };
+}
+
+it("keeps what rests on a signed-out account when it is removed: the person may be signing in again", async () => {
+  const signingIn = vi.fn();
+  const { call, accountsRemoved, connections } = setup({
+    signedOut: { removed: (_app, id) => id === "ca_1", signingIn, makeRoom: async () => true },
+  });
+  await call("DELETE", "/api/connectors/gmail/accounts/ca_1");
+  expect(accountsRemoved).not.toHaveBeenCalled();
+  expect(connections).not.toHaveBeenCalled();
+  await call("DELETE", "/api/connectors/gmail/accounts/ca_2");
+  expect(accountsRemoved.mock.calls).toEqual([["gmail", "ca_2"]]);
+  expect(connections.mock.calls).toEqual([["removed"]]);
+});
+
+it("tells that a sign-in to an app began, and nothing of a person's own", async () => {
+  const signingIn = vi.fn();
+  const team = setup({ signedOut: { removed: (_app, id) => id === "ca_1", signingIn, makeRoom: async () => true } });
+  const ownSigningIn = vi.fn();
+  const own = setup({
+    settingsApps: { status: vi.fn(), authorize: vi.fn(async () => ({ status: 200, body: {} })), remove: vi.fn(async () => ({ status: 200, body: {} })) },
+    signedOut: { removed: () => false, signingIn: ownSigningIn, makeRoom: async () => true },
+  });
+  await team.call("DELETE", "/api/connectors/gmail/accounts/ca_1");
+  expect(signingIn).not.toHaveBeenCalled();
+  await team.call("POST", "/api/connectors/gmail/authorize");
+  expect(signingIn.mock.calls).toEqual([["gmail"]]);
+  await own.call("POST", "/api/connectors/gmail/authorize");
+  expect(ownSigningIn).not.toHaveBeenCalled();
+});
+
+describe("Reconnect on the card of an app that was signed out", () => {
+  const reconnect = (makeRoom: () => Promise<boolean>) => {
+    const made = vi.fn(makeRoom), began = vi.fn();
+    return { made, began, ...cardSetup({ status: "required", signedOut: true, alias: "Work" }, { makeRoom: made, removed: () => false, signingIn: began }) };
+  };
+
+  it("makes room for the new sign-in before it starts it", async () => {
+    const { made, began, asked, call, card } = reconnect(async () => true);
+    const pressing = call("POST", "authorize");
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    expect(made).toHaveBeenCalledWith(expect.objectContaining({ slug: "gmail", alias: "Work" }));
+    expect(began).toHaveBeenCalledWith("gmail");
+    expect(card()).toMatchObject({ status: "authorizing", signedOut: true });
+    asked[0]!.refuse();
+    await expect(pressing).rejects.toThrow("refused");
+  });
+
+  it("starts none when the account works again, and shows it connected", async () => {
+    const { asked, call, card, settled } = reconnect(async () => false);
+    const pressing = call("POST", "authorize");
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    asked[0]!.answer("ACTIVE", [{ alias: "Work", status: "ACTIVE" }]);
+    expect(await pressing).toEqual({ connected: true });
+    expect(asked).toHaveLength(1);
+    expect(card()).toMatchObject({ status: "connected" });
+    expect(settled).toHaveBeenCalledWith("gmail", "Work");
+  });
+
+  it("says on the card why it could not", async () => {
+    const { asked, call, card } = reconnect(async () => { throw new Error("The connected apps could not be read."); });
+    await expect(call("POST", "authorize")).rejects.toThrow("could not be read");
+    expect(asked).toEqual([]);
+    expect(card()).toMatchObject({ status: "failed", error: "The connected apps could not be read.", alias: "Work" });
   });
 });
 

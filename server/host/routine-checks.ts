@@ -53,6 +53,7 @@ const pendingSchema = z.object({
 const failureSchema = z.object({ since: at, count: z.number().int().min(1), signedOut: z.boolean().optional(), lastAt: at });
 const routineStateSchema = z.object({
   mailCursor: at.optional(),
+  handed: z.object({ gmail: at.optional(), outlook: at.optional() }).optional(),
   judged: z.array(id).max(MAX_JUDGED).optional(),
   meetings: z.record(id, z.object({ start: at, fingerprint: z.string().max(64), prepStartedAt: at.optional(), preppedAt: at.optional(), remindedAt: at.optional() })).optional(),
   runsCursor: at.optional(),
@@ -97,9 +98,14 @@ export interface CheckReport {
   session?: ReadSession;
 }
 
-/** One app's connected accounts here: the active ones newest first, every one in any state, and the bot's own limit. */
-export interface AccountsHere { active: readonly string[]; listed: readonly string[]; allowed?: readonly string[]; aliases?: Readonly<Record<string, string>> }
+/** One app's connected accounts here: the active ones newest first, every one in any state, those of them that are signed
+ * out, those of these that are known to have worked, and the bot's own limit. */
+export interface AccountsHere { active: readonly string[]; listed: readonly string[]; signedOut?: readonly string[]; worked?: readonly string[]; allowed?: readonly string[]; aliases?: Readonly<Record<string, string>> }
 const NO_ACCOUNTS: AccountsHere = { active: [], listed: [] };
+const mayUse = (here: AccountsHere, accounts: readonly string[]): readonly string[] => (here.allowed ? accounts.filter((one) => here.allowed!.includes(one)) : accounts);
+/** One read of the connected apps list: whether each read app is connected, or "pending" while it is being connected and
+ * cannot be read yet, and the accounts each has, as a bot may use them. */
+export interface ConnectedLook { apps: Partial<Record<ReadApp, boolean | "pending">>; accounts(botId: string): Partial<Record<ReadApp, AccountsHere>> }
 
 /** The account a check reads in one app. The routine's own choice while it is active here and the bot may use it; else the
  * one these checks read last, while the bot may still use it; else the newest one it may use. A choice that names no
@@ -109,10 +115,31 @@ const NO_ACCOUNTS: AccountsHere = { active: [], listed: [] };
  * named; an app with one account names none, as before. */
 export function pickAccount(here: AccountsHere | null, chosen: string | undefined, last: string | undefined): { id: string; strict: boolean } | "refused" | undefined {
   if (!here) return chosen !== undefined ? { id: chosen, strict: true } : last !== undefined ? { id: last, strict: true } : undefined;
-  const usable = here.allowed ? here.active.filter((one) => here.allowed!.includes(one)) : here.active;
+  const usable = mayUse(here, here.active);
   if (chosen !== undefined && here.listed.includes(chosen)) return usable.includes(chosen) ? { id: chosen, strict: true } : "refused";
   const id = (last !== undefined && usable.includes(last) ? last : usable[0]) ?? here.allowed?.[0];
   return id === undefined ? undefined : { id, strict: usable.length > 1 || here.allowed !== undefined };
+}
+
+/** The apps that serve each check: one of them is enough. */
+const SERVED_BY: ReadonlyArray<readonly [RoutineCheck, readonly ReadApp[]]> = [["calendar", ["googlecalendar"]], ["mail", ["gmail", "outlook"]]];
+
+/** The apps a routine's checks can't read because the person is signed out of them: the account the routine is set to read;
+ * the one it read last, while its bot may read no other; or, where no app serves a check, each of its apps that is signed
+ * out. An app that was never connected, or is being connected now, is not among them. */
+function signedOutReads(routine: Pick<Routine, "botId" | "checks" | "accounts">, look: ConnectedLook, last: AppAccounts, mayRead: (app: ReadApp) => boolean): ReadTrouble[] {
+  const accounts = look.accounts(routine.botId);
+  return SERVED_BY.filter(([check]) => routine.checks?.includes(check)).flatMap(([, apps]) => {
+    const found = apps.filter(mayRead).map((app) => {
+      const here = accounts[app] ?? NO_ACCOUNTS, chosen = here.listed.find((one) => one === routine.accounts?.[app]);
+      const needs = chosen !== undefined ? [chosen] : mayUse(here, here.active).length ? [] : mayUse(here, here.listed);
+      const out = look.apps[app] === "pending" ? [] : needs.filter((one) => here.signedOut?.includes(one));
+      return { app, chosen, out: out.some((one) => here.worked?.includes(one)), own: out.some((one) => one === chosen || one === last[app]), serves: Boolean(look.apps[app]) && !out.length };
+    });
+    const own = found.filter((one) => one.own);
+    return (own.length || found.some((one) => one.serves) ? own : found.filter((one) => one.out))
+      .map(({ app, chosen }) => ({ app, signedOut: true, ended: true as const, ...(chosen !== undefined ? { chosen: true } : {}) }));
+  });
 }
 
 export interface RoutineChecksDeps {
@@ -147,7 +174,7 @@ const addressOf = (from: string): string => (/<([^<>\s]+)>/.exec(from)?.[1] ?? f
 
 /** A read that failed; `severalAccounts` when it named one of the app's several connected accounts, `chosen` when the
  * account the routine was set to read can't be read here. */
-export interface ReadTrouble { app: ReadApp; signedOut: boolean; severalAccounts?: boolean; chosen?: boolean }
+export interface ReadTrouble { app: ReadApp; signedOut: boolean; severalAccounts?: boolean; chosen?: boolean; ended?: true }
 /** Why an account a routine was set to read is not read: reconnecting it, or letting the bot use it, fixes that. */
 const CHOSEN_UNREADABLE = "the account this routine reads is not connected here, or its bot may not use it";
 
@@ -167,6 +194,12 @@ export function createRoutineChecks(deps: RoutineChecksDeps): RoutineChecks & {
   /** The run with this key may write a draft answering this thread, to this address, once. */
   mayDraft(key: string, threadId: string, to: string | undefined): boolean;
   drafted(key: string, threadId: string): void;
+  /** What this routine's checks did with this email: "settled", or "held" by a run whose answer may still not come. */
+  has(routineId: string, id: string): "settled" | "held" | undefined;
+  /** The account this routine's checks last read this app as. */
+  readAs(routineId: string, app: ReadApp): string | undefined;
+  /** The person signed in to an app again, which made account `to` of it: what was read, or is held by a run, as `from` goes on as that one. */
+  accountReplaced(app: ReadApp, from: string, to: string): void;
   /** The emails and meetings a run was handed, while it holds them. */
   items(key: string): { mail: EmailHeader[]; prep: Array<{ key: string; event: CalendarEvent }> } | null;
   pendingKeys(): string[];
@@ -258,7 +291,7 @@ export function createRoutineChecks(deps: RoutineChecksDeps): RoutineChecks & {
     const failure = entry.failures?.[app];
     return failure !== undefined && now() < failure.lastAt + Math.min(READ_RETRY_MAX_MS, READ_RETRY_MS * 2 ** (failure.count - 1));
   };
-  const succeeded = (entry: RoutineState, app: ReadApp): void => {
+  const clearFailures = (entry: RoutineState, app: ReadApp): void => {
     if (entry.failures?.[app]) delete entry.failures[app];
   };
 
@@ -321,11 +354,15 @@ export function createRoutineChecks(deps: RoutineChecksDeps): RoutineChecks & {
     // Named even when it is the only account, so one connected while the read waits can't take its place.
     const session = deps.reads.session(routine.botId, picked.gmail === undefined ? named : { gmail: picked.gmail, ...named });
     report.session = session;
+    const look: ConnectedLook | null = apps && here ? { apps, accounts: () => here } : null;
+    if (look) trouble.push(...signedOutReads(routine, look, entry.accounts ?? {}, (app) => deps.mayRead(routine.botId, app)));
+    for (const { app } of trouble) clearFailures(entry, app);
     const mayCheck = (app: ReadApp): boolean => apps?.[app] === true && deps.mayRead(routine.botId, app) && (context.manual || !readsBackOff(entry, app));
+    const inTrouble = (app: ReadApp): boolean => trouble.some((one) => one.app === app);
     for (const app of refused) {
-      if (checked(app) && mayCheck(app)) trouble.push(failed(entry, app, new SourceError(app, CHOSEN_UNREADABLE), true));
+      if (checked(app) && mayCheck(app) && !inTrouble(app)) trouble.push(failed(entry, app, new SourceError(app, CHOSEN_UNREADABLE), true));
     }
-    const readable = (app: ReadApp): boolean => mayCheck(app) && !refused.has(app) && !trouble.some((one) => one.app === app);
+    const readable = (app: ReadApp): boolean => mayCheck(app) && !refused.has(app) && !inTrouble(app);
     // The person's own address is the Gmail account's: another account in use reads it again.
     let checkAddress = entry.address;
     if (readable("gmail") && (checkAddress === undefined || entry.addressAccount !== picked.gmail)) {
@@ -342,7 +379,7 @@ export function createRoutineChecks(deps: RoutineChecksDeps): RoutineChecks & {
     if (checks.includes("calendar") && readable("googlecalendar")) {
       try {
         const meetings = mergeMeetings(await session.events(at - 60 * MINUTE, at + LOOKAHEAD_MS), checkAddress);
-        succeeded(entry, "googlecalendar");
+        clearFailures(entry, "googlecalendar");
         used("googlecalendar");
         read.push("calendar");
         entry.meetings = pruneMeetings(entry.meetings ?? {}, at);
@@ -376,6 +413,8 @@ export function createRoutineChecks(deps: RoutineChecksDeps): RoutineChecks & {
     }
 
     if (checks.includes("mail")) {
+      const ended = (app: ReadApp) => trouble.some((one) => one.ended && one.app === app);
+      for (const app of ["gmail", "outlook"] as const) if (ended(app)) entry.handed = { ...entry.handed, [app]: entry.handed?.[app] ?? entry.mailCursor };
       const readGmail = readable("gmail");
       const readOutlook = readable("outlook") && typeof session.outlookEmails === "function";
       if (readGmail || readOutlook) {
@@ -383,11 +422,16 @@ export function createRoutineChecks(deps: RoutineChecksDeps): RoutineChecks & {
         const found: EmailHeader[] = [];
         let more = false;
         let mailRead = false;
-        let mailFailed = false;
+        let mailFailed = trouble.some((one) => one.app !== "googlecalendar" && !one.ended);
         if (readGmail) {
           try {
-            const gmail = await session.emails(since, MAIL_READ_LIMIT);
-            succeeded(entry, "gmail");
+            const gmailSince = Math.min(since, entry.handed?.gmail ?? Infinity);
+            const gmail = await session.emails(gmailSince, MAIL_READ_LIMIT);
+            clearFailures(entry, "gmail");
+            if (entry.handed?.gmail !== undefined) {
+              delete entry.handed.gmail;
+              if (!Object.keys(entry.handed).length) delete entry.handed;
+            }
             used("gmail");
             found.push(...gmail.emails);
             more = more || gmail.more;
@@ -399,8 +443,13 @@ export function createRoutineChecks(deps: RoutineChecksDeps): RoutineChecks & {
         }
         if (readOutlook) {
           try {
-            const outlook = await session.outlookEmails!(since, MAIL_READ_LIMIT);
-            succeeded(entry, "outlook");
+            const outlookSince = Math.min(since, entry.handed?.outlook ?? Infinity);
+            const outlook = await session.outlookEmails!(outlookSince, MAIL_READ_LIMIT);
+            clearFailures(entry, "outlook");
+            if (entry.handed?.outlook !== undefined) {
+              delete entry.handed.outlook;
+              if (!Object.keys(entry.handed).length) delete entry.handed;
+            }
             used("outlook");
             found.push(...outlook);
             more = more || outlook.length >= MAIL_READ_LIMIT;
@@ -410,8 +459,8 @@ export function createRoutineChecks(deps: RoutineChecksDeps): RoutineChecks & {
             mailFailed = true;
           }
         }
-        const skippedMail = (apps?.gmail === true && deps.mayRead(routine.botId, "gmail") && !readGmail)
-          || (apps?.outlook === true && deps.mayRead(routine.botId, "outlook") && typeof session.outlookEmails === "function" && !readOutlook);
+        const skippedMail = (apps?.gmail === true && deps.mayRead(routine.botId, "gmail") && !readGmail && !ended("gmail"))
+          || (apps?.outlook === true && deps.mayRead(routine.botId, "outlook") && typeof session.outlookEmails === "function" && !readOutlook && !ended("outlook"));
         if (mailRead) {
           read.push("mail");
           const emails = [...new Map(found.map((email) => [email.id, email])).values()].sort((a, b) => b.at - a.at);
@@ -521,6 +570,25 @@ export function createRoutineChecks(deps: RoutineChecksDeps): RoutineChecks & {
       if (!pending) return;
       pending.drafted = [...new Set([...(pending.drafted ?? []), threadId])];
       save();
+    },
+    has: (routineId, id) => {
+      const entry = state.routines[routineId];
+      if (entry?.judged?.includes(id)) return "settled";
+      return Object.values(entry?.pending ?? {}).some((one) => one.mail.includes(id)) ? "held" : undefined;
+    },
+    readAs: (routineId, app) => state.routines[routineId]?.accounts?.[app],
+    accountReplaced(app, from, to) {
+      lookedUp = undefined;
+      let changed = false;
+      for (const entry of Object.values(state.routines)) {
+        for (const accounts of [entry.accounts, entry.named, ...Object.values(entry.pending ?? {}).map((one) => one.accounts)]) {
+          if (accounts?.[app] !== from) continue;
+          accounts[app] = to;
+          clearFailures(entry, app);
+          changed = true;
+        }
+      }
+      if (changed) save();
     },
     items: (key) => handed.get(key) ?? null,
     accountsOf: (key) => ownerOf(key)?.[1].accounts ?? null,

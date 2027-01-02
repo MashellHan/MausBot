@@ -7,7 +7,8 @@ import type { ConnectorToolGrant } from "../shared/wire.ts";
 import { appEventCatalog, appLabel } from "./app-event-catalog.ts";
 import { brokerClient, type AppTriggerBroker, type BrokerAccess } from "./app-trigger-broker.ts";
 import { AppTriggerRequestService, type AppTriggerRequestStore } from "./app-trigger-requests.ts";
-import { AppTriggerError, AppTriggerManager, type AppTriggerPatch } from "./app-triggers.ts";
+import { AppTriggerError } from "./app-trigger-error.ts";
+import { AppTriggerManager, type AppTriggerPatch } from "./app-triggers.ts";
 import { managedComposioBrokerOff } from "./composio-broker-access.ts";
 import type { StartAutomationStatus } from "./chat-live-status.ts";
 import type { RosterMember } from "./peer-roster.ts";
@@ -30,7 +31,10 @@ export interface AppTriggerHostDeps {
   /** "self-hosted" when the owner saved their own Composio key, which app events do not support. */
   connectionMode: () => "managed" | "self-hosted" | "unavailable";
   access: () => BrokerAccess | null;
+  /** All of the person's connected accounts; throws while they are not known. */
   connectedApps: () => Promise<Connected>;
+  /** The service says this account expired, and it was not seen working since; its automations are marked already. */
+  accountExpired?: (accountId: string) => void;
   routines: () => RoutineManager;
   webhooks: WebhookManager;
   /** Where webhook addresses start: this computer's receiver, or the workspace's public address. */
@@ -76,6 +80,7 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
     broker,
     service,
     connectedApps: deps.connectedApps,
+    accountExpired: deps.accountExpired,
     botState: deps.botState,
     runs: {
       enqueue: (input) => deps.routines().enqueueWebhook(input),
@@ -95,7 +100,7 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
   async function catalog(bot: Bot, app?: string, search?: string): Promise<AppEventCatalog> {
     const current = service();
     if (!current.available) return { apps: [], notConnected: [], unavailable: unavailableText(current.reason) };
-    const connected = await deps.connectedApps();
+    const connected = await manager.connectedApps();
     const result = await appEventCatalog({ broker, connected, bot, app, search });
     const wanted = app?.trim().toLowerCase();
     if (wanted && !result.apps.length && connected[wanted]?.connected && !botMayWatchApp(bot, wanted)) {
@@ -116,8 +121,8 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
       }
       if (path === "/api/app-triggers/events" && method === "GET") {
         const bot = deps.store.bot(url.searchParams.get("botId") ?? "");
-        if (!bot) return json(res, 404, { error: "no such bot" });
-        return json(res, 200, await catalog(bot));
+        if (!bot || !deps.visibleBot(auth, bot.id)) return json(res, 404, { error: "no such bot" });
+        return json(res, 200, await catalog(bot, url.searchParams.get("app") ?? undefined));
       }
       if (path === "/api/app-triggers/sync" && method === "POST") {
         await manager.reconcile();
@@ -154,6 +159,7 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
           ...(body.runOn === "maus" || body.runOn === "cloud" ? { runOn: body.runOn } : {}),
           ...(body.filter === null || (body.filter && typeof body.filter === "object") ? { filter: body.filter as never } : {}),
           ...(body.config && typeof body.config === "object" ? { config: body.config as Record<string, unknown> } : {}),
+          ...(typeof body.account === "string" ? { account: body.account } : {}),
           ...(typeof body.enabled === "boolean" ? { enabled: body.enabled } : {}),
           ...(typeof body.sameConversation === "boolean" ? { sameConversation: body.sameConversation } : {}),
         };

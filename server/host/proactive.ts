@@ -8,11 +8,13 @@ import { z } from "zod";
 
 import type { NeedsYouItem } from "../../shared/today.ts";
 import type { RuntimeEvent } from "../../shared/runtime-events.ts";
+import { accountSignedOut } from "../../shared/connector-accounts.ts";
 import { accountLimit, connectorAccessDecision } from "../../shared/connector-scopes.ts";
 import type { Notification } from "../../shared/notification.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import type { AppConfig } from "../config.ts";
+import type { AccountsRead } from "../connected-accounts.ts";
 import { createConnectedReads, OUTLOOK_LIST_TOOL, READ_APPS, type ReadApp } from "../connected-reads.ts";
 import { evaluateConnectorTools } from "../connector-verdict.ts";
 import type { DecisionRow } from "../decision-log.ts";
@@ -31,6 +33,7 @@ import { createHelperSuggestion } from "./helper-suggestion.ts";
 import { createInboxTriage } from "./inbox-triage.ts";
 import { mainChief, proactiveOwner } from "./proactive-owner.ts";
 import { createRoutineChecks, type AccountsHere } from "./routine-checks.ts";
+import { createSignedOutApps, type SignedOutAppsDeps } from "./signed-out-apps.ts";
 import type { ValueKind } from "./value-ledger.ts";
 
 export { WATCH_INSTRUCTIONS, WATCH_NAME } from "./default-watch.ts";
@@ -63,6 +66,7 @@ export interface ProactiveDeps {
     relayMcp(cfg: AppConfig, payload: never, transportSessionId?: string, beforeSend?: () => void, signal?: AbortSignal): Promise<{ status: number; bytes: Uint8Array; transportSessionId?: string }>;
     connectionChanges?(): number;
     connectionStartedAt?(): number | null;
+    onInventoryRead?(reader: (read: AccountsRead) => void): () => void;
   };
   registry: { get(instanceId: string): { driverKind: string; adapter: ProviderAdapter } | null | undefined };
   dataDir: string;
@@ -95,6 +99,10 @@ export interface ProactiveDeps {
   /** A new Cloud's first look, confined like a read-and-draft run. */
   look?: ReadAndDraftDeps["look"];
   morning?: MorningDeps;
+  /** The workspace is being backed up or restored. */
+  maintenance?(): boolean;
+  /** What becomes of an app its provider signed out. */
+  signedOut?: SignedOutAppsDeps;
 }
 
 export function createProactive(deps: ProactiveDeps) {
@@ -137,8 +145,9 @@ export function createProactive(deps: ProactiveDeps) {
       const listed = services[app]?.accounts ?? [];
       const allowed = accountLimit(scopes, app);
       const aliases = Object.fromEntries(listed.flatMap((one) => (one.alias ? [[one.id, one.alias]] : [])));
+      const ended = listed.filter((one) => accountSignedOut(one.status)).map((one) => one.id), worked = ended.filter((id) => signedOut?.worked(id));
       return [app, { active: listed.filter((one) => /^active$/i.test(one.status)).map((one) => one.id), listed: listed.map((one) => one.id),
-        ...(allowed ? { allowed } : {}), ...(Object.keys(aliases).length ? { aliases } : {}) }];
+        ...(ended.length ? { signedOut: ended } : {}), ...(worked.length ? { worked } : {}), ...(allowed ? { allowed } : {}), ...(Object.keys(aliases).length ? { aliases } : {}) }];
     }));
   };
 
@@ -223,6 +232,12 @@ export function createProactive(deps: ProactiveDeps) {
     wroteDrafts: (botId, count) => { if (botId === owner()?.id) deps.counted?.("drafted", count); },
   });
 
+  const stopped = (): boolean => Boolean(deps.frozen?.() || deps.maintenance?.() || store.botsUnreadable);
+  /** Security invariant: never on a team's place. */
+  const signedOut = deps.signedOut && !deps.team ? createSignedOutApps({
+    ...deps.signedOut, store, dataDir: deps.dataDir, routines: deps.routines, checks, mainThread: deps.mainThread, threadBusy: deps.threadBusy, notify: deps.notify,
+    timeZone: brief.timeZone, language: brief.language, stopped, watches: null,
+  }) : null;
   const watchFile = join(deps.dataDir, WATCH_FILE);
   let record: WatchRecord | undefined;
   const watchRecord = (): WatchRecord => {
@@ -295,9 +310,9 @@ export function createProactive(deps: ProactiveDeps) {
     return routine;
   }
 
-  let timer: ReturnType<typeof setInterval> | null = null;
+  let timer: ReturnType<typeof setInterval> | null = null, hearNoMore: (() => void) | undefined;
   return {
-    checks: routineChecks, fence, brief,
+    checks: routineChecks, fence, brief, signedOut,
     /** A call in a checked run's conversation to an app whose account its checks read, naming none or another: what the
      * run is told instead. Null when the call may go. */
     accountRefusal(threadId: string, calls: readonly ConnectorCall[]): string | null {
@@ -324,8 +339,10 @@ export function createProactive(deps: ProactiveDeps) {
     runSettled: (run: RoutineRun, turnId: string | undefined): void => void brief.consume(run, turnId).catch((error: unknown) => console.warn("brief: a run's answer was not kept", error)),
     start(): void {
       if (timer || deps.team) return;
+      if (signedOut) hearNoMore = composio.onInventoryRead?.(signedOut.saw);
       timer = setInterval(() => {
         brief.tick();
+        void signedOut?.tick();
         try { ensureWatch(); } catch (error) { console.warn("watch: not made yet", error); }
       }, 60_000);
       timer.unref?.();
@@ -333,6 +350,7 @@ export function createProactive(deps: ProactiveDeps) {
     stop(): void {
       if (timer) clearInterval(timer);
       timer = null;
+      hearNoMore?.();
     },
   };
 }

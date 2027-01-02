@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { planAccountLink } from "../../../../shared/connector-account-link";
+import { planAccountLink, retryLabel } from "../../../../shared/connector-account-link";
 import { appEventStats, composioWebhook, pollEvents, presentCloudGrant, queueTestEvent, runHourly } from "./app-events";
 import {
   ACCOUNT_ID,
@@ -9,19 +9,22 @@ import {
   composioRequest,
   json,
   JSON_HEADERS,
-  listConnectedAccounts,
   readBoundedBody,
+  refusedForGood,
   registrationKey,
   sha256,
+  tooManyRequests,
   upstreamError,
   type ConnectedAccountResponse,
   eventInstallation,
   type InstallationRow,
 } from "./common";
+import { deleteAccount, readAccounts, type AccountsRead } from "./connected-accounts";
 import { eraseInstallation } from "./erase";
 import { requestFileUpload } from "./files";
 import { GROK_LINK_ATTACH_PATH, GROK_LINK_MCP_PATH } from "../../../../shared/grok-link";
 import { grokLinkCall, grokLinkRoute, redactPath, sweepGrokLinks } from "./grok-link";
+import { accountsUnder, canonicalToolkitSlug, chooseAuthConfigs, outgrown, type AuthConfigMap } from "./session-auth-configs";
 import { adoptSharedUser, me, shareUser } from "./sharing";
 import { createTrigger, deleteTrigger, getTriggerType, listTriggers, listTriggerTypes, updateTrigger } from "./triggers";
 
@@ -33,12 +36,9 @@ interface ComposioSession {
   multiAccountConfigured: boolean;
   /** The account cap Composio echoed, when it did. */
   maxAccounts?: number;
-  /** Project auth configs the Session was created with, by canonical toolkit slug. */
+  /** The auth configs Composio's answer says it names, by canonical toolkit slug. */
   authConfigs: AuthConfigMap;
 }
-
-/** Toolkit slug -> auth config id. */
-type AuthConfigMap = Record<string, string>;
 
 interface ConnectedAccountSummary {
   id: string;
@@ -134,12 +134,6 @@ function normalizeAccountAlias(value: string | null | undefined): string | undef
   return alias;
 }
 
-/** Composio's slug is `twitter`; saved cards and model calls may still say `x`. */
-function canonicalToolkitSlug(slug: string): string {
-  const normalized = slug.trim().toLowerCase();
-  return normalized === "x" ? "twitter" : normalized;
-}
-
 function randomToken() {
   const bytes = new Uint8Array(32);
   crypto.getRandomValues(bytes);
@@ -198,10 +192,23 @@ async function createSession(env: Env, userId: string, authConfigs: AuthConfigMa
       ...(Object.keys(authConfigs).length ? { auth_configs: authConfigs } : {}),
     }),
   });
-  if (!response.ok) throw new Error(await upstreamError(response, `Session creation failed (${response.status})`));
+  if (!response.ok) throw Object.assign(new Error(await upstreamError(response, `Session creation failed (${response.status})`)), { status: response.status });
   const session = parseSession(sessionWireSchema.parse(await response.json()));
   if (session.userId && session.userId !== userId) throw new Error("Composio created a Session for another user");
   return { ...session, userId };
+}
+
+/** A Session that names the auth configs of the person's accounts, or `instead` when Composio refuses those for good. An
+ *  auth config can be deleted while accounts under it stay (https://docs.composio.dev/reference/sdk-reference/typescript/auth-configs),
+ *  and a Session that names something the project does not have is answered 404
+ *  (https://docs.composio.dev/reference/api-reference/tool-router/postToolRouterSession). */
+async function makeSession(env: Env, userId: string, names: AuthConfigMap, instead?: AuthConfigMap) {
+  try {
+    return await createSession(env, userId, names);
+  } catch (error) {
+    if (!instead || !refusedForGood(error) || JSON.stringify(instead) === JSON.stringify(names)) throw error;
+    return createSession(env, userId, instead);
+  }
 }
 
 /** The project's own (not Composio-managed) auth configs: newest enabled one
@@ -213,7 +220,7 @@ async function listCustomAuthConfigs(env: Env): Promise<AuthConfigMap> {
     const params = new URLSearchParams({ is_composio_managed: "false", limit: "100" });
     if (cursor) params.set("cursor", cursor);
     const response = await composioRequest(env, `/auth_configs?${params}`);
-    if (!response.ok) throw new Error(await upstreamError(response, `Auth config lookup failed (${response.status})`));
+    if (!response.ok) throw Object.assign(new Error(await upstreamError(response, `Auth config lookup failed (${response.status})`)), { status: response.status });
     const body = authConfigsPageSchema.parse(await response.json());
     for (const item of body.items ?? []) {
       const slug = item.toolkit?.slug ? canonicalToolkitSlug(item.toolkit.slug) : "";
@@ -236,21 +243,18 @@ async function listCustomAuthConfigs(env: Env): Promise<AuthConfigMap> {
  *  none) and retries sooner: Sessions must keep working without it. */
 const AUTH_CONFIG_TTL_MS = 10 * 60_000;
 const AUTH_CONFIG_RETRY_MS = 60_000;
-let authConfigCache: { configs: AuthConfigMap; expiresAt: number } | undefined;
+let authConfigCache: { configs?: AuthConfigMap; expiresAt: number } | undefined;
 
-async function projectAuthConfigs(env: Env): Promise<AuthConfigMap> {
+/** Undefined while Composio has not said which auth configs the project has. */
+async function projectAuthConfigs(env: Env, _ctx?: ExecutionContext): Promise<AuthConfigMap | undefined> {
   if (authConfigCache && Date.now() < authConfigCache.expiresAt) return authConfigCache.configs;
   try {
     authConfigCache = { configs: await listCustomAuthConfigs(env), expiresAt: Date.now() + AUTH_CONFIG_TTL_MS };
   } catch (error) {
     console.error(JSON.stringify({ message: "auth config lookup failed", error: error instanceof Error ? error.message : String(error) }));
-    authConfigCache = { configs: authConfigCache?.configs ?? {}, expiresAt: Date.now() + AUTH_CONFIG_RETRY_MS };
+    authConfigCache = { configs: refusedForGood(error) ? (authConfigCache?.configs ?? {}) : authConfigCache?.configs, expiresAt: Date.now() + AUTH_CONFIG_RETRY_MS };
   }
   return authConfigCache.configs;
-}
-
-function sessionCoversAuthConfigs(session: ComposioSession, wanted: AuthConfigMap) {
-  return Object.entries(wanted).every(([slug, id]) => session.authConfigs[slug] === id);
 }
 
 function authConfigsKey(sessionId: string, wanted: AuthConfigMap) {
@@ -266,7 +270,7 @@ const accountCapRaised = new Set<string>();
 /** A Session made under a lower account cap gets the current one, in place, so
  *  its MCP endpoint stays. If Composio refuses or can't be reached, the old cap
  *  stays, the next link tries again, and this link goes ahead. */
-async function raiseAccountCap(session: ComposioSession, env: Env) {
+async function raiseAccountCap(session: UsableSession, env: Env) {
   if (session.maxAccounts === undefined || session.maxAccounts >= MULTI_ACCOUNT_CONFIG.max_accounts_per_toolkit
     || accountCapRaised.has(session.sessionId)) return;
   const response = await composioRequest(env, `/tool_router/session/${encodeURIComponent(session.sessionId)}`, {
@@ -288,11 +292,30 @@ async function raiseAccountCap(session: ComposioSession, env: Env) {
  *  asked for so a new auth config still triggers one more upgrade. */
 const authConfigUpgradeAttempted = new Set<string>();
 
-/** A Session cannot be edited, so one that lacks multi-account or the
- *  project's current auth configs is replaced (once per shortfall). */
-function sessionReady(session: ComposioSession, authConfigs: AuthConfigMap) {
-  return (session.multiAccountConfigured || multiAccountUpgradeAttempted.has(session.sessionId))
-    && (sessionCoversAuthConfigs(session, authConfigs) || authConfigUpgradeAttempted.has(authConfigsKey(session.sessionId, authConfigs)));
+type ReplacedWhy = "none_yet" | "gone" | "user_absent" | "user_differs" | "multi_account_absent" | "auth_config_absent" | "auth_config_differs";
+
+/** What a Session falls short of, each thing once. It is replaced for it, although Composio can also change a Session in
+ *  place (https://docs.composio.dev/docs/changelog/2026/05/08). */
+function whyReplaced(installation: InstallationRow, session: ComposioSession | null, user: string, authConfigs: AuthConfigMap): ReplacedWhy[] {
+  if (!installation.session_id) return ["none_yet"];
+  if (!session) return ["gone"];
+  const why: ReplacedWhy[] = [];
+  if (session.userId === undefined) why.push("user_absent");
+  else if (session.userId !== user) why.push("user_differs");
+  if (!session.multiAccountConfigured && !multiAccountUpgradeAttempted.has(session.sessionId)) why.push("multi_account_absent");
+  if (!authConfigUpgradeAttempted.has(authConfigsKey(session.sessionId, authConfigs))) {
+    const held = Object.entries(authConfigs).map(([slug, id]) => ({ wanted: id, has: session.authConfigs[slug] }));
+    if (held.some(({ has }) => has === undefined)) why.push("auth_config_absent");
+    if (held.some(({ wanted, has }) => has !== undefined && has !== wanted)) why.push("auth_config_differs");
+  }
+  return why;
+}
+
+/** What requests use of a Session that Composio confirmed, or made, for `userId`. */
+interface UsableSession extends Pick<ComposioSession, "sessionId" | "url" | "headers" | "maxAccounts"> {
+  userId: string;
+  /** The auth config per app that it names, or was to name. Undefined when that is not known: no account is judged then. */
+  named?: AuthConfigMap;
 }
 
 /** A Session's MCP URL and headers are fixed for its id, so the relay reuses a
@@ -300,11 +323,11 @@ function sessionReady(session: ComposioSession, authConfigs: AuthConfigMap) {
  *  Session never hits a stale entry. */
 const VERIFIED_SESSION_TTL_MS = 5 * 60_000;
 const VERIFIED_SESSION_LIMIT = 1_000;
-const verifiedSessions = new Map<string, { session: ComposioSession; verifiedAt: number }>();
+const verifiedSessions = new Map<string, { session: UsableSession; verifiedAt: number; authConfigs?: AuthConfigMap }>();
 
-function rememberSession(session: ComposioSession) {
+function rememberSession(session: UsableSession, authConfigs?: AuthConfigMap) {
   verifiedSessions.delete(session.sessionId);
-  verifiedSessions.set(session.sessionId, { session, verifiedAt: Date.now() });
+  verifiedSessions.set(session.sessionId, { session, verifiedAt: Date.now(), authConfigs });
   // Maps iterate in insertion order, so the oldest entries go first.
   for (const sessionId of verifiedSessions.keys()) {
     if (verifiedSessions.size <= VERIFIED_SESSION_LIMIT) break;
@@ -312,15 +335,19 @@ function rememberSession(session: ComposioSession) {
   }
 }
 
-function forgetSession(sessionId: string) {
+async function forgetSession(sessionId: string | null, _userId?: string) {
+  if (!sessionId) return;
   verifiedSessions.delete(sessionId);
 }
 
-function verifiedSession(installation: InstallationRow) {
+function verifiedSession(installation: InstallationRow, known: AuthConfigMap | undefined) {
   const sessionId = installation.session_id;
   if (!sessionId) return undefined;
   const entry = verifiedSessions.get(sessionId);
-  if (entry && entry.session.userId === actingUser(installation) && Date.now() - entry.verifiedAt < VERIFIED_SESSION_TTL_MS) return entry.session;
+  if (entry && entry.session.userId === actingUser(installation) && Date.now() - entry.verifiedAt < VERIFIED_SESSION_TTL_MS
+    && JSON.stringify(entry.authConfigs) === JSON.stringify(known)) {
+    return entry.session;
+  }
   verifiedSessions.delete(sessionId);
   return undefined;
 }
@@ -342,13 +369,11 @@ function touchLastSeen(installation: InstallationRow, env: Env, ctx: ExecutionCo
 }
 
 async function limitSessionRequests(installation: InstallationRow, env: Env) {
-  if (!(await env.SESSION_LIMITER.limit({ key: installation.id })).success) {
-    throw new Response(JSON.stringify({ error: "too many connected-app requests" }), { status: 429, headers: JSON_HEADERS });
-  }
+  if (!(await env.SESSION_LIMITER.limit({ key: installation.id })).success) throw tooManyRequests();
 }
 
 interface HeldSession {
-  session: ComposioSession;
+  session: UsableSession;
   /** True while the Session is one an earlier request checked, not one Composio confirmed for this request. */
   reused: boolean;
 }
@@ -357,8 +382,9 @@ interface HeldSession {
  *  the project's auth configs: the row is this request's own read, so its Session id and user are current. */
 async function heldSession(installation: InstallationRow, env: Env, ctx: ExecutionContext): Promise<HeldSession> {
   await limitSessionRequests(installation, env);
-  const reused = verifiedSession(installation);
-  if (reused && sessionReady(reused, await projectAuthConfigs(env))) {
+  const known = await projectAuthConfigs(env, ctx);
+  const reused = verifiedSession(installation, known);
+  if (reused) {
     touchLastSeen(installation, env, ctx);
     return { session: reused, reused: true };
   }
@@ -398,38 +424,94 @@ async function currentInstallation(env: Env, id: string) {
   return current;
 }
 
-async function verifySession(installation: InstallationRow, env: Env, ctx: ExecutionContext) {
-  const authConfigs = await projectAuthConfigs(env);
+/** Less than the three seconds the app gives a bot's tool list. */
+const DECIDING_ACCOUNTS_MS = 2_000;
+
+/** The accounts that decide which auth configs a Session names. */
+async function decidingAccounts(env: Env, userId: string, project: AuthConfigMap): Promise<AccountsRead> {
+  const apps = Object.keys(project);
+  if (!apps.length) return { accounts: [] };
+  return Promise.race([
+    readAccounts(env, userId, apps),
+    new Promise<AccountsRead>((resolve) => { setTimeout(resolve, DECIDING_ACCOUNTS_MS, { accounts: null, failed: "now" }); }),
+  ]);
+}
+
+async function verifySession(installation: InstallationRow, env: Env, ctx: ExecutionContext): Promise<UsableSession> {
+  const known = await projectAuthConfigs(env, ctx);
+  const project = known ?? {};
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const user = actingUser(installation);
-    let session = installation.session_id ? await getSession(env, installation.session_id) : null;
-    if (session && sessionReady(session, authConfigs) && session.userId === user) {
+    const [found, { accounts, failed }] = await Promise.all([
+      installation.session_id ? getSession(env, installation.session_id) : null,
+      decidingAccounts(env, user, project),
+    ]);
+    const own = found?.userId === user ? found : null;
+    const names = chooseAuthConfigs(project, accounts, own?.authConfigs ?? {});
+    const why = known ? whyReplaced(installation, found, user, failed === "now" ? {} : names) : [];
+    const misnamed = why.includes("auth_config_absent") || why.includes("auth_config_differs");
+    const usable = why.includes("multi_account_absent") ? null : own;
+    if (!known && !usable) {
+      console.error(JSON.stringify({ message: "No Session for this installation: the project's auth configs could not be read yet" }));
+      throw json({ error: NO_SESSION }, 503);
+    }
+    if (why.length) console.log(JSON.stringify({ message: "Session replaced", why }));
+    let replacement: ComposioSession | null = null;
+    if (usable && why.length) {
+      try {
+        replacement = await makeSession(env, user, names);
+      } catch (error) {
+        console.error(JSON.stringify({ message: "Session not replaced; keeping the old one for now", id: installation.id, error: error instanceof Error ? error.message : String(error) }));
+      }
+    }
+    let session: ComposioSession;
+    let named: AuthConfigMap | undefined = names;
+    if (usable && !replacement) {
       const current = await currentInstallation(env, installation.id);
       if (actingUser(current) !== user) {
         Object.assign(installation, current);
         continue;
       }
       touchLastSeen(installation, env, ctx);
+      session = usable;
+      if (misnamed) named = undefined;
+      else if (!accounts) named = session.authConfigs;
     } else {
-      session = await createSession(env, user, authConfigs);
+      session = replacement ?? await makeSession(env, user, names, project).catch((error: unknown) => {
+        const status = (error as { status?: number }).status ?? null;
+        console.error(JSON.stringify({
+          message: status === null ? "No Session for this installation: making one failed before Composio gave a usable answer" : "No Session for this installation: Composio refused to make one",
+          id: installation.id, status, error: (error instanceof Error ? `${error.name}: ${error.message}` : String(error)).slice(0, 240),
+        }));
+        throw json({ error: NO_SESSION }, 503);
+      });
       multiAccountUpgradeAttempted.add(session.sessionId);
-      authConfigUpgradeAttempted.add(authConfigsKey(session.sessionId, authConfigs));
+      authConfigUpgradeAttempted.add(authConfigsKey(session.sessionId, names));
       const userColumn = installation.shared_user_id === undefined ? "composio_user_id" : "COALESCE(shared_user_id, composio_user_id)";
       const saved = await env.DB.prepare(
-        `UPDATE installations SET session_id = ?, last_seen_at = ? WHERE id = ? AND ${userColumn} = ? AND disabled_at IS NULL`,
+        `UPDATE installations SET session_id = ?1, last_seen_at = ?2 WHERE id = ?3 AND ${userColumn} = ?4 AND disabled_at IS NULL`,
       ).bind(session.sessionId, Date.now(), installation.id, user).run();
       if (!saved.meta.changes) {
         Object.assign(installation, await currentInstallation(env, installation.id));
         continue;
       }
       installation.session_id = session.sessionId;
+      // They find out by themselves within the hour, so this request goes on without it.
+      if (misnamed) await env.DB.prepare(`UPDATE installations SET session_id = NULL WHERE ${userColumn} = ?1 AND id != ?2 AND session_id IS NOT NULL`).bind(user, installation.id).run()
+        .catch((error: Error) => console.error(JSON.stringify({ message: "the person's other installations keep their Session for now", id: installation.id, error: error.message })));
     }
-    rememberSession(session);
-    return session;
+    const checked: UsableSession = { ...session, userId: user, named };
+    rememberSession(checked, known);
+    return checked;
   }
-  throw json({ error: "Connected apps changed. Try again." }, 503);
+  throw json({ error: CONNECTIONS_CHANGED }, 503);
 }
 
+/** What a request is told when its installation moved to another person's connected apps while it ran. */
+const CONNECTIONS_CHANGED = "Connected apps changed. Try again.";
+
+/** What an installation with no Session is told when Composio would not make one. */
+const NO_SESSION = "Connected apps could not start: Composio did not make a Session for this installation. Try again in a few minutes.";
 async function authenticate(request: Request, env: Env) {
   const token = request.headers.get("authorization")?.match(/^Bearer ([0-9a-f]{64})$/)?.[1];
   if (!token) return null;
@@ -458,7 +540,7 @@ async function proxyMcp(request: Request, installation: InstallationRow, env: En
   if (!body) return json({ error: "MCP request is too large" }, 413);
   await limitSessionRequests(installation, env);
   Object.assign(installation, await currentInstallation(env, installation.id));
-  const reused = verifiedSession(installation);
+  const reused = verifiedSession(installation, await projectAuthConfigs(env, ctx));
   if (reused) touchLastSeen(installation, env, ctx);
   let session = reused ?? await verifySession(installation, env, ctx);
   const incomingMcpSession = request.headers.get("mcp-session-id");
@@ -496,8 +578,10 @@ async function proxyMcp(request: Request, installation: InstallationRow, env: En
     "content-type": response.headers.get("content-type") ?? "application/json",
     "cache-control": "no-store",
   });
-  const mcpSession = response.headers.get("mcp-session-id");
-  if (mcpSession) headers.set("mcp-session-id", mcpSession);
+  for (const name of ["mcp-session-id", "retry-after"]) {
+    const value = response.headers.get(name);
+    if (value) headers.set(name, value);
+  }
   return new Response(response.body, { status: response.status, headers });
 }
 
@@ -593,7 +677,7 @@ async function listSessionToolkits(
   throw new Error("Toolkit inventory exceeded the pagination safety limit");
 }
 
-function summarizeAccounts(accounts: ConnectedAccountResponse[], slugs: string[]) {
+function summarizeAccounts(accounts: readonly ConnectedAccountResponse[], slugs: string[]) {
   const requested = new Set(slugs.map((slug) => slug.toLowerCase()));
   const bySlug = new Map<string, Array<ConnectedAccountSummary & { updatedAt: string }>>();
   for (const account of accounts) {
@@ -661,33 +745,65 @@ function allServiceStates(
   return Object.fromEntries(services);
 }
 
+/** When this isolate last had a Session checked again for the accounts it listed. While Composio lists them too slowly for
+ *  that check, the Session stays as it is, and without this every list would ask for the same check once more. */
+const checkedForAccountsAt = new Map<string, number>();
+
+/** The person's accounts and the Session's toolkits, each account as the Session can use it. Accounts that call for other
+ *  auth configs than it names have the next request check it again, and are shown as that one will find them. */
+async function asSessionFinds(
+  { sessionId, userId, named }: UsableSession,
+  listed: ConnectedAccountResponse[],
+  toolkits: ToolkitItem[],
+  url: URL,
+  env: Env,
+  ctx: ExecutionContext,
+) {
+  const names = named && chooseAuthConfigs(await projectAuthConfigs(env, ctx) ?? {}, listed, named);
+  const now = Date.now();
+  if (names && outgrown(names, named, listed) && now - (checkedForAccountsAt.get(sessionId) ?? 0) >= VERIFIED_SESSION_TTL_MS) {
+    checkedForAccountsAt.set(sessionId, now);
+    await forgetSession(sessionId, userId);
+  }
+  if (!url.searchParams.has("usable")) return { accounts: listed, toolkits };
+  const { accounts, unusable } = accountsUnder(names, listed);
+  return {
+    accounts,
+    toolkits: toolkits.map((toolkit) => unusable.has(toolkit.connected_account?.id ?? "") ? { ...toolkit, connected_account: null } : toolkit),
+  };
+}
+
 async function connectedServices(
+  url: URL,
   installation: InstallationRow,
   env: Env,
   ctx: ExecutionContext,
 ) {
   const held = await heldSession(installation, env, ctx);
-  const [toolkits, accounts] = await Promise.all([
+  const [listedToolkits, listed] = await Promise.all([
     listSessionToolkits((path) => sessionRequest(held, installation, env, ctx, path)),
-    listConnectedAccounts(env, actingUser(installation), []).catch(() => []),
+    readAccounts(env, actingUser(installation)),
   ]);
+  const { accounts, toolkits } = await asSessionFinds(held.session, listed.accounts ?? [], listedToolkits, url, env, ctx);
   return json({
     configured: true,
     services: allServiceStates(summarizeAccounts(accounts, []), toolkits),
+    complete: !listed.failed,
   });
 }
 
 async function connectionStatus(url: URL, installation: InstallationRow, env: Env, ctx: ExecutionContext) {
   const slugs = [...new Set((url.searchParams.get("services") ?? "").split(",").map((slug) => slug.toLowerCase()).filter(Boolean))].slice(0, 50);
   const held = await heldSession(installation, env, ctx);
-  const [response, accounts] = await Promise.all([
+  const [response, listed] = await Promise.all([
     sessionRequest(held, installation, env, ctx,
       (sessionId) => `/tool_router/session/${encodeURIComponent(sessionId)}/toolkits?${new URLSearchParams({ limit: "50", toolkits: slugs.join(",") })}`),
-    listConnectedAccounts(env, actingUser(installation), slugs).catch(() => []),
+    readAccounts(env, actingUser(installation), slugs),
   ]);
   if (!response.ok) return json({ error: await upstreamError(response, "Connection status unavailable") }, 502);
   const body = toolkitPageSchema.parse(await response.json());
-  const items = new Map((body.items ?? []).map((item) => [item.slug?.toLowerCase(), item]));
+  const { accounts, toolkits } = await asSessionFinds(held.session, listed.accounts ?? [], body.items ?? [], url, env, ctx);
+  const items = new Map(toolkits.map((item) => [item.slug?.toLowerCase(), item]));
   const accountsBySlug = summarizeAccounts(accounts, slugs);
   return json({ services: Object.fromEntries(slugs.map((slug) => {
     const item = items.get(slug);
@@ -700,8 +816,10 @@ async function connectionStatus(url: URL, installation: InstallationRow, env: En
       status,
       accounts: accountState.accounts,
     }];
-  })) });
+  })), complete: !listed.failed });
 }
+
+const ACCOUNTS_UNKNOWN = "Your connected apps could not be checked. Try again in a minute.";
 
 async function authorize(
   slug: string,
@@ -709,24 +827,43 @@ async function authorize(
   installation: InstallationRow,
   env: Env,
   ctx: ExecutionContext,
+  /** The app was told of every account as the Session can use it. */
+  usable = false,
 ) {
-  // Listing can be denied to the broker's key scope; authorize must still
+  // The session first: it can move the installation to another user, and the listing must be that user's.
+  let held = await heldSession(installation, env, ctx);
+  const user = actingUser(installation);
+  // Listing can be denied to the broker's key scope for good; authorize must still
   // work, with the alias guardrails degrading to first-account behavior.
-  const [held, accounts] = await Promise.all([
-    heldSession(installation, env, ctx),
-    listConnectedAccounts(env, actingUser(installation), [slug]).catch(() => []),
-  ]);
-  const serviceAccounts = accounts.filter((account) => account.toolkit?.slug?.toLowerCase() === slug);
+  const { accounts, failed } = await readAccounts(env, user);
+  if (failed === "now") return json({ error: ACCOUNTS_UNKNOWN }, 503);
+  const app = canonicalToolkitSlug(slug);
+  const { named } = held.session;
+  // As the lists do, so that an account is taken here for what the app was told it is.
+  const names = named && chooseAuthConfigs(await projectAuthConfigs(env, ctx) ?? {}, accounts, named);
+  const needed = names?.[app];
+  if (needed && needed !== named?.[app]) {
+    // Composio makes the new account under the auth config the Session names.
+    held = { session: await verifySession(installation, env, ctx), reused: false };
+    if (actingUser(installation) !== user) return json({ error: CONNECTIONS_CHANGED }, 503);
+  }
+  // An account the Session cannot use may work at Composio and bring app events all the same. So it gives its label up,
+  // and is deleted, only for an app that was told it is signed out, and only while the Session names the auth config it
+  // should: until Composio lets it move there, no account is taken for signed out.
+  const judged = usable && held.session.named?.[app] === needed;
+  const all = accounts ?? [];
+  const serviceAccounts = (judged ? accountsUnder(names, all).accounts : all)
+    .filter((account) => account.toolkit?.slug?.toLowerCase() === slug);
   const plan = planAccountLink(
     slug,
     serviceAccounts,
     alias,
     MULTI_ACCOUNT_CONFIG.max_accounts_per_toolkit,
-    () => `omb-retry-${crypto.randomUUID()}`,
+    () => retryLabel(crypto.randomUUID()),
   );
   if (!plan.ok) return json({ error: plan.error }, plan.status);
   for (const id of plan.replace) {
-    const removed = await composioRequest(env, `/connected_accounts/${encodeURIComponent(id)}?revoke_on_delete=true`, { method: "DELETE" });
+    const removed = await deleteAccount(env, { ...accounts?.find((account) => account.id === id), id }, accounts);
     if (!removed.ok) return json({ error: await upstreamError(removed, "Removing the earlier sign-in failed") }, 502);
   }
   await raiseAccountCap(held.session, env);
@@ -754,7 +891,9 @@ async function disconnect(slug: string, installation: InstallationRow, env: Env,
   const body = toolkitPageSchema.parse(await list.json());
   const id = body.items?.find((item) => item.slug?.toLowerCase() === slug)?.connected_account?.id;
   if (!id) return json({ removed: 0 });
-  const response = await composioRequest(env, `/connected_accounts/${encodeURIComponent(id)}?revoke_on_delete=true`, { method: "DELETE" });
+  const { accounts } = await readAccounts(env, actingUser(installation));
+  const account = accounts?.find((one) => one.id === id) ?? { status: "ACTIVE", toolkit: { slug } };
+  const response = await deleteAccount(env, { ...account, id }, accounts);
   if (!response.ok) return json({ error: await upstreamError(response, "Disconnect failed") }, 502);
   return json({ removed: 1 });
 }
@@ -768,16 +907,13 @@ async function disconnectAccount(
 ) {
   if (!ACCOUNT_ID.test(accountId)) return json({ error: "Invalid connected-account ID" }, 400);
   await ensureSession(installation, env, ctx);
-  const accounts = await listConnectedAccounts(env, actingUser(installation), [slug]);
-  const owned = accounts.some((account) =>
+  const { accounts } = await readAccounts(env, actingUser(installation));
+  if (!accounts) return json({ error: ACCOUNTS_UNKNOWN }, 503);
+  const owned = accounts.find((account) =>
     account.id === accountId && account.toolkit?.slug?.toLowerCase() === slug
   );
   if (!owned) return json({ removed: 0 });
-  const response = await composioRequest(
-    env,
-    `/connected_accounts/${encodeURIComponent(accountId)}?revoke_on_delete=true`,
-    { method: "DELETE" },
-  );
+  const response = await deleteAccount(env, { ...owned, id: accountId }, accounts);
   if (!response.ok) return json({ error: await upstreamError(response, "Disconnect failed") }, 502);
   return json({ removed: 1 });
 }
@@ -867,7 +1003,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext) {
     return requestFileUpload(request, installation, env);
   }
   if (request.method === "GET" && url.pathname === "/v1/catalog") return catalog(env, url, ctx);
-  if (request.method === "GET" && url.pathname === "/v1/connectors/connected") return connectedServices(installation, env, ctx);
+  if (request.method === "GET" && url.pathname === "/v1/connectors/connected") return connectedServices(url, installation, env, ctx);
   if (request.method === "GET" && url.pathname === "/v1/connectors") return connectionStatus(url, installation, env, ctx);
   const accountMatch = url.pathname.match(/^\/v1\/connectors\/([a-z0-9_][a-z0-9_-]{0,80})\/accounts\/([A-Za-z0-9][A-Za-z0-9_-]{0,127})$/);
   if (accountMatch && request.method === "DELETE") {
@@ -877,7 +1013,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext) {
   // 1Password is `_1password` and 21RISK is `_21risk`. Admitting a leading
   // underscore keeps those toolkits reachable instead of 404ing here.
   const match = url.pathname.match(/^\/v1\/connectors\/([a-z0-9_][a-z0-9_-]{0,80})(?:\/(authorize))?$/);
-  if (match?.[2] && request.method === "POST") return authorize(match[1], await requestAlias(request), installation, env, ctx);
+  if (match?.[2] && request.method === "POST") return authorize(match[1], await requestAlias(request), installation, env, ctx, url.searchParams.has("usable"));
   if (match && !match[2] && request.method === "DELETE") return disconnect(match[1], installation, env, ctx);
   return json({ error: "not found" }, 404);
 }
