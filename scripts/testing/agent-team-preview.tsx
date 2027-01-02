@@ -16,7 +16,7 @@ if ([360, 400, 960].includes(width)) {
 }
 setAnalyticsEnabled(false);
 const locale = params.get("locale") === "zh" ? "zh" : "en";
-await loadLocalePack(locale);
+await loadLocalePack(locale, { full: true });
 setLocale(locale);
 applySkin(params.get("skin") === "atelier" ? "atelier" : "midnight");
 createRoot(document.getElementById("root")!).render(
