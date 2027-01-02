@@ -44,9 +44,10 @@ export const BUTTON_TEXT = `element => {
 }`;
 
 const LABELLED_BY = `element => element.getAttribute("aria-labelledby")?.trim().split(/\\s+/).map(id => {
-  const node = element.getRootNode().getElementById(id);
+  const root = element.getRootNode();
+  const node = typeof root.getElementById === "function" ? root.getElementById(id) : null;
   return (node?.getAttribute("aria-label") || node?.textContent || "").trim().slice(0, 512);
-}).join(" ")`;
+}).filter(Boolean).join(" ")`;
 
 const ROW = 'tr,[role="row" i]';
 const GROUP = 'fieldset,:is(form,section,article,li,[role="form" i],[role="region" i],[role="group" i],[role="radiogroup" i],[role="article" i],[role="listitem" i]):is([aria-label],[aria-labelledby])';
