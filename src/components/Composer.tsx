@@ -15,6 +15,7 @@ import { ELEVATED_CARD, ELEVATED_FLOAT } from "./elevated";
 import { cancelDraftImageUpload, uploadDraftImage } from "@/lib/composer-uploads";
 import { intakeFilesWithNotice } from "@/lib/attach-notice";
 import { activeLocale, t } from "@/lib/i18n";
+import { useReactor } from "@/lib/cloud-guest";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { useRawPresentation } from "@/lib/raw-presentation";
 import { isDictationToggle, isMacPlatform } from "@/lib/keyboard-shortcuts";
@@ -502,6 +503,7 @@ export function Composer({
   const callTarget = group?.id ?? bot?.id;
   const calling = callTarget !== undefined && (onCall === callTarget || (isLiveCallRunning(media.phase) && media.botId === callTarget));
   const mayAct = useMayAct(), mayStop = !sharedChat || mayAct(profile?.tasks?.find((task) => task.threadId === threadId)?.askedBy);
+  const reactor = useReactor(), mayModify = !sharedChat || profile?.tasks?.find((task) => task.threadId === threadId)?.askedBy?.id === reactor;
   const stoppable = (busy || Boolean(!group && bot?.waitingForTeammates) || needsInputStop) && mayStop;
   const stopInSlot = simpleDock && stoppable && !locked && !hasContent && !calling;
   const stopShown = (simpleDock || remotePwa ? stoppable : (busy || needsInputStop) && mayStop) && !locked;
@@ -511,9 +513,9 @@ export function Composer({
   const slot = raw && bot?.defaultBot && !group
     ? { fill: "#1c1c1c", ink: "#ffffff", button: { className: "hover:brightness-110 disabled:opacity-40", style: { backgroundColor: "#1c1c1c", color: "#ffffff" } } }
     : slotColors(bot?.color, Boolean(group));
-  const followUpFor = (alternate: boolean) => resolveFollowUp({ running: busy && !group && Boolean(bot), alternate, preferred: followUpDefault, canSteer }) ?? undefined;
-  const steersNow = group ? canSteer : followUpFor(false) === "steer";
-  const sendNames = side.command ? { label: t("composer.command.btwSend"), title: t("composer.command.btwSend") } : sendLabels({ simple: !advanced, busy, canSteer: steersNow, name: busyName, sendLabel });
+  const followUpFor = (alternate: boolean) => resolveFollowUp({ running: busy && (group ? roomSteers : Boolean(bot) && mayModify), alternate, preferred: followUpDefault, canSteer }) ?? undefined;
+  const steersNow = followUpFor(false) === "steer";
+  const sendNames = side.command ? { label: t("composer.command.btwSend"), title: t("composer.command.btwSend") } : sendLabels({ simple: !advanced, busy, canSteer: steersNow, landsMidTurn: canSteer, name: busyName, sendLabel });
   const retryFailedSend = (failed: FailedComposerSend) => {
     const failedMode = failed.channelMode ?? "chat";
     if (failed.requestText.includes("<attached-image ") && !imageTargetsSupport(failed.requestText, failedMode)) {
@@ -721,7 +723,7 @@ export function Composer({
           items={queuedMessages} steerable={steerable}
           oneThreadPerBot={state.config?.cloudStarter === true}
           onSeePlans={() => dispatch({ type: "toggleAppSettings", open: true, section: "cloudAccount" })}
-          onSteer={canSteerQueued && (group ? roomSteers : canSteer || sendStops) ? steerQueued : undefined}
+          onSteer={canSteerQueued && (group ? roomSteers : (canSteer && !queuedNeedStop) || sendStops) ? steerQueued : undefined}
           steerInterrupts={sendStops}
           held={Boolean(group) && busy && !roomSteers}
           steerMode={group ? "next" : "all"}
@@ -895,7 +897,7 @@ export function Composer({
           aria-busy={bot?.awaitingThreadSnapshot || undefined}
           placeholder={unresolvedReply ? t("chat.reply.cancelToSend") : composerPlaceholder({
             simple: !advanced, locked: setupLocked, approval: blocking, attaching: attachmentPending, listening: recording,
-            replying: Boolean(replyToId), busy, canSteer: steersNow, queued: pendingCount > 0, busyName, sendLabel, group, members: members ?? [],
+            replying: Boolean(replyToId), busy, canSteer: steersNow, landsMidTurn: canSteer, queued: pendingCount > 0, busyName, sendLabel, group, members: members ?? [],
             jevOn: jevRoomRoutingOn(state.config), goal: channelMode === "goal", botName: bot?.name ?? "",
             setupHint: group ? null : setupRequestPlaceholder(bot, threadId),
           })}
@@ -948,7 +950,7 @@ export function Composer({
             label={unresolvedReply ? t("chat.reply.cancelToSend") : sendNames.label}
             title={unresolvedReply ? t("chat.reply.cancelToSend") : sendNames.title} look={slot.button}
             disabled={attachmentPending || unresolvedReply} onSend={(alternate) => send(followUpFor(alternate))} onChoose={send}
-            menu={side.command || unresolvedReply || (remotePwa && singleRow) ? undefined : followUpFor(false) && { choices: followUpChoices(followUpDefault, canSteer), name: busyName, sendKey: sendLabel, alternateKey: alternateSendLabel(sendKey) }} />
+            menu={side.command || unresolvedReply || (remotePwa && singleRow) || group ? undefined : followUpFor(false) && { choices: followUpChoices(followUpDefault, canSteer), name: busyName, sendKey: sendLabel, alternateKey: alternateSendLabel(sendKey), landsMidTurn: canSteer }} />
           )}
           </div>
         </div>

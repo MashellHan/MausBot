@@ -83,7 +83,7 @@ import { imageGenerationReady } from "./image-generation.ts";
 import { createImageToolRoutes } from "./routes/image-tools.ts"; import { createEngineImages, EngineImageRefused } from "./engine-images.ts"; import { createMeetingsHost } from "./host/meetings-host.ts"; import { meetingsUnavailablePrompt } from "./meetings/prompt.ts";
 import { createImageSettingsRoutes } from "./routes/image-settings.ts"; import { createVideoToolRoutes } from "./routes/video-tools.ts"; import { createMediaRouter } from "./media-router.ts"; import { createMediaModelRoutes } from "./routes/media-models.ts"; import { createSpeechToolRoutes } from "./routes/speech-tools.ts"; import { createVideoSettingsRoutes, videoGenStatus } from "./routes/video-settings.ts"; import { createVideoProviders } from "./video-generation.ts";
 import { fitsOnOneLine } from "./bot-profile.ts"; import { createBotFields } from "./create-bot-fields.ts";
-import { checkedDirectRoute } from "./turn-route.ts"; import { chooseImageRoute } from "./image-route-turn.ts"; import { QuickModelFallback } from "./quick-model-fallback.ts"; import { COMPUTER_JOURNAL_PATH, createSavedSteps, hostPlacePicked, personRequest, savedStepsEnabled } from "./saved-steps/saved-steps.ts";
+import { checkedDirectRoute } from "./turn-route.ts"; import { routeTurnHoldingSlot, noteTaskRouteLimit, noteTaskRouteTurnLimit, taskRouteMayRetry, taskRouteRetryAvailable } from "./task-routing-begin.ts"; import type { TaskRouteTurn } from "./task-routing-turn.ts"; import { chooseImageRoute } from "./image-route-turn.ts"; import { QuickModelFallback } from "./quick-model-fallback.ts"; import { COMPUTER_JOURNAL_PATH, createSavedSteps, hostPlacePicked, personRequest, savedStepsEnabled } from "./saved-steps/saved-steps.ts";
 import { groupTurnCwd } from "./room-cwd.ts";
 import { RoomTurnDeadline, RoomTurnStallRegistry, effectiveRoomTurnTimeoutMinutes, parseConversationTurnTimeout, roomTurnTimeoutMessage } from "./room-turn-timeout.ts";
 import { roomTurnEnd, type RoomClaimEnd } from "./room-turn-end.ts";
@@ -101,7 +101,7 @@ import { createReplyVoiceNotes } from "./host/reply-voice-notes.ts";
 import { liveDenialMessage, oneAnswerPerRequest, runtimeRequestCardFields } from "./request-card.ts";
 import { createCardAnswering } from "./card-answering.ts";
 import { TurnAllowStore, turnAllowKeyForRequest } from "./turn-allow.ts";
-import { DirectSendRefused, priorDirectSend, recordDirectSteer, sendDirectSteer, settleRecordedSteers, type DirectApp, type DirectSendInput, type DirectSendReceipt } from "./direct-send.ts";
+import { DirectSendRefused, priorDirectSend, recordDirectSteer, sendDirectSteer, settleRecordedSteers, type DirectApp, type DirectSendInput, type DirectSendReceipt } from "./direct-send.ts"; import { endedTurnModificationReceipt, modificationSteerPrompt, modificationSource, personBusySendIsModification } from "./task-modification.ts";
 import { finishedWithoutSummaryLine, ROOM_SUMMARY_REASK, roomTurnNarrationIds, roomTurnReply } from "./room-reply.ts";
 import { chosenPlace, pickComputer } from "./computer-selection.ts";
 import * as boat from "./boat.ts"; import { keyHint, keyStatus, nestedKeyStatus, withoutKeyHints } from "./key-hint.ts";
@@ -6769,7 +6769,7 @@ bus.subscribe((event: RuntimeEvent) => {
         const tokens = event.usage ?? lastReported;
         const routedModel = quickFallback.routedModel(event.threadId);
         const settledTask = store.taskByThread(bot.id, event.threadId);
-        const selection = settledTask?.modelSelection ?? bot.modelSelection;
+        const selection = (requestOwner?.generation === generation ? requestOwner?.dispatchedSelection : undefined) ?? settledTask?.modelSelection ?? bot.modelSelection; if (bot.taskRouting && !event.ok && !stopped && !replayed) noteTaskRouteTurnLimit(facts, failureDetail, event.escalatedModel ? { ...selection, model: event.escalatedModel } : selection);
         const turnSelection = directTurnBots.get(event.threadId)?.modelSelection ?? settledTask?.modelSelection ?? bot.modelSelection;
         const contextModel = routedModel ?? settledTask?.modelSelection?.model ?? bot.modelSelection.model;
         // A local model reports no cost: chat shows the estimate the ledger books for the turn, so its "local, not billed" caption has a number.
@@ -7101,7 +7101,7 @@ function drainQueuedSendsNow() {
   drainSteeredMessages(store, (botId, threadId, prompt, userMessage, excludeIds, unattended, head) =>
     new Promise<void>((resolve, reject) => {
       void startTurn(botId, prompt, {
-        threadId, userMessage, excludeMessageIds: excludeIds, unattended, onTurnSettled: resolve, allowRoomTurnElsewhere: !head.peerAsk,
+        threadId, userMessage, originalRequestId: head.originalRequestId, excludeMessageIds: excludeIds, unattended, onTurnSettled: resolve, allowRoomTurnElsewhere: !head.peerAsk,
         trigger: queuedTurnTrigger(head), ...(head.origin ? { origin: head.origin } : {}), ...(head.mentions ? { mentions: head.mentions } : {}), ...(head.tagAnswers ? { tagAnswers: true } : {}),
       }).catch((err) => {
         const why = err instanceof Error ? err.message : String(err);
@@ -7225,9 +7225,9 @@ async function acceptDirectSend(
           }
         }
         // A chosen wait (queue, or restart's Stop) is never cut short by person-first.
-        const chose = intakeClass.chose;
+        const chose = intakeClass.chose, asModification = personBusySendIsModification(followUp, chose, false, personsOwn, isTurnCommand(text)), modification = asModification ? modificationSource(store.activePath(threadId), directRequestOwners.get(threadId)) : undefined;
         if (intakeClass.mode === "live-steer" && instance?.adapter.steer) {
-          const prompt = withAttachmentContents(lead + personPrompt(threadId, sender, promptWithReply(promptWithDataContext(steerInput.text, dataContext), replyTo, userNameFor(threadId)), fromDevice), !supportsWorkspaceFiles(instance.driverKind) || guestDrivenTurns.has(threadId));
+          const prompt = (asModification ? modificationSteerPrompt : String)(withAttachmentContents(lead + personPrompt(threadId, sender, promptWithReply(promptWithDataContext(steerInput.text, dataContext), replyTo, userNameFor(threadId)), fromDevice), !supportsWorkspaceFiles(instance.driverKind) || guestDrivenTurns.has(threadId)));
           const steer = instance.adapter.steer.bind(instance.adapter);
           delivered = await sendDirectSteer(input, () => steerInput.images.length > 0 && instance.adapter.capabilities.steerImages
             ? steer(threadId, prompt, steerInput.images)
@@ -7252,13 +7252,16 @@ if (!current || !store.taskByThread(botId, threadId)) {
               current: stillCurrent,
               requeue: confirmed ? (note) => void queueSteeredMessage(current.id, threadId, text, {
                 prompt: note ? `${queuedPrompt}\n\n${note}` : queuedPrompt, rowId: message.id, first: true, queuedAt: message.at,
-                replyToId: replyTo?.id, dataContext, pointedRefs: app?.pointed, sender, ...(fromDevice ? { fromDevice } : {}), trigger, via, callId, mentions, tagAnswers, aheadOfOthers: runOwners.askerFirst(threadId),
+                replyToId: replyTo?.id, dataContext, pointedRefs: app?.pointed, sender, ...(fromDevice ? { fromDevice } : {}), trigger, via, callId, mentions, tagAnswers, aheadOfOthers: runOwners.askerFirst(threadId), ...modification,
               }) : undefined,
             });
           }
           return { ok: true as const, steered: true as const, threadId, message };
         }
-        if (!current.busy) return startOrQueueDirectMessage(botId, threadId, text, replyTo, sendId, sender, trigger, via, callId, dataContext, app, mentions, apps, fromDevice, tagAnswers);
+        if (!current.busy) {
+          if (asModification) { const queued = queueSteeredMessage(botId, threadId, text, { replyToId: replyTo?.id, sendId, dataContext, fromApp: app?.fromApp, pointedRefs: app?.pointed, mentions, tagAnswers, prompt: queuedPrompt, sender, ...(fromDevice ? { fromDevice } : {}), trigger, via, callId, first: true, ...modification }); drainQueuedSends(); return endedTurnModificationReceipt(threadId, queued, store.messagesFor(threadId).find((row) => row.queueId === queued.id)); }
+          return startOrQueueDirectMessage(botId, threadId, text, replyTo, sendId, sender, trigger, via, callId, dataContext, app, mentions, apps, fromDevice, tagAnswers);
+        }
         const targetTurnId = liveTurnByThread.get(threadId), now = Date.now(), isSoftRedirect = humanTrigger && !app && intakeClass.mode === "soft-redirect";
         const actor = { ...(sender?.id ? { person: sender.id } : {}), admin: admin === true }, owner = directRequestOwners.get(threadId);
         const refusedStop = (chose === "restart" || isSoftRedirect) && humanTrigger ? runOwners.stopRefusal(threadId, actor) : null;
@@ -7271,13 +7274,13 @@ if (!current || !store.taskByThread(botId, threadId)) {
         const intake = chose === "restart" ? createProgressiveIntakeMeta({ mode: "progressive-continue", state: "received", updatedAt: now }) : buildInitialIntakeMeta(isSoftRedirect ? intakeClass : { ...intakeClass, mode: plan.effectiveMode, initialState: "received" }, targetTurnId, now);
         const message = progressiveIntake.recordUserRow({ store, botId, threadId, text, replyToId: replyTo?.id, sendId, dataContext, app, sender, ...(fromDevice ? { fromDevice } : {}), intake, spoken: spokenLineFields(via, callId) });
         const priority = personsOwn && stillCurrent();
-        const queued = queueSteeredMessage(current.id, threadId, text, { replyToId: replyTo?.id, sendId, dataContext, fromApp: app?.fromApp, pointedRefs: app?.pointed, mentions, tagAnswers, prompt: queuedPrompt, sender, ...(fromDevice ? { fromDevice } : {}), trigger, via, callId, rowId: message.id, showInSnapshot: true, first: priority || plan.shouldInterruptTurn, aheadOfOthers: runOwners.askerFirst(threadId) });
+        const queued = queueSteeredMessage(current.id, threadId, text, { replyToId: replyTo?.id, sendId, ...(intakeClass.blockedBy === "images" ? { blockedBy: "images" as const } : {}), dataContext, fromApp: app?.fromApp, pointedRefs: app?.pointed, mentions, tagAnswers, prompt: queuedPrompt, sender, ...(fromDevice ? { fromDevice } : {}), trigger, via, callId, rowId: message.id, showInSnapshot: true, first: priority || plan.shouldInterruptTurn, aheadOfOthers: runOwners.askerFirst(threadId), ...modification });
         const recorded = store.patchMessage(threadId, message.id, { queueId: queued.id }) ?? { ...message, queueId: queued.id };
         if (chose !== "restart") progressiveIntake.saveRedirectContext(threadId, queued.id, { supersededText, targetTurnId, earlyFold: plan.earlyFold, explicitQueue: chose === "queue" });
         if (chose === "restart") await restartForPerson(botId, threadId, trigger);
         else if (plan.shouldInterruptTurn) { progressiveIntake.markSoftRedirect(threadId, targetTurnId, directTurnGenerationByThread.get(threadId)); await interruptDirectThread(current.id, threadId, plan.earlyFold ? "folded with follow-up" : "redirected by follow-up"); }
         else if (priority && !chose) personFirst.wait(threadId, { alone: isTurnCommand(text), note: (note) => noteQueuedMessage(threadId, queued.id, note), queued: true, current: () => stillCurrent() && isSteeredMessageQueued(botId, threadId, queued.id) }); // deleted from the queue, it waits no more
-        return { ok: true as const, queued: true as const, queueId: queued.id, threadId, at: queued.queuedAt, message: recorded, intake };
+        return { ok: true as const, queued: true as const, queueId: queued.id, threadId, at: queued.queuedAt, message: recorded, intake, ...(intakeClass.blockedBy === "images" ? { blockedBy: "images" as const } : {}), ...(asModification ? { modification: true as const } : {}) };
       }
       return startOrQueueDirectMessage(botId, threadId, text, replyTo, sendId, sender, trigger, via, callId, dataContext, app, mentions, apps, fromDevice, tagAnswers);
     },
@@ -7476,8 +7479,9 @@ async function beginTurn(
     /** The prompt is control-plane context, never a message authored by the user. */
     cardContinuation?: boolean;
     /** Harness-only provenance: never a client option, never inferred from the latest user line. */
-    requestMessageId?: string; reportAnchor?: ReportAnchor; // Output correlation only; never turn ownership.
+    originalRequestId?: string; requestMessageId?: string; reportAnchor?: ReportAnchor; // Output correlation only; never turn ownership.
     origin?: WorkOrigin;
+    attemptedRecoveryModels?: Array<Pick<ModelSelection, "instanceId" | "model">>;
     computerSelectionContinuation?: boolean;
     replyTo?: ReplyTarget;
     sendId?: string;
@@ -7555,7 +7559,7 @@ async function beginTurn(
   revokeEarlierTurnCapabilities(threadId);
   if (opts?.automationSource === "webhook" || opts?.unattended) markUnattended(bot.id, threadId);
   else if (opts?.automationSource === undefined && !opts?.commsDepth && !opts?.cardContinuation) clearUnattended(threadId);
-  const resolvedImages = extractTurnImages(text), imageRoute = chooseImageRoute(bot, opts?.automaticRecoveryAttempted ? { modelSelection: bot.modelSelection } : task, resolvedImages.images.length, imageRouteTurnHost, approvalModeFor(bot)), turnSelection = imageRoute.selection;
+  const resolvedImages = extractTurnImages(text), imageRoute = chooseImageRoute(bot, opts?.automaticRecoveryAttempted || opts?.attemptedRecoveryModels?.length ? { modelSelection: bot.modelSelection } : task, resolvedImages.images.length, imageRouteTurnHost, approvalModeFor(bot)); let turnSelection = imageRoute.selection; const routeInput = { enabled: bot.taskRouting === true, pinned: task.modelSelection !== undefined, imageRoute: turnSelection !== bot.modelSelection, fallback: turnSelection, route: { tier: null, model: turnSelection.model, effort: turnSelection.effort, variant: turnSelection.variant }, tiers: bot.taskRoutingTiers, engines: (id: string) => registry.get(id) ?? undefined, text, images: resolvedImages.images.length, videos: resolvedImages.videos?.length, contextTokens: task.usage?.context?.tokens, path: store.activePath(threadId), messageId: "", config: cfg, decider, attempted: opts?.attemptedRecoveryModels, eligible: (selection: typeof turnSelection, engine: ProviderInstance) => supportsApprovalMode(selection, approvalModeFor(bot)) && !engineSwitchNeedsAsk(approvalModeFor(bot), bot.modelSelection, selection) && !policyModelRefusal(engine), limited: (selection: typeof turnSelection) => Boolean(limitTakeover.heldAtStart(bot, selection, true)) }; const routed: TaskRouteTurn = bot.taskRouting === true ? await routeTurnHoldingSlot(directTurnDispatchClaims, { id: randomUUID(), botId, threadId, phase: "setup", instanceId: turnSelection.instanceId }, routeInput, drainQueuedSends) : { route: routeInput.route }; if (routed.selection) turnSelection = routed.selection; const taskRoute = routed.taskRoute, stepEscalate = routed.stepEscalate;
   const plan = turnSurfacePlan(bot, opts?.runOn, threadId), instance = registry.get(turnSelection.instanceId), onTurnEngine = { ...bot, modelSelection: turnSelection };
   if (!instance) {
     if (removedComputerInstanceIds(cfg.instances).has(turnSelection.instanceId)) void retryComputerEngineMove();
@@ -7599,7 +7603,7 @@ async function beginTurn(
   const automated = commsDepth > 0 || opts?.automationSource !== undefined
     || Boolean(opts?.unattended || opts?.cardContinuation || opts?.peerAsk || opts?.coordination || opts?.compactOnly || opts?.computerSelectionContinuation);
   const route = checkedDirectRoute(turnSelection !== bot.modelSelection ? { ...bot, modelSelection: turnSelection } : bot, task, store.activePath(threadId), resolvedImages, instance, automated || turnSelection !== bot.modelSelection, quickFallback.refused(instance.instanceId));
-  let { model, effort, variant, contextWindowTokens, quickModel } = route;
+  let { model, effort, variant, contextWindowTokens, quickModel } = route; if (routed.selection) ({ model, effort, variant } = { model: routed.route.model, effort: routed.route.effort, variant: routed.route.variant });
 
   let userMessage = opts?.userMessage;
   if (opts?.editedMessageId) {
@@ -7637,7 +7641,7 @@ async function beginTurn(
     queueMicrotask(drainQueuedSends);
     return userMessage;
   }
-  const setupLine = takeSetupRequest(store, { botId: bot.id, threadId, line: userMessage, person: personLine, editedFrom: opts?.editedMessageId, mounted: instance.adapter.capabilities.agentsMcp === true }); if (setupLine) { userMessage = setupLine; providerText = setupTurnText(setupLine, usesNativeImageInput); } if (quickModel && !opts?.cardContinuation && userMessage.quickModel !== quickModel) userMessage = store.patchMessage(threadId, userMessage.id, { quickModel }) ?? userMessage;
+  const setupLine = takeSetupRequest(store, { botId: bot.id, threadId, line: userMessage, person: personLine, editedFrom: opts?.editedMessageId, mounted: instance.adapter.capabilities.agentsMcp === true }); if (setupLine) { userMessage = setupLine; providerText = setupTurnText(setupLine, usesNativeImageInput); } if (quickModel && !opts?.cardContinuation && userMessage.quickModel !== quickModel) userMessage = store.patchMessage(threadId, userMessage.id, { quickModel }) ?? userMessage; if (taskRoute && !opts?.cardContinuation) userMessage = store.patchMessage(threadId, userMessage.id, { taskRoute }) ?? userMessage;
   const recoveryUserMessageId = opts?.coordination
     ? store.activePath(threadId).findLast(m => m.role === "user" && m.kind === "text")?.id
     : userMessage.id;
@@ -7659,11 +7663,11 @@ async function beginTurn(
   const resourceOwner: TurnOwner = { threadId, generation: dispatchClaimId, routine: opts?.automationRunId !== undefined }; noteTurnTypingSession(threadId, dispatchClaimId, typingSession);
   turnResourceOwners.set(threadId, resourceOwner);
   directTurnGenerationByThread.set(threadId, dispatchClaimId);
-  let requestMessageId = opts?.cardContinuation ? opts.requestMessageId : userMessage.id;
+  let requestMessageId = opts?.cardContinuation ? opts.requestMessageId : opts?.originalRequestId ?? userMessage.id;
   const previousRequest = directRequestOwners.get(threadId);
   const compactOnly = opts?.compactOnly === true;
   // A continuation keeps its request's origin and never re-reads a stored line, which cannot say a routine or webhook wrote it.
-  const continuation = Boolean(opts?.cardContinuation || opts?.computerSelectionContinuation);
+  const continuation = Boolean(opts?.cardContinuation || opts?.computerSelectionContinuation || opts?.originalRequestId);
   const continued = continuedOrigin(previousRequest, requestMessageId, opts?.cardContinuation);
   const requestOrigin = requestWorkOrigin({ trigger: opts?.automationSource, guest: guestConfined, event: outsideLineage.eventRun(threadId), handed: opts?.origin, continued,
     line: !continuation && requestMessageId === userMessage.id ? userMessage : undefined });
@@ -8452,7 +8456,7 @@ async function beginTurn(
         approvalModeNow: () => liveApprovalMode(bot, threadId, commsDepth > 0),
         toolScope, ...engineImages.turn(threadId, turnOrigin({ threadId, generation: dispatchClaimId }).kind === "user", bot.toolsOff),
         ...(guestConfined ? { guestConfined: true, confinedWhy: botApiThread(threadId) ? serverLine(threadLanguage(threadId), "server.botApi.confinedWhy") : confinedWhy(threadId) } : {}),
-        model,
+        model, ...(stepEscalate ? { stepEscalate, canStepEscalate: () => !routeInput.limited({ instanceId, model: stepEscalate }) } : {}),
         effort,
         variant,
         ...(contextWindowTokens !== undefined ? { contextWindowTokens } : {}),
@@ -8585,7 +8589,7 @@ async function beginTurn(
       }
       if (e instanceof PlaceUnavailableError) clearFailedAutoPin(bot.id, threadId, e.place);
       let message = e instanceof Error ? e.message : String(e);
-      const current = store.projectBotForTask(bot.id, threadId), takeoverScope = e instanceof TurnUsageLimitRefusedError ? e.scope : e instanceof TurnAuthenticationRefusedError ? "signed-out" as const : undefined;
+      const current = store.projectBotForTask(bot.id, threadId), takeoverScope = e instanceof TurnUsageLimitRefusedError ? e.scope : e instanceof TurnAuthenticationRefusedError ? "signed-out" as const : undefined; if (routed.selection && noteTaskRouteLimit(e, { instanceId, model }) && current && taskRouteMayRetry({ routed: true, mayRecover, cardContinuation: Boolean(opts?.cardContinuation && !opts.coordination), stopped: Boolean(directRequestOwners.get(threadId)?.stopped), steeredWaiting: hasQueuedSteeredMessages(bot.id, threadId), settingsUnchanged: JSON.stringify([current.modelSelection, current.taskRouting, current.taskRoutingTiers]) === JSON.stringify([bot.modelSelection, bot.taskRouting, bot.taskRoutingTiers]), latestMessage: store.activePath(threadId).findLast(m => m.role === "user" && m.kind === "text")?.id === recoveryUserMessageId }) && taskRouteRetryAvailable(bot.taskRoutingTiers, { instanceId, model }, opts?.attemptedRecoveryModels)) { store.setTaskActivity(bot.id, threadId, "idle"); directTurnBots.delete(threadId); if (opts?.coordination || opts?.onSettled) { directCoordinationSettlers.delete(dispatchClaimId); if (opts.goalRunId) coordinator.endTurn(dispatchClaimId, { ok: false, text: message }); } else settleDirectCoordination(dispatchClaimId, { ok: false, text: message }); try { await startTurn(bot.id, text, { ...opts, threadId, userMessage, editedMessageId: undefined, attemptedRecoveryModels: [...(opts?.attemptedRecoveryModels ?? []), { instanceId, model }] }); directFollowupSettlers.delete(dispatchClaimId); return; } catch (retry) { message += ` Auto retry could not start: ${retry instanceof Error ? retry.message : String(retry)}`; } }
       const failedSelection = { ...turnSelection, instanceId, model }, weighed = takeoverScope && current && quotaSwitchEnabled() ? limitTakeover.weighBackups(bot.id, failedSelection, takeoverScope, approvalModeFor(current)) : null; if (weighed && takeoverScope && current) limitTakeover.passedOver(current, failedSelection, takeoverScope, weighed.skipped);
       const backups = weighed ? weighed.backups : current ? startupBackups(current, cfg.automaticRecovery) : [];
       const candidates = Array.from(backups.entries()).filter(([index, candidate]) => index >= (opts?.automaticRecoveryIndex ?? 0) &&

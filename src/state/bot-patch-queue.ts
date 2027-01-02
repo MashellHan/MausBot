@@ -1,5 +1,13 @@
 import type { Bot, BotAnnouncement } from "./store";
 
+export function taskRoutingSaved(saved: BotAnnouncement, expected: Bot): boolean {
+  return Boolean(saved.taskRouting) === Boolean(expected.taskRouting) &&
+    (["free", "daily", "advanced"] as const).every(name => {
+      const a = saved.taskRoutingTiers?.[name], b = expected.taskRoutingTiers?.[name];
+      return a?.instanceId === b?.instanceId && a?.model === b?.model && a?.effort === b?.effort && a?.variant === b?.variant;
+    });
+}
+
 export type BotUpdatePatch = Partial<
   Pick<
     Bot,
@@ -30,6 +38,8 @@ export type BotUpdatePatch = Partial<
     | "voiceNotes"
     | "voiceNoteEveryReply"
     | "xResearch"
+    | "taskRouting"
+    | "taskRoutingTiers"
     | "teamFilesEdit"
     | "toolsOff"
     | "pinned"
