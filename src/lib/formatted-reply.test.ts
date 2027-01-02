@@ -79,4 +79,12 @@ describe("splitReplyBlocks", () => {
     for (const block of blocks) expect(text.slice(block.start, block.start + block.text.length)).toBe(block.text);
     expect(blocks[2]).toMatchObject({ text: "![Chart](file:///work/chart.png)", start: text.indexOf("![Chart]") });
   });
+  it("recognizes leading headings and tables after a coordinate_bots mention paragraph", () => {
+    expect(isFormattedReply(`@Engineer\n\n### Summary\n- Check migration`)).toBe(true);
+    expect(isFormattedReply(`@Engineer\n\n${table}`)).toBe(true);
+    expect(splitReplyBlocks(`@Engineer\n\n${table}`)).toMatchObject([
+      { kind: "prose", text: "@Engineer" },
+      { kind: "table", text: table },
+    ]);
+  });
 });
