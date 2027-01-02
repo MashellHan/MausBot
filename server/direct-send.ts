@@ -51,7 +51,7 @@ export interface DirectSendInput {
 
 export type DirectSendReceipt =
   | { ok: true; threadId: string; message: Message; steered?: true }
-  | { ok: true; queued: true; queueId: string; threadId: string; at?: number; reason?: SteerQueueReason; why?: string; blockedBy?: "images"; message?: Message; intake?: ProgressiveIntakeMeta };
+  | { ok: true; queued: true; queueId: string; threadId: string; at?: number; reason?: SteerQueueReason; why?: string; blockedBy?: "images"; modification?: true; message?: Message; intake?: ProgressiveIntakeMeta };
 
 export class DirectSendRefused extends Error {
   readonly status: number;
@@ -121,6 +121,7 @@ export function priorDirectSend(
   }
   return {
     ok: true, threadId, queued: true, queueId: id, at: payload.queuedAt, reason: payload.reason, why: why(threadId, payload.reason),
+    ...(payload.modification ? { modification: true } : {}),
     ...(payload.blockedBy === "images" ? { blockedBy: "images" } : {}),
   };
 }

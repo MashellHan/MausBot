@@ -2,6 +2,7 @@ import { isCitationAttachment, serializeCitation, type CitationAttachment } from
 import { isElectronDesktop, isRemotePwaMode, remoteFetch } from "./pwa-transport.ts";
 import { randomUuid } from "./random-uuid.ts";
 import { uploadWithRetry } from "./upload-retry.ts";
+import { closeUnfinishedCodeFence } from "../../shared/markdown-code-fence.ts";
 import { FILE_MAX_BYTES } from "../../shared/upload-limits.ts";
 import { withUploadDeadline } from "./upload-deadline.ts";
 export { dataContextFor, type DataContext, type DataViewContext } from "../../shared/data-context.ts";
@@ -527,7 +528,7 @@ export function byteLength(text: string): number {
 }
 
 export function composeMessage(text: string, attachments: Attachment[]): string {
-  const parts = [text.trim()];
+  const parts = [attachments.length ? closeUnfinishedCodeFence(text.trim()) : text.trim()];
   attachments.forEach((a, i) => {
     if (a.kind === "citation") {
       parts.push(serializeCitation(a));

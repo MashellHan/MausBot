@@ -34,6 +34,8 @@ export type BotPatch = Partial<
     | "replyStyle"
     | "memoryEnabled"
     | "xResearch"
+    | "taskRouting"
+    | "taskRoutingTiers"
     | "teamFilesEdit"
     | "toolsOff"
     | "voice"
