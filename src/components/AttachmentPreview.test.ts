@@ -29,7 +29,7 @@ import {
   wrappedImageIndex,
 } from "./AttachmentPreview";
 import { messageFileOutsideWorkspace } from "./outside-workspace-probe";
-import { notifyPwaMediaReconnect, revokeMediaBlobCache } from "@/lib/pwa-config";
+import { notifyPwaMediaReconnect, revokeMediaBlobCache } from "@/lib/pwa-media";
 import { setActivePwaAuth } from "@/lib/pwa-transport";
 
 describe("externalImageHost", () => {

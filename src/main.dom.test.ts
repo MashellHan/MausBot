@@ -25,10 +25,10 @@ it("offers a reload while the team session is stalled and opens the workspace wh
   const fetch = vi.fn((path: string) => path === "/api/auth/session" ? session : Promise.resolve(new Response(null, { status: 404 })));
   vi.stubGlobal("fetch", fetch);
   await import("./main");
-  await vi.advanceTimersByTimeAsync(8_000);
+  await vi.advanceTimersByTimeAsync(12_000);
   expect(fetch.mock.calls.some(([path]) => path === "/api/auth/session")).toBe(true);
   await vi.waitFor(() => expect(document.querySelector("#root button")?.textContent).toBe("Reload"));
-  await vi.advanceTimersByTimeAsync(23_000);
+  await vi.advanceTimersByTimeAsync(19_000);
   expect(document.querySelector("#root [role=status]")?.textContent).toBe("Taking a little longer than usual.");
   expect(document.body.textContent).not.toContain("Team workspace");
   respond(Response.json({ kind: "session", id: "member", scopes: [], team: { id: "one", name: "Team", role: "member" } }));
@@ -47,7 +47,7 @@ it("keeps a reload action if startup rejects before the first render", async () 
   expect(document.body.textContent).not.toContain("private session detail");
   expect(document.body.textContent).not.toContain("Team workspace");
   document.querySelector<HTMLButtonElement>("#root button")?.click();
-  expect(reload).toHaveBeenCalledOnce();
+  await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
 });
 
 it("never replaces an open workspace with the slow startup notice", async () => {

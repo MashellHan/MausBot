@@ -3,6 +3,7 @@ import { routeRunOwners, type Actor, type RouteRunOwners } from "../host/run-own
 import type { ResolvedSender, RoomTaskCreateResponse, RoomTaskUpdateResponse, RoomUpdateResponse, WireGroup } from "../../shared/wire.ts";
 import { prepareWidgetPress, reopenCancelledPress } from "../chat-widgets.ts";
 import { admit } from "../admission.ts";
+import { modificationSteerPrompt } from "../task-modification.ts";
 import {
   beginHeldChannelQueueSteer,
   cancelChannelMessage,
@@ -753,8 +754,8 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
         steerStarted = true;
         const steered: SteerOutcome = instance?.adapter.steer
           ? await (steerInput.images.length > 0 && instance.adapter.capabilities.steerImages
-              ? instance.adapter.steer(targetThreadId, foldedPrompt, steerInput.images)
-              : instance.adapter.steer(targetThreadId, foldedPrompt))
+              ? instance.adapter.steer(targetThreadId, modificationSteerPrompt(foldedPrompt), steerInput.images)
+              : instance.adapter.steer(targetThreadId, modificationSteerPrompt(foldedPrompt)))
               .catch((): SteerOutcome => "indeterminate")
           : "refused";
         // The steer awaited adapter work: re-read every ownership invariant before writing anything.

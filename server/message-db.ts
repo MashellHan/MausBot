@@ -221,6 +221,9 @@ export interface FollowupPayload {
   origin?: WorkOrigin;
   queuedAt?: number;
   rowId?: string; mentions?: string[]; widgetPress?: Message["widgetPress"]; tagAnswers?: true;
+  /** The person sent this as a change to the task already running, not as a new task for after the turn. */
+  modification?: true;
+  originalRequestId?: string;
 }
 export type FollowupStatus = "pending" | "dispatching" | "interrupted" | "cancelled";
 export interface ChatFollowup {

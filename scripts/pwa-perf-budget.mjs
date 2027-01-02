@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from "node:zlib";
 import {
+  extractBootLocaleManifest,
   extractHtmlReferences,
   parseJsModuleDependencies,
 } from "./pwa-build-integrity.mjs";
@@ -16,8 +17,14 @@ const JS_EXTENSIONS = new Set([".js", ".mjs", ".cjs"]);
  * such as full locale JSON or desktop-only heavy libraries leaking into boot entry chunks.
  */
 export const DEFAULT_PWA_PERF_BUDGETS = Object.freeze({
-  indexEntryJsMaxGzipBytes: 235 * 1024,
-  indexEntryJsMaxRawBytes: 750 * 1024,
+  indexEntryJsMaxGzipBytes: 145 * 1024,
+  indexEntryJsMaxRawBytes: 450 * 1024,
+  indexEntryCssMaxGzipBytes: 15 * 1024,
+  indexEntryCssMaxRawBytes: 60 * 1024,
+  localeEnBootMaxGzipBytes: 15 * 1024,
+  localeEnBootMaxRawBytes: 45 * 1024,
+  localeZhBootMaxGzipBytes: 15 * 1024,
+  localeZhBootMaxRawBytes: 45 * 1024,
   localeEnCoreMaxGzipBytes: 50 * 1024,
   localeEnCoreMaxRawBytes: 160 * 1024,
   localeZhCoreMaxGzipBytes: 55 * 1024,
@@ -69,7 +76,15 @@ function sumMetrics(entries) {
 }
 
 function isFullLocaleEnChunk(fileName) {
-  return /^locale-en-(?!core\b)[^/]+\.(?:m?js|cjs)$/i.test(fileName);
+  return /^locale-en-(?!core\b|boot\b)[^/]+\.(?:m?js|cjs)$/i.test(fileName);
+}
+
+function isLocaleEnBootAsset(fileName) {
+  return /^locale-boot-en(?:-[^/]+)?\.json$/i.test(fileName);
+}
+
+function isLocaleZhBootAsset(fileName) {
+  return /^locale-boot-zh(?:-[^/]+)?\.json$/i.test(fileName);
 }
 
 function isLocaleEnCoreChunk(fileName) {
@@ -78,6 +93,10 @@ function isLocaleEnCoreChunk(fileName) {
 
 function isLocaleZhCoreChunk(fileName) {
   return /^locale-zh-core(?:-[^/]+)?\.(?:m?js|cjs)$/i.test(fileName);
+}
+
+function isVendorIconsChunk(fileName) {
+  return /^vendor-icons(?:-[^/]+)?\.(?:m?js|cjs)$/i.test(fileName);
 }
 
 function isAppEntryChunk(fileName) {
@@ -191,13 +210,17 @@ function summarizeChunk(chunk) {
   };
 }
 
-function listAssetsJs(root) {
+function listAssetsByExt(root, exts) {
   const assetsDir = join(root, "assets");
   if (!existsSync(assetsDir) || !statSync(assetsDir).isDirectory()) return [];
   return readdirSync(assetsDir)
-    .filter((name) => JS_EXTENSIONS.has(extname(name).toLowerCase()))
+    .filter((name) => exts.has(extname(name).toLowerCase()))
     .sort()
     .map((name) => `/assets/${name}`);
+}
+
+function listAssetsJs(root) {
+  return listAssetsByExt(root, JS_EXTENSIONS);
 }
 
 /**
@@ -216,7 +239,7 @@ export function evaluatePwaPerfBudget(distDir, budgetOverrides = {}) {
       errors: [`Build output directory does not exist: ${root}`],
       indexEntry: null,
       appCritical: null,
-      locales: { enCore: null, zhCore: null },
+      locales: { enBoot: null, zhBoot: null, enCore: null, zhCore: null },
       appForRail: null,
       jsModulePreloads: [],
     };
@@ -231,7 +254,7 @@ export function evaluatePwaPerfBudget(distDir, budgetOverrides = {}) {
       errors: [`Missing index.html in ${root}`],
       indexEntry: null,
       appCritical: null,
-      locales: { enCore: null, zhCore: null },
+      locales: { enBoot: null, zhBoot: null, enCore: null, zhCore: null },
       appForRail: null,
       jsModulePreloads: [],
     };
@@ -266,10 +289,16 @@ export function evaluatePwaPerfBudget(distDir, budgetOverrides = {}) {
     errors.push(`Failed to parse static entry JS chunk ${parseErr.path}: ${parseErr.error}`);
   }
 
-  const indexCssEntries = refs
-    .filter((ref) => ref.tag === "link" && ref.rel === "stylesheet" && ref.path.startsWith("/assets/"))
-    .map((ref) => reader.readAsset(ref.path))
-    .filter(Boolean);
+  const indexCssRefs = refs.filter((ref) => ref.tag === "link" && ref.rel === "stylesheet" && ref.path.startsWith("/assets/"));
+  const indexCssEntries = [];
+  for (const ref of indexCssRefs) {
+    const asset = reader.readAsset(ref.path);
+    if (!asset) {
+      errors.push(`Missing static entry stylesheet referenced from index.html: ${ref.path}`);
+    } else {
+      indexCssEntries.push(asset);
+    }
+  }
 
   const indexTotals = sumMetrics(indexGraph.chunks);
   if (indexTotals.gzipBytes > budgets.indexEntryJsMaxGzipBytes) {
@@ -283,18 +312,82 @@ export function evaluatePwaPerfBudget(distDir, budgetOverrides = {}) {
     );
   }
 
+  const indexCssTotals = sumMetrics(indexCssEntries);
+  if (indexCssTotals.gzipBytes > budgets.indexEntryCssMaxGzipBytes) {
+    errors.push(
+      `index.html static entry CSS gzip ${formatKb(indexCssTotals.gzipBytes)} exceeds budget ${formatKb(budgets.indexEntryCssMaxGzipBytes)}`,
+    );
+  }
+  if (indexCssTotals.rawBytes > budgets.indexEntryCssMaxRawBytes) {
+    errors.push(
+      `index.html static entry CSS raw ${formatKb(indexCssTotals.rawBytes)} exceeds budget ${formatKb(budgets.indexEntryCssMaxRawBytes)}`,
+    );
+  }
+
   for (const chunk of indexGraph.chunks) {
     if (isFullLocaleEnChunk(chunk.fileName)) {
       errors.push(`index.html static entry must not import full English locale chunk: ${chunk.path}`);
     }
+    if (isLocaleEnCoreChunk(chunk.fileName)) {
+      errors.push(`index.html static entry must not statically import locale-en-core: ${chunk.path}`);
+    }
+    if (isVendorIconsChunk(chunk.fileName)) {
+      errors.push(`index.html static entry must not statically import vendor-icons: ${chunk.path}`);
+    }
   }
   checkForbiddenBootModules(indexGraph.chunks, "index.html static entry", errors);
 
+  const bootManifest = extractBootLocaleManifest(html);
+  if (!bootManifest.present) {
+    errors.push('index.html missing <meta name="omb-locale-boot"> static boot locale manifest');
+  } else if (!bootManifest.ok) {
+    errors.push(`index.html invalid omb-locale-boot manifest: ${bootManifest.error}`);
+  }
+
   const allAssetJsPaths = listAssetsJs(root);
-  const enCorePath =
-    indexGraph.chunks.find((c) => isLocaleEnCoreChunk(c.fileName))?.path ??
-    allAssetJsPaths.find((p) => isLocaleEnCoreChunk(basename(p))) ??
+  const allAssetJsonPaths = listAssetsByExt(root, new Set([".json"]));
+
+  const enBootPath =
+    (bootManifest.ok ? bootManifest.entries.en : null) ??
+    allAssetJsonPaths.find((p) => isLocaleEnBootAsset(basename(p))) ??
     null;
+  const enBootAsset = enBootPath ? reader.readAsset(enBootPath) : null;
+  if (!enBootAsset) {
+    errors.push("Missing required locale-boot-en JSON asset in dist/assets/");
+  } else {
+    if (enBootAsset.gzipBytes > budgets.localeEnBootMaxGzipBytes) {
+      errors.push(
+        `locale-boot-en (${enBootAsset.path}) gzip ${formatKb(enBootAsset.gzipBytes)} exceeds budget ${formatKb(budgets.localeEnBootMaxGzipBytes)}`,
+      );
+    }
+    if (enBootAsset.rawBytes > budgets.localeEnBootMaxRawBytes) {
+      errors.push(
+        `locale-boot-en (${enBootAsset.path}) raw ${formatKb(enBootAsset.rawBytes)} exceeds budget ${formatKb(budgets.localeEnBootMaxRawBytes)}`,
+      );
+    }
+  }
+
+  const zhBootPath =
+    (bootManifest.ok ? bootManifest.entries.zh : null) ??
+    allAssetJsonPaths.find((p) => isLocaleZhBootAsset(basename(p))) ??
+    null;
+  const zhBootAsset = zhBootPath ? reader.readAsset(zhBootPath) : null;
+  if (!zhBootAsset) {
+    errors.push("Missing required locale-boot-zh JSON asset in dist/assets/");
+  } else {
+    if (zhBootAsset.gzipBytes > budgets.localeZhBootMaxGzipBytes) {
+      errors.push(
+        `locale-boot-zh (${zhBootAsset.path}) gzip ${formatKb(zhBootAsset.gzipBytes)} exceeds budget ${formatKb(budgets.localeZhBootMaxGzipBytes)}`,
+      );
+    }
+    if (zhBootAsset.rawBytes > budgets.localeZhBootMaxRawBytes) {
+      errors.push(
+        `locale-boot-zh (${zhBootAsset.path}) raw ${formatKb(zhBootAsset.rawBytes)} exceeds budget ${formatKb(budgets.localeZhBootMaxRawBytes)}`,
+      );
+    }
+  }
+
+  const enCorePath = allAssetJsPaths.find((p) => isLocaleEnCoreChunk(basename(p))) ?? null;
   const enCoreAsset = enCorePath ? reader.readAsset(enCorePath) : null;
   if (!enCoreAsset) {
     errors.push("Missing required locale-en-core chunk in dist/assets/");
@@ -381,10 +474,12 @@ export function evaluatePwaPerfBudget(distDir, budgetOverrides = {}) {
       ...indexTotals,
       chunks: indexGraph.chunks.map(summarizeChunk),
       css: indexCssEntries.map(summarizeChunk),
-      cssTotals: sumMetrics(indexCssEntries),
+      cssTotals: indexCssTotals,
     },
     appCritical,
     locales: {
+      enBoot: enBootAsset ? summarizeChunk(enBootAsset) : null,
+      zhBoot: zhBootAsset ? summarizeChunk(zhBootAsset) : null,
       enCore: enCoreAsset ? summarizeChunk(enCoreAsset) : null,
       zhCore: zhCoreAsset ? summarizeChunk(zhCoreAsset) : null,
     },
@@ -410,6 +505,12 @@ export function parseBudgetCliArgs(argv) {
       json: { type: "boolean", default: false },
       "index-js-max-gzip-kb": { type: "string" },
       "index-js-max-raw-kb": { type: "string" },
+      "index-css-max-gzip-kb": { type: "string" },
+      "index-css-max-raw-kb": { type: "string" },
+      "en-boot-max-gzip-kb": { type: "string" },
+      "en-boot-max-raw-kb": { type: "string" },
+      "zh-boot-max-gzip-kb": { type: "string" },
+      "zh-boot-max-raw-kb": { type: "string" },
       "en-core-max-gzip-kb": { type: "string" },
       "en-core-max-raw-kb": { type: "string" },
       "zh-core-max-gzip-kb": { type: "string" },
@@ -423,6 +524,12 @@ export function parseBudgetCliArgs(argv) {
   const map = [
     ["index-js-max-gzip-kb", "indexEntryJsMaxGzipBytes"],
     ["index-js-max-raw-kb", "indexEntryJsMaxRawBytes"],
+    ["index-css-max-gzip-kb", "indexEntryCssMaxGzipBytes"],
+    ["index-css-max-raw-kb", "indexEntryCssMaxRawBytes"],
+    ["en-boot-max-gzip-kb", "localeEnBootMaxGzipBytes"],
+    ["en-boot-max-raw-kb", "localeEnBootMaxRawBytes"],
+    ["zh-boot-max-gzip-kb", "localeZhBootMaxGzipBytes"],
+    ["zh-boot-max-raw-kb", "localeZhBootMaxRawBytes"],
     ["en-core-max-gzip-kb", "localeEnCoreMaxGzipBytes"],
     ["en-core-max-raw-kb", "localeEnCoreMaxRawBytes"],
     ["zh-core-max-gzip-kb", "localeZhCoreMaxGzipBytes"],
@@ -446,12 +553,14 @@ function runCli() {
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   } else {
     const indexPart = report.indexEntry
-      ? `index=${formatKb(report.indexEntry.gzipBytes)} gz / ${formatKb(report.indexEntry.rawBytes)} raw (${report.indexEntry.chunkCount} chunks)`
+      ? `index=${formatKb(report.indexEntry.gzipBytes)} gz / ${formatKb(report.indexEntry.rawBytes)} raw (${report.indexEntry.chunkCount} chunks), css=${formatKb(report.indexEntry.cssTotals.gzipBytes)} gz / ${formatKb(report.indexEntry.cssTotals.rawBytes)} raw`
       : "index=n/a";
     const appPart = report.appCritical
       ? `App=${formatKb(report.appCritical.gzipBytes)} gz / ${formatKb(report.appCritical.rawBytes)} raw (${report.appCritical.chunkCount} chunks)`
       : "App=n/a";
     const localePart = [
+      report.locales.enBoot ? `en-boot=${formatKb(report.locales.enBoot.gzipBytes)} gz` : null,
+      report.locales.zhBoot ? `zh-boot=${formatKb(report.locales.zhBoot.gzipBytes)} gz` : null,
       report.locales.enCore ? `en-core=${formatKb(report.locales.enCore.gzipBytes)} gz` : null,
       report.locales.zhCore ? `zh-core=${formatKb(report.locales.zhCore.gzipBytes)} gz` : null,
     ].filter(Boolean).join(", ");

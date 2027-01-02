@@ -173,7 +173,7 @@ export interface AcpSupport extends AcpDriverHooks, QuietHints {
     parse(line: string, sessionId: string): LogSignal | null;
     shared?: true;
   };
-  /** Bound provider-native tool payloads before writing diagnostic logs. */
+  /** Bound provider-native tool payloads before writing diagnostic logs (defaults to true). */
   sanitizeToolPayload?: boolean;
   /** Mutate the child env once the turn model is known; catalog refresh and snapshot see only `transformEnv`. */
   applyTurnEnv?(

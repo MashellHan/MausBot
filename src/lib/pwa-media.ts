@@ -1,4 +1,5 @@
 // Media blob caching, bounded concurrency queueing, transient retry, and authenticated remote downloads for the PWA client.
+import { registerPwaMediaRevoker } from "./pwa-media-hooks.ts";
 import {
   getPwaAuth,
   isRelayMediaPath,
@@ -229,6 +230,8 @@ export function revokeMediaBlobCache(): void {
     }
   }
 }
+
+registerPwaMediaRevoker(revokeMediaBlobCache);
 
 function drainQueue(pool: MediaPoolKind): void {
   const { maxConcurrent } = poolLimits(pool);

@@ -200,23 +200,75 @@ function fileOrNothing(path: string): boolean {
   }
 }
 
-/** An ACP permission request's exact operation, for the driver's own session allow; null for a generic title with no input. */
+const ACP_OP_KEY_MAX_DEPTH = 8;
+const ACP_OP_KEY_MAX_NODES = 512;
+const ACP_OP_KEY_MAX_CHARS = 32_768;
+const OVER_BUDGET = Symbol("acp-operation-key-over-budget");
+
+/** An ACP permission request's exact operation, for the driver's own session allow; null for a generic title with no
+ * input, or when the payload exceeds depth, node, or character bounds. */
 export function acpSessionOperationKey(toolCall: any): string | null {
   const rawInput = toolCall?.rawInput;
   const command = typeof rawInput?.command === "string" ? rawInput.command : undefined;
   const hasInput = rawInput && typeof rawInput === "object" && Object.keys(rawInput).length > 0;
   if (!command && !hasInput) return null;
-  const stable = (value: unknown): unknown =>
-    Array.isArray(value)
-      ? value.map(stable)
-      : value && typeof value === "object"
-        ? Object.fromEntries(Object.keys(value as Record<string, unknown>).sort().map((key) => [key, stable((value as Record<string, unknown>)[key])]))
-        : value;
-  return JSON.stringify(stable({
+
+  let nodes = 0;
+  let chars = 0;
+  const chargeChars = (count: number): boolean => {
+    chars += count;
+    return chars <= ACP_OP_KEY_MAX_CHARS;
+  };
+  const stable = (value: unknown, depth: number): unknown => {
+    if (depth > ACP_OP_KEY_MAX_DEPTH) return OVER_BUDGET;
+    if (++nodes > ACP_OP_KEY_MAX_NODES) return OVER_BUDGET;
+    if (typeof value === "string") {
+      return chargeChars(value.length + 2) ? value : OVER_BUDGET;
+    }
+    if (value === null || typeof value !== "object") {
+      return chargeChars(typeof value === "number" || typeof value === "boolean" ? String(value).length : 4)
+        ? value
+        : OVER_BUDGET;
+    }
+    if (Array.isArray(value)) {
+      if (value.length > ACP_OP_KEY_MAX_NODES - nodes) return OVER_BUDGET;
+      if (!chargeChars(2 + value.length)) return OVER_BUDGET;
+      const out: unknown[] = [];
+      for (const entry of value) {
+        const next = stable(entry, depth + 1);
+        if (next === OVER_BUDGET) return OVER_BUDGET;
+        out.push(next);
+      }
+      return out;
+    }
+    const keys = Object.keys(value as Record<string, unknown>);
+    if (keys.length > ACP_OP_KEY_MAX_NODES - nodes) return OVER_BUDGET;
+    keys.sort();
+    const record = value as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    if (!chargeChars(2)) return OVER_BUDGET;
+    for (const key of keys) {
+      if (!chargeChars(key.length + 4)) return OVER_BUDGET;
+      const next = stable(record[key], depth + 1);
+      if (next === OVER_BUDGET) return OVER_BUDGET;
+      out[key] = next;
+    }
+    return out;
+  };
+
+  const normalized = stable({
     kind: toolCall?.kind,
     title: toolCall?.title,
     command,
     input: rawInput,
     locations: toolCall?.locations,
-  }));
+  }, 0);
+  if (normalized === OVER_BUDGET) return null;
+  let serialized: string | undefined;
+  try {
+    serialized = JSON.stringify(normalized);
+  } catch {
+    return null;
+  }
+  return typeof serialized === "string" && serialized.length <= ACP_OP_KEY_MAX_CHARS ? serialized : null;
 }

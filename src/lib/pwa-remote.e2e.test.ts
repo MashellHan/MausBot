@@ -15,8 +15,8 @@ import {
   isRemotePwaMode,
   remoteFetch,
   resetPwaConfigForTests,
-  resolveRemoteMediaUrl,
 } from "./pwa-config";
+import { resolveRemoteMediaUrl } from "./pwa-media";
 import { readSessionState } from "./session";
 
 const ONE_PIXEL_PNG = Buffer.from(

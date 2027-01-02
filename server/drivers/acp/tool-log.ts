@@ -14,20 +14,26 @@ function sanitizeToolLogValue(value: unknown, budget: { nodes: number; text: num
     return text;
   }
   if (Array.isArray(value)) {
-    return value.flatMap((entry) => {
+    const out: unknown[] = [];
+    for (const entry of value) {
+      if (budget.nodes <= 0) break;
       const sanitized = sanitizeToolLogValue(entry, budget, depth + 1);
-      return sanitized === undefined ? [] : [sanitized];
-    });
+      if (sanitized !== undefined) out.push(sanitized);
+    }
+    return out;
   }
   if (!value || typeof value !== "object") return value;
   const record = value as Record<string, unknown>;
-  return Object.fromEntries(Object.entries(record).flatMap(([key, entry]) => {
-    if (record.type === "diff" && (key === "oldText" || key === "newText")) return [];
+  const out: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(record)) {
+    if (budget.nodes <= 0) break;
+    if (record.type === "diff" && (key === "oldText" || key === "newText")) continue;
     if ((record.type === "image" && (key === "data" || key === "blob")) ||
-      (key === "blob" && typeof record.mimeType === "string" && record.mimeType.startsWith("image/"))) return [];
+      (key === "blob" && typeof record.mimeType === "string" && record.mimeType.startsWith("image/"))) continue;
     const sanitized = sanitizeToolLogValue(entry, budget, depth + 1);
-    return sanitized === undefined ? [] : [[key, sanitized]];
-  }));
+    if (sanitized !== undefined) out[key] = sanitized;
+  }
+  return out;
 }
 
 export function sanitizeAcpToolMessage(message: any): unknown {
@@ -38,8 +44,9 @@ export function sanitizeAcpToolMessage(message: any): unknown {
   return sanitizeToolLogValue(message, { nodes: 512, text: TOOL_LOG_TEXT_LIMIT });
 }
 
-/** What the native log keeps of any ACP message: inline images stay on the wire but never go in as base64. */
-export function acpNativeLogMessage(msg: any, sanitizeToolPayload: boolean): unknown {
+/** What the native log keeps of any ACP message: inline images stay on the wire, and tool payloads are bounded by
+ * default so multi-megabyte diffs never hit secret redaction or disk. */
+export function acpNativeLogMessage(msg: any, sanitizeToolPayload = true): unknown {
   let redacted = msg;
   // authenticate carries the API key in _meta: keep it on the wire, never in the native log.
   if (msg?.method === "authenticate" && msg?.params?._meta !== undefined) {

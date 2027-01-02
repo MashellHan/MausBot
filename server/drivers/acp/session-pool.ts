@@ -48,6 +48,24 @@ const extractToolCallPlan = (meta: Record<string, any>, payload: Record<string, 
     ? normalizeTurnPlan(extractPlanInput(payload)) : undefined;
 
 const SHARED_SESSIONS_MAX = 6, SHARED_SESSIONS_LIFETIME = 12;
+const MAX_SESSION_ALLOWS = 256;
+
+export function rememberSessionAllow(
+  sessionAllows: Map<string, Set<string>>,
+  threadId: string,
+  operationKey: string,
+  maxEntries = MAX_SESSION_ALLOWS,
+): void {
+  const remembered = sessionAllows.get(threadId) ?? new Set<string>();
+  remembered.delete(operationKey);
+  remembered.add(operationKey);
+  while (remembered.size > maxEntries) {
+    const oldest = remembered.values().next().value;
+    if (oldest === undefined) break;
+    remembered.delete(oldest);
+  }
+  sessionAllows.set(threadId, remembered);
+}
 const DENY_TIMEOUT_NOTE =
   "OpenMausBot: nobody answered this permission request in time. Skip this action and finish what you can without it.";
 const QUESTION_NO_MATCH_NOTE =
@@ -78,7 +96,7 @@ interface SessionPoolContext {
 export function createAcpSessionPool(context: SessionPoolContext) {
   const { support, input, sessions, active, clocks, sessionAllows, sessionCommands, emit, base, endBackground, settle } = context;
   const { instanceId } = input;
-  const nativeLogMessage = (msg: any): unknown => acpNativeLogMessage(msg, support.sanitizeToolPayload === true);
+  const nativeLogMessage = (msg: any): unknown => acpNativeLogMessage(msg, support.sanitizeToolPayload !== false);
   const hosts = new Set<AcpHost>(), signIn = new SignInRequests(support, instanceId);
   const refuse = (msg: any, send: (obj: unknown) => void) => {
     if (refuseAcpElicitation(msg, support.elicitation, send)) return;
@@ -203,9 +221,7 @@ export function createAcpSessionPool(context: SessionPoolContext) {
               ? optionAlways ?? optionFor("allow")
               : optionFor(want);
         if (forSession && !optionAlways && optionId && operationKey) {
-          const remembered = sessionAllows.get(threadId) ?? new Set<string>();
-          remembered.add(operationKey);
-          sessionAllows.set(threadId, remembered);
+          rememberSessionAllow(sessionAllows, threadId, operationKey);
         }
         if (behavior !== "cancel" && !optionId) {
           if (!isQuestion) missing(want);
