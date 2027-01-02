@@ -34,7 +34,7 @@ import { noStartAlert, turnBackOn } from "./routine-no-start.ts"; import { after
 import { restartRetryAt, startupDecision } from "./routine-restarts.ts"; import { routineHealthOf, type RoutineHealth } from "./routine-health.ts"; import { Occurrences, ROUTINE_TURN_GONE } from "./routine-occurrences.ts"; import type { Occurrence } from "./routine-ledger.ts";
 import { planOccurrence, runsDueOccurrence, settleRestored, skipsLateScript, staggered, willCatchUp } from "./routine-catch-up.ts"; import { evictRuns } from "./routine-run-history.ts"; import { RunWatch } from "./routine-run-watch.ts"; import { scheduleSection, type ScheduleSection } from "./routine-schedule-report.ts";
 import { EVENT_RETRY_WINDOW_MS, MAX_EVENT_RECEIPTS, type EventRunReceipt } from "./routine-event-receipts.ts"; import { waitsToWakeAgain, wakeGiveUp, wakeRetry, wakeRetryEnded, type WakeRetryMark } from "./routine-wake-retry.ts";
-import { clearSignedOut, markSignedOut, needsOtherApps, replaceAccount, type SignedOutApp } from "./routine-apps.ts"; import { attachmentPathsOf, cloneAttachments } from "./routine-attachments.ts"; import { cloneRoutine, routinesWithHealth, routineWithHealth, runHeldById } from "./routine-list.ts";
+import { clearSignedOut, markSignedOut, needsOtherApps, readingAs, replaceAccount, type SignedOutApp } from "./routine-apps.ts"; import { attachmentPathsOf, cloneAttachments } from "./routine-attachments.ts"; import { cloneRoutine, routinesWithHealth, routineWithHealth, runHeldById } from "./routine-list.ts";
 import { loadInstalledPackage, matchingRequestReceipt, rememberRequest } from "./routine-load.ts";
 import { applyHolds, holdCauses, type AppliedHolds } from "./routine-holds.ts";
 import { cancelUnfinishedRuns, interruptRunTurns } from "./routine-stops.ts"; import { refuseKeptComputer } from "./routine-computer.ts";
@@ -915,8 +915,8 @@ export class RoutineManager {
   private keepChanged(changed: Routine[]): Routine[] { if (changed.length) this.saveLater(); for (const routine of changed) this.emitRoutine(routine); return changed; }
   /** An app the routine needs is signed out, or (`clearSignedOut`) it waits for that app no longer. True when that changed something. */
   setSignedOut(routineId: string, app: SignedOutApp): boolean { return this.keepChanged(markSignedOut(this.routines, routineId, app, this.now())).length > 0; } clearSignedOut(routineId: string, app: string, works: boolean): boolean { return this.keepChanged(clearSignedOut(this.routines, routineId, app, works)).length > 0; }
-  /** The person signed in to an app again, which made account `to` of it: the routines set up on `from` read that one. Their ids. */
-  accountReplaced(app: string, from: string, to: string): string[] { return this.keepChanged(replaceAccount(this.routines, app, from, to)).map((routine) => routine.id); }
+  /** The person signed in to an app again, which made account `to` of it: the routines set up on `from` read that one. Their ids. Throws when they can't be read or saved: then none does. */
+  accountReplaced(app: string, from: string, to: string): string[] { this.assertWritable(); const ids = readingAs(this.routines, app, from).map(({ id }) => id); if (ids.length) this.adopt(({ routines }) => replaceAccount(routines, app, from, to)); return ids; }
 
   /** Moves only the next run to `until`; the runs after it keep their schedule. A limit-reset routine has no time to move. */
   /** Why routines wait now (routine-holds.ts). Returns the causes that began and paused a routine, for one line to the owner. */

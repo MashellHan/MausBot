@@ -232,10 +232,13 @@ export function createRoutineChecks(deps: RoutineChecksDeps): RoutineChecks & {
   /** The connected apps as the last lookup found them, and the connection changes counted before it began. */
   let lookedUp: { apps: Partial<Record<ReadApp, boolean | "pending">>; changes: number } | undefined;
 
+  let unsaved = false;
   const save = (): void => {
     try {
       writeFileAtomic(file, `${JSON.stringify(state)}\n`, { mode: 0o600 });
+      unsaved = false;
     } catch (error) {
+      unsaved = true;
       console.warn(`checks: could not save ${file}: ${error instanceof Error ? error.message : String(error)}`);
     }
   };
@@ -588,7 +591,8 @@ export function createRoutineChecks(deps: RoutineChecksDeps): RoutineChecks & {
           changed = true;
         }
       }
-      if (changed) save();
+      if (changed || unsaved) save();
+      if (unsaved) throw new Error("the checks' new account is not saved");
     },
     items: (key) => handed.get(key) ?? null,
     accountsOf: (key) => ownerOf(key)?.[1].accounts ?? null,
