@@ -141,7 +141,9 @@ function requestFullPackOnMiss(tag: string): void {
 
 function ensureFullPackOnMiss(pack: LocalePack): void {
   if (pack === activePack) requestFullPackOnMiss(active);
-  requestFullPackOnMiss("en");
+  if (active === "en" || pack === en || isLocaleFullLoaded(active)) {
+    requestFullPackOnMiss("en");
+  }
 }
 
 export function intlLocale(system: string | undefined = globalThis.navigator?.language): string {

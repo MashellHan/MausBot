@@ -118,11 +118,12 @@ export function useLanguageChoice(): string | null {
 }
 
 /** The person's own language, loaded before a page first draws, so they never see another one first.
- * Loads only the minimal cold-boot pack by default so slow mobile links render immediately. */
+ * Loads the core pack by default so desktop pages like the rail render complete copy; cold PWA entrypoints can pass
+ * `{ boot: true }` to wait only for the minimal boot JSON. */
 export function loadPageLanguage(options?: { boot?: boolean; full?: boolean; prefetchRest?: boolean }): Promise<string> {
   return loadLocale(
     effectiveLanguage(languageChoice(), undefined) || globalThis.navigator?.language,
-    options ?? { boot: true },
+    options,
   );
 }
 

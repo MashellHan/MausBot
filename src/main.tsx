@@ -133,9 +133,11 @@ const pageLanguage = raceWithTimeout(loadPageLanguage({ boot: true }), PAGE_LANG
 const PAGES_WITHOUT_THE_APP = new Set(["/home", "/pair", "/desktop-viewer"]);
 // A chunk the server no longer serves (a redeploy mid-session) reloads the tab instead of leaving it on the error page.
 startStaleChunkGuard();
-const loadApp = () => {
-  void loadLocaleCorePack(bootLocaleCode).catch(() => undefined);
-  return retryDynamicImport(() => import("./App"));
+const loadApp = async () => {
+  const appPromise = retryDynamicImport(() => import("./App"));
+  const corePromise = loadLocaleCorePack(bootLocaleCode).catch(() => undefined);
+  const [mod] = await Promise.all([appPromise, corePromise]);
+  return mod;
 };
 const withTheApp = !PAGES_WITHOUT_THE_APP.has(location.pathname);
 const eagerLoadApp = withTheApp && (!staticPwaHost || hasPwaPairedHint() || hasLocationAuthHash);

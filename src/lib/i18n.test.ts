@@ -328,7 +328,7 @@ describe("loading a language", () => {
     }
   });
 
-  it("hydrates the remainder pack automatically when t() encounters a non-core key before background prefetch finishes", async () => {
+  it("hydrates only the active remainder pack on a non-core key miss without fetching English until active is full", async () => {
     vi.resetModules();
     const page = await import("./i18n");
     const packs = await import("@/locales");
@@ -336,15 +336,25 @@ describe("loading a language", () => {
 
     await page.loadLocale("zh", { prefetchRest: false });
     expect(packs.isLocaleFullLoaded("zh")).toBe(false);
+    expect(packs.isLocaleBootLoaded("en")).toBe(false);
     expect(packs.isLocaleFullLoaded("en")).toBe(false);
 
-    // Calling t() on a non-core key returns safely without throwing and triggers async hydration.
+    // Calling t() on a non-core key triggers async hydration for zh only — never eagerly pulls English.
     expect(page.t(nonCoreKey)).toBe(nonCoreKey);
     await vi.waitFor(() => {
       expect(packs.isLocaleFullLoaded("zh")).toBe(true);
+    });
+    expect(packs.isLocaleBootLoaded("en")).toBe(false);
+    expect(packs.isLocaleFullLoaded("en")).toBe(false);
+    expect(page.t(nonCoreKey)).not.toBe(nonCoreKey);
+
+    // Once active full is already loaded, a genuinely untranslated key falls back to hydrating English.
+    delete packs.locales.zh![nonCoreKey];
+    expect(page.t(nonCoreKey)).toBe(nonCoreKey);
+    await vi.waitFor(() => {
       expect(packs.isLocaleFullLoaded("en")).toBe(true);
     });
-    expect(page.t(nonCoreKey)).not.toBe(nonCoreKey);
+    expect(page.t(nonCoreKey)).toBe(page.t(nonCoreKey, undefined, packs.en));
   });
 });
 
