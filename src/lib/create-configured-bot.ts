@@ -3,7 +3,7 @@ import type { Routine } from "./routines";
 import type { BotCreationDraft } from "./bot-creation-draft";
 import { imageAttachmentFromFile } from "./composer-attachments";
 import type { BotVisibility } from "../../shared/wire";
-import { botAvatarUrlFromStoredPath } from "../../shared/bot-avatar";
+import { botAvatarUrlFromStoredPath } from "../../shared/bot-avatar-meta";
 import { t } from "@/lib/i18n";
 
 export async function preparedBotTemplate(draft: BotCreationDraft) {

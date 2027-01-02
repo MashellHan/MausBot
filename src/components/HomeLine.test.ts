@@ -17,7 +17,7 @@ vi.mock("@/state/store", () => ({
   api: async (_path: string, init: { body: string }) => { ais.saved.push(JSON.parse(init.body)); return {}; },
 }));
 vi.mock("@/components/onboarding/ConnectAi", () => ({ ConnectAiDialog: () => createElement("div", { "data-connect-ai": "" }) }));
-vi.mock("@/components/EngineLibrary", () => ({ engineReady: (instance: { ready?: boolean }) => instance.ready === true }));
+vi.mock("@/lib/engine-ready", () => ({ engineReady: (instance: { ready?: boolean }) => instance.ready === true }));
 const mount = async (line: ReturnType<typeof vi.fn>, remote = false, state: Record<string, unknown> = { local: false, name: "My Cloud" }) => {
   window.ogb = { workspaces: { state: vi.fn().mockResolvedValue(state), menu: vi.fn(), line }, ...(remote ? { remoteClient: { active: true } } : {}) } as unknown as typeof window.ogb;
   flushSync(() => root.render(createElement(HomeLine)));
@@ -79,7 +79,7 @@ it("with the new-user setup skipped, the clean workspace still offers connecting
   await vi.waitFor(() => expect(host.querySelector("[data-home-line-ai]")?.textContent).toBe("Connect an AI"));
   expect(host.querySelector("[data-connect-ai]")).toBeNull();
   flushSync(() => (host.querySelector("[data-home-line-ai]") as HTMLButtonElement).click());
-  expect(host.querySelector("[data-connect-ai]")).not.toBeNull();
+  await vi.waitFor(() => expect(host.querySelector("[data-connect-ai]")).not.toBeNull());
 });
 
 it("a team's line never offers it", async () => {

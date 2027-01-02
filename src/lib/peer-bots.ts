@@ -1,5 +1,5 @@
-import { MASCOT_FACE_COLORS, type MascotFaceColor } from "../../shared/bot-avatar";
-import { BOT_BODY_IDS, type BotBodyId } from "../../shared/bot-body";
+import { MASCOT_FACE_COLORS, type MascotFaceColor } from "../../shared/bot-avatar-meta";
+import { BOT_BODY_IDS, type BotBodyId } from "../../shared/bot-body-meta";
 import type { ServerFrame } from "../../shared/wire";
 import { MAUS_COLOR_NAMES, type MausColor } from "@/lib/mascot";
 import type { Bot } from "@/state/store";

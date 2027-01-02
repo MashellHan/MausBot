@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { postNotificationRead } from "@/components/NotificationsPanel";
+import { postNotificationRead } from "@/components/NotificationBell";
 import { openChatLink } from "@/components/ThreadRefs";
 import { isRemotePwaMode } from "@/lib/pwa-transport";
 import { useShowThreads } from "@/lib/thread-preferences";

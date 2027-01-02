@@ -10,7 +10,10 @@ import { bootstrapBrand, productName } from "./lib/brand";
 import {
   attemptPwaStorageBootAutoHeal,
   bootstrapPwaConfig,
+  hasPendingPwaPairHash,
+  hasPwaPairedHint,
   isRemotePwaMode,
+  isStaticPwaHost,
   remoteFetch,
   type PwaPairingBootResult,
 } from "./lib/pwa-config";
@@ -111,15 +114,19 @@ const pageLanguage = canSkipBlockingLocaleLoad(startupLocaleTag())
   : raceWithTimeout(loadPageLanguage(), PAGE_LANGUAGE_BOOT_TIMEOUT_MS, "en");
 
 // The app is its own chunk, so these pages don't parse it. Everywhere else its fetch starts now, alongside the session
-// read, instead of after it. Transient WebKit/network failures retry with bounded backoff rather than caching a throw.
+// read, instead of after it. On an unpaired static PWA host (no paired hint and no pairing hash), defer loading the App
+// chunk until IndexedDB confirms an existing paired session so cold first-time visits render PairPage immediately.
 const PAGES_WITHOUT_THE_APP = new Set(["/home", "/pair", "/desktop-viewer"]);
 // A chunk the server no longer serves (a redeploy mid-session) reloads the tab instead of leaving it on the error page.
 startStaleChunkGuard();
 const loadApp = () => retryDynamicImport(() => import("./App"));
+const staticPwaHost = isStaticPwaHost(location.hostname);
+const hasLocationAuthHash = /[#&](?:pair|signin|code)=/.test(location.hash) || hasPendingPwaPairHash();
 const withTheApp = !PAGES_WITHOUT_THE_APP.has(location.pathname);
+const eagerLoadApp = withTheApp && (!staticPwaHost || hasPwaPairedHint() || hasLocationAuthHash);
 // Asked before the app's scripts, so it isn't queued behind them on a browser's few connections per server.
-if (withTheApp && !isRemotePwaMode()) startFirstSnapshot();
-let appPage: Promise<typeof import("./App")> | null = withTheApp ? loadApp() : null;
+if (withTheApp && !isRemotePwaMode() && !staticPwaHost) startFirstSnapshot();
+let appPage: Promise<typeof import("./App")> | null = eagerLoadApp ? loadApp() : null;
 function takeAppPage(): Promise<typeof import("./App")> {
   if (!appPage) appPage = loadApp();
   const current = appPage;
@@ -157,6 +164,7 @@ async function chooseRoot(
   recordPwaCrashBreadcrumb({ type: "boot_milestone", code: `pwa_config_${pwaBoot.status}` });
   if (pwaBoot.status === "existing" || pwaBoot.status === "paired") {
     void flushPwaCrashLogQueue();
+    if (withTheApp && !appPage) void takeAppPage().catch(() => undefined);
   }
   if (pwaBoot.status === "storage-error") {
     if (attemptPwaStorageBootAutoHeal()) {
@@ -206,6 +214,17 @@ async function chooseRoot(
       void loadTheme();
       return <App />;
     }
+  }
+  if (staticPwaHost && !home && pwaBoot.status === "none" && !isRemotePwaMode() && location.pathname !== "/desktop-viewer") {
+    await pageLanguage;
+    pwaPerf.setBootPath("pair");
+    return framed(
+      <PairPage
+        initialCode={takePairingCodeFromLocation()}
+        initialEmail={takeInvitedEmailFromLocation()}
+        reason={endedBeforeReload() ? t("pair.sessionEnded") : undefined}
+      />,
+    );
   }
   await pageLanguage;
   let session = await readSharedSessionState();
@@ -279,16 +298,16 @@ const pwaCache = pwaBoot.then((result) => {
   }
   return null;
 });
-const brandBoot = pwaBoot.then(async (result) => {
+// Brand overrides are non-blocking: document.title is already set from productName() and brand updates apply asynchronously.
+void pwaBoot.then(async (result) => {
   if (result.status === "storage-error" || result.status === "dpop-key-missing" || result.status === "confirm" || result.status === "failed") {
     return;
   }
-  const cache = await pwaCache;
-  if (cache) {
-    void bootstrapBrand().catch(() => undefined);
+  if (staticPwaHost && result.status === "none" && !isRemotePwaMode()) {
     return;
   }
-  return bootstrapBrand().catch(() => undefined);
+  await pwaCache;
+  void bootstrapBrand().catch(() => undefined);
 });
 
 const rootEl = document.getElementById("root")!;
@@ -334,14 +353,13 @@ function startupNotice(failed: boolean, error?: unknown): void {
 
 const slowStart = setTimeout(() => startupNotice(false), 12_000);
 void Promise.all([
-  brandBoot,
   chooseRoot(pwaBoot, pwaCache),
   pageLanguage.then((lang) => {
     pwaPerf.mark("locale_ready", lang);
     return lang;
   }).catch(() => "en"),
 ])
-  .then(([, page]) => {
+  .then(([page]) => {
     clearTimeout(slowStart);
     disarmBootRecovery();
     pwaPerf.mark("root_render_called");

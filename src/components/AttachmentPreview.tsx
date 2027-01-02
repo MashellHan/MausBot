@@ -31,7 +31,7 @@ import { SaveIconButton } from "./HtmlFilePreview";
 import { ImageLoading } from "./ImageLoading";
 import { OutsideWorkspaceFile } from "./OutsideWorkspacePreview";
 import { openLinkedFolder } from "./RevealOriginalMenu";
-import { lazyScreen } from "./lazy-screens";
+import { lazyScreen } from "./lazy-screen-factory";
 import { resolvePreviewQueue, useTranscriptImageQueue } from "./image-preview-queue-context";
 
 export { OutsideWorkspaceFile };
@@ -346,8 +346,6 @@ export function MessageFolderFiles({ folderPath, listing, message }: {
     </span>
   );
 }
-
-export { AttachmentPreviewDialog } from "./AttachmentPreviewDialog";
 
 export const LazyAttachmentPreviewDialog = lazyScreen(
   "AttachmentPreviewDialog",

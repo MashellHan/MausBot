@@ -20,7 +20,7 @@ import { useStoreSelector } from "@/state/store-select";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
-import { liveLineHeldElsewhere } from "./LiveCallBar";
+import { liveLineHeldElsewhere } from "@/lib/live-call-line";
 import { useMenuMotion } from "./MenuMotion";
 import { returnMenuFocus, useMenuPress } from "./menu-press";
 import { nextMenuIndex, SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";

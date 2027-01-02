@@ -14,7 +14,7 @@ import type { MeterBand } from "@/lib/usage-meter";
 import { MENU_ENTER } from "./MenuMotion";
 import { returnMenuFocus, useMenuPress } from "./menu-press";
 import { MENU_SHEET } from "./menu-recipe";
-import { ProviderMark } from "./ProviderIcons";
+import { RailUsageProviderMark as ProviderMark } from "./CoreProviderMarks";
 import { buttonClass, UsageDial } from "./rail-foot-recipe";
 
 const MARK: Record<EngineLimit["driver"], string> = { claude: "claudeAgent", codex: "codex", antigravity: "antigravityAgent", opencode: "opencodeGo", grok: "grok" };

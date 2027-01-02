@@ -4,7 +4,7 @@ import { CHAT_TEXT_SIZE_IDS, applyChatTextSize, readChatTextSize, type ChatTextS
 import { CHAT_WIDTH_IDS, applyChatWidth, readChatWidth, type ChatWidthId } from "@/lib/chat-width";
 import { FONT_IDS, applyFont, readFont, type FontId } from "@/lib/fonts";
 import { setUsageIndicator, useComposerLayout } from "@/lib/composer-layout";
-import { USAGE_INDICATORS } from "../../shared/app-settings";
+import { USAGE_INDICATORS } from "../../shared/app-settings-ids";
 import { parseSidebarToolsLayout, setSidebarToolsLayout, SIDEBAR_TOOLS_LAYOUTS, useSidebarToolsLayout } from "@/lib/sidebar-preferences";
 import { parsePhoneHomeLayout, PHONE_HOME_LAYOUTS, setPhoneHomeLayout, usePhoneHomeLayout } from "@/lib/phone-home-layout";
 import { SettingRow } from "./SettingsPrimitives";

@@ -14,7 +14,7 @@ import { CARVED_BODIES, type CarvedBody, type CarvedBodyId } from "../../shared/
 import type { CursorAvatarHandle } from "./CursorAvatar";
 import { mascotClock, put, usePrefersReducedMotion, type MascotTicket } from "./mascot-clock";
 import { ACTIVE_STATES, HOVER_BLINK_MS, blinkOpenness, frameFloorMs, nextFrameAt } from "./mascot-motion";
-import { mascotFaceInk, type MascotFaceColor } from "../../shared/bot-avatar";
+import { mascotFaceInk, type MascotFaceColor } from "../../shared/bot-avatar-meta";
 
 /** Where the face looks and how it feels. */
 export type CarvedPose = {

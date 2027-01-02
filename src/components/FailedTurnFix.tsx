@@ -10,7 +10,7 @@ import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import type { Message } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { saysModelIsGone, settingFix } from "../../shared/setting-fixes";
-import { ModelPicker } from "./ModelPicker";
+import { LazyModelPicker } from "./lazy-overlays";
 
 export type FailedTurnAction = { label: string; onClick: () => void };
 
@@ -35,7 +35,7 @@ export function useFailedTurnFix(tool: NonNullable<Message["tool"]>, botId: stri
   }
   if (fix === "model" && bot && threadId && !phone) {
     const followsBot = bot.tasks?.find((task) => task.threadId === threadId)?.followsBotModel !== false;
-    return { control: <div data-failed-turn-fix="model" className="mt-1.5"><ModelPicker bot={bot} threadId={threadId} setsBotModel={followsBot && saysModelIsGone(tool, bot.modelSelection.model)} contained size="sm" label={<span className="text-[13px] text-ink-secondary">{t("chat.error.switchModel")}</span>} /></div> };
+    return { control: <div data-failed-turn-fix="model" className="mt-1.5"><LazyModelPicker bot={bot} threadId={threadId} setsBotModel={followsBot && saysModelIsGone(tool, bot.modelSelection.model)} contained size="sm" label={<span className="text-[13px] text-ink-secondary">{t("chat.error.switchModel")}</span>} /></div> };
   }
   return {};
 }

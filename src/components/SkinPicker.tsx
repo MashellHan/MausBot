@@ -6,7 +6,7 @@ import { takeOffTheme } from "@/lib/theme/runtime";
 import { cn } from "@/lib/cn";
 import { t, tFromServer } from "@/lib/i18n";
 import { setDressUp, useDressUp } from "@/lib/festival-dress";
-import { FESTIVALS, isFestival, type CostumeColor, type FestivalId } from "../../shared/bot-body";
+import { FESTIVALS, isFestival, type CostumeColor, type FestivalId } from "../../shared/bot-body-meta";
 import { MausAvatar } from "./Avatar";
 import { useContext } from "react";
 import { SettingsLook, Switch } from "./SettingsPrimitives";

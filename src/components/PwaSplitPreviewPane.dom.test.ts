@@ -158,7 +158,7 @@ describe("Remote PWA adaptive tablet split-view", () => {
     expect(host.querySelector("[data-sidebar-root]")).not.toBeNull();
   });
 
-  it("mounts wide-tablet (>=1024px) side-by-side preview & diff pane and closes back to full-width chat in one click", () => {
+  it("mounts wide-tablet (>=1024px) side-by-side preview & diff pane and closes back to full-width chat in one click", async () => {
     viewportMode = "wide-tablet";
     flushSync(() => root.render(createElement(App)));
 
@@ -183,6 +183,7 @@ describe("Remote PWA adaptive tablet split-view", () => {
       expect(opened).toBe(true);
     });
 
+    await vi.waitFor(() => expect(host.querySelector<HTMLElement>("[data-pwa-split-preview]")).not.toBeNull());
     const pane = host.querySelector<HTMLElement>("[data-pwa-split-preview]");
     expect(pane).not.toBeNull();
     expect(pane?.getAttribute("data-pwa-split-preview-kind")).toBe("changes");

@@ -13,7 +13,7 @@ import { endCloudHowTo, useWorkspacePlace, type WorkspacePlace } from "./Desktop
 import { SidebarConnectApps } from "./SidebarConnectApps";
 import { SidebarBottomButtons, SidebarFooterNav, useAutomationsNeedYou } from "./SidebarFooterNav";
 import { phoneSettingsAction, SidebarPhoneButton } from "./SidebarPhoneButton";
-import { SidebarProfileMenu, useSimpleAccount, type ArchivedBots } from "./SidebarProfileMenu";
+import { LazySidebarProfileMenu, useSimpleAccount, type ArchivedBots } from "./SidebarProfileMenuShell";
 import { SIMPLE_TOP_BUTTON } from "./SidebarSimpleTop";
 import { UpdateIndicator } from "./UpdateIndicator";
 
@@ -63,7 +63,7 @@ function SimpleSidebarFooter({ owner, archived }: { owner: string | null; archiv
       <SidebarPlaceStatus place={place} className="mb-2 px-1" />
       <AccountMoveStatus kind={move.kind} place={move.place} retry={move.retry} onOpen={openAccount} className="ps-1" />
       <div className="flex items-center gap-2 not-first:mt-2">
-        <SidebarProfileMenu simple={account} />
+        <LazySidebarProfileMenu simple={account} />
         <SidebarConnectApps />
         <SimpleSkillsButton />
         <UpdateIndicator />
@@ -115,7 +115,7 @@ export function SidebarFooter({ density, simple = false, owner = null, archived,
           <SidebarPhoneButton density={density} onOpen={() => dispatch(phoneSettingsAction())} />
           <div className="flex flex-col items-center justify-center gap-1">
             <UpdateIndicator />
-            <SidebarProfileMenu iconOnly />
+            <LazySidebarProfileMenu iconOnly />
           </div>
         </>
       ) : (
@@ -124,7 +124,7 @@ export function SidebarFooter({ density, simple = false, owner = null, archived,
           <CloudUsageCard />
           <div className="flex items-center gap-1 not-first:mt-3">
             <div className="min-w-0 flex-1">
-              <SidebarProfileMenu />
+              <LazySidebarProfileMenu />
             </div>
             <SidebarBottomButtons />
           </div>

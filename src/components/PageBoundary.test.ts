@@ -124,12 +124,22 @@ describe("PageBoundary", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const deletedCaches: string[] = [];
     vi.stubGlobal("caches", {
-      keys: async () => ["omb-pwa-shell-v37", "omb-pwa-assets-v6", "keep-other"],
+      keys: async () => ["omb-pwa-shell-v38", "omb-pwa-assets-v8", "keep-other"],
       delete: async (k: string) => {
         deletedCaches.push(k);
         return true;
       },
     });
+    const storageMap = new Map<string, string>();
+    const storageMock: Storage = {
+      get length() { return storageMap.size; },
+      clear: () => storageMap.clear(),
+      getItem: (key: string) => storageMap.get(key) ?? null,
+      key: (index: number) => [...storageMap.keys()][index] ?? null,
+      removeItem: (key: string) => { storageMap.delete(key); },
+      setItem: (key: string, value: string) => { storageMap.set(key, value); },
+    };
+    vi.stubGlobal("localStorage", storageMock);
     const reload = vi.fn();
     const prevLoc = Object.getOwnPropertyDescriptor(window, "location");
     Object.defineProperty(window, "location", {
@@ -151,7 +161,7 @@ describe("PageBoundary", () => {
       expect(reloadBtn.textContent).toBe("Reload");
       reloadBtn.click();
       await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-      expect(deletedCaches).toEqual(["omb-pwa-shell-v37", "omb-pwa-assets-v6"]);
+      expect(deletedCaches).toEqual(["omb-pwa-shell-v38", "omb-pwa-assets-v8"]);
       expect(localStorage.getItem("omb-stale-module-reload-at")).toBeNull();
       expect(localStorage.getItem("omb.pwa.reload.guard.v1")).toBeNull();
       expect(localStorage.getItem("omb.pwa.boot.sentinel.v1")).toBeNull();

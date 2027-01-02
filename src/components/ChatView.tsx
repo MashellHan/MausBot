@@ -11,6 +11,8 @@ import { ChatBusyContext } from "@/components/MessageActions";
 import { useForkedMessages } from "@/components/ForkMessage";
 import { savesToTeamMemory, TeamMemorySavesContext } from "@/components/conversation-share/conversation-share";
 import { localSystemVoiceActive } from "@/lib/local-voice";
+import { useOnCall } from "@/lib/call";
+import { isLiveCallRunning, useLiveMedia } from "@/lib/live-call-media";
 import { computerStartLine, useScreensWhile } from "@/lib/computer-start";
 import { rememberComputerPanelOpen } from "@/lib/computer-panel-focus";
 import { requestComputerPanelView } from "@/lib/computer-panel-view";
@@ -28,11 +30,8 @@ import {
   awayFromMainThread,
   openBot,
 } from "@/state/store";
-import { EngineSetup } from "./EngineSetup";
 import { CHATGPT_USAGE_URL, ManageUsageLink } from "./ChatGptPlanStatus";
 import { CODEX_USAGE_URL, codexUsageLimitReached } from "../../shared/codex-usage-limit";
-import { ClaudeUpdatePrompt } from "./ClaudeUpdatePrompt";
-import { MacCuaRecoveryActions } from "./MacCuaRecoveryActions";
 import { macCuaPermissionMessage, missingMacCuaPermissions } from "@/lib/mac-cua-permissions";
 import { detectMissingPermissions } from "../../shared/permissions";
 import { openSystemPermissionsModal } from "@/lib/system-permissions-modal";
@@ -41,7 +40,6 @@ import { plainErrorLine } from "@/lib/plain-error";
 import { localComputerName, openPlaceAction, placeRowViewFor, usePlaceSeat, worksOnSimpleLabel } from "@/lib/place-view";
 import type { PlaceRow } from "../../shared/place-view";
 import { trialCreditKind, type TrialCreditRefusal } from "../../shared/trial-credit";
-import { TrialCreditNotice } from "./TrialCreditNotice";
 import { PartlyDoneRow } from "./PartlyDoneRow";
 import { isPureLeakedSystemHarnessMessage } from "../../shared/system-message-guard.ts"; import { isPureThoughtMessage } from "../../shared/thought-tags.ts";
 import { isConversational, useThreadOpenedAt } from "./ConversationalReply";
@@ -72,7 +70,23 @@ import { useShowRunCard } from "@/lib/run-card-preferences";
 import { useColorUserBubbles } from "@/lib/user-bubble-preference";
 import { userBubbleStyle } from "@/lib/user-bubble-tone";
 import { ToolActivity } from "./ToolActivity";
-import { DataResultChip } from "./DataResultChip"; import { PublishedPageCard } from "./PublishedPageCard"; import { TemplateChatCard } from "./TemplateCard"; import { PublishedSiteCards } from "./published-apps/PublishedSiteCards"; import { isRemoteClientSession, isRemotePwaMode } from "@/lib/pwa-transport";
+import { DataResultChip } from "./DataResultChip"; import { PublishedPageCard } from "./PublishedPageCard"; import { PublishedSiteCards } from "./published-apps/PublishedSiteCards"; import { isRemoteClientSession, isRemotePwaMode } from "@/lib/pwa-transport";
+import {
+  LazyCallOverlay,
+  LazyCallRecordRow,
+  LazyChatFindBar,
+  LazyCitationSelectionToolbar,
+  LazyClaudeUpdatePrompt,
+  LazyConnectorCard,
+  LazyEngineSetup,
+  LazyLiveCallBar,
+  LazyMacCuaRecoveryActions,
+  LazyModelPicker,
+  LazySecretRequestCard,
+  LazySignInRequestCard,
+  LazyTemplateChatCard,
+  LazyTrialCreditNotice,
+} from "./lazy-overlays";
 import { useMotionBeat } from "./mascot-beat";
 import { WatchScreenButton } from "./WatchScreenButton";
 import { optionsCardRow } from "./OptionsCardRow";
@@ -82,13 +96,8 @@ import { Composer } from "./Composer";
 import { ChatErrorBanner, ChatNotice } from "./ChatErrorBanner";
 import { ThreadContextWarning } from "./ContextWarning";
 import { UsageAlert, useLimitResetContinue, usePastLimitNotice } from "./EngineUsage";
-import { ChatFindBar } from "./ChatFindBar";
 import { NoAiLine } from "./NoAiLine";
-import { ConnectorCard } from "./ConnectorCard";
-import { SecretRequestCard } from "./SecretRequestCard";
-import { SignInRequestCard } from "./SignInRequestCard";
 import { AutomationCaption, RoutineRunRow } from "./RoutineRunCard"; import { InboxAnswers, InboxCaption } from "./InboxLine"; import { InboxCardSlot } from "./inbox/InboxCard";
-import { CallRecordRow } from "./CallRecordRow";
 import { ScreenFrame } from "./ScreenFrame";
 import { CompactionChip, DigestChip } from "./DigestChip";
 import { RenameTitle } from "./RenameTitle"; import { ChatHeadRole, chiefOfStaffBadge } from "./BotRole"; import { MemoryLimitMark, useMemoryLimitLabel } from "./MemoryLimitMark";
@@ -96,15 +105,11 @@ import { BotActivityPicker } from "./TaskPicker"; import { ChatHeadPill } from "
 import { ELEVATED_FLOAT, ELEVATED_HOVER } from "./elevated";
 import { ChatComputerButton } from "./ChatComputerButton"; import { HeaderMiniAppsButton } from "./HeaderMiniAppsButton"; import { NewThreadHeaderButton } from "./NewThreadHeaderButton";
 import { ChatStopButton } from "./ChatStopButton";
-import { ModelPicker } from "./ModelPicker";
 import { useFailedTurnFix } from "./FailedTurnFix";
 import { ChatHeaderMenu, ChatMoreMenu } from "./ChatMoreMenu"; import type { SidebarMenuItem } from "./SidebarPopoverMenu"; import { sharedDepartmentName, TeamOwnHelperHeader, TeamPrivateFirstLine, TeamPrivateHeader, TeamSharedHeader } from "./TeamPrivateChatsLine"; import { ownChatStarted } from "@/state/team-chats"; import { isNewChatThread } from "@/state/new-chat";
 import { NewChatUnsent } from "./NewChatUnsent";
 import { useChatFindRequests, useChatFindShortcut } from "@/lib/chat-find";
 import { useThreadNeedsInputStop } from "@/lib/thread-needs-input";
-import { CitationSelectionToolbar } from "./CitationUI";
-import { CallOverlay } from "./CallView";
-import { LiveCallBar } from "./LiveCallBar";
 import { LiveCallChip } from "./LiveCallPill";
 import { effectivePlace, isComputerPlace, liveScreenTool, toolPlace, type EffectivePlace } from "@/lib/place";
 import { toolStepLabel } from "@/lib/tool-step-label";
@@ -118,7 +123,7 @@ import { TurnNarrationRun } from "./TurnNarrationRun";
 import { splitTranscriptAttachments } from "@/lib/composer-attachments";
 import { useComposerDockPad } from "@/lib/composer-dock";
 import { GlassBar, GlassScrollFrame } from "./GlassScrollFrame";
-import { PagePaneContext } from "./app/PageTools";
+import { PagePaneContext } from "./app/page-pane-context";
 import { useTranscriptViewport } from "@/hooks/use-transcript-viewport"; import { useAwaitingTurn } from "@/hooks/use-awaiting-turn"; import { staysInView } from "../../shared/person-wait";
 import { useUnreadDivider } from "@/hooks/use-unread-divider";
 import { NewMessagesDivider } from "./NewMessagesDivider";
@@ -184,14 +189,14 @@ export function ErrorRow({
         </div>
         {headline !== message && <details className="mt-2 text-[12px] text-ink-secondary"><summary className="cursor-pointer">{macCuaReason ? t("computer.mac.permission.driverDetail") : t("chat.error.details")}</summary><p className="mt-1 break-words">{message}</p></details>}
         {macCuaReason &&
-          <MacCuaRecoveryActions reason={message} />}
+          <LazyMacCuaRecoveryActions reason={message} />}
         {detectedMissing.length > 0 && (
           <div className="mt-2"><button type="button" data-review-permissions="" onClick={() => openSystemPermissionsModal({ focusPermissions: detectedMissing, reason: headline })} className="ui-button ui-button-md rounded-full border-danger/30 bg-transparent text-danger hover:bg-danger/15">{t("systemPermissions.settings.manage")}</button></div>
         )}
         {usageUrl ? (
           <ManageUsageLink href={usageUrl} className="ui-button ui-button-md mt-2 border-transparent bg-ink text-app hover:brightness-110" />
         ) : claudeUpdateInstance ? (
-          <ClaudeUpdatePrompt instance={claudeUpdateInstance} onRetry={onRetry} />
+          <LazyClaudeUpdatePrompt instance={claudeUpdateInstance} onRetry={onRetry} />
         ) : isProviderSafetyBlock(message) ? (
           <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary">
             {t("chat.providerSafety.guidance")}{" "}
@@ -199,7 +204,7 @@ export function ErrorRow({
           </p>
         ) : setupInstance &&
         !(setupInstance.snapshot.state === "available" && setupInstance.snapshot.authenticated !== false) ? (
-          <EngineSetup instance={setupInstance} className="mt-2 text-ink-secondary" />
+          <LazyEngineSetup instance={setupInstance} className="mt-2 text-ink-secondary" />
         ) : action !== undefined ? (
           action && (
             <button
@@ -247,7 +252,7 @@ const TRIAL_CREDIT_LINE: Record<"paused" | "too_low", LocaleKey> = { paused: "en
 /** `words`: what a plan's refusal says itself, with its renewal date. */
 function TrialCreditFailedRow({ kind, words, onRetry }: { kind: TrialCreditRefusal; words?: string; onRetry?: () => void }) {
   const dispatch = useStoreDispatch();
-  if (kind === "used_up" || kind === "ended") return <TrialCreditNotice kind={kind} words={words} />;
+  if (kind === "used_up" || kind === "ended") return <LazyTrialCreditNotice kind={kind} words={words} />;
   if (kind === "paused") return <ErrorRow message={t(TRIAL_CREDIT_LINE[kind])} onRetry={onRetry} />;
   return <ErrorRow message={words ?? t(TRIAL_CREDIT_LINE[kind])} action={{ label: t("chat.error.connectOwnAi"), onClick: () => dispatch({ type: "toggleAppSettings", open: true, section: "engines" }) }} />;
 }
@@ -432,11 +437,11 @@ const MessagesList = memo(function MessagesList({
           }
           switch (richRowKind(m)) {
             case "secret":
-              return m.secret ? <SecretRequestCard botId={botId} botName={botName} color={botColor} threadId={threadId} message={m} /> : null;
+              return m.secret ? <LazySecretRequestCard botId={botId} botName={botName} color={botColor} threadId={threadId} message={m} /> : null;
             case "signin":
-              return m.signIn ? <SignInRequestCard botId={botId} botName={botName} color={botColor} threadId={threadId} message={m} /> : null;
+              return m.signIn ? <LazySignInRequestCard botId={botId} botName={botName} color={botColor} threadId={threadId} message={m} /> : null;
             case "connector":
-              return m.connector ? <ConnectorCard botId={botId} color={botColor} threadId={threadId} message={m} /> : null;
+              return m.connector ? <LazyConnectorCard botId={botId} color={botColor} threadId={threadId} message={m} /> : null;
             case "options":
               return optionsCardRow({ message: m, transcript, botId, botName, botColor: bots.find((one) => one.id === m.inbox?.from.botId)?.color ?? botColor, threadId, asker: bots.find((one) => one.id === (m.inbox?.from.botId ?? botId)), compact: simple });
             case "widget":
@@ -445,7 +450,7 @@ const MessagesList = memo(function MessagesList({
             case "routine.run":
               return <RoutineRunRow message={m} botId={botId} />;
             case "call":
-              return m.call ? <CallRecordRow message={m} transcript={transcript} botName={botName} threadId={threadId} busy={busy} hasMore={hasMore} /> : null;
+              return m.call ? <LazyCallRecordRow message={m} transcript={transcript} botName={botName} threadId={threadId} busy={busy} hasMore={hasMore} /> : null;
             case "activity": {
               if (m.dataResult) return <DataResultChip message={m} />;
               if (isStatusActivity(m)) return <StatusActivityRow message={m} />;
@@ -470,7 +475,7 @@ const MessagesList = memo(function MessagesList({
             case "screen":
               return <ScreenFrame threadId={threadId} message={m} />;
             default: {
-              if (m.media) return <MediaRow message={m} strips={strips} threadId={threadId} />; if (m.publishedPage || m.template) return m.template ? <TemplateChatCard message={m} botId={botId} threadId={threadId} /> : <PublishedPageCard message={m} />;
+              if (m.media) return <MediaRow message={m} strips={strips} threadId={threadId} />; if (m.publishedPage || m.template) return m.template ? <LazyTemplateChatCard message={m} botId={botId} threadId={threadId} /> : <PublishedPageCard message={m} />;
               const peer = peerLine(m) ?? peerRequest(m, botId);
               const user = m.role === "user" && !peer;
               if (!user && (isPureLeakedSystemHarnessMessage(m.text) || isPureThoughtMessage(m.text)) && !m.attachments?.length) return null;
@@ -517,7 +522,20 @@ const CHATHEAD_PILL = `flex min-w-0 items-center gap-2 rounded-full py-0.5 pl-1.
 
 export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = false, extraMoreItems }: { bot: Bot; inForkPanel?: boolean; extraMoreItems?: SidebarMenuItem[] }) {
   const bot = useMemo(() => currentTaskBot(profile), [profile]);
-  const state = useStoreSelector((s) => ({ computerStart: s.computerStarts[profile.id], mascotMotion: s.mascotMotion?.botId === profile.id ? s.mascotMotion : null, instances: s.instances, config: s.config, focusMessage: s.focusMessage, forkPanelOpen: s.forkPanel !== null, settingsOpen: s.settingsOpen, computerOpen: s.computerOpen, error: s.error, notice: s.notice }), sameFields), dispatch = useStoreDispatch(), store = useStoreRef();
+  const state = useStoreSelector((s) => ({ computerStart: s.computerStarts[profile.id], mascotMotion: s.mascotMotion?.botId === profile.id ? s.mascotMotion : null, instances: s.instances, config: s.config, focusMessage: s.focusMessage, forkPanelOpen: s.forkPanel !== null, settingsOpen: s.settingsOpen, computerOpen: s.computerOpen, error: s.error, notice: s.notice, liveCall: s.liveCall }), sameFields), dispatch = useStoreDispatch(), store = useStoreRef();
+  const onCallBotId = useOnCall();
+  const liveMedia = useLiveMedia();
+  const hasLiveMediaForBot = liveMedia.botId === bot.id && liveMedia.threadId === bot.threadId && (isLiveCallRunning(liveMedia.phase) || Boolean(liveMedia.notice));
+  const hasServerLiveCallForBot = Boolean(
+    state.liveCall &&
+    state.liveCall.status !== "ending" &&
+    state.liveCall.status !== "ended" &&
+    state.liveCall.botId === bot.id &&
+    state.liveCall.threadId === bot.threadId &&
+    state.liveCall.callId !== liveMedia.callId,
+  );
+  const showLiveCallBar = hasLiveMediaForBot || hasServerLiveCallForBot;
+  const showCallOverlay = onCallBotId === bot.id && !(liveMedia.botId === bot.id && isLiveCallRunning(liveMedia.phase));
   const showThreads = useShowThreads();
   const remoteClient = isRemoteClientSession();
   const remotePwa = isRemotePwaMode();
@@ -846,7 +864,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
           )}
           <ThreadContextWarning key={`context:${bot.id}:${bot.threadId}`} bot={bot} messages={messages} />
           {phone && !remotePwa && <UsageAlert engine={bot.modelSelection?.instanceId} model={bot.modelSelection?.model} />}
-          {!remotePwa && (!phone || remoteClient) && (!raw || remoteClient) && <ModelPicker key={bot.threadId} bot={bot} threadId={bot.threadId} folded={state.settingsOpen || state.computerOpen} />}
+          {!remotePwa && (!phone || remoteClient) && (!raw || remoteClient) && <LazyModelPicker key={bot.threadId} bot={bot} threadId={bot.threadId} folded={state.settingsOpen || state.computerOpen} />}
           {!remotePwa && <LiveCallChip currentBotId={bot.id} onOpen={(botId, threadId) => openThread(dispatch, { botId, threadId }, store.state(), showThreads)} />}{!phoneMenu && !remotePwa && <WatchScreenButton botId={bot.id} messages={messages} liveTools={liveTools} place={place} />}
           {!remotePwa && <PinnedMessagesMenu
             key={`pinned:${bot.threadId}`}
@@ -868,7 +886,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
         {canOpenResults && resultsThreadId && <button type="button" onClick={() => openThread(dispatch, { botId: bot.id, threadId: resultsThreadId }, store.state(), showThreads)} className="rounded px-2 py-1 text-accent hover:bg-raised">{t("routines.results.back")}</button>}
         <button type="button" onClick={() => dispatch({ type: "showRoutines", section: "logs", routineId: routineExecution.routineId, botId: bot.id })} className="rounded px-2 py-1 hover:bg-raised hover:text-ink">{t("routines.logs")}</button>
       </div>}
-      {findOpen && <ChatFindBar key={`find:${bot.threadId}`} threadId={bot.threadId} inForkPanel={inForkPanel} onClose={() => setFindOpen(false)} />}
+      {findOpen && <LazyChatFindBar key={`find:${bot.threadId}`} threadId={bot.threadId} inForkPanel={inForkPanel} onClose={() => setFindOpen(false)} />}
 
       <ChatErrorBanner message={state.error} onDismiss={() => dispatch({ type: "error", message: null })} />
       <ChatNotice notice={state.notice} threadId={bot.threadId} />
@@ -1019,7 +1037,8 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
       )}
       <ActiveWorkersStrip key={`workers:${bot.threadId}`} botId={bot.id} threadId={bot.threadId} canStop={canWrite !== false} />
       {canWrite !== false && <NoAiLine bot={bot} messages={messages} />}
-      <LiveCallBar bot={bot} /><CallOverlay bot={bot} />
+      {showLiveCallBar && <LazyLiveCallBar bot={bot} />}
+      {showCallOverlay && <LazyCallOverlay bot={bot} />}
       {canWrite === false ? (
         <NewConversationInstead key={`no-write:${bot.id}`} bot={bot} onNew={() => dispatch({ type: "newTask", botId: bot.id })} />
       ) : (
@@ -1037,8 +1056,8 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
           : undefined}
       />
       )}
-      {canWrite !== false && (
-      <CitationSelectionToolbar
+      {canWrite !== false && !remotePwa && (
+      <LazyCitationSelectionToolbar
         key={`${bot.id}:${bot.threadId}`}
         viewportRef={scrollRef}
         onAdd={(citation, send) => addCitationToDraft(`bot:${citation.source.ownerId}:${citation.source.threadId}`, citation, send)}

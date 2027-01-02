@@ -27,7 +27,7 @@ import { ConversationTurnLimit } from "./ConversationTurnLimit";
 import { useCaptionChrome } from "./DesktopCapabilities";
 import { ExportTranscriptMenu } from "./ExportTranscriptMenu";
 import { ELEVATED_FLOAT, ELEVATED_HOVER } from "./elevated";
-import { RoomHeaderCallButton } from "./GroupCallView";
+import { LazyRoomHeaderCallButton } from "./lazy-overlays";
 import { GroupUsageChip } from "./GroupUsageChip";
 import { HeaderMiniAppsButton } from "./HeaderMiniAppsButton";
 import { PinnedMessagesMenu, pinnedPreview } from "./PinnedMessagesMenu";
@@ -334,7 +334,7 @@ export function RoomHeader({
             isGroup
           />}
           {!remotePwa && !setupPending && <ConversationTurnLimit group={group} />}
-          {!remotePwa && <RoomHeaderCallButton group={group} members={members} />}
+          {!remotePwa && <LazyRoomHeaderCallButton group={group} members={members} />}
           {!remotePwa && <GroupUsageChip usage={group.usage} />}
           {!remote && !setupPending && !group.dm && <RoomWorkingFolderChip group={group} onToggle={onToggleFolder} />}
           {!remote && !setupPending && !group.dm && <DefaultResponderSelect group={group} members={members} />}

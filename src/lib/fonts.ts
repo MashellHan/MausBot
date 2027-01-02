@@ -29,9 +29,17 @@ export function readFont(): FontId {
   }
 }
 
+let interLoaded = false;
+
 export function applyFont(id: FontId): void {
   if (id === DEFAULT_FONT) delete document.documentElement.dataset.font;
   else document.documentElement.dataset.font = id;
+  if (id === "inter" && !interLoaded) {
+    interLoaded = true;
+    void import("@fontsource-variable/inter").catch(() => {
+      interLoaded = false;
+    });
+  }
   try {
     getStore()?.setItem(FONT_KEY, id);
   } catch {

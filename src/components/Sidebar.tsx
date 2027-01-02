@@ -29,11 +29,10 @@ import { LocalComputerAutoWarning } from "./LocalComputerAutoWarning";
 import { useDesktopCapabilities, windowFramed } from "./DesktopCapabilities";
 import { MIN_QUERY } from "@/lib/search-hit";
 import { departmentRoomShown, openDepartmentRoom, SidebarDepartmentDialogs, TeamHubDefaultRow, type DefaultGroupRowDraw } from "./DefaultGroupRow"; import { SidebarEveryonePill } from "./SidebarEveryonePill"; import { ImportDialog, ShareDepartmentDialog, TeamDialog, TeamLibraryPanel, TeamSettingsDialog } from "./lazy-screens";
-import { SidebarNewChatPanel } from "./SidebarNewChatPanel";
-import { openCommandPalette } from "./CommandPalette";
+import { openCommandPalette } from "./command-palette-events";
 import { RenameTitle } from "./RenameTitle";
 import { BotProjectDialog, FolderActions, FolderIcon, navigateThreadMenu } from "./BotProjects";
-import { NewTaskFolderDialog } from "./NewTaskFolderDialog";
+import { NewTaskFolderDialog } from "./lazy-views";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { draggedFolder, FOLDER_DRAG_TYPE, moveFolder, placeFolder } from "@/lib/folder-order";
 import { folderUnreadThreadIds, markFolderRead } from "@/lib/folder-read";
@@ -68,7 +67,7 @@ import { botListItemPointerIntent } from "@/lib/sidebar-selection";
 import { SidebarFooter } from "./SidebarFooter";
 import { SidebarPhoneBar } from "./SidebarPhoneBar";
 import { PhoneHero } from "./SidebarPhoneHero"; import { PhoneBotCardGrid } from "./PhoneBotCardGrid"; import { usePhoneHomeLayout } from "@/lib/phone-home-layout";
-import { SidebarProfileMenu } from "./SidebarProfileMenu";
+import { LazySidebarProfileMenu } from "./SidebarProfileMenuShell";
 import { PHONE_LAYOUT, useMediaQuery } from "@/lib/use-media-query";
 import { GlassBar, GlassScrollFrame, GlassScroller } from "./GlassScrollFrame";
 import { DesktopWorkspaceSwitcher, endCloudHowTo } from "./DesktopWorkspaceSwitcher"; import { PlaceTint } from "./PlaceTint"; import { ChromeRailToggle } from "./ChromeRailToggle"; import { ViewHistoryButtons } from "./ViewHistoryButtons";
@@ -84,7 +83,7 @@ import { ELEVATED_CONTROL } from "./elevated";
 export { TeamMenuItems };
 import { SidebarResizeHandle, useSidebarWidth } from "./SidebarResizeHandle";
 import { SidebarPinnedArea } from "./SidebarPinnedArea";
-import { PHONE_TOP_BUTTON, SIMPLE_CORNER_BUTTON, SIMPLE_ROW_FOCUS, SIMPLE_TOP_BUTTON, SidebarIconsSearch, SidebarSearchPill, SidebarSearchToggle, sidebarCorner, sidebarTopButton } from "./SidebarSimpleTop"; import { MobilePwaNotificationBell } from "./NotificationsPanel";
+import { PHONE_TOP_BUTTON, SIMPLE_CORNER_BUTTON, SIMPLE_ROW_FOCUS, SIMPLE_TOP_BUTTON, SidebarIconsSearch, SidebarSearchPill, SidebarSearchToggle, sidebarCorner, sidebarTopButton } from "./SidebarSimpleTop"; import { MobilePwaNotificationBell } from "./NotificationBell";
 import { PwaQuickFilterBar, PwaQuickFilterList, filterBotsByQuickFilter, summarizeQuickFilter, usePwaQuickFilter } from "./PwaQuickFilterBar";
 import { isRemotePwaMode } from "@/lib/pwa-transport";
 import { setSidebarView, sortSidebarThreads, useSidebarView } from "@/lib/sidebar-view"; import { SidebarShowStrip, SidebarViewMenu, SidebarViewNotice, useSidebarToggleKey, useSidebarViewing } from "./SidebarViewMenu";
@@ -111,12 +110,12 @@ import { useRawPresentation } from "@/lib/raw-presentation";
 import { myDefaultBot, useViewerEmail, useWelcomingBot } from "@/lib/default-bot";
 import { PinnedBotRoster, PinnedCircleThreadSection } from "./PinnedCircleThreads";
 import { archiveBotWithNotice, onArchiveNotice } from "./bot-archive";
-import { ArchivedBotsPanel, botConfirmProps, type BotConfirmKind } from "./ArchivedBotsPanel"; import { MovedBotRows } from "./MoveToTeam"; import { MovedToMyCloudRow } from "./MoveToMyCloud";
-import { NewRoomPanel, SearchResults } from "./lazy-views";
+import { botConfirmProps, type BotConfirmKind } from "./bot-confirm-copy"; import { MovedBotRows } from "./MoveToTeam"; import { MovedToMyCloudRow } from "./MoveToMyCloud";
+import { LazyArchivedBotsPanel, LazyNewChatPanel, NewRoomPanel, SearchResults } from "./lazy-views";
 import { SectionPicker } from "./SidebarSectionPicker";
 
 export { PinnedBotCircle, PinnedCircleThreadPanel, PinnedCircleThreadSection } from "./PinnedCircleThreads";
-export { ArchivedBotRow, ArchivedBotsPanel, archivedDeleteAllCopy, botConfirmCopy, type BotConfirmKind } from "./ArchivedBotsPanel";
+export { archivedDeleteAllCopy, botConfirmCopy, type BotConfirmKind } from "./bot-confirm-copy";
 import { roomDeleteCopy } from "./room-delete-copy"; export { roomDeleteCopy };
 
 /** The centre of macOS's traffic lights (14px tall) with the window's frame off, where the window puts them at 16,16. */
@@ -991,7 +990,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
           ) : null
         ) : phone ? (
           <div data-sidebar-phone-left className="flex min-w-0 flex-1 items-center gap-1.5" style={windowNoDragStyle}>
-            <SidebarProfileMenu iconOnly circle />
+            <LazySidebarProfileMenu iconOnly circle />
             {phoneTopEveryone && <SidebarEveryonePill group={everyoneGroup} standIn={everyoneStandIn} bots={state.bots} sections={state.sections} onMenu={setRoomMenu} onOpened={onClose} />}
             {phoneTopUnread}
           </div>
@@ -1357,7 +1356,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
       {newRoom && <NewRoomPanel onClose={() => setNewRoom(false)} />}
       {/* Portaled: below md the sidebar's translate makes it the containing block for fixed children. */}
       {newChatOpen && createPortal(
-        <SidebarNewChatPanel
+        <LazyNewChatPanel
           anchor={sidebarRef.current}
           style={windowNoDragStyle}
           onClose={() => setNewChatOpen(false)}
@@ -1367,7 +1366,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
         document.body,
       )}
       {!remoteClient && archivedBotsOpen && (
-        <ArchivedBotsPanel
+        <LazyArchivedBotsPanel
           bots={archivedBots}
           onClose={() => setArchivedBotsOpen(false)}
           onRestored={(message) => setTeamFeedback({ error: false, text: message })}

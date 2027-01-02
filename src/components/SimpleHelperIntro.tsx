@@ -14,7 +14,7 @@ import { followupText, type HelperFollowupFacts } from "../../shared/helper-foll
 import { BotAvatar } from "./Avatar";
 import { joinedCorners, SIMPLE_BOT_BUBBLE, SIMPLE_BUBBLE_MAX } from "./chat-bubble";
 import { loadAppCards } from "./bot-settings/useBotApps";
-import { engineReady } from "./EngineLibrary";
+import { engineReady } from "@/lib/engine-ready";
 import { IntroChips } from "./HelperSetup";
 import { usePrefersReducedMotion } from "./mascot-clock";
 import { preloadConnectedApps } from "@/lib/connected-apps";

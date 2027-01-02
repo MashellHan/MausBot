@@ -296,18 +296,21 @@ describe("launch bundle", () => {
     ].map((name) => `components/${name}.tsx`);
     expect(deferred.filter((file) => reached.has(file))).toEqual([]);
     expect(reached.has("lib/template-details.ts"), "the team library brings the YAML parser in").toBe(false);
-    expect(reached.has("../shared/browser-mates.ts")).toBe(true);
+    expect(reached.has("../shared/browser-mates.ts"), "SignInRequestCard is lazy-loaded out of App boot").toBe(false);
     expect(reached.has("../shared/logins.ts"), "saved logins bring the public-suffix list in").toBe(false);
     expect(reached.has("components/settings/settings-index.ts"), "settings metadata stays out of App boot").toBe(false);
     expect(reached.has("lib/table-data.ts"), "papaparse stays in the table worker").toBe(false);
   });
 
-  it("keeps zod schema modules out of the main.tsx and rail.tsx boot entries", () => {
-    for (const entry of ["main.tsx", "rail.tsx"]) {
+  it("keeps zod schema modules out of the main.tsx, rail.tsx, and App.tsx boot entries", () => {
+    for (const entry of ["main.tsx", "rail.tsx", "App.tsx"]) {
       const reached = launchModules(entry);
       expect(reached.has("../shared/theme.ts"), `${entry} should use shared/theme-tokens.ts`).toBe(false);
       expect(reached.has("../shared/app-settings.ts"), `${entry} should use shared/app-settings-ids.ts`).toBe(false);
       expect(reached.has("../packages/phone-protocol/src/app-settings.ts"), `${entry} should not pull zod schemas`).toBe(false);
+      expect(reached.has("../packages/phone-protocol/src/bot-avatar.ts"), `${entry} should use bot-avatar-meta.ts`).toBe(false);
+      expect(reached.has("../packages/phone-protocol/src/bot-body.ts"), `${entry} should use bot-body-meta.ts`).toBe(false);
+      expect(reached.has("../packages/phone-protocol/src/mascot-bodies.ts"), `${entry} should use mascot-bodies-meta.ts`).toBe(false);
     }
   });
 

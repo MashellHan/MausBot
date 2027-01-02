@@ -314,4 +314,16 @@ describe("window preferences", () => {
     applyWindowPref({ kind: "window-pref", id: "remote.wifi", value: true });
     expect(setRoute).toHaveBeenCalledWith("wifi", true);
   });
+
+  it("never PUTs /api/window-prefs on static PWA hosts (preventing 405 noise on Cloudflare Pages)", async () => {
+    vi.useFakeTimers();
+    const fetched = vi.fn(async () => new Response("Method Not Allowed", { status: 405 }));
+    vi.stubGlobal("fetch", fetched);
+    for (const hostname of ["mymausbot.pages.dev", "mausbot.mxhan.com"]) {
+      vi.stubGlobal("window", Object.assign(new EventTarget(), { location: { hostname } }));
+      reportWindowPrefs();
+      await vi.advanceTimersByTimeAsync(250);
+    }
+    expect(fetched).not.toHaveBeenCalled();
+  });
 });

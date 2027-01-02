@@ -1,12 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronLeft, Loader2, Menu } from "lucide-react";
 import { CLOUD_LINK_SETTINGS, openBot, StoreProvider } from "@/state/store";
 import { useStoreRef } from "@/state/store-ref";
 import { sameFields, useStoreSelector } from "@/state/store-select";
 import { nextShortcutBot, shortcutBots, shownBotIds } from "@/lib/sidebar-shortcut-order";
 import { useShowThreads } from "@/lib/thread-preferences";
-import { useWelcomeViewer } from "@/components/onboarding/WelcomeGate";
-import { PageViewerContext } from "@/components/onboarding/welcome-viewer";
+import { PageViewerContext, useWelcomeViewer } from "@/components/onboarding/welcome-viewer";
 import { NewBotNameHost } from "@/components/NewBotName";
 import { cloudSignInDue, noEnginesDue, workedEarlier, type WelcomeViewer } from "@/lib/onboarding";
 import { ThreadRefsProvider } from "@/components/ThreadRefs";
@@ -15,11 +14,16 @@ import { parseComputerHelp } from "@/lib/computer-control";
 import { readComputerPanelWidth, writeComputerPanelWidth } from "@/lib/computer-panel-prefs";
 import { writeComputerPanelView } from "@/lib/computer-panel-view";
 import { useAutoOpenPinnedMiniApp } from "@/components/mini-apps/mini-app-bot-pin";
-import { useFilePreviewScope } from "@/lib/file-preview";
-import { viewerClosedRelease } from "@/components/computer-takeover";
+import {
+  currentPwaSplitPreview,
+  setPwaSplitPreviewActive,
+  subscribePwaSplitPreview,
+  useFilePreviewScope,
+} from "@/lib/file-preview";
+import { viewerClosedRelease } from "@/components/viewer-lease";
 import { Sidebar } from "@/components/Sidebar";
 import { ChatView } from "@/components/ChatView";
-import { HandoffExchangeHost } from "@/components/HandoffExchange";
+import { HandoffExchangeHost } from "@/components/HandoffExchangeHost";
 import { GroupView, MemberApps, NoEngines } from "@/components/lazy-views";
 import { PHONE_LAYOUT, SIDEBAR_AND_PANEL_FIT, SIDEBAR_INLINE, TWO_SIDE_PANELS_FIT, WIDE_TABLET_SPLIT, useMediaQuery } from "@/lib/use-media-query";
 import { sidebarCorner } from "@/components/SidebarSimpleTop";
@@ -32,7 +36,9 @@ import {
 import {
   DeferredMiniAppsHost,
   DesktopAndCloudHosts,
+  LazyAppNotices,
   LazyAppPreviewPanel,
+  LazyBotLimitPopup,
   LazyCloudEngineSignIn,
   LazyCloudHowTo,
   LazyCloudIntent,
@@ -41,11 +47,17 @@ import {
   LazyCommandPalette,
   LazyConversationShareDialogs,
   LazyEmptyChatShell,
+  LazyExtensionLoginCard,
   LazyForkPanel,
   LazyNewLocalFromMenu,
+  LazyNotificationsPanel,
   LazyPlacesRail,
+  LazyPwaProfileView,
+  LazyPwaSplitPreviewPane,
   LazyRailFootRelay,
+  LazySystemPermissionsModal,
   LazyTeamWelcome,
+  LazyUpdateBanner,
   LazyWebPanelPage,
   LazyWelcomeKeeper,
   LazyWindowCaptionButtons,
@@ -61,24 +73,21 @@ import {
   shouldMountPlacesRail,
   shouldMountPwaSplitPreview,
 } from "@/lib/pwa-shell-gate";
-import { PwaSplitPreviewPane, PwaTabletSidebarToggle, usePwaTabletSidebarCollapsed } from "@/components/PwaSplitPreviewPane";
+import { PwaTabletSidebarToggle, usePwaTabletSidebarCollapsed } from "@/components/PwaTabletSidebarToggle";
 import { hasPendingWorkspaceRestore } from "@/lib/workspace-backup-client";
 import { useInterfaceMode } from "@/lib/interface-mode";
 import { RawPresentation } from "@/lib/raw-presentation";
 import { useRoomPanelShown } from "@/lib/room-panel";
-import { NotificationBell, NotificationRail, NotificationsPanel } from "@/components/NotificationsPanel";
+import { NotificationBell, NotificationRail } from "@/components/NotificationBell";
 import { PwaBottomNav, resolvePwaBottomTab, unreadNotificationCount, type PwaBottomTab } from "@/components/PwaBottomNav";
-import { PwaProfileView } from "@/components/PwaProfileView";
 import { useNotificationFeed } from "@/lib/notification-preferences";
 import { PwaNotificationBanner } from "@/components/PwaNotificationBanner";
 import { installWebPushSwSync, syncAppBadge, syncPushSubscriptionOnForeground } from "@/lib/web-push";
 import { PHONE_TOP_BUTTON } from "@/components/SidebarSimpleTop";
-import { UpdateBanner } from "@/components/UpdateBanner";
-import { ExtensionLoginCard } from "@/components/ExtensionLoginCard";
-import { AppNotices } from "@/components/AppNotices";
-import { SystemPermissionsModal } from "@/components/SystemPermissionsModal";
 import { AppGrantNotice } from "@/components/AppGrantPrompt";
-import { BotLimitPopup } from "@/components/BotLimitPopup";
+import { useSystemPermissionsModal } from "@/lib/system-permissions-modal";
+import { useBotLimitReason, usePlanRefusalWatcher } from "@/lib/bot-limit";
+import { useUpdaterState } from "@/lib/updater";
 import { CloudAsleepStrip } from "@/components/CloudAsleepStrip";
 import { LiveConnectionStrip } from "@/components/LiveConnectionStrip";
 import { CloudSendStrip } from "@/components/CloudSendStrip";
@@ -93,7 +102,7 @@ import { cn } from "@/lib/cn";
 import { cloudIntentDue, cloudIntentShown, useCloudIntent } from "@/lib/cloud-intent";
 import { invitedToTeam, teamWelcomeDue, useTeamWelcomeRecord } from "@/lib/team-welcome";
 import { cloudFirstRun, cloudWelcomeVisible, useCloudWelcome } from "@/lib/cloud-welcome";
-import { engineReady } from "@/components/EngineLibrary";
+import { engineReady } from "@/lib/engine-ready";
 import { t } from "@/lib/i18n";
 import { botCycleStep, isFocusComposerShortcut, isNewThreadShortcut, shouldOpenKeyboardShortcuts, viewHistoryStep } from "@/lib/keyboard-shortcuts"; import { stepViewHistory, useRecordViewHistory } from "@/hooks/use-view-history";
 import { isStartFreshShortcut, startFreshRefusal } from "@/lib/start-fresh";
@@ -647,22 +656,47 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
 
   const desktopCloudChrome = shouldMountDesktopCloudChrome({ remotePwa });
   const framed = windowFramed(capabilities);
+  const updaterState = useUpdaterState();
+  const showUpdateBanner = Boolean(
+    desktopCloudChrome &&
+    updaterState &&
+    (updaterState.updated ||
+      (updaterState.status !== "idle" &&
+        updaterState.status !== "checking" &&
+        updaterState.status !== "downloading" &&
+        updaterState.status !== "preparing")),
+  );
+  const extensionLoginAvailable = Boolean(desktopCloudChrome && window.ogb?.extensionLogin?.connect);
+  usePlanRefusalWatcher(Boolean(config), config?.planTurns);
+  const botLimitReason = useBotLimitReason();
+  const showBotLimitPopup = botLimitReason !== null;
+  const systemPermissionsOpen = useSystemPermissionsModal().open;
+  const pwaSplitPreviewEnabled = shouldMountPwaSplitPreview({ remotePwa, sidebarInline, wideTablet: wideTabletSplit, activeView }) && Boolean(bot);
+  useEffect(() => {
+    setPwaSplitPreviewActive(pwaSplitPreviewEnabled);
+    return () => setPwaSplitPreviewActive(false);
+  }, [pwaSplitPreviewEnabled]);
+  const pwaSplitPreviewFile = useSyncExternalStore(
+    subscribePwaSplitPreview,
+    currentPwaSplitPreview,
+    () => null,
+  );
   // The sidebar is on screen, so its update button is too. In Simple that button is the one; the top bar leaves its own out.
   const sidebarShown = !calendarFocus && ((sidebarInline && !pwaTabletSidebarCollapsed) || drawerOpen);
   const railInSidebar = sidebarShown && sidebarCorner({ framed, advanced, phone: phoneLayout, icons: collapseSidebar || sidebarDensity === "icons", raw: interfaceMode === "raw" });
   const strips = <>
-    <UpdateBanner sidebarIndicator={framed || sidebarShown} />
+    {showUpdateBanner && <LazyUpdateBanner sidebarIndicator={framed || sidebarShown} />}
     <CloudAsleepStrip />
     <LiveConnectionStrip connected={connected} hydrated={hydrated === true} cachedHydrated={cachedHydrated === true} />
     <CloudSendStrip cloudHome={config?.cloudHome === true} />
     <HomeLine />
-    <AppNotices quiet={paletteOpen || drawerOpen || Boolean(localVmWorkspaceBotId)} viewer={viewer} />
-    <ExtensionLoginCard />
+    {desktopCloudChrome && <LazyAppNotices quiet={paletteOpen || drawerOpen || Boolean(localVmWorkspaceBotId)} viewer={viewer} />}
+    {extensionLoginAvailable && <LazyExtensionLoginCard />}
   </>;
   const shellBody = (
     <div data-look="app" data-interface-mode={interfaceMode} data-pwa-split-mode={remotePwa ? pwaSplitMode : undefined} data-pwa-tablet-split={pwaTabletSplit ? "" : undefined} data-raw-mac-frame={interfaceMode === "raw" && framed && capabilities.windowChrome === "mac-inset" ? "" : undefined} className={cn("flex h-full flex-col", framed && "bg-frame")} onClickCapture={drawerOpen ? noteDrawerAction : undefined} onKeyDownCapture={drawerOpen ? noteDrawerAction : undefined}>
       {desktopCloudChrome && <LazyWindowFrameBar notifications={notificationTray} sidebarUpdate={!advanced && sidebarShown} railInSidebar={railInSidebar} />}
-      <BotLimitPopup />
+      {showBotLimitPopup && <LazyBotLimitPopup watchPlanRefusal={false} />}
       {desktopCloudChrome && <LazyConversationShareDialogs />}
       {!framed && strips}
       <div className="relative flex min-h-0 flex-1 overflow-x-clip" {...drawerSwipe.touchHandlers}>
@@ -714,9 +748,9 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         className="flex h-full min-h-0 min-w-0 flex-1 animate-view-enter"
       >
       {pwaProfileActive ? (
-        <PwaProfileView onOpenAnnouncements={() => { setPwaProfileOpen(false); dispatch({ type: "showAnnouncements" }); }} />
+        <LazyPwaProfileView onOpenAnnouncements={() => { setPwaProfileOpen(false); dispatch({ type: "showAnnouncements" }); }} />
       ) : pwaNotificationsPage ? (
-        <NotificationsPanel mode="page" />
+        <LazyNotificationsPanel mode="page" />
       ) : activeView === "team-map" ? (
         <TeamMapPage />
       ) : activeView === "mini-apps" ? (
@@ -803,9 +837,10 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         />
       )}
       {shouldMountAppPreviewPanel({ remoteClient, remotePwa }) && <LazyAppPreviewPanel />}
-      {remotePwa && (
-        <PwaSplitPreviewPane
-          enabled={shouldMountPwaSplitPreview({ remotePwa, sidebarInline, wideTablet: wideTabletSplit, activeView }) && Boolean(bot)}
+      {pwaSplitPreviewEnabled && pwaSplitPreviewFile && (
+        <LazyPwaSplitPreviewPane
+          enabled
+          manageActive={false}
           botId={bot?.id}
           threadId={shownChat?.threadId ?? bot?.threadId}
         />
@@ -817,7 +852,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       {!remoteClient && !forkPanel && inspectorOpen && bot && <InspectorPanel key={bot.threadId} bot={bot} />}
       {(remotePwa || !remoteClient) && activityOpen && bot && <ActivityPanel key={`activity:${bot.id}`} bot={bot} />}
       {inboxShown && <InboxPanel />}
-      {notificationTray && notificationsOpen && !pwaNotificationsPage && <NotificationsPanel />}
+      {notificationTray && notificationsOpen && !pwaNotificationsPage && <LazyNotificationsPanel />}
       {notificationTray && !framed && <NotificationRail />}
       {remotePwa && !calendarFocus && !phoneLayout && activeView !== "chat" && activeView !== "mini-apps" && (
         <div className="hidden max-md:block absolute right-3 top-3 z-30">
@@ -845,7 +880,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       {desktopCloudChrome && <LazyWelcomeKeeper viewer={viewer} />}
       {pluginsOpen && (team && viewer?.canSave === false ? <MemberApps /> : <PluginsPanel />)}
       <AppGrantNotice />
-      <SystemPermissionsModal />
+      {systemPermissionsOpen && <LazySystemPermissionsModal />}
       {shortcutsOpen && (
         <KeyboardShortcutsModal
           open={shortcutsOpen}

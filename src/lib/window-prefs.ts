@@ -1,7 +1,17 @@
 // The window's own preferences, as the server's app_settings tool reaches them: a `window-pref` frame is applied with
 // the preference's setter, and every setter reports the current values back so a bot can read them. Some live behind the
 // desktop app's bridge; where that bridge is absent they read as undefined, which the server takes as "not here".
-import { WINDOW_PREFS, type WindowPrefFrame, type WindowPrefId, type WindowPrefValue } from "../../shared/app-settings";
+import {
+  CHAT_WIDTH_IDS,
+  COMPOSER_BUTTONS,
+  FONT_IDS,
+  PLACE_SWATCHES,
+  SEND_KEYS,
+  SKIN_IDS,
+  TALK_KEYS,
+  USAGE_INDICATORS,
+} from "../../shared/app-settings-ids";
+import type { WindowPrefFrame, WindowPrefId, WindowPrefValue } from "../../shared/app-settings";
 import { analyticsEnabled, setAnalyticsEnabled } from "./analytics";
 import { applyChatWidth, readChatWidth } from "./chat-width";
 import { readComposerOrder, readUsageIndicator, setComposerOrder, setUsageIndicator } from "./composer-layout";
@@ -22,7 +32,7 @@ import { readColorUserBubbles, setColorUserBubbles } from "./user-bubble-prefere
 import { latestWebPanels, setWebPanels } from "./web-panel-preferences";
 import { newWebPanelId, validateWebPanel, type WebPanel } from "./web-panels";
 import { onWindowPrefChanged } from "./window-pref-changes";
-import { isRemotePwaMode } from "./pwa-config";
+import { isRemotePwaMode, isStaticPwaHost } from "./pwa-config";
 
 type Pref<I extends WindowPrefId> = { read(): unknown; write(value: WindowPrefValue<I>): unknown };
 const ogb = () => (typeof window === "undefined" ? undefined : window.ogb);
@@ -109,9 +119,109 @@ const PREFS: { [I in WindowPrefId]: Pref<I> } = {
   "remote.keepAwake": { read: async () => (await companion()?.state())?.keepAwake, write: (on) => companion()?.keepAwake(on) },
 };
 
+const isStringIn = <T extends string>(allowed: readonly T[], value: unknown): value is T =>
+  typeof value === "string" && (allowed as readonly string[]).includes(value);
+
+const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
+
+const SKIN_CHOICES = [...SKIN_IDS, "system"] as const;
+const INTERFACE_MODES = ["raw", "simple", "advanced"] as const;
+const TOOLS_LAYOUTS = ["rows", "toolbar"] as const;
+const SIDEBAR_COLORS = [...PLACE_SWATCHES, "none"] as const;
+const FOLLOW_UP_MODES = ["steer", "queue"] as const;
+const HTTP_URL_RE = /^https?:\/\/\S+$/;
+
+function parsePinnedPages(value: unknown): Array<{ name: string; url: string }> | undefined {
+  if (!Array.isArray(value) || value.length > 6) return undefined;
+  const out: Array<{ name: string; url: string }> = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return undefined;
+    const keys = Object.keys(item);
+    if (keys.length !== 2 || !Object.hasOwn(item, "name") || !Object.hasOwn(item, "url")) return undefined;
+    const rawName = (item as { name?: unknown }).name;
+    const rawUrl = (item as { url?: unknown }).url;
+    if (typeof rawName !== "string" || typeof rawUrl !== "string") return undefined;
+    const name = rawName.trim();
+    const url = rawUrl.trim();
+    if (name.length < 1 || name.length > 40 || url.length > 2048 || !HTTP_URL_RE.test(url)) return undefined;
+    out.push({ name, url });
+  }
+  return out;
+}
+
+function parseComposerOrder(value: unknown): WindowPrefValue<"appearance.composerOrder"> | undefined {
+  if (!Array.isArray(value) || value.length > COMPOSER_BUTTONS.length) return undefined;
+  const seen = new Set<string>();
+  const out: Array<(typeof COMPOSER_BUTTONS)[number]> = [];
+  for (const item of value) {
+    if (!isStringIn(COMPOSER_BUTTONS, item) || seen.has(item)) return undefined;
+    seen.add(item);
+    out.push(item);
+  }
+  return out;
+}
+
+function parseTalkShortcut(value: unknown): WindowPrefValue<"general.talkShortcut"> | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const keys = Object.keys(value);
+  if (keys.length !== 2 || !Object.hasOwn(value, "enabled") || !Object.hasOwn(value, "key")) return undefined;
+  const { enabled, key } = value as { enabled?: unknown; key?: unknown };
+  if (typeof enabled !== "boolean" || !isStringIn(TALK_KEYS, key)) return undefined;
+  return { enabled, key };
+}
+
+function parseWindowPrefValue<I extends WindowPrefId>(id: I, value: unknown): { ok: true; data: WindowPrefValue<I> } | { ok: false } {
+  const accept = (data: unknown) => ({ ok: true as const, data: data as WindowPrefValue<I> });
+  switch (id) {
+    case "appearance.skin": return isStringIn(SKIN_CHOICES, value) ? accept(value) : { ok: false };
+    case "appearance.mode": return isStringIn(INTERFACE_MODES, value) ? accept(value) : { ok: false };
+    case "appearance.font": return isStringIn(FONT_IDS, value) ? accept(value) : { ok: false };
+    case "appearance.chatWidth": return isStringIn(CHAT_WIDTH_IDS, value) ? accept(value) : { ok: false };
+    case "general.sendKey": return isStringIn(SEND_KEYS, value) ? accept(value) : { ok: false };
+    case "appearance.toolsLayout": return isStringIn(TOOLS_LAYOUTS, value) ? accept(value) : { ok: false };
+    case "appearance.usageIndicator": return isStringIn(USAGE_INDICATORS, value) ? accept(value) : { ok: false };
+    case "appearance.sidebarColor": return isStringIn(SIDEBAR_COLORS, value) ? accept(value) : { ok: false };
+    case "general.followUp": return isStringIn(FOLLOW_UP_MODES, value) ? accept(value) : { ok: false };
+    case "appearance.pinnedPages": {
+      const parsed = parsePinnedPages(value);
+      return parsed ? accept(parsed) : { ok: false };
+    }
+    case "appearance.composerOrder": {
+      const parsed = parseComposerOrder(value);
+      return parsed ? accept(parsed) : { ok: false };
+    }
+    case "general.talkShortcut": {
+      const parsed = parseTalkShortcut(value);
+      return parsed ? accept(parsed) : { ok: false };
+    }
+    case "appearance.advanced":
+    case "general.notificationSounds":
+    case "appearance.userBubbles":
+    case "appearance.runCard":
+    case "appearance.showThreads":
+    case "appearance.pinnedCircles":
+    case "appearance.universalPins":
+    case "appearance.showComputers":
+    case "appearance.windowFrame":
+    case "general.finishedNotifications":
+    case "general.notificationFeed":
+    case "general.analytics":
+    case "general.openAtLogin":
+    case "account.productEmails":
+    case "remote.wifi":
+    case "remote.relay":
+    case "remote.tailscale":
+    case "remote.keepAwake":
+      return isBoolean(value) ? accept(value) : { ok: false };
+    default:
+      return { ok: false };
+  }
+}
+
 export function applyWindowPref(frame: WindowPrefFrame): void {
-  const parsed = WINDOW_PREFS[frame.id]?.safeParse(frame.value);
-  if (!parsed?.success) return;
+  if (!Object.hasOwn(PREFS, frame.id)) return;
+  const parsed = parseWindowPrefValue(frame.id, frame.value);
+  if (!parsed.ok) return;
   void Promise.resolve((PREFS[frame.id] as Pref<WindowPrefId>).write(parsed.data as never)).catch(() => undefined).finally(reportWindowPrefs);
 }
 
@@ -126,9 +236,15 @@ let toolsLayoutObserved = false;
 let pinnedCirclesObserved = false;
 let universalPinsObserved = false;
 let followUpObserved = false;
+function windowPrefsReportBlocked(): boolean {
+  if (isRemotePwaMode()) return true;
+  const host = typeof window !== "undefined" ? window.location?.hostname : undefined;
+  return isStaticPwaHost(host);
+}
+
 /** Tells the server the window's values, once the burst of setters at start-up has settled. */
 export function reportWindowPrefs(): void {
-  if (typeof fetch !== "function" || typeof window === "undefined" || isRemotePwaMode()) return;
+  if (typeof fetch !== "function" || typeof window === "undefined" || windowPrefsReportBlocked()) return;
   if (!toolsLayoutObserved && typeof window.addEventListener === "function") {
     subscribeSidebarToolsLayout(() => undefined);
     toolsLayoutObserved = true;
@@ -148,7 +264,7 @@ export function reportWindowPrefs(): void {
   if (report) clearTimeout(report);
   report = setTimeout(() => {
     report = null;
-    if (isRemotePwaMode()) return;
+    if (windowPrefsReportBlocked()) return;
     void windowPrefValues()
       .then((values) => fetch("/api/window-prefs", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ values }) }))
       .catch(() => undefined);

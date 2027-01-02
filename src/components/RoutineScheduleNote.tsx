@@ -2,7 +2,7 @@ import { brandStatus } from "@/lib/brand";
 import { buyOfferAllowed, type CloudPlanView } from "@/lib/cloud-plan";
 import { t } from "@/lib/i18n";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
-import { localDesktopPage } from "./onboarding/WelcomeGate";
+import { localDesktopPage } from "./onboarding/welcome-viewer";
 import { useCloudPlan } from "./ProIntroduction";
 
 export type SchedulePlace = { kind: "cloud" } | { kind: "server" } | { kind: "local"; next: "add-cloud" | "open-cloud" | null };

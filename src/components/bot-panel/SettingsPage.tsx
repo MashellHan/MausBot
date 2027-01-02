@@ -18,7 +18,7 @@ import { useStoreSelector } from "@/state/store-select";
 import type { ApprovalMode } from "../../../shared/approval-mode";
 import { BOT_PROFILE_LIMITS } from "../../../shared/bot-profile";
 import { REPLY_STYLES, type ReplyStyle } from "../../../shared/reply-style";
-import { botConfirmProps } from "../ArchivedBotsPanel";
+import { botConfirmProps } from "../bot-confirm-copy";
 import { ApprovalChip, simpleApprovalLabel } from "../ComposerPlusMenu";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { useDesktopCapabilities } from "../DesktopCapabilities";

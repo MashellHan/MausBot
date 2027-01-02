@@ -1,5 +1,5 @@
 // A teammate's hand-off, read in place of the asker's chat: the two bots' exchange, live, with no message box.
-import { createContext, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { ArrowLeftRight, ChevronLeft } from "lucide-react";
 import { BotAvatar, InitialsAvatar } from "./Avatar";
 import { ChatMarkdown } from "./ChatMarkdown";
@@ -18,34 +18,9 @@ import { localDay } from "@/lib/transcript-derivations";
 import { loadFullThread } from "@/state/message-history";
 import type { Bot, Message } from "@/state/store";
 import { useStoreSelector } from "@/state/store-select";
+import { HandoffExchangeHost, OpenExchangeContext, type HandoffExchange } from "./HandoffExchangeHost";
 
-type Named = ConversationSpeaker & { botId: string };
-
-export interface HandoffExchange {
-  asker: Named;
-  helper: Named;
-  /** The helper's work thread the hand-off went to. */
-  threadId: string;
-}
-
-/** Opens a hand-off's exchange in place of the chat it is in. Null where no chat column hosts one (a room, the side
- * panel): a hand-off line there opens the helper's thread instead. */
-export const OpenExchangeContext = createContext<{ askerId: string; threadId: string; open: (exchange: HandoffExchange) => void } | null>(null);
-
-/** The main chat column: the chat, or a hand-off's exchange in its place. Back mounts the chat again, which opens
- * where the person was reading. */
-export function HandoffExchangeHost({ bot, children }: { bot: Bot; children: ReactNode }) {
-  const chat = `${bot.id}:${bot.threadId}`;
-  const [open, setOpen] = useState<{ chat: string; exchange: HandoffExchange } | null>(null);
-  const openExchange = useCallback((exchange: HandoffExchange) => setOpen({ chat, exchange }), [chat]);
-  const context = useMemo(() => ({ askerId: bot.id, threadId: bot.threadId, open: openExchange }), [bot.id, bot.threadId, openExchange]);
-  const exchange = open?.chat === chat ? open.exchange : null;
-  const visible = useStoreSelector((state) => Boolean(exchange && state.bots.some((helper) => helper.id === exchange.helper.botId &&
-    helper.tasks?.some((task) => task.threadId === exchange.threadId))));
-  if (open && !visible) setOpen(null);
-  if (exchange && visible) return <HandoffExchangeView key={exchange.threadId} exchange={exchange} onBack={() => setOpen(null)} />;
-  return <OpenExchangeContext value={context}>{children}</OpenExchangeContext>;
-}
+export { HandoffExchangeHost, OpenExchangeContext, type HandoffExchange };
 
 export function HandoffExchangeView({ exchange: { asker, helper, threadId }, onBack }: { exchange: HandoffExchange; onBack: () => void }) {
   const [transcript, dispatch] = useReducer(handoffTranscript, LOADING_TRANSCRIPT);

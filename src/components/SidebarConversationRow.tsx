@@ -2,7 +2,7 @@ import { useRef, type ComponentProps } from "react";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { useOnScreen } from "@/lib/on-screen";
 import { currentTaskBot, type Bot, type InstanceInfo } from "@/state/store";
-import { useSidebarRecentMessages } from "./bot-panel/Conversations";
+import { useSidebarRecentMessages } from "./bot-panel/recent-messages";
 import { lastLine } from "./sidebar-preview";
 import { SidebarThreadRow } from "./SidebarThreadRow";
 

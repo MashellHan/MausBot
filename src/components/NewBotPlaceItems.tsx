@@ -7,7 +7,7 @@ import { aiLabel, newBotDifference, newBotInOtherPlace, readNewBotChoice, usePla
 import { fetchOnlinePeers, type PeerSummary } from "@/lib/peer-bots";
 import { api, type Action, type InstanceInfo } from "@/state/store";
 import { useStoreSelector } from "@/state/store-select";
-import { engineReady, providerName } from "./EngineLibrary";
+import { engineReady, providerName } from "@/lib/engine-ready";
 import { SIMPLE_MENU_META } from "./menu-recipe";
 
 const label = (home: BotHome): string => t(home === "cloud" ? "sidebar.newBotOn.cloud" : "sidebar.newBotOn.computer");

@@ -10,7 +10,7 @@ import { usePlaces } from "@/lib/places";
 import { ChromeRailToggle } from "./ChromeRailToggle";
 import { captionChrome, useDesktopCapabilities, windowFrameable, windowFramed } from "./DesktopCapabilities";
 import { FrameBarPinnedPages } from "./FrameBarPinnedPages";
-import { NotificationBell } from "./NotificationsPanel";
+import { NotificationBell } from "./NotificationBell";
 import { UpdateIndicator } from "./UpdateIndicator";
 import { ViewHistoryButtons } from "./ViewHistoryButtons";
 import { WindowPlaceTitle } from "./WindowPlaceTitle";

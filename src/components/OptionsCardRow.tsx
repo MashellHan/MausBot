@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { Bot, Message } from "@/state/store";
 import { ApprovalCard } from "./ApprovalCard";
-import { HelperIntro } from "./HelperIntro";
+import { LazyHelperIntro } from "./lazy-overlays";
 import { MessageBoundary } from "./MessageBoundary";
 import { OptionCard, shouldHideOnboardingCard } from "./OptionCard";
 import { QuestionCard } from "./QuestionCard";
@@ -32,7 +32,7 @@ export function optionsCardRow({ message: m, transcript, botId, botName, botColo
   // MausBot's follow-up is drawn under its intro (HelperIntro), never as a row of its own.
   if (m.helperFollowup) return null;
   const card = m.helperIntro ? (
-    <HelperIntro botId={botId} threadId={threadId} message={m} answered={shouldHideOnboardingCard(m, transcript)}
+    <LazyHelperIntro botId={botId} threadId={threadId} message={m} answered={shouldHideOnboardingCard(m, transcript)}
       followup={transcript.find((entry) => entry.helperFollowup)} />
   ) : isQuestionCard(m.card) ? (
     <QuestionCard threadId={threadId} asker={asker ?? (botColor ? { name: botName, color: botColor } : undefined)} message={m} typedPast={typedPast(m, transcript)} />

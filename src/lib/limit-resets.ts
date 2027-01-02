@@ -7,7 +7,7 @@ import { ANTIGRAVITY_ALLOWANCE_NAMES, antigravityQuotaFamily } from "../../share
 import { intlLocale, t } from "@/lib/i18n";
 import type { Routine } from "@/lib/routines";
 import { asAdmin } from "@/lib/admin-scope";
-import { api } from "@/state/store";
+import { api } from "@/state/api";
 
 export { AFTER_RESET_MS, nearLimit, NEAR_LIMIT_PERCENT, isLimitResetSchedule, type EngineLimit, type LimitResetSchedule } from "../../shared/limit-reset";
 

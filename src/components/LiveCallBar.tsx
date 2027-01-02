@@ -63,9 +63,8 @@ export function liveCallBarView({ bot, media, server, now }: {
   return null;
 }
 
-export function liveLineHeldElsewhere(media: LiveMediaState, server: LiveCallState | null): boolean {
-  return Boolean(server && server.status !== "ended") && !isLiveCallRunning(media.phase);
-}
+import { liveLineHeldElsewhere } from "@/lib/live-call-line";
+export { liveLineHeldElsewhere };
 
 export async function hangUpRemoteCall(
   callId: string,

@@ -139,6 +139,7 @@ export const DEFAULT_PWA_RELAY_ORIGIN = "https://relay.mxhan.com";
 const PAIR_REQUEST_PREFIX = "omb.pwa.pairRequest.";
 const PENDING_PAIR_HASH_KEY = "omb.pwa.pendingPairHash.v1";
 const PENDING_PAIR_HASH_TTL_MS = 3 * 60_000;
+const PWA_PAIRED_HINT_FLAG = "omb.pwa.paired.v1";
 const PWA_STORAGE_AUTO_HEAL_KEY = "omb.pwa.storageAutoHeal.v1";
 export const PWA_STORAGE_AUTO_HEAL_COOLDOWN_MS = 120_000;
 const PWA_STORAGE_AUTO_HEAL_MAX_ATTEMPTS = 1;
@@ -274,6 +275,54 @@ export function clearPendingPwaPairHash(): void {
 
 export function makePwaOwnerKey(relayUrl: string, environmentId: string, sessionId: string): string {
   return `${relayUrl}::${environmentId}::${sessionId}`;
+}
+
+export function isStaticPwaHost(
+  hostname: string | undefined = typeof location !== "undefined" ? location.hostname : undefined,
+): boolean {
+  if (isElectronDesktop() || !hostname) return false;
+  const lower = hostname.trim().toLowerCase().replace(/\.$/, "");
+  if (!lower || isLoopbackHost(lower)) return false;
+  if (lower === "mausbot.mxhan.com" || lower.endsWith(".pages.dev")) return true;
+  const envRaw = (import.meta as { env?: Record<string, unknown> }).env?.VITE_PWA_STATIC_HOSTS;
+  if (typeof envRaw === "string") {
+    for (const part of envRaw.split(",")) {
+      const candidate = part.trim().toLowerCase().replace(/\.$/, "");
+      if (!candidate) continue;
+      if (candidate.startsWith("*.")) {
+        if (lower.endsWith(candidate.slice(1)) && lower.length > candidate.length - 1) return true;
+      } else if (lower === candidate) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function hasPwaPairedHint(
+  storage: Pick<Storage, "getItem"> | null | undefined = typeof localStorage !== "undefined" ? localStorage : null,
+): boolean {
+  if (isElectronDesktop()) return false;
+  try {
+    return storage?.getItem(PWA_PAIRED_HINT_FLAG) === "1";
+  } catch (err) {
+    ignoreWebStorageError("read paired hint", err);
+    return false;
+  }
+}
+
+function writePwaPairedHint(paired: boolean): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    if (paired) localStorage.setItem(PWA_PAIRED_HINT_FLAG, "1");
+    else localStorage.removeItem(PWA_PAIRED_HINT_FLAG);
+  } catch (err) {
+    ignoreWebStorageError("write paired hint", err);
+  }
+}
+
+export function hasPendingPwaPairHash(): boolean {
+  return readPendingPairHash() !== null;
 }
 
 function isLoopbackHost(hostname: string): boolean {
@@ -514,6 +563,7 @@ export async function setPwaAuth(
     }
   }
   setActivePwaAuth(record, dpopPrivateKey ?? null);
+  if (idbFactory === undefined) writePwaPairedHint(true);
   clearLastPwaAuthResetNotice();
   clearPwaStorageBootAutoHeal();
   const outcome: PwaInitOutcome = { status: "ok", auth: record };
@@ -537,6 +587,7 @@ export async function clearPwaAuth(idbFactory?: IDBFactory): Promise<void> {
   clearMiniAppClientCache();
   clearUnsentSends();
   if (idbFactory === undefined) {
+    writePwaPairedHint(false);
     clearAllPwaLastPlacesSync();
     deleteBackupAuth();
   }
@@ -603,6 +654,7 @@ function initPwaAuthDetailed(idbFactory?: IDBFactory): Promise<PwaInitOutcome> {
     }
     if (result.status !== "ok") {
       setActivePwaAuth(null);
+      if (idbFactory === undefined) writePwaPairedHint(false);
       const outcome: PwaInitOutcome = { status: "none" };
       lastInitOutcome = outcome;
       return outcome;
@@ -612,6 +664,7 @@ function initPwaAuthDetailed(idbFactory?: IDBFactory): Promise<PwaInitOutcome> {
         clearLastPwaAuthResetNotice();
         clearPwaStorageBootAutoHeal();
         setActivePwaAuth(result.record, result.dpop.pair.privateKey);
+        if (idbFactory === undefined) writePwaPairedHint(true);
         const outcome: PwaInitOutcome = { status: "ok", auth: result.record };
         lastInitOutcome = outcome;
         return outcome;
@@ -634,6 +687,7 @@ function initPwaAuthDetailed(idbFactory?: IDBFactory): Promise<PwaInitOutcome> {
     clearLastPwaAuthResetNotice();
     clearPwaStorageBootAutoHeal();
     setActivePwaAuth(result.record, null);
+    if (idbFactory === undefined) writePwaPairedHint(true);
     const outcome: PwaInitOutcome = { status: "ok", auth: result.record };
     lastInitOutcome = outcome;
     return outcome;
@@ -667,6 +721,7 @@ export function resetPwaConfigForTests(): void {
   initPromise = null;
   lastInitOutcome = null;
   pairingInFlightCount = 0;
+  writePwaPairedHint(false);
   clearPendingPwaPairHash();
   clearPwaStorageBootAutoHeal();
   recordAuthResetNotice(null);

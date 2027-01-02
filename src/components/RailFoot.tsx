@@ -3,13 +3,9 @@ import { CreditCard, LifeBuoy, Megaphone, UsersRound } from "lucide-react";
 
 import { FEEDBACK_URL, HELP_CENTER_URL, RELEASES_URL, openExternalLink } from "@/lib/app-links";
 import { t } from "@/lib/i18n";
-import { initialState, StoreContext } from "@/state/store";
-import { useStoreDispatch } from "@/state/store-select";
 
-import { useAnnouncements } from "./announcements/use-announcements";
-import { AboutDialog } from "./lazy-views";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
-import { helpMenuItems, simpleUpdateTop, usePlanEntry, useSessionState, useUpdateEntry, type PlanEntry } from "./SidebarProfileMenu";
+import { helpMenuItems, simpleUpdateTop, useRailPlanEntry, useUpdateEntry, type PlanEntry } from "./rail-foot-helpers";
 import { buttonClass, UsageDial } from "./rail-foot-recipe";
 import { RailUsage } from "./RailUsage";
 
@@ -69,12 +65,7 @@ const railAct = (action: RailAction) => void window.ogb?.rail?.act?.(action)?.ca
 /** The window rail's foot, on the rail's own page: what it opens, it asks the page beside it to open (RailFootRelay), and
  * that page says when it has news. The rail's page has no store of its own; the plan comes from this desktop's account. */
 export function RailFoot({ onMenu, thisComputer }: { onMenu: (open: boolean) => void; thisComputer: boolean }) {
-  const value = { state: initialState, dispatch: () => {}, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
-  return <StoreContext.Provider value={value}><RailFootButtons onMenu={onMenu} thisComputer={thisComputer} /></StoreContext.Provider>;
-}
-
-function RailFootButtons({ onMenu, thisComputer }: { onMenu: (open: boolean) => void; thisComputer: boolean }) {
-  const plan = usePlanEntry(useSessionState());
+  const plan = useRailPlanEntry();
   // Null until the page beside says it can open what these buttons ask for (RailFootRelay): none on an older Cloud's
   // page, or before a page is past its sign-in. That page's own account menu keeps them meanwhile.
   const [unread, setUnread] = useState<boolean | null>(null);
@@ -91,20 +82,4 @@ function RailFootButtons({ onMenu, thisComputer }: { onMenu: (open: boolean) => 
     onWhatsNew: () => void openExternalLink(RELEASES_URL),
   });
   return unread === null ? null : <FootButtons view={{ plan, unread, help, thisComputer, onMenu }} />;
-}
-
-/** On the page beside the window's rail: opens what the rail's foot asks for, and tells the rail when there is news. */
-export function RailFootRelay() {
-  const dispatch = useStoreDispatch();
-  const { unread } = useAnnouncements();
-  const [about, setAbout] = useState(false);
-  useEffect(() => window.ogb?.rail?.onAct?.((action) => {
-    if (action === "team-map") dispatch({ type: "showTeamMap" });
-    else if (action === "plan" || action === "usage") dispatch({ type: "toggleAppSettings", open: true, section: action });
-    else if (action === "announcements") dispatch({ type: "showAnnouncements" });
-    else if (action === "shortcuts") dispatch({ type: "toggleShortcuts", open: true });
-    else setAbout(true);
-  }), [dispatch]);
-  useEffect(() => { void window.ogb?.rail?.setUnread?.(unread)?.catch(() => {}); }, [unread]);
-  return about ? <AboutDialog open onClose={() => setAbout(false)} /> : null;
 }
