@@ -1,5 +1,17 @@
 import { productName } from "@/lib/brand";
-import { en, loadLocalePack, localeChoices, localePacks, locales, type LocaleKey, type LocalePack } from "@/locales";
+import {
+  en,
+  isLocaleFullLoaded,
+  loadLocaleFullPack,
+  loadLocalePack,
+  localeChoices,
+  localePacks,
+  locales,
+  prefetchLocaleFullPack,
+  subscribeLocalePackUpgrades,
+  type LocaleKey,
+  type LocalePack,
+} from "@/locales";
 
 export function resolveLocale(tag: string | undefined, available: ReadonlySet<string>): string {
   if (!tag) return "en";
@@ -26,19 +38,32 @@ export function setLocale(tag: string | undefined): string {
   return show(resolveLocale(tag, new Set(Object.keys(locales))));
 }
 
-/** Loads `tag`'s pack and shows it, unless another language was asked for meanwhile; until then the page keeps the
- * language it shows. Resolves to the locale shown. */
-export async function loadLocale(tag: string | undefined): Promise<string> {
+/** Loads `tag`'s cold-boot core pack and shows it unless another language was asked for meanwhile; schedules the
+ * non-core remainder asynchronously so first render stays fast and full keys merge seamlessly in the background. */
+export async function loadLocale(
+  tag: string | undefined,
+  options?: { full?: boolean; prefetchRest?: boolean },
+): Promise<string> {
   const asked = ++switches;
-  await loadLocalePack(resolveLocale(tag, knownLocales())).catch(() => undefined);
-  return asked === switches ? show(resolveLocale(tag, new Set(Object.keys(locales)))) : active;
+  const target = resolveLocale(tag, knownLocales());
+  await loadLocalePack(target, options?.full ? { full: true } : undefined).catch(() => undefined);
+  const shown = asked === switches ? show(resolveLocale(tag, new Set(Object.keys(locales)))) : active;
+  if (asked === switches && !options?.full && options?.prefetchRest !== false && shown === target) {
+    prefetchLocaleFullPack(shown);
+  }
+  return shown;
+}
+
+function notifyLocaleListeners(): void {
+  localeRevision += 1;
+  for (const listener of localeListeners) listener();
 }
 
 function show(resolved: string): string {
   const changed = resolved !== active || (locales[resolved] ?? en) !== activePack;
   activePack = locales[resolved] ?? en;
   active = resolved;
-  if (changed) for (const listener of localeListeners) listener();
+  if (changed) notifyLocaleListeners();
   // Screen readers choose pronunciation from <html lang>, and index.html ships "en".
   const root = typeof document === "undefined" ? undefined : document?.documentElement;
   if (root) {
@@ -66,12 +91,43 @@ export function activeLocale(): string {
   return active;
 }
 
+/** Monotonic version incremented on language switch and on async core-to-full pack hydration. */
+export function activeLocaleRevision(): number {
+  return localeRevision;
+}
+
 const localeListeners = new Set<() => void>();
 
-/** Calls `listener` each time the page shows another language; for useActiveLocale. */
+/** Calls `listener` each time the page shows another language or its full pack merges in; for useActiveLocale. */
 export function subscribeLocale(listener: () => void): () => void {
   localeListeners.add(listener);
   return () => { localeListeners.delete(listener); };
+}
+
+subscribeLocalePackUpgrades((upgradedPack) => {
+  const activePackName = localePacks[active];
+  if (upgradedPack === activePackName || upgradedPack === "en") {
+    activePack = locales[active] ?? en;
+    notifyLocaleListeners();
+  }
+});
+
+const ON_DEMAND_FULL_COOLDOWN_MS = 15_000;
+const lastOnDemandFullAttempt = new Map<string, number>();
+
+function requestFullPackOnMiss(tag: string): void {
+  if (isLocaleFullLoaded(tag)) return;
+  const key = localePacks[tag] ?? tag;
+  const now = Date.now();
+  const prev = lastOnDemandFullAttempt.get(key);
+  if (prev !== undefined && now - prev < ON_DEMAND_FULL_COOLDOWN_MS) return;
+  lastOnDemandFullAttempt.set(key, now);
+  void loadLocaleFullPack(tag).catch(() => undefined);
+}
+
+function ensureFullPackOnMiss(pack: LocalePack): void {
+  if (pack === activePack) requestFullPackOnMiss(active);
+  requestFullPackOnMiss("en");
 }
 
 export function intlLocale(system: string | undefined = globalThis.navigator?.language): string {
@@ -92,24 +148,36 @@ export function intlLocale(system: string | undefined = globalThis.navigator?.la
 let active = "en";
 let activePack: LocalePack = en;
 let switches = 0;
+let localeRevision = 0;
 
 export function tFromServer(key: string | undefined, fallback: string, params?: Record<string, string | number>): string;
 export function tFromServer(key: string | undefined, fallback: string | undefined, params?: Record<string, string | number>): string | undefined;
 export function tFromServer(key: string | undefined, fallback: string | undefined, params?: Record<string, string | number>): string | undefined {
-  if (!key || !Object.hasOwn(en, key)) return fallback;
-  const template = activePack[key as LocaleKey] ?? en[key as LocaleKey];
+  if (!key) return fallback;
+  if (!Object.hasOwn(en, key)) {
+    if (!isLocaleFullLoaded("en") || !isLocaleFullLoaded(active)) {
+      ensureFullPackOnMiss(activePack);
+    }
+    return fallback;
+  }
+  const template = activePack[key as LocaleKey] ?? en[key as LocaleKey]!;
   const unfilled = [...template.matchAll(/\{(\w+)\}/g)].some(([, name]) => !params || !Object.hasOwn(params, name!));
   return unfilled ? fallback : t(key as LocaleKey, params);
 }
 
 export function activePackComplete(): boolean {
-  return activePack !== en && Object.keys(en).every((key) => Object.hasOwn(activePack, key));
+  return activePack !== en && isLocaleFullLoaded(active) && isLocaleFullLoaded("en")
+    && Object.keys(en).every((key) => Object.hasOwn(activePack, key));
 }
 
 /** `{app}` is the product's name as a person reads it (productName) unless `params` names it. A key neither the
  * active pack nor English carries shows itself: a dynamic call site must not unmount the view it renders. */
 export function t(key: LocaleKey, params?: Record<string, string | number>, pack: LocalePack = activePack): string {
-  const template = pack[key] ?? en[key] ?? key;
+  const ownTemplate = pack[key];
+  const template = ownTemplate ?? en[key] ?? key;
+  if (ownTemplate === undefined && (pack === activePack || pack === en)) {
+    ensureFullPackOnMiss(pack);
+  }
   if (!params && !template.includes("{app}")) return template;
   return template.replace(/\{(\w+)\}/g, (match, name: string) =>
     params && name in params ? String(params[name]) : name === "app" ? productName() : match,

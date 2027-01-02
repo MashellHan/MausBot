@@ -16,6 +16,7 @@ import {
 } from "./lib/pwa-config";
 import { t } from "./lib/i18n";
 import { loadPageLanguage, startupLocaleTag } from "./lib/language-preference";
+import { prefetchLocaleFullPack } from "./locales";
 import { applySkinChoice, readSkin, readSkinChoice, subscribeSkin } from "./lib/skins";
 import { canSkipBlockingLocaleLoad, syncDocumentThemeColor } from "./lib/boot-shell-theme";
 import { applyChatWidth, readChatWidth } from "./lib/chat-width";
@@ -103,7 +104,10 @@ function StorageAutoHealPending() {
 }
 
 const pageLanguage = canSkipBlockingLocaleLoad(startupLocaleTag())
-  ? Promise.resolve("en")
+  ? (() => {
+    prefetchLocaleFullPack("en");
+    return Promise.resolve("en");
+  })()
   : raceWithTimeout(loadPageLanguage(), PAGE_LANGUAGE_BOOT_TIMEOUT_MS, "en");
 
 // The app is its own chunk, so these pages don't parse it. Everywhere else its fetch starts now, alongside the session

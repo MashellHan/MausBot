@@ -161,6 +161,31 @@ describe("the files of the built page", () => {
     expect(files["vendor-markdown"]).toEqual({ loads: ["vendor-react"], has: ["/x/node_modules/comma/index.js", "/x/node_modules/react-markdown/index.js"] });
   });
 
+  it("plans dedicated locale-<lang>-core and locale-<lang>-rest chunks for virtual locale modules", async () => {
+    const virtualMap: Record<string, string> = {
+      "virtual:locale-core/en": "\0virtual:locale-core/en",
+      "virtual:locale-core/zh": "\0virtual:locale-core/zh",
+      "virtual:locale-rest/en": "\0virtual:locale-rest/en",
+    };
+    const resolver: Plugin = {
+      name: "virtual-locale-test",
+      enforce: "pre",
+      resolveId: (id) => virtualMap[id] ?? null,
+    };
+    const files = await filesOf(PAGES, [resolver], {
+      "/src/main.tsx": `import enCore from "virtual:locale-core/en"; globalThis.enCore = enCore; globalThis.loadZh = () => import("virtual:locale-core/zh"); globalThis.loadEnRest = () => import("virtual:locale-rest/en"); import("/src/App.tsx"); ${say("main")}`,
+      "\0virtual:locale-core/en": `export default { "pair.title": "Pair" };`,
+      "\0virtual:locale-core/zh": `export default { "pair.title": "配对" };`,
+      "\0virtual:locale-rest/en": `export default { "settings.title": "Settings" };`,
+    });
+    expect(files["locale-en-core"]?.has).toEqual(["\0virtual:locale-core/en"]);
+    expect(files["locale-zh-core"]?.has).toEqual(["\0virtual:locale-core/zh"]);
+    expect(files["locale-en-rest"]?.has).toEqual(["\0virtual:locale-rest/en"]);
+    expect(files.index?.loads).toContain("locale-en-core");
+    expect(files.index?.loads).not.toContain("locale-en-rest");
+    expect(files.index?.loads).not.toContain("locale-zh-core");
+  });
+
   it("stay the page's own in a build of other pages", async () => {
     const files = await filesOf({ preview: "/src/App.tsx" });
     expect(files.preview?.has).toEqual(["/src/App.tsx", "/src/avatar.tsx", "/src/bold.ts", "/src/chat.tsx", "/src/frame.tsx", "/src/menu.tsx", "/src/skin.ts"]);

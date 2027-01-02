@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { knownLocales, loadLocale, resolveLocale } from "@/lib/i18n";
+import { knownLocales, loadLocale, resolveLocale, subscribeLocale } from "@/lib/i18n";
 import { localeChoices, localePacks } from "@/locales";
 
 export const LANGUAGE_KEY = "omb-language";
@@ -127,9 +127,13 @@ export function loadPageLanguage(): Promise<string> {
 export function usePageLanguage(language: string, windowPage = false): void {
   const [, setShown] = useState(0);
   useEffect(() => {
+    const unsubscribe = subscribeLocale(() => {
+      setShown((count) => count + 1);
+    });
     void loadLocale(language || globalThis.navigator?.language).then((shown) => {
       if (windowPage) desktop()?.shown?.(shown);
       setShown((count) => count + 1);
     });
+    return unsubscribe;
   }, [language, windowPage]);
 }
