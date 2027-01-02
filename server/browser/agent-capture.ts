@@ -229,7 +229,7 @@ type OwnerRow = { value?: [{ value?: { backendNodeId?: number } }, { value?: str
 function frameBoxes(rows: OwnerRow[]): FrameBox[] {
   type Description = Pick<FrameBox, "name" | "rect" | "counts" | "actions" | "frames">;
   return rows.flatMap(({ value }) => {
-    const owner = value?.[0].value?.backendNodeId;
+    const owner = value?.[0]?.value?.backendNodeId;
     const text = value?.[1]?.value;
     if (!value || !owner || !text) return [];
     const [, , ...hosts] = value;
