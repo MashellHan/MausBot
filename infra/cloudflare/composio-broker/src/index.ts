@@ -549,7 +549,7 @@ async function proxyMcp(request: Request, installation: InstallationRow, env: En
   if (reused) touchLastSeen(installation, env, ctx);
   let session = reused ?? await verifySession(installation, env, ctx);
   const incomingMcpSession = request.headers.get("mcp-session-id");
-  const forward = (target: ComposioSession) => {
+  const forward = (target: UsableSession) => {
     const upstreamHeaders = new Headers(target.headers);
     upstreamHeaders.set("x-api-key", env.COMPOSIO_API_KEY);
     upstreamHeaders.set("content-type", request.headers.get("content-type") ?? "application/json");
