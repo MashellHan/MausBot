@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { TeamFilesListing } from "../../../shared/team-files";
-import { revokeMediaBlobCache } from "@/lib/pwa-config";
+import { revokeMediaBlobCache } from "@/lib/pwa-media";
 import { setActivePwaAuth } from "@/lib/pwa-transport";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

@@ -12,6 +12,7 @@ overrides:
   '@electron/rebuild>node-gyp': 13.2.0
   tar: 8.1.9
   cross-spawn: 7.1.2
+  miniflare>ws: 8.23.4
   domutils: '>=4.1.0'
   es-toolkit: '>=1.53.1'
   parse5: '>=8.1.1'

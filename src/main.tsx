@@ -1,9 +1,9 @@
-import { StrictMode } from "react";
+import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import {
   previewBrowserSignIn, rememberTeamSignIn, takeBrowserSignInFromLocation, takePairingCodeFromLocation, takeInvitedEmailFromLocation,
 } from "./lib/session";
-import { pairedDestination } from "./lib/phone-pairing";
+import { pairedDestination } from "./lib/paired-destination";
 import { forgetSharedSession } from "./lib/session-reuse";
 import { readSharedSessionState } from "./lib/shared-session";
 import { bootstrapBrand, productName } from "./lib/brand";
@@ -17,23 +17,19 @@ import {
   remoteFetch,
   type PwaPairingBootResult,
 } from "./lib/pwa-config";
-import { t } from "./lib/i18n";
+import { knownLocales, resolveLocale, t } from "./lib/i18n";
 import { loadPageLanguage, startupLocaleTag } from "./lib/language-preference";
-import { prefetchLocaleFullPack } from "./locales";
+import { loadLocaleCorePack } from "./locales";
 import { applySkinChoice, readSkin, readSkinChoice, subscribeSkin } from "./lib/skins";
-import { canSkipBlockingLocaleLoad, syncDocumentThemeColor } from "./lib/boot-shell-theme";
+import { syncDocumentThemeColor } from "./lib/boot-shell-theme";
 import { applyChatWidth, readChatWidth } from "./lib/chat-width";
 import { applyChatTextSize, readChatTextSize } from "./lib/chat-text-size";
 import { applyFont, readFont } from "./lib/fonts";
 import { applySoftwareRendering } from "./lib/software-rendering";
-import { loadTheme, startTheme } from "./lib/theme/runtime";
 import { settleInterfaceMode } from "./lib/new-look";
-import { BrowserSignInPage } from "./pair/BrowserSignInPage";
 import { PairPage, TeamLeftPage } from "./pair/PairPage";
 import { TEAM_LEFT_REFUSAL } from "../shared/cloud-hints";
-import { HomeScreen, SignedOutAtHome } from "./components/HomeScreen";
 import { PageBoundary } from "./components/PageBoundary";
-import { PageFrame } from "./components/PageFrameBar";
 import { clearPwaSnapshotCachePreservingAuth, preloadPwaBootCache, type PwaBootCache } from "./lib/pwa-cache";
 import {
   flushPwaCrashLogQueue,
@@ -55,7 +51,7 @@ import { endedBeforeReload, forgetEndedSession, tryTailnetPeerReauth, verifyActi
 import { startDesktopLaunchMarks } from "./lib/launch-marks";
 import { startFirstSnapshot } from "./state/first-snapshot";
 import { startStaleChunkGuard } from "./lib/stale-chunk";
-import "./styles.css";
+import "./styles-boot.css";
 
 bootstrapPwaPerf();
 const pwaBootSentinel = beginPwaBootSentinel();
@@ -72,7 +68,29 @@ applyFont(readFont());
 applySoftwareRendering();
 applyChatWidth(readChatWidth());
 applyChatTextSize(readChatTextSize());
-startTheme();
+const staticPwaHost = isStaticPwaHost(location.hostname);
+const hasLocationAuthHash = /[#&](?:pair|signin|code)=/.test(location.hash) || hasPendingPwaPairHash();
+const eagerThemeBoot = !staticPwaHost || hasPwaPairedHint() || hasLocationAuthHash || Boolean(window.ogb);
+const themeRuntime = eagerThemeBoot
+  ? import("./lib/theme/runtime").then((mod) => {
+    mod.startTheme();
+    return mod;
+  }).catch(() => null)
+  : null;
+const bootSkin = readSkin();
+const isElectronWindow = Boolean(window.ogb);
+// Non-default skins and Electron desktop boot pages need the full stylesheet; preload before first render to prevent FOUC.
+const fullStylesPreload = isElectronWindow || (bootSkin !== "midnight" && bootSkin !== "daylight")
+  ? import("./styles.css").catch(() => undefined)
+  : null;
+// In Electron, preload PageFrame before first render so framed pages never unmount/remount across a Suspense boundary.
+let resolvedDesktopPageFrame: ((props: { children: ReactNode }) => ReactNode) | null = null;
+const desktopPageFramePreload = isElectronWindow
+  ? import("./components/PageFrameBar").then((mod) => {
+    resolvedDesktopPageFrame = mod.PageFrame;
+    return mod.PageFrame;
+  }).catch(() => null)
+  : null;
 const PAGE_LANGUAGE_BOOT_TIMEOUT_MS = 8_000;
 try {
   (window as unknown as { __ombBootMainEntered?: boolean }).__ombBootMainEntered = true;
@@ -106,12 +124,8 @@ function StorageAutoHealPending() {
   );
 }
 
-const pageLanguage = canSkipBlockingLocaleLoad(startupLocaleTag())
-  ? (() => {
-    prefetchLocaleFullPack("en");
-    return Promise.resolve("en");
-  })()
-  : raceWithTimeout(loadPageLanguage(), PAGE_LANGUAGE_BOOT_TIMEOUT_MS, "en");
+const bootLocaleCode = resolveLocale(startupLocaleTag(), knownLocales());
+const pageLanguage = raceWithTimeout(loadPageLanguage({ boot: true }), PAGE_LANGUAGE_BOOT_TIMEOUT_MS, "en");
 
 // The app is its own chunk, so these pages don't parse it. Everywhere else its fetch starts now, alongside the session
 // read, instead of after it. On an unpaired static PWA host (no paired hint and no pairing hash), defer loading the App
@@ -119,9 +133,12 @@ const pageLanguage = canSkipBlockingLocaleLoad(startupLocaleTag())
 const PAGES_WITHOUT_THE_APP = new Set(["/home", "/pair", "/desktop-viewer"]);
 // A chunk the server no longer serves (a redeploy mid-session) reloads the tab instead of leaving it on the error page.
 startStaleChunkGuard();
-const loadApp = () => retryDynamicImport(() => import("./App"));
-const staticPwaHost = isStaticPwaHost(location.hostname);
-const hasLocationAuthHash = /[#&](?:pair|signin|code)=/.test(location.hash) || hasPendingPwaPairHash();
+const loadApp = async () => {
+  const appPromise = retryDynamicImport(() => import("./App"));
+  const corePromise = loadLocaleCorePack(bootLocaleCode).catch(() => undefined);
+  const [mod] = await Promise.all([appPromise, corePromise]);
+  return mod;
+};
 const withTheApp = !PAGES_WITHOUT_THE_APP.has(location.pathname);
 const eagerLoadApp = withTheApp && (!staticPwaHost || hasPwaPairedHint() || hasLocationAuthHash);
 // Asked before the app's scripts, so it isn't queued behind them on a browser's few connections per server.
@@ -147,16 +164,20 @@ const teamName = () => remoteFetch("/.well-known/openmausbot/environment").then(
   .then((descriptor) => (descriptor.capabilities?.cloudTeam === true && typeof descriptor.label === "string" ? descriptor.label : null), () => null);
 
 /** A page that stands in for the app in the desktop window (waking, signing in, pairing): it keeps the window frame's top
- * bar, so the places' tabs stay where the app's page had them. */
-const framed = (page: React.ReactNode): React.ReactNode => <PageFrame>{page}</PageFrame>;
+ * bar, so the places' tabs stay where the app's page had them. Outside Electron there is no desktop frame to render. */
+const framed = (page: ReactNode): ReactNode => {
+  const Frame = resolvedDesktopPageFrame;
+  return Frame ? <Frame>{page}</Frame> : page;
+};
 
 async function chooseRoot(
   pwaBootPromise: Promise<PwaPairingBootResult>,
   pwaCachePromise: Promise<PwaBootCache | null>,
-): Promise<React.ReactNode> {
+): Promise<ReactNode> {
+  if (desktopPageFramePreload) await desktopPageFramePreload;
   const home = window.ogb?.home;
   if (location.pathname === "/home" && home) {
-    await pageLanguage;
+    const [{ HomeScreen }] = await Promise.all([import("./components/HomeScreen"), pageLanguage]);
     return framed(<HomeScreen bridge={home} manage={window.ogb?.cloudPlan?.manage} />);
   }
   const pwaBoot = await pwaBootPromise;
@@ -197,8 +218,12 @@ async function chooseRoot(
     const signIn = takeBrowserSignInFromLocation();
     if (signIn) {
       const preview = await previewBrowserSignIn(signIn);
+      if (preview) {
+        const [{ BrowserSignInPage }] = await Promise.all([import("./pair/BrowserSignInPage"), pageLanguage]);
+        return framed(<BrowserSignInPage credential={signIn} owner={preview.owner} team={preview.team} />);
+      }
       await pageLanguage;
-      return framed(preview ? <BrowserSignInPage credential={signIn} owner={preview.owner} team={preview.team} /> : <PairPage initialCode={null} reason={t("pair.browser.signInFailed")} />);
+      return framed(<PairPage initialCode={null} reason={t("pair.browser.signInFailed")} />);
     }
     await pageLanguage;
     return framed(<PairPage initialCode={takePairingCodeFromLocation()} initialEmail={takeInvitedEmailFromLocation()} />);
@@ -211,7 +236,10 @@ async function chooseRoot(
       forgetEndedSession();
       void verifyActiveSession();
       const { default: App } = await takeAppPage();
-      void loadTheme();
+      void (themeRuntime ?? import("./lib/theme/runtime").then((mod) => {
+        mod.startTheme();
+        return mod;
+      }).catch(() => null)).then((mod) => mod?.loadTheme());
       return <App />;
     }
   }
@@ -242,7 +270,11 @@ async function chooseRoot(
         reasonKey={ended ? undefined : session.errorKey}
       />
     );
-    return framed(home ? <SignedOutAtHome bridge={home} fallback={pair} /> : pair);
+    if (home) {
+      const { SignedOutAtHome } = await import("./components/HomeScreen");
+      return framed(<SignedOutAtHome bridge={home} fallback={pair} />);
+    }
+    return framed(pair);
   }
   if (session.kind === "unreachable" && !home && !isRemotePwaMode()) {
     const isStandalonePwaHost =
@@ -265,12 +297,15 @@ async function chooseRoot(
     return framed(<PairPage initialCode={null} reason={t("pair.serviceTrust")} />);
   }
   if (location.pathname === "/desktop-viewer") {
-    const { DesktopViewer } = await import("./components/DesktopViewer");
+    const [{ DesktopViewer }] = await Promise.all([import("./components/DesktopViewer"), import("./styles.css")]);
     return <DesktopViewer />;
   }
   const { default: App } = await takeAppPage();
   pwaPerf.setBootPath("network");
-  void loadTheme();
+  void (themeRuntime ?? import("./lib/theme/runtime").then((mod) => {
+    mod.startTheme();
+    return mod;
+  }).catch(() => null)).then((mod) => mod?.loadTheme());
   return <App />;
 }
 
@@ -358,6 +393,7 @@ void Promise.all([
     pwaPerf.mark("locale_ready", lang);
     return lang;
   }).catch(() => "en"),
+  fullStylesPreload ?? Promise.resolve(),
 ])
   .then(([page]) => {
     clearTimeout(slowStart);

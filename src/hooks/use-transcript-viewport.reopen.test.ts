@@ -315,8 +315,8 @@ describe("a conversation held as a short tail, opened again", () => {
     const held = rows(20, 380);
     const view = mount({ messages: held, hasMore: true });
     selection = { from: "m385", to: "m390" };
-    view.act(() => view.current.scrollHandlers.onWheel({ deltaY: -40 } as never));
     dispatched = [];
+    view.act(() => view.current.scrollHandlers.onWheel({ deltaY: -40 } as never));
     scrollTo(view, 0);
     expect(view.current.hiddenCount).toBe(0);
     expect(dispatched).toEqual([{ type: "loadOlderMessages", threadId: "thread" }]);

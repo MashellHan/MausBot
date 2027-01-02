@@ -117,9 +117,14 @@ export function useLanguageChoice(): string | null {
   return useSyncExternalStore(subscribe, languageChoice, () => null);
 }
 
-/** The person's own language, loaded before a page first draws, so they never see another one first. */
-export function loadPageLanguage(): Promise<string> {
-  return loadLocale(effectiveLanguage(languageChoice(), undefined) || globalThis.navigator?.language);
+/** The person's own language, loaded before a page first draws, so they never see another one first.
+ * Loads the core pack by default so desktop pages like the rail render complete copy; cold PWA entrypoints can pass
+ * `{ boot: true }` to wait only for the minimal boot JSON. */
+export function loadPageLanguage(options?: { boot?: boolean; full?: boolean; prefetchRest?: boolean }): Promise<string> {
+  return loadLocale(
+    effectiveLanguage(languageChoice(), undefined) || globalThis.navigator?.language,
+    options,
+  );
 }
 
 /** Shows `language` (the system's when empty) once its pack has loaded, and draws the caller again then. `windowPage`:

@@ -1,5 +1,4 @@
 import { SKIN_IDS } from "../../shared/app-settings-ids";
-import { paintAuroraField } from "./aurora-field";
 import { syncBrowserChrome } from "./browser-chrome";
 import { landLookAtOnce } from "./look-change";
 import { hasPriorRun } from "./prior-run";
@@ -103,7 +102,11 @@ function changeSkin(id: SkinId): void {
 
 function paintSkin(id: SkinId): void {
   changeSkin(id);
-  if (id === "aurora") paintAuroraField();
+  if (id === "aurora") {
+    void import("./aurora-field").then(({ paintAuroraField }) => {
+      if (document.documentElement.dataset.skin === "aurora") paintAuroraField();
+    }).catch(() => undefined);
+  }
   syncBrowserChrome();
   for (const listener of listeners) listener();
   // On Windows the caption buttons sit in a native overlay the main process paints, out of CSS's reach.

@@ -1,9 +1,7 @@
 // Remote PWA pairing, IndexedDB (`omb-pwa-v1`) auth store, authenticated fetch wrappers, and blob media cache.
 import type { PwaPairingPayload } from "../../shared/pwa-bridge.ts";
-import { clearMiniAppClientCache } from "../components/mini-apps/mini-app-client-cache.ts";
-import { clearAllMiniAppPwaCache, deleteMiniAppOwnerCache } from "../components/mini-apps/mini-app-pwa-idb.ts";
-import { clearUnsentSends } from "./drafts.ts";
 import { clearAllPwaLastPlacesSync, clearPwaMemoryCaches, deletePwaOwnerCache } from "./pwa-cache.ts";
+import { runRegisteredPwaMediaRevokers } from "./pwa-media-hooks.ts";
 import { claimPwaAutoReloadBudget, clearPwaReloadGuard } from "./pwa-reload-guard.ts";
 import {
   OMB_PWA_AUTH_ACTIVE_KEY,
@@ -21,8 +19,10 @@ import {
   clearAllStoredPwaData,
   clearLastPwaAuthResetNotice,
   clearStoredDpopKeys,
+  clearUnsentSendsStorageFallback,
   deleteBackupAuth,
   deleteDpopKey,
+  deleteMiniAppCacheDatabaseFallback,
   flushPendingPwaAuthMigrations,
   getLastPwaAuthResetNotice,
   ignoreWebStorageError,
@@ -50,18 +50,6 @@ import {
   type GeneratedDpopKey,
 } from "./pwa-dpop.ts";
 import { randomUuid } from "./random-uuid.ts";
-import {
-  clearCachedMediaBlob,
-  downloadRemoteUrl,
-  notifyPwaMediaReconnect,
-  resolveRemoteMediaUrl,
-  retainMediaBlobUrl,
-  revokeMediaBlobCache,
-  subscribePwaMediaReconnect,
-  RemoteMediaError,
-  type MediaPoolKind,
-  type ResolveRemoteMediaOptions,
-} from "./pwa-media.ts";
 import {
   fetchWithDpopClockRetry,
   getActiveDpopKey,
@@ -94,10 +82,8 @@ export {
   OMB_PWA_PREFS_STORE,
   OMB_PWA_SNAPSHOT_STORE,
   beginPwaIdbActivity,
-  clearCachedMediaBlob,
   clearLastPwaAuthResetNotice,
   deleteDpopKey,
-  downloadRemoteUrl,
   getActiveDpopKey,
   getLastPwaAuthResetNotice,
   getPwaAuth,
@@ -106,26 +92,18 @@ export {
   isRelayTarget,
   isRemoteClientSession,
   isRemotePwaMode,
-  notifyPwaMediaReconnect,
   openPwaAuthDb,
   openPwaDb,
   readDpopKey,
   remoteFetch,
   remoteFetchInit,
   remoteUrl,
-  RemoteMediaError,
-  resolveRemoteMediaUrl,
-  retainMediaBlobUrl,
-  revokeMediaBlobCache,
   setActiveDpopKey,
-  subscribePwaMediaReconnect,
   whenPwaStorageIdle,
   writeDpopKey,
-  type MediaPoolKind,
   type PwaAuthRecord,
   type PwaAuthResetCode,
   type PwaAuthResetNotice,
-  type ResolveRemoteMediaOptions,
 };
 
 export function defaultDeviceLabel(userAgent: string = typeof navigator !== "undefined" ? navigator.userAgent : ""): string {
@@ -540,7 +518,7 @@ export async function setPwaAuth(
   const previousOwnerKey = previousAuth?.ownerKey ?? null;
   const previousEnvId = previousAuth?.environmentId ?? null;
   if (previousOwnerKey !== record.ownerKey) {
-    revokeMediaBlobCache();
+    runRegisteredPwaMediaRevokers();
   }
   let persistedInIdb = options?.skipIdbWrite === true;
   if (!persistedInIdb) {
@@ -556,10 +534,16 @@ export async function setPwaAuth(
   }
   if (previousOwnerKey && previousOwnerKey !== record.ownerKey && previousEnvId) {
     const prevStorageKey = `omb-mini-app:${previousEnvId}`;
-    clearMiniAppClientCache(prevStorageKey);
     try {
+      const { clearMiniAppClientCache } = await import("../components/mini-apps/mini-app-client-cache.ts");
+      clearMiniAppClientCache(prevStorageKey);
+    } catch {
+    }
+    try {
+      const { deleteMiniAppOwnerCache } = await import("../components/mini-apps/mini-app-pwa-idb.ts");
       await deleteMiniAppOwnerCache(prevStorageKey, idbFactory);
     } catch {
+      await deleteMiniAppCacheDatabaseFallback(idbFactory);
     }
   }
   setActivePwaAuth(record, dpopPrivateKey ?? null);
@@ -582,10 +566,14 @@ export async function clearPwaAuth(idbFactory?: IDBFactory): Promise<void> {
   lastInitOutcome = { status: "none" };
   initPromise = Promise.resolve({ status: "none" });
   clearPendingPwaPairHash();
-  revokeMediaBlobCache();
+  runRegisteredPwaMediaRevokers();
   clearPwaMemoryCaches();
-  clearMiniAppClientCache();
-  clearUnsentSends();
+  await import("../components/mini-apps/mini-app-client-cache.ts")
+    .then(({ clearMiniAppClientCache }) => clearMiniAppClientCache())
+    .catch(() => undefined);
+  await import("./drafts.ts")
+    .then(({ clearUnsentSends }) => clearUnsentSends())
+    .catch(() => clearUnsentSendsStorageFallback());
   if (idbFactory === undefined) {
     writePwaPairedHint(false);
     clearAllPwaLastPlacesSync();
@@ -597,7 +585,9 @@ export async function clearPwaAuth(idbFactory?: IDBFactory): Promise<void> {
     await deleteDpopKey(storedOwnerKey, idbFactory);
   }
   await clearStoredDpopKeys(idbFactory);
-  await clearAllMiniAppPwaCache(idbFactory);
+  await import("../components/mini-apps/mini-app-pwa-idb.ts")
+    .then(({ clearAllMiniAppPwaCache }) => clearAllMiniAppPwaCache(idbFactory))
+    .catch(() => deleteMiniAppCacheDatabaseFallback(idbFactory));
   await clearAllStoredPwaData(idbFactory);
 }
 
@@ -726,7 +716,7 @@ export function resetPwaConfigForTests(): void {
   clearPwaStorageBootAutoHeal();
   recordAuthResetNotice(null);
   memoryPairRequests.clear();
-  revokeMediaBlobCache();
+  runRegisteredPwaMediaRevokers();
 }
 
 export async function activatePwaPairing(
