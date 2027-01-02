@@ -8,8 +8,10 @@ import type { TaskRoutingDefaults, TaskTierName } from "../../shared/model-routi
 import { BackupChooser } from "./bot-panel/BackupAis";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { SettingRow, SettingsGroup, SettingsRows, Switch } from "./SettingsPrimitives";
-import { placeKeyOf } from "../../shared/place-ids";
 import { applyTaskRoutingDefaultAfterSave, saveRoutingField, type TaskRoutingDefaultChange } from "./task-routing-defaults";
+
+const PLACED_KEY = /^(cloud|s[0-9a-f]{8}):(?=.)/;
+const placeKeyOf = (id: string) => PLACED_KEY.exec(id)?.[1] ?? null;
 
 const TIERS = [
   ["free", "botPanel.model.taskRouting.free"],

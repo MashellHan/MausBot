@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { ContextBreakdown } from "../../shared/context-breakdown.ts";
 import { claudeContextBreakdown, claudeContextUsage, liveContextBreakdown } from "./claude-context-usage.ts";
 
 // The answer Claude Code 2.1.325 gives to get_context_usage, without the fields this module does not read.
@@ -21,7 +22,7 @@ const answer = {
   },
   apiUsage: null,
 };
-const breakdown = {
+const breakdown: ContextBreakdown = {
   tokens: 17998, window: 1000000,
   categories: [
     { id: "system_prompt", kind: "used", tokens: 1929 },
