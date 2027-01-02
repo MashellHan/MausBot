@@ -129,6 +129,7 @@ import { ChatNotice } from "@/components/ChatErrorBanner";
 import { loadingLine } from "@/lib/app-loading";
 import { useAiSwitchKeeper } from "@/lib/ai-switch";
 import { useChiefStepOpen } from "@/lib/default-bot";
+import { followKeptAnswers } from "@/lib/kept-answers";
 import { useSessionEnded } from "@/lib/session-ended";
 import { PairPage } from "./pair/PairPage";
 import { refreshPublishedApps } from "@/lib/own-published-apps";
@@ -960,6 +961,7 @@ function Application() {
     initAnalytics();
   }, []);
   useEffect(followUnsentSender, []);
+  useEffect(followKeptAnswers, []);
   const viewer = useWelcomeViewer();
   return (
     <DesktopCapabilitiesProvider>

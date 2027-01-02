@@ -77,6 +77,8 @@ export interface ToolCallContext {
   externalRuntime: boolean;
   // Presentation only: the server still authenticates and scopes every call.
   sharedComputers: boolean;
+  /** Built-in memory is on for this conversation. Absent means on. */
+  memoryEnabled?: boolean;
   client: HarnessClient;
 }
 
@@ -93,6 +95,7 @@ export function toolCallContextFromEnv(env: NodeJS.ProcessEnv, signal?: AbortSig
     threadId: env.OMB_THREAD_ID ?? "",
     externalRuntime: env.OMB_EXTERNAL_RUNTIME === "1",
     sharedComputers: profile.sharedComputers,
+    ...(profile.memoryEnabled === false ? { memoryEnabled: false } : {}),
     client: harnessClientFromEnv(env, signal),
   };
 }
@@ -888,7 +891,7 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
     const asked = q ? `matches "${q}"` : `is there since ${since}${until ? ` until ${until}` : ""}`;
     if (!hits.length && !memoryHits.length && !teamHits.length) {
       return { text: q
-        ? `Nothing of yours ${asked} — no earlier conversation and no memory file. Try fewer or different words; every word must appear.`
+        ? `Nothing of yours ${asked} — ${context.memoryEnabled === false ? "no earlier conversation" : "no earlier conversation and no memory file"}. Try fewer or different words; every word must appear.`
         : `Nothing of yours ${asked} — no message in any of your conversations in that window.` };
     }
     if (!hits.length) {

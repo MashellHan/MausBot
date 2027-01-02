@@ -17,7 +17,7 @@ const LazyChatView = lazy(() => import("../../src/components/ChatView").then((m)
 const params = new URLSearchParams(location.search);
 const locale = params.get("locale") === "zh" ? "zh" : "en";
 setAnalyticsEnabled(false);
-await loadLocalePack(locale);
+await loadLocalePack(locale, { full: true });
 setLocale(locale);
 applySkin(params.get("skin") === "atelier" ? "atelier" : "midnight");
 setAdvancedMode(false);
