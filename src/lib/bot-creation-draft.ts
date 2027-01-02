@@ -15,6 +15,7 @@ const routineTemplate = (routine: Routine): BotRoutineTemplate => ({
   attachments: routine.attachments,
   ...(routine.misfire ? { misfire: routine.misfire } : {}),
   ...(routine.misfire === "catch_up" && routine.catchUpMaxMinutes ? { catchUpMaxMinutes: routine.catchUpMaxMinutes } : {}),
+  ...(routine.pauseAfterFiring ? { pauseAfterFiring: true } : {}),
 });
 
 export class BotCreationDraft {
@@ -96,7 +97,7 @@ export class BotCreationDraft {
   dispose() { if (this.avatarObjectUrl) URL.revokeObjectURL(this.avatarObjectUrl); }
 
   private routine(input: RoutineInput, previous?: Routine): Routine {
-    const { botIds: _bots, groupId: _group, mentions: _mentions, resultsThreadId: _results, checks: _checks, accounts: _accounts, access: _access, deliver: _deliver, modelSelection: _model, computer: _computer, useLentComputer: _lent, pushLine: _pushLine, misfire: _misfire, catchUpMaxMinutes: _catchUp, maxAiRunsPerDay: _cap, schedule, ...fields } = input;
+    const { botIds: _bots, groupId: _group, mentions: _mentions, resultsThreadId: _results, checks: _checks, accounts: _accounts, access: _access, deliver: _deliver, modelSelection: _model, computer: _computer, useLentComputer: _lent, pushLine: _pushLine, misfire: _misfire, catchUpMaxMinutes: _catchUp, maxAiRunsPerDay: _cap, pauseAfterFiring, schedule, ...fields } = input;
     const normalizedSchedule = schedule.type === "interval" ? {
       ...schedule, weekdays: schedule.weekdays ?? undefined,
       window: schedule.window ?? undefined, endsAt: schedule.endsAt ?? undefined,
@@ -108,6 +109,7 @@ export class BotCreationDraft {
       timeoutMinutes: input.timeoutMinutes ?? undefined,
       misfire: input.misfire === null ? undefined : input.misfire ?? previous?.misfire ?? "catch_up", catchUpMaxMinutes: input.catchUpMaxMinutes === null ? undefined : input.catchUpMaxMinutes ?? previous?.catchUpMaxMinutes,
       maxAiRunsPerDay: input.maxAiRunsPerDay ?? undefined,
+      pauseAfterFiring: (pauseAfterFiring ?? previous?.pauseAfterFiring) === true ? true : undefined,
       durationMinutes: input.durationMinutes ?? previous?.durationMinutes ?? 30,
       schedule: normalizedSchedule,
     };

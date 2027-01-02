@@ -156,6 +156,20 @@ describe("browser sign-in from a remote browser", () => {
     instance.authenticationMethod = undefined;
     expect((await start(remote.base, proxied)).status).toBe(200);
   });
+
+  it("lets an authorized phone start URL device pairing and still refuses local-callback browser sign-in", async () => {
+    const phoneHeaders = { "x-openmausbot-companion": "1", "x-openmausbot-companion-device": "phone-1" };
+    const phone: RequestAuth = { kind: "loopback", scopes: ["admin", "client"], companionDevice: "phone-1" };
+    const onPhone = await serve({}, phone);
+    const instance = onPhone.registry.get("a") as { authenticationMethod?: string };
+    instance.authenticationMethod = "browser-url";
+    expect((await start(onPhone.base)).status).toBe(200);
+
+    const member: RequestAuth = { kind: "session", scopes: ["client"], session: { id: "s-member" } } as unknown as RequestAuth;
+    const asMember = await serve({}, member);
+    (asMember.registry.get("a") as { authenticationMethod?: string }).authenticationMethod = "browser-url";
+    expect((await start(asMember.base, phoneHeaders)).status).toBe(403);
+  });
 });
 
 describe("the engine list", () => {

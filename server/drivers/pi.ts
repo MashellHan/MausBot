@@ -14,14 +14,10 @@ import { augmentedPath } from "../env-path.ts";
 import { describeSpawnFailure, execCliBoxed, killCliTree, spawnCli } from "../procs.ts";
 import { instanceEnvNames } from "../bot-box/env.ts";
 import { engineHomes } from "../engine-homes/engine-homes.ts";
-import {
-  deletePromptSplitReceipt,
-  promptHalves,
-  readPromptSplitReceipt,
-  splitSessionPrompt,
-  writePromptSplitReceipt,
-} from "./prompt-split.ts";
+import { readPromptSplitReceipt, splitSessionPrompt, writePromptSplitReceipt, deletePromptSplitReceipt, promptHalves, withRosterNote } from "./prompt-split.ts";
 import type { PromptSplitReceipt } from "./prompt-split.ts";
+import { createPiCommandCache, leadingPiCommand, loadPiCommands, piCommandsWithin, piSendsCommandsAsTyped, piUserWords, SLASH_TURN_WAIT_MS } from "./pi-commands.ts";
+import type { SessionSlashCommand } from "../../shared/runtime-events.ts";
 import { SPAWNED_PROXIES } from "../proxy-paths.ts";
 import { commandSummary, toolDetailPreview } from "../tool-summary.ts";
 
@@ -340,6 +336,12 @@ export const PiDriver: ProviderDriver<PiConfig> = {
       turnId,
       createdAt: new Date().toISOString(),
     });
+    const shownCommands = createPiCommandCache();
+    const showCommands = (threadId: string, turnId: string, commands: SessionSlashCommand[], options?: { force?: boolean; clearIfMissing?: boolean }) => {
+      if (!shownCommands.shouldEmit(threadId, commands, options)) return;
+      emit({ ...base(threadId, turnId), type: "session.commands", commands });
+    };
+    const threadRosters = new Map<string, string>();
 
     const sendTurn = async (turn: SendTurnInput) => {
       if (startupModelRefresh) await startupRefreshNow(startupModelRefresh);
@@ -355,6 +357,10 @@ export const PiDriver: ProviderDriver<PiConfig> = {
         throw new Error("local computer control requires the interactive approval broker");
       }
       const turnId = newId();
+      if (turn.sessionReset) {
+        threadRosters.delete(threadId);
+        showCommands(threadId, turnId, [], { clearIfMissing: turn.sessionCommandsStored === true });
+      }
       const pending = new Map<string, (decision: { behavior: "allow" | "deny" | "answer"; message?: string }) => void>();
       const askTimers = new Set<ReturnType<typeof setTimeout>>();
       let settled = false;
@@ -557,6 +563,10 @@ export const PiDriver: ProviderDriver<PiConfig> = {
               clearTimeout(waiter.timer);
               if (evt.success) waiter.resolve(evt.data);
               else waiter.reject(new PiRpcRefusalError(`pi ${evt.command} failed`));
+            }
+            // Pi answers a prompt an extension command or input handler consumed with no run to follow.
+            if (evt.command === "prompt" && evt.success && (evt.data as { disposition?: unknown } | undefined)?.disposition === "handled") {
+              finishRun();
             }
             return;
           }
@@ -803,6 +813,22 @@ export const PiDriver: ProviderDriver<PiConfig> = {
       }
       if (settled) return { turnId };
       if (sessionOpened) emit({ ...base(threadId, turnId), type: "session.started", sessionId, model: confirmedModel });
+      const cmdProc = {
+        commands: Promise.resolve<SessionSlashCommand[]>([]),
+        request: (command: string, payload: Record<string, unknown>, timeoutMs: number) => {
+          const p = awaitResponse(command, timeoutMs);
+          send(payload);
+          return p;
+        },
+      };
+      loadPiCommands(cmdProc);
+      void cmdProc.commands.then((commands) => showCommands(threadId, turnId, commands, {
+        force: turn.sessionCommandsStored === false,
+        clearIfMissing: turn.sessionCommandsStored === true,
+      }));
+      const words = piUserWords(turn);
+      const command = piSendsCommandsAsTyped(turn) && /^\/\S/.test(words) ? leadingPiCommand(words, await piCommandsWithin(cmdProc, SLASH_TURN_WAIT_MS)) : null;
+      if (settled) return { turnId };
 
       // After the model: the supported level set is model-dependent.
       if (turn.effort) {
@@ -831,7 +857,10 @@ export const PiDriver: ProviderDriver<PiConfig> = {
       const halves = promptHalves(turn);
       let message: string;
       let pendingReceipt: { key: string; receipt: PromptSplitReceipt } | null = null;
-      if (halves.stable !== null && sessionReady && sessionFile) {
+      const dispatchedSlashCommand = Boolean(command && piSendsCommandsAsTyped(turn));
+      if (dispatchedSlashCommand) {
+        message = words;
+      } else if (halves.stable !== null && sessionReady && sessionFile) {
         const receiptKey = JSON.stringify([threadId, sessionFile]);
         const composed = splitSessionPrompt(
           halves.stable,
@@ -842,10 +871,13 @@ export const PiDriver: ProviderDriver<PiConfig> = {
           Boolean(turn.mentionTurn),
           PI_PROMPT_RE_ANCHOR_TURNS, { volatileSections: turn.systemVolatileSections },
         );
-        message = composed.text;
+        const hadRoster = threadRosters.get(threadId) ?? "";
+        message = withRosterNote(composed.text, turn.systemRoster ?? "", hadRoster);
+        threadRosters.set(threadId, turn.systemRoster ?? "");
         pendingReceipt = { key: receiptKey, receipt: composed.receipt };
       } else {
         message = turn.system ? `${turn.system}\n\n${turn.text}` : turn.text;
+        threadRosters.set(threadId, turn.systemRoster ?? "");
       }
       try {
           // pi answers the prompt only after preflight accepts it, and rejects it while a compaction runs.
@@ -877,7 +909,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
         settle(false);
       }
 
-      return { turnId };
+      return dispatchedSlashCommand ? { turnId, slashCommand: true as const } : { turnId };
     };
 
     const snapshot = async (): Promise<ProviderSnapshot> => {

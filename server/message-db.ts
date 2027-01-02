@@ -8,6 +8,7 @@ import { peerProvenanceAuthor, type WorkOrigin } from "./peer-provenance.ts";
 import type { ResolvedSender, SteerQueueReason } from "../shared/wire.ts";
 import type { Message } from "./store.ts";
 import type { UsageTrigger } from "./usage-ledger.ts";
+import type { RoomRoundProgress } from "./room-round-turns.ts";
 import { deleteMemoryFileRows, ensureMemoryIndex, listIndexedMemoryFiles, queryMemoryEntries, upsertMemoryFile, type MemoryEntryHit, type MemoryEntryRecord, type MemoryFileStat, type MemoryHit } from "./message-db-memory-index.ts";
 import { createAttachmentNameIndex, STORED_UPLOAD_NAME } from "./message-db-attachment-names.ts";
 import { cjkTokenParts, ensureSearchIndex, ftsPhrase, hasCjk, withoutSearchMarks } from "./cjk-search.ts";
@@ -203,6 +204,7 @@ function transaction<T>(fn: (database: DatabaseSync) => T): T {
 
 export interface FollowupPayload {
   text: string;
+  roomResume?: { messageId: string; responderIds?: string[]; queueIds?: string[]; round?: RoomRoundProgress };
   directSteer?: true;
   prompt?: string;
   replyToId?: string;

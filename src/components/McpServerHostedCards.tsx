@@ -13,6 +13,7 @@ import { HostedMcpIcon } from "./HostedMcpIcon";
 import type { McpMessage } from "./McpResultBudgetField";
 import { isRemoteMcpListing, type McpServerListing } from "./mcp-draft";
 import { openBotSettings } from "./bot-panel/panel-link";
+import { WebhookReachNote } from "./automations/WebhookReachNote";
 
 export interface McpProbeSnapshot {
   ok: boolean;
@@ -254,6 +255,7 @@ export function HostedMcpAppCard({
         <details className="mt-1 text-[12px] text-ink-secondary">
           <summary className="cursor-pointer">{t("hostedMcp.access")}</summary>
           <p className="mt-2 leading-relaxed">{t(app.notice)}</p>
+          {"webhook" in app && <WebhookReachNote className="mt-2" />}
           <p className="mt-2 leading-relaxed">{t("hostedMcp.accessHint")}</p>
           <div className="mt-2 flex flex-wrap gap-2">
             {(bots ?? []).filter((bot) => !bot.hidden).map((bot) => (

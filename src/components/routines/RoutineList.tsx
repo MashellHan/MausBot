@@ -68,7 +68,8 @@ export function RoutineList({ routines, runs, bots, pausedBots, heldBots, loadin
         {routine.weekRuns && <p className="mt-2 text-[12px] text-ink-secondary">{t(routine.weekRuns.total === 1 ? "routines.weekRunsOne" : "routines.weekRuns", routine.weekRuns)}</p>}
         {routine.useLentComputer && <p className="mt-2 flex items-center gap-1.5 text-[12px] text-ink-secondary" data-routine-lent=""><Laptop size={12} aria-hidden="true" />{t("routines.lentComputer.card")}</p>}
         {routine.warning && <p className="mt-2 text-[12px] leading-relaxed text-warning">{routine.warning}</p>}
-        {routine.heldFor && <p className="mt-2 text-[12px] leading-relaxed text-ink-secondary">{routineHeldNote(routine)}</p>}
+        {routineHeldNote(routine) && <p className="mt-2 text-[12px] leading-relaxed text-ink-secondary" data-routine-paused-note="">{routineHeldNote(routine)}</p>}
+        {routine.pausedForFailures && <p className="mt-2 text-[12px] leading-relaxed text-danger" data-routine-failure-pause="">{t("routines.pausedForFailures", { count: routine.pausedForFailures.runs })}</p>}
         {!!routine.skippedRuns && <p className="mt-2 text-[12px] text-ink-secondary">
           {t("routines.skippedRuns", { count: routine.skippedRuns })}
           {routine.lastSkippedAt != null && <> · {t("routines.lastSkipped", { date: routineDateTime(routine.lastSkippedAt) })}</>}

@@ -433,7 +433,7 @@ export class Store {
         botsMigrated = true;
       }
       for (const task of b.tasks) {
-        if (clearModelCopies && task.modelSelection !== undefined && sameModelSelection(task.modelSelection, b.modelSelection)) {
+        if (clearModelCopies && task.modelSelection !== undefined && task.openedBy?.pickedModel === undefined && sameModelSelection(task.modelSelection, b.modelSelection)) {
           delete task.modelSelection;
           botsMigrated = true;
         }
@@ -1628,6 +1628,18 @@ export class Store {
 
   renameInstances(ids: ReadonlyMap<string, string>): number {
     const changed = renameBotInstances(this.bots, ids);
+    for (const bot of this.bots) {
+      let dirty = false;
+      for (const task of bot.tasks ?? []) {
+        const picked = task.openedBy?.pickedModel;
+        const pickedSelected = picked && ids.get(picked.instanceId);
+        if (task.openedBy && picked && pickedSelected) {
+          task.openedBy = { ...task.openedBy, pickedModel: { ...picked, instanceId: pickedSelected } };
+          dirty = true;
+        }
+      }
+      if (dirty && !changed.includes(bot)) changed.push(bot);
+    }
     if (changed.length) this.saveBots();
     for (const bot of changed) this.emit({ type: "bot", botId: bot.id });
     return changed.length;

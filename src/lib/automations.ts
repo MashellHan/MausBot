@@ -10,7 +10,7 @@ import type { AppTrigger } from "@/lib/app-triggers";
 import { appProblem, appStatusParts, appWhen, skippedToday } from "@/lib/app-automations";
 import { limitResetWhen } from "@/lib/limit-resets";
 import { routineLineText } from "@/lib/activity-text";
-import { partlyDone, routineSignedOut } from "@/lib/routine-display";
+import { partlyDone, pausedAfterFiringNote, routineSignedOut } from "@/lib/routine-display";
 import type { OptionCardData } from "@/state/store";
 
 export type AutomationKind = "schedule" | "webhook" | "app";
@@ -42,6 +42,8 @@ export interface Automation {
   readsAndDrafts?: boolean;
   /** Its runs may use the computer the person lends this server. */
   useLentComputer?: true;
+  /** When it paused itself after a scheduled report fired. */
+  pausedAfterFiringAt?: number;
   /** Its newest runs in a row whose cloud desktop did not start, while its scheduled runs are spaced out for it. */
   noStartStreak?: number;
 }
@@ -63,6 +65,7 @@ export function automationsFrom(sources: { routines: readonly Routine[]; webhook
       ...(routine.signedOut ? { signedOut: routine.signedOut } : {}), ...(routine.checks ? { checks: routine.checks } : {}),
       ...(routine.access === "read-and-draft" ? { readsAndDrafts: true } : {}), ...(routine.noStartStreak ? { noStartStreak: routine.noStartStreak } : {}),
       ...(routine.useLentComputer ? { useLentComputer: true as const } : {}),
+      ...(routine.pausedAfterFiringAt != null ? { pausedAfterFiringAt: routine.pausedAfterFiringAt } : {}),
     })),
     ...sources.webhooks.map((webhook): Automation => ({
       kind: "webhook", id: webhook.id, name: webhook.name, botId: webhook.botId, instructions: webhook.prompt, enabled: webhook.enabled,
@@ -284,8 +287,11 @@ const failedAtChecks = (run: RoutineRun) => run.status === "failed" && !run.thre
 /** Done when a one-time automation's time has passed, Paused when switched off. Needs you when its last run waits on the
  * person, its app needs reconnecting, failed for a reason only the person can fix, or failed twice running. A run that
  * failed and then recovered is Working. */
-export function automationStatus(automation: Pick<Automation, "enabled" | "runs"> & Partial<Pick<Automation, "schedule" | "appTrigger" | "checkTrouble" | "checkTroubleCode" | "checks" | "signedOut">>, now = Date.now()): AutomationStatus {
-  if (!automation.enabled) return isDone(automation, now) ? { state: "done" } : { state: "paused" };
+export function automationStatus(automation: Pick<Automation, "enabled" | "runs"> & Partial<Pick<Automation, "schedule" | "appTrigger" | "checkTrouble" | "checkTroubleCode" | "checks" | "signedOut" | "pausedAfterFiringAt">>, now = Date.now()): AutomationStatus {
+  if (!automation.enabled) {
+    if (!isDone(automation, now)) return { state: "paused", ...(automation.pausedAfterFiringAt != null ? { reason: pausedAfterFiringNote(automation.pausedAfterFiringAt) } : {}) };
+    return { state: "done" };
+  }
   const signedOut = routineSignedOut(automation);
   if (signedOut) return { state: "needs-you", reason: signedOut, fix: "reconnect" };
   const app = automation.appTrigger && appProblem(automation.appTrigger);

@@ -33,10 +33,11 @@ import { refusalBody, userError } from "../user-errors.ts";
 import type { PhoneSecretSubmissionRegistry } from "../phone-secret.ts";
 import { pressedTarget, promptWithReply, type PersonName } from "../replies.ts";
 import { clientGroupPatchViolation, fromPairedDevice, pairedDeviceGroupPatchViolation, requestFromDevice, requestSource, type RequestAuth } from "../request-auth.ts";
+import { parseRoomStop, stopReachesLiveTurn } from "../person-stops.ts";
 import type { RoomContextTracker } from "../room-context.ts";
 import { parseConversationTurnTimeout } from "../room-turn-timeout.ts";
 import type { RoutineManager } from "../routines.ts";
-import { acceptedSendMatch, parseSendId, parseStopId, sendFingerprint, StopReceipts, type SendSequencer } from "../send-idempotency.ts";
+import { acceptedSendMatch, parseSendId, sendFingerprint, StopReceipts, type SendSequencer } from "../send-idempotency.ts";
 import type { SkillReview } from "../skill-review.ts";
 import { assertWithinBudget } from "../spend.ts";
 import { mentionedBots, type BotRecord, type GroupRecord, type GroupTaskPatch, type Message, type Store } from "../store.ts";
@@ -92,6 +93,8 @@ export interface ChannelRouteDeps {
   updateChannel(groupId: string, value: unknown): GroupRecord;
   groupIsWorking(group: GroupRecord): boolean;
   groupThreadIsWorking(groupId: string, threadId: string): boolean;
+  draining?(): boolean;
+  savedRoomReplyThreads?(groupId: string): string[];
   readCursor(threadId: string): { lastReadMessageId?: string };
   /** A person opened this room (a Team Cloud's Needs you lines for them there are done). */
   threadRead?(auth: RequestAuth, threadId: string): void;
@@ -118,6 +121,7 @@ export interface ChannelRouteDeps {
   cancelGroupTurnOperations(groupId: string, threadId: string): void;
   /** Whether this bot's live turn in the thread is a job another bot handed it. */
   speakerOnHandedWork(threadId: string, botId: string): boolean;
+  liveTurn(threadId: string): string | undefined;
   drainQueuedChannelSends(threadId?: string): ChannelQueueDrainResult | undefined;
   clearTurnDigestState(threadId: string): void;
   closeOpenApprovals(threadId: string): void;
@@ -128,7 +132,7 @@ export interface ChannelRouteDeps {
 
 const createGroupTaskRequestSchema = z.object({ title: z.string().optional() });
 
-type StopAnswer = { status: 200 | 403 | 409; body: { ok: true } | { error: string; code?: "stop_not_yours" } };
+type StopAnswer = { status: 200 | 403 | 409; body: { ok: true; outcome?: "already-stopped" } | { error: string; code?: "stop_not_yours" } };
 
 export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
   const {
@@ -546,7 +550,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
             : sameNameRefusal(text, members, mentions, conversationLanguage(threadId));
           if (sameName) throw Object.assign(new Error(sameName), { status: 409 });
           if (!press && channelMode === "chat" && !owners.stopRefusal(auth, threadId)) applyRoomHoldsFromMessage(current.id, text, mentions);
-          const threadWorking = groupThreadIsWorking(current.id, threadId) || channelQueueHeld(current.id, threadId);
+          const threadWorking = deps.draining?.() || groupThreadIsWorking(current.id, threadId) || channelQueueHeld(current.id, threadId);
           const decision = admit("room", {}, { roomWorking: threadWorking, threadWorking });
           if (decision.action === "queue") {
             const queued = queueChannelMessage(current.id, threadId, text, {
@@ -865,17 +869,9 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
     if (m && method === "POST") {
       const group = store.group(m[1]);
       if (!group) return json(res, 404, { error: "no such room" });
-      const rawBody = await readBody(req);
-      if (rawBody !== null && (typeof rawBody !== "object" || Array.isArray(rawBody))) {
-        return json(res, 400, { error: "body must be a JSON object" });
-      }
-      const body = rawBody ?? {};
-      if (body.threadId !== undefined && (typeof body.threadId !== "string" || !/^[\w-]+$/.test(body.threadId))) {
-        return json(res, 400, { error: "threadId must be a task id" });
-      }
-      const stopId = parseStopId(body.stopId);
-      if (stopId === null) return json(res, 400, { error: "stopId must be a client-generated id" });
-      const answer = await roomStops.run(stopId && `${group.id}:${stopId}`, async (): Promise<StopAnswer> => {
+      const body = parseRoomStop(await readBody(req));
+      if ("error" in body) return json(res, 400, body);
+      const answer = await roomStops.run(body.stopId && `${group.id}:${body.stopId}`, async (): Promise<StopAnswer> => {
         if (body.threadId !== undefined) {
           const ownsThread = group.dm
             ? body.threadId === group.threadId
@@ -883,13 +879,16 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
           if (!ownsThread) {
             return { status: 409, body: { error: "the channel switched tasks before it could be interrupted" } };
           }
+          if (!stopReachesLiveTurn(body.turnId, deps.liveTurn(body.threadId))) return { status: 200, body: { ok: true, outcome: "already-stopped" } };
         }
-        const activeOperations = [...(groupTurnOperations.get(group.id) ?? [])]
-          .filter((operation) => !operation.cancelled);
+        const activeThreads = [...new Set([
+          ...[...(groupTurnOperations.get(group.id) ?? [])].filter((operation) => !operation.cancelled).map((operation) => operation.threadId),
+          ...(deps.savedRoomReplyThreads?.(group.id) ?? []),
+        ])];
         const targetThreadIds: string[] = body.threadId !== undefined
           ? [body.threadId]
-          : activeOperations.length > 0
-            ? [...new Set(activeOperations.map((operation) => operation.threadId))]
+          : activeThreads.length > 0
+            ? activeThreads
             : [group.threadId];
         const interruptTargets = targetThreadIds.flatMap((roomThreadId) => {
           const execIds = roomExecThreadIds?.(roomThreadId) ?? [roomThreadId];

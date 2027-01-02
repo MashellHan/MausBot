@@ -10,6 +10,20 @@ import { weekRuns } from "./routine-recovery.ts";
 import { cloneSchedule } from "./routine-schedules.ts";
 import type { Routine, RoutineRun } from "./routines.ts";
 
+/** A run as it is held internally: what a failed save rolls back to. */
+export function heldRun(run: RoutineRun): RoutineRun {
+  return {
+    ...run,
+    attachments: cloneAttachments(run.attachments),
+    denials: run.denials ? [...run.denials] : undefined,
+    backupRefusals: run.backupRefusals ? run.backupRefusals.map((refusal) => ({ ...refusal, selection: { ...refusal.selection }, ...(refusal.models ? { models: [...refusal.models] } : {}) })) : undefined,
+  };
+}
+
+export function cloneRun(run: RoutineRun): RoutineRun {
+  const { pauseAfterFiringHandled: _handled, backupRefusals: _refusals, ...shown } = heldRun(run);
+  return shown;
+}
 export function cloneRoutine(routine: Routine): Routine {
   return {
     ...routine,

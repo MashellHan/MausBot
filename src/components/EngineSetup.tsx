@@ -5,6 +5,7 @@ import { useStoreActions, useStoreDispatch, useStoreSelector } from "@/state/sto
 import { cn } from "@/lib/cn";
 import { intlLocale, t } from "@/lib/i18n";
 import { localizedEngineCliReason } from "@/lib/engine-cli-reason";
+import { engineForDriver } from "@/lib/analytics-allowlist";
 import { engineDisplayName } from "@/lib/engine-name";
 import { copyText } from "@/lib/copy-text";
 import { safeHttpUrl } from "@/lib/app-links";
@@ -733,7 +734,8 @@ export function EngineSetup({
   /** A Cloud's "not installed" reason only says to install it in a terminal or use Set CLI; the card says what to do instead. */
   const cloudReasonHidden = cloudCantInstall || (cloudHome && !signInOnly && Boolean(install?.server) && instance.snapshot.notEngineCli !== true);
   const deviceSignIn = signInOnly && instance.authentication?.method === "device-code";
-  const engineBrowserSignIn = signInOnly && instance.authentication?.method === "browser";
+  const engineBrowserUrlSignIn = signInOnly && instance.authentication?.method === "browser-url";
+  const engineBrowserSignIn = signInOnly && (instance.authentication?.method === "browser" || engineBrowserUrlSignIn);
   const browserSignIn = signInOnly && instance.authentication?.method === "browser-pkce";
   const pasteSignIn = signInOnly && instance.authentication?.method === "paste-code";
   const provider = deviceSignInProvider(instance.driverKind);
@@ -742,7 +744,9 @@ export function EngineSetup({
     ? t("engineSetup.signInTitle", { name: engineDisplayName(instance) })
     : t("engineSetup.setupTitle", { name: engineDisplayName(instance) });
   const description = descriptionOverride ?? (signInOnly
-    ? engineBrowserSignIn
+    ? engineBrowserUrlSignIn
+      ? t("engineSetup.engineBrowserUrl.description", { name: engineDisplayName(instance) })
+      : engineBrowserSignIn
       ? t("engineSetup.engineBrowser.description", { name: engineDisplayName(instance) })
       : browserSignIn
       ? t("engineSetup.chatgpt.description")
@@ -834,7 +838,7 @@ export function EngineSetup({
       )}
 
       {engineBrowserSignIn ? (
-        <EngineBrowserSignIn key={instance.instanceId} instanceId={instance.instanceId} name={engineDisplayName(instance)} />
+        <EngineBrowserSignIn key={instance.instanceId} instanceId={instance.instanceId} name={engineDisplayName(instance)} engine={engineForDriver(instance.driverKind)} pairing={engineBrowserUrlSignIn} />
       ) : deviceSignIn || browserSignIn ? (
         <>
           <DeviceSignIn key={instance.instanceId} instanceId={instance.instanceId} browserPkce={browserSignIn} provider={provider} />

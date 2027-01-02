@@ -26,11 +26,11 @@ import { OllamaModels, ollamaShortStatus } from "./OllamaStatusLine";
 import { isAddedServer } from "@/lib/openai-compat-endpoints";
 import { InstanceProviderMark } from "./ProviderIcons";
 import { GEMINI_PRESET, GeminiServer, hasGeminiServer } from "./OpenAiCompatServers";
-import { HiddenEngines, HiddenProviderRows, useHiddenProviders } from "./HiddenProviders";
+import { DisabledEngines, DisabledProviderRows, HiddenEngines, HiddenProviderRows, useDisabledEngines, useHiddenProviders } from "./HiddenProviders";
 import { AdminOnly } from "./AdminOnly";
 import { FreehandSetupPanel } from "./FreehandSetupPanel";
 
-export { HiddenEngines };
+export { DisabledEngines, HiddenEngines };
 
 /** Remove drops an added Antigravity account or an added server; Sign out forgets a signed-in account's sign-in (Antigravity's
  * Google one, or a CLI's own login such as Kimi's) and never hides the provider, which stays listed with Set up. */
@@ -244,13 +244,14 @@ function SimpleEngines({ rows, isReady, renderEngine, more, accountsOnly = false
   offerGemini?: boolean;
 }) {
   const [opened, setOpened] = useState<string | null>(null);
-  // A hidden provider is gone from the instance list, so without these rows nothing in Settings brings it back.
+  // A hidden or disabled provider is gone from the instance list, so without these rows nothing in Settings brings it back.
   const allHidden = useHiddenProviders(), hidden = accountsOnly ? [] : allHidden;
+  const allDisabled = useDisabledEngines(), disabled = accountsOnly ? [] : allDisabled;
   const featured = rows.filter((instance) => accountsOnly || isReady(instance) || instance.authentication !== undefined || instance.driverKind === "freehandAgent" || hasGeminiServer([instance]));
   const others = rows.filter((instance) => !featured.includes(instance));
   // A hidden Gemini server comes back through its own hidden row; adding another would only make a second one.
   const gemini = offerGemini && !hidden.some((provider) => provider.driverKind === "openai-compat" && provider.displayName === GEMINI_PRESET.name);
-  const folded = others.length + hidden.length;
+  const folded = others.length + hidden.length + disabled.length;
   const row = (instance: InstanceInfo, compact: boolean) => {
     const open = opened === instance.instanceId;
     return <ProviderRow key={instance.instanceId} instance={instance} ready={isReady(instance)} open={open} compact={compact}
@@ -266,6 +267,7 @@ function SimpleEngines({ rows, isReady, renderEngine, more, accountsOnly = false
             leading={<span aria-hidden="true" />}>
             {others.map((instance) => row(instance, instance.driverKind !== "opencodeGo"))}
             <HiddenProviderRows hidden={hidden} />
+            <DisabledProviderRows disabled={disabled} />
           </SettingsFoldRow>
         )}
       </SettingsRows>
@@ -318,11 +320,12 @@ export function EnginesSettings({ simple = false, more }: { simple?: boolean; mo
   useEffect(() => forgetAppCopySwitches, []);
   const listed = state.instances.filter((i) => i.readOnly || i.cli !== undefined || i.cliDefault !== undefined || i.snapshot.state === "unavailable" || isApiKeyEngine(i) || i.claudeEndpoint !== undefined || i.claudeBedrock !== undefined || i.codexEndpoint !== undefined);
   const { groups, groupOf, rows } = groupedAccounts(listed);
+  const disabledSet = new Set(state.config?.disabledEngines ?? []);
   // A hidden ordinary Claude instance takes its card, and the endpoint section inside it, away. A hosted
   // workspace lists every engine read-only and refuses instance changes, so there the section has no Add.
   const hostedWorkspace = rows.length > 0 && rows.every((instance) => instance.readOnly);
-  const orphanCodexEndpoints = !groups.has("chatgpt") && !hostedWorkspace;
-  const orphanEndpoints = !groups.has("claude") && !hostedWorkspace;
+  const orphanCodexEndpoints = !groups.has("chatgpt") && !hostedWorkspace && !disabledSet.has("codex");
+  const orphanEndpoints = !groups.has("claude") && !hostedWorkspace && !disabledSet.has("claudeAgent");
   const isReady = (instance: InstanceInfo) => { const group = groupOf(instance); return group ? accountsReady(groups.get(group)!) : engineReady(instance); };
   const renderEngine = (instance: InstanceInfo, bare = false) => {
     const group = groupOf(instance);
@@ -333,7 +336,7 @@ export function EnginesSettings({ simple = false, more }: { simple?: boolean; mo
   };
 
   if (simple && more) return <CliUpdatesProvider>
-    <SimpleEngines rows={rows} isReady={isReady} renderEngine={renderEngine} more={more} offerGemini={!hostedWorkspace && !hasGeminiServer(state.instances)} />
+    <SimpleEngines rows={rows} isReady={isReady} renderEngine={renderEngine} more={more} offerGemini={!hostedWorkspace && !disabledSet.has("openai-compat") && !hasGeminiServer(state.instances)} />
     {orphanEndpoints && <div className="px-4"><ClaudeEndpoints /><ClaudeBedrockEndpoints /></div>}
     {orphanCodexEndpoints && <div className="px-4"><CodexEndpoints /></div>}
   </CliUpdatesProvider>;
@@ -352,6 +355,7 @@ export function EnginesSettings({ simple = false, more }: { simple?: boolean; mo
       {orphanEndpoints && <div className="px-4"><ClaudeEndpoints /><ClaudeBedrockEndpoints /></div>}
       {orphanCodexEndpoints && <div className="px-4"><CodexEndpoints /></div>}
       <HiddenEngines />
+      {!hostedWorkspace && <DisabledEngines />}
       <CacheKeepWarmSettings />
     </div>
     </CliUpdatesProvider>

@@ -12,6 +12,7 @@ import { useStore } from "@/state/store";
 import { AppEventsSection } from "./AppEventsSection";
 import { type AutomationActions, useAllAutomationActions } from "./app-actions";
 import { FixButton, StatusMark } from "./parts";
+import { useLocalWebhookReach, WebhookReachNote } from "./WebhookReachNote";
 
 const RECENT = 5;
 const BUTTON = "flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-medium disabled:opacity-50";
@@ -37,6 +38,7 @@ export function AutomationPanel({ automation, sentence, onClose, onEdit, onDelet
   const status = automationStatus(automation);
   const webhook = automation.kind === "webhook" ? state.webhooks.find((candidate) => candidate.id === automation.id) : undefined;
   const receiving = state.webhookIngress?.available !== false;
+  const localReach = useLocalWebhookReach();
   const statusWord = t(STATUS_WORD[status.state]);
   const name = automation.name.trim();
   const botName = state.bots.find((bot) => bot.id === automation.botId)?.name ?? t("routines.unavailableBot");
@@ -89,7 +91,8 @@ export function AutomationPanel({ automation, sentence, onClose, onEdit, onDelet
 
         {webhook && (
           <section className="rounded-xl border border-hairline/45 bg-inset/50 p-3.5">
-            <h3 className="text-[13px] font-medium text-ink">{t("automations.address.title")}</h3>
+            <h3 className="text-[13px] font-medium text-ink">{t(localReach ? "automations.address.titleLocal" : "automations.address.title")}</h3>
+            <WebhookReachNote className="mt-1" />
             <button type="button" disabled={Boolean(actions.busy) || !receiving} onClick={() => { actions.copyAddress(webhook.id).then(() => setCredentialVersion((v) => v + 1)); }} className={cn(BUTTON, "mt-2.5 bg-accent text-accent-ink hover:brightness-110")}>
               {actions.copied === webhook.id ? <Check size={14} /> : <Copy size={14} />}
               {actions.copied === webhook.id ? t("automations.address.copied") : t("automations.address.copy")}

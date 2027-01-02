@@ -713,12 +713,10 @@ export function createBotLink(deps: BotLinkDeps) {
     for (const raw of call.botIds) { const remote = resolve(raw); if (remote) away.set(raw, remote); }
     if (away.size === 0) return local(call);
     const here = call.botIds.filter((raw) => !away.has(raw));
-    const receipts: PeerDeliveryReceipt[] = [];
-    const refused: string[] = [];
+    const receipts: PeerDeliveryReceipt[] = [], refused: string[] = [];
     const targets = [...new Map([...away.values()].map((remote) => [linkedId(remote.peer, remote.bot.id), remote])).values()];
-    const mode = call.consult ? "consult" as const : call.reply === "none" ? "notify" as const : "work" as const;
-    const coordinator = deps.coordinator();
-    const refuse = (error: string): CoordinateResult => ({ status: 403, body: { error } });
+    if (call.modelSelection && here.length > 0) { const place = placeName(targets[0]!.peer); return { status: 409, body: { error: `That does not reach ${place} yet: model_selection works only on teammates on this server; leave it out for a bot on ${place}` } }; }
+    const mode = call.consult ? "consult" as const : call.reply === "none" ? "notify" as const : "work" as const, coordinator = deps.coordinator(), refuse = (error: string): CoordinateResult => ({ status: 403, body: { error } });
     const approvals = new Map<string, boolean>();
     const authorize = (remote: Remote, checkingReach = false) => {
       const target = linkedId(remote.peer, remote.bot.id);
@@ -792,6 +790,7 @@ export function createBotLink(deps: BotLinkDeps) {
     return context.problem ? context.problem
       : call.groupId && call.groupId !== context.address.groupId ? `${place}'s bots are in no room here: hand it to the bot from your own conversation, or from the room you are speaking in`
       : call.answers || call.post || call.ownThread ? `That does not reach ${place} yet: send the bot plain work or a question instead`
+      : call.modelSelection ? `That does not reach ${place} yet: model_selection works only on teammates on this server; leave it out for a bot on ${place}`
       : call.consult && call.reply === "none" ? "consult asks a question whose answer comes back to you; leave reply out" : null;
   }
   /** The coordinator's host with other places' bots in it: their nodes run there, every other node as before. */

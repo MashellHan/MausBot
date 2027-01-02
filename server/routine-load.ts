@@ -3,7 +3,7 @@
 import { z } from "zod";
 
 import type { RoutineRequestOperation } from "../shared/routine-request.ts";
-import { ROUTINE_CHECK_APPS, ROUTINE_CHECKS, type RoutineCheck, type RoutineCheckAccounts, type RoutineCheckApp } from "../shared/routines.ts";
+import { canPauseAfterFiring, ROUTINE_CHECK_APPS, ROUTINE_CHECKS, type RoutineCheck, type RoutineCheckAccounts, type RoutineCheckApp } from "../shared/routines.ts";
 import { isEffortLevel, type ModelSelection } from "../shared/wire.ts";
 import { isModelVariant } from "./contracts.ts";
 import { ROUTINE_PARTS, type PartPair, type RoutinePart } from "./package-parts.ts";
@@ -141,22 +141,40 @@ export function loadRoutine(routine: Routine, now: number): Routine | null {
     misfire: routine.misfire === "skip" || routine.misfire === "catch_up" ? routine.misfire : undefined,
     catchUpMaxMinutes: routine.misfire !== "skip" && Number.isSafeInteger(routine.catchUpMaxMinutes) && routine.catchUpMaxMinutes! >= 5 && routine.catchUpMaxMinutes! <= 10_080 ? routine.catchUpMaxMinutes : undefined,
     runOnStartup: routine.runOnStartup === true ? true : undefined,
+    pauseAfterFiring: routine.pauseAfterFiring === true && canPauseAfterFiring({ target, schedule, deliver: routine.deliver === "brief" ? "brief" : undefined }) ? true : undefined,
+    pausedAfterFiringAt: routine.enabled ? undefined : instant(routine.pausedAfterFiringAt),
     pushLine: routinePushLine(routine.pushLine),
     modelSelection: target === "bot" ? loadModelSelection(routine.modelSelection) : undefined,
     skippedRuns: Number.isSafeInteger(routine.skippedRuns) && routine.skippedRuns! > 0 ? routine.skippedRuns : undefined,
     lastSkippedAt: Number.isSafeInteger(routine.lastSkippedAt) && routine.lastSkippedAt! >= 0 && routine.lastSkippedAt! <= MAX_DATE_MS ? routine.lastSkippedAt : undefined,
     installedPackage: loadInstalledPackage(routine.installedPackage),
     checkedAt: instant(routine.checkedAt),
+    quietAt: instant(routine.quietAt),
     checkTrouble: typeof routine.checkTrouble === "string" && routine.checkTrouble ? routine.checkTrouble.slice(0, 300) : undefined,
     checkTroubleCode: typeof routine.checkTrouble === "string" && routine.checkTrouble && typeof routine.checkTroubleCode === "string" ? routine.checkTroubleCode.slice(0, 80) : undefined,
     signedOut: savedSignedOut.parse(routine.signedOut),
     wakeAt: instant(routine.wakeAt),
     heldFor: isRoutineHoldCause(routine.heldFor) ? routine.heldFor : undefined,
+    pausedForFailures: routine.enabled ? undefined : loadFailurePause(routine.pausedForFailures),
+    failedInRow: routine.enabled ? loadFailedInRow(routine.failedInRow) : undefined,
     computer: routineComputer(routine.computer, { target, runOn: routine.runOn }),
   };
   delete loaded.failureStreak;
   delete loaded.noStartStreak;
-  return withCheckFields(withoutUndefined(loaded, ["botIds", "maxAiRunsPerDay", "timeoutMinutes", "misfire", "catchUpMaxMinutes", "runOnStartup", "pushLine", "modelSelection", "installedPackage", "checkedAt", "checkTrouble", "checkTroubleCode", "signedOut", "wakeAt", "heldFor", "computer", "useLentComputer"]));
+  return withCheckFields(withoutUndefined(loaded, ["botIds", "maxAiRunsPerDay", "timeoutMinutes", "misfire", "catchUpMaxMinutes", "runOnStartup", "pauseAfterFiring", "pausedAfterFiringAt", "pushLine", "modelSelection", "installedPackage", "checkedAt", "quietAt", "checkTrouble", "checkTroubleCode", "signedOut", "wakeAt", "heldFor", "pausedForFailures", "failedInRow", "computer", "useLentComputer"]));
+}
+
+function loadFailurePause(raw: unknown): Routine["pausedForFailures"] {
+  if (!raw || typeof raw !== "object") return undefined;
+  const { runs, at, error } = raw as Record<string, unknown>;
+  if (!Number.isSafeInteger(runs) || (runs as number) < 1 || instant(at) === undefined || typeof error !== "string") return undefined;
+  return { runs: runs as number, at: at as number, error: error.slice(0, 500) };
+}
+
+function loadFailedInRow(raw: unknown): Routine["failedInRow"] {
+  if (!raw || typeof raw !== "object") return undefined;
+  const { runs, at } = raw as Record<string, unknown>;
+  return Number.isSafeInteger(runs) && (runs as number) >= 1 && instant(at) !== undefined ? { runs: runs as number, at: at as number } : undefined;
 }
 
 export function loadRun(run: RoutineRun): RoutineRun {
@@ -184,8 +202,34 @@ export function loadRun(run: RoutineRun): RoutineRun {
     wakeRetries: loadWakeRetries(run.wakeRetries),
     wakeRetryUntil: instant(run.wakeRetryUntil),
     restartRetries: Number.isSafeInteger(run.restartRetries) && run.restartRetries! > 0 && run.restartRetries! <= 10 ? run.restartRetries : undefined,
+    pauseAfterFiringHandled: run.pauseAfterFiringHandled === true ? true : undefined,
+    backupRefusals: ["queued", "running", "waiting"].includes(run.status) ? loadBackupRefusals(run.backupRefusals) : undefined,
   };
-  return withoutUndefined(loaded, ["laneId", "timeoutMinutes", "access", "deliver", "pushLine", "computer", "checkKey", "busyMs", "workedMs", "skipped", "wakeRetries", "wakeRetryUntil", "restartRetries", "useLentComputer"]);
+  return withoutUndefined(loaded, ["laneId", "timeoutMinutes", "access", "deliver", "pushLine", "computer", "checkKey", "busyMs", "workedMs", "skipped", "wakeRetries", "wakeRetryUntil", "restartRetries", "backupRefusals", "useLentComputer", "pauseAfterFiringHandled"]);
+}
+
+const REFUSAL_SCOPES = new Set(["engine", "model", "credits", "signed-out"]);
+
+function loadBackupRefusals(raw: unknown): RoutineRun["backupRefusals"] {
+  if (!Array.isArray(raw)) return undefined;
+  const loaded: NonNullable<RoutineRun["backupRefusals"]> = [];
+  for (const item of raw.slice(0, 8)) {
+    if (!item || typeof item !== "object") continue;
+    const { selection, scope, driverKind, payPerUse, models } = item as Record<string, unknown>;
+    if (!selection || typeof selection !== "object") continue;
+    const { instanceId, model } = selection as Record<string, unknown>;
+    if (typeof instanceId !== "string" || !instanceId || typeof model !== "string" || !model) continue;
+    if (typeof scope !== "string" || !REFUSAL_SCOPES.has(scope)) continue;
+    const cleanModels = Array.isArray(models) ? [...new Set(models.filter((m): m is string => typeof m === "string" && m.length > 0))] : [];
+    loaded.push({
+      selection: { instanceId, model },
+      scope: scope as NonNullable<RoutineRun["backupRefusals"]>[number]["scope"],
+      ...(typeof driverKind === "string" && driverKind ? { driverKind } : {}),
+      ...(payPerUse === true ? { payPerUse: true as const } : {}),
+      ...(cleanModels.length ? { models: cleanModels } : {}),
+    });
+  }
+  return loaded.length ? loaded : undefined;
 }
 
 const REQUEST_ACTIONS = new Set<RoutineRequestOperation["action"]>(["create", "update", "pause", "resume", "run_now", "delete"]);
