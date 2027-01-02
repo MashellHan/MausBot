@@ -16,12 +16,12 @@ import { buttonCls, Card, ColRow } from "./rows";
 
 const MERGE_TRIES = 4;
 
-export function MemoryTextEditor({ bot, doc, mine, document = false, mergeOnConflict = false, onDirtyChange, onDone }: {
+export function MemoryTextEditor({ bot, doc, mine, document = false, mergeOnConflict = !document, onDirtyChange, onDone }: {
   bot: Bot;
   doc: MemoryDoc;
   mine: boolean;
   document?: boolean;
-  /** When true, automatically merge non-mirror-drift conflicts with `mergeNotes` and retry saving. */
+  /** When true, automatically merge non-mirror-drift conflicts with `mergeNotes` and retry saving. Defaults to true on the Memory page. */
   mergeOnConflict?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
   onDone: (saved: MemoryDoc | null) => void;
