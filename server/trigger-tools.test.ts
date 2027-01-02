@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { listTriggers, parseTriggerRequest, triggerTarget } from "./trigger-tools.ts";
+import { agentRoutine, listTriggers, parseTriggerRequest, triggerTarget } from "./trigger-tools.ts";
 import type { Routine, RoutineRun } from "./routines.ts";
 import type { WebhookTrigger } from "./webhooks.ts";
 import type { AppTrigger } from "../shared/app-triggers.ts";
@@ -35,6 +35,22 @@ describe("listTriggers", () => {
     const full = listTriggers({ ...input, triggerId: "r1" }).trigger!;
     expect(full).toMatchObject({ instructions: prompt, instructionsTruncated: false, instructionsRedacted: false });
     expect(listTriggers({ ...input, triggerId: "r1", botId: "bot-b" })).not.toHaveProperty("trigger");
+  });
+
+  it("tells the bot what to ask for when the account of an app-event trigger can't be used", () => {
+    const needs = (problem: AppTrigger["problem"]) => (listTriggers({
+      botId: "bot-a", routines: [], webhooks: [], runs: [], timeZone: "UTC", now,
+      appTriggers: [{ id: "a1", botId: "bot-a", prompt: "Draft a reply.", name: "Mail", app: "gmail", appName: "Gmail", event: "GMAIL_NEW_GMAIL_MESSAGE", delivery: "poll", problem } as AppTrigger],
+    }).triggers![0] as { problem?: string }).problem;
+    expect(needs({ kind: "reconnect", at: now })).toContain("ask the person to reconnect it");
+    expect(needs({ kind: "reconnect", at: now, chooseAccount: true })).toContain("Ask the person which other account to use, then change this trigger's account.");
+  });
+
+  it("tells the bot which apps a scheduled trigger needs are signed out", () => {
+    const problem = (signedOut?: Routine["signedOut"]) => (agentRoutine({ ...routine("r1", "bot-a"), ...(signedOut ? { signedOut } : {}) }) as { problem?: string }).problem;
+    expect(problem()).toBeUndefined();
+    expect(problem([{ app: "gmail", name: "Gmail", at: now }, { app: "github", name: "GitHub", at: now }]))
+      .toBe("Gmail needs to be reconnected; ask the person to reconnect it in Connected apps. GitHub needs to be reconnected; ask the person to reconnect it in Connected apps.");
   });
 
   it("redacts the entire detailed instruction text, including held secrets beyond the preview", () => {
@@ -112,6 +128,8 @@ describe("parseTriggerRequest", () => {
       .toMatchObject({ ok: true, kind: "app", operation: { action: "create", trigger: { name: "x" } } });
     expect(parseTriggerRequest({ ...source, action: "update", triggerId: "a1", changes: { filter: { from: "acme" } } }, isSchedule))
       .toMatchObject({ ok: true, kind: "app", operation: { action: "update", triggerId: "a1", changes: { filter: { from: "acme" } } } });
+    expect(parseTriggerRequest({ ...source, action: "update", triggerId: "a1", changes: { account: "support" } }, isSchedule))
+      .toMatchObject({ ok: true, kind: "app", operation: { action: "update", triggerId: "a1", changes: { account: "support" } } });
     expect(parseTriggerRequest({ ...source, action: "update", triggerId: "a1", changes: { sameConversation: true } }, isSchedule))
       .toMatchObject({ ok: true, kind: "app", operation: { changes: { sameConversation: true } } });
     expect(parseTriggerRequest({ ...source, action: "update", triggerId: "w1", changes: { sameConversation: false } }, isSchedule))
@@ -125,6 +143,10 @@ describe("parseTriggerRequest", () => {
       .toMatchObject({ ok: false });
     expect(parseTriggerRequest({ ...source, action: "update", triggerId: "a1", changes: { event: "SLACK_X" } }, isSchedule))
       .toMatchObject({ ok: false, error: expect.stringContaining("delete it and create a new one") });
+    expect(parseTriggerRequest({ ...source, action: "update", triggerId: "r1", changes: { account: "support" } }, isSchedule))
+      .toMatchObject({ ok: false, error: expect.stringContaining("apply only to app-event triggers") });
+    expect(parseTriggerRequest({ ...source, action: "update", triggerId: "w1", changes: { account: "support" } }, isSchedule))
+      .toMatchObject({ ok: false, error: expect.stringContaining("has no account") });
     expect(parseTriggerRequest({ ...source, action: "update", triggerId: "r1", changes: { sameConversation: true } }, isSchedule))
       .toMatchObject({ ok: true, kind: "schedule", proposal: { action: "update", routineId: "r1", changes: { sameConversation: true } } });
     expect(parseTriggerRequest({ ...source, action: "create", kind: "email", routine: {} }, isSchedule)).toMatchObject({ ok: false });

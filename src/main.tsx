@@ -47,6 +47,7 @@ import {
   installStaleModuleRecovery,
 } from "./lib/stale-module-recovery";
 import { retryDynamicImport } from "./lib/dynamic-import-retry";
+import { forgetCachedInventory } from "./lib/connected-apps-cache";
 import { endedBeforeReload, forgetEndedSession, tryTailnetPeerReauth, verifyActiveSession } from "./lib/session-ended";
 import { startDesktopLaunchMarks } from "./lib/launch-marks";
 import { startFirstSnapshot } from "./state/first-snapshot";
@@ -261,6 +262,7 @@ async function chooseRoot(
     session = await readSharedSessionState();
   }
   if (session.kind === "unauthenticated") {
+    forgetCachedInventory();
     if (session.errorKey === "serverError.auth.teamLeft" || session.error === TEAM_LEFT_REFUSAL) return framed(<TeamLeftPage team={await teamName()} />);
     const ended = endedBeforeReload();
     const pair = (

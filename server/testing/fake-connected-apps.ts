@@ -11,6 +11,8 @@ export interface FakeConnectedApps {
   connected: Record<string, boolean>;
   /** The connected accounts the list names per app. */
   accounts: Record<string, Array<{ id: string; status: string }>>;
+  /** How many times the connected list was read. */
+  listReads: number;
   /** While set, the connected list answers this many more times, then HTTP 503 until cleared. */
   inventoryFailsAfter?: number;
   address: string;
@@ -48,7 +50,7 @@ const field = (value: unknown, name: string): unknown => (value && typeof value 
 
 export async function startFakeConnectedApps(): Promise<FakeConnectedApps> {
   const fake: Omit<FakeConnectedApps, "url" | "token" | "close"> = {
-    connected: { gmail: true, googlecalendar: true }, accounts: {}, address: "me@example.test", events: [], emails: [], calls: [], threads: {}, outlook: [], uploads: [],
+    connected: { gmail: true, googlecalendar: true }, accounts: {}, listReads: 0, address: "me@example.test", events: [], emails: [], calls: [], threads: {}, outlook: [], uploads: [],
     staged: {}, signature: "fake-signature", storageHits: [],
     calendars: [{ id: "me@example.test", primary: true, accessRole: "owner", selected: true }],
   };
@@ -115,7 +117,8 @@ export async function startFakeConnectedApps(): Promise<FakeConnectedApps> {
     // A Cloud home registers its own installation (electron/managed-composio.mjs) and checks it later.
     if (req.method === "POST" && req.url === "/v1/installations") return res.end(JSON.stringify({ token: "c".repeat(64), installationId: "fake-installation" }));
     if (req.method === "GET" && req.url === "/v1/me") return res.end(JSON.stringify({ installationId: "fake-installation" }));
-    if (req.method === "GET" && req.url === "/v1/connectors/connected") {
+    if (req.method === "GET" && req.url?.split("?")[0] === "/v1/connectors/connected") {
+      fake.listReads += 1;
       if (fake.inventoryFailsAfter !== undefined && fake.inventoryFailsAfter-- <= 0) {
         res.statusCode = 503;
         return res.end(JSON.stringify({ error: "fake connected apps: account inventory down" }));

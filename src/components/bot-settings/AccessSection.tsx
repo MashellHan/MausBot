@@ -39,6 +39,7 @@ import { connectAppFromBot } from "../AppGrantPrompt";
 import { ConnectorScopesControl, ConnectorToolsGrants } from "./ConnectorAccessControls";
 import { inputCls } from "./field";
 import { openKeySettings } from "../keys/key-focus";
+
 import type { useBotSettingsDerived } from "./useBotSettingsDerived";
 
 export { ConnectorScopesControl };

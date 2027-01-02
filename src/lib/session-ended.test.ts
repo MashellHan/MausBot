@@ -43,6 +43,15 @@ it("stays signed in when a transient 401/403 on /api/auth/session recovers on co
   expect(sessionEnded()).toBe(false);
 });
 
+it("leaves no list of connected apps in the browser once it ended, and keeps it until then", async () => {
+  const kept = new Map([["omb-connected-apps", "{}"], ["omb-skin", "midnight"]]);
+  vi.stubGlobal("localStorage", { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) });
+  await refusedWith(200);
+  expect([...kept.keys()]).toEqual(["omb-connected-apps", "omb-skin"]);
+  await refusedWith(403);
+  expect([...kept.keys()]).toEqual(["omb-skin"]);
+});
+
 it("asks nothing when a request was refused only for lacking the admin scope", async () => {
   const requests = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ error: "forbidden: this session lacks the admin scope" }), { status: 403 }));
   vi.stubGlobal("window", {});

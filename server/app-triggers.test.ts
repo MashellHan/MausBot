@@ -419,6 +419,7 @@ describe("createAppTriggerHost", () => {
   });
 });
 
+
 describe("instructions in the person's words", () => {
   it("tells the bot to write plain actions, and tells each run where its event is", async () => {
     const { TRIGGER_PROMPT } = await import("./system-prompt.ts");

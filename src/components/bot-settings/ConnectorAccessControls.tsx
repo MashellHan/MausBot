@@ -11,7 +11,9 @@ import {
   withServiceGrant,
   type ConnectorVerb,
 } from "@/lib/connector-grants";
-import type { ConnectorAccount } from "@/lib/connector-status";
+import { accountStatusLabel, type ConnectorAccount } from "@/lib/connector-status";
+import { accountTitle } from "../../../shared/connector-account-link";
+import { accountWorks } from "../../../shared/connector-accounts";
 import type { ConnectorScope, ConnectorScopes } from "../../../shared/connector-scopes";
 import { Switch } from "../SettingsPrimitives";
 import { inputCls } from "./field";
@@ -347,7 +349,7 @@ export function ConnectorScopesControl({ connectedSlugs, labels = {}, accounts =
             const on = allowed.includes(account.id);
             return <label key={account.id} className="flex items-center gap-1.5 text-[12px] text-ink">
               <input type="checkbox" checked={on} disabled={on && allowed.length === 1} onChange={(event) => setAccount(slug, account.id, event.target.checked)} />
-              {account.alias ?? account.id}
+              <span>{accountTitle(account, accounts[slug]!)}{!accountWorks(account.status) && <span className="text-ink-secondary"> · {accountStatusLabel(account.status)}</span>}</span>
             </label>;
           })}
         </fieldset>}

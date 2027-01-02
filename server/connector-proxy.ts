@@ -24,6 +24,7 @@ import { capToolListResult, toolLimitFromEnv } from "./tool-count-limit.ts";
 import { toolsListResultForSessionShare } from "./tool-list-share.ts";
 import { noteToolsListed } from "./mcp-start-clock.ts";
 import { LIST_CACHE_ENV, createListFront, listWaitFromEnv, secretValues, type ListingNote } from "./mcp-list-front.ts";
+import { retryAfterSeconds } from "./retry-after.ts";
 import { readStdioLines } from "./stdio-lines.ts";
 import { cancelledRequestIdKey, rpcIdKey } from "./mcp-progress.ts";
 import { FRESH_CONNECTION } from "./transient-retry.ts";
@@ -47,6 +48,7 @@ const RELAY_TIMEOUT_MS = 10 * 60_000;
 const TOOLS_LIST_RETRY_MS = 500;
 // Both listing attempts together: Antigravity's CLI drops a stdio server whose tool list is not back ~5 s after it starts.
 const TOOLS_LIST_BUDGET_MS = 3_000;
+const LONGEST_RETRY_WAIT_S = 5 * 60;
 
 const FORBIDDEN_UPSTREAM_HEADERS = new Set([
   "mcp-session-id",
@@ -219,6 +221,13 @@ export async function relay(
   }
 }
 
+/** A 429 does not prove that a write did not run: the next try is the AI's to make, and nothing is sent again from here. */
+function tooManyRequests(headers: Headers): string {
+  const seconds = Math.min(Math.ceil(retryAfterSeconds(headers) ?? 0), LONGEST_RETRY_WAIT_S);
+  const wait = seconds ? `${seconds} second${seconds === 1 ? "" : "s"}` : "a short wait";
+  return `There were too many requests to connected apps for a moment. The app is still connected and the person has nothing to fix. Try this call again after ${wait}.`;
+}
+
 async function relayOnce(
   message: Json,
   timeoutMs: number,
@@ -245,7 +254,7 @@ async function relayOnce(
   try {
     const nextSession = response.headers.get("mcp-session-id");
     if (nextSession) upstreamSessionId = nextSession;
-    if (!response.ok) throw Object.assign(new Error(`connector service returned HTTP ${response.status}`), { status: response.status });
+    if (!response.ok) throw Object.assign(new Error(response.status === 429 ? tooManyRequests(response.headers) : `connector service returned HTTP ${response.status}`), { status: response.status });
     return parseUpstream(await readBounded(response), message.id);
   } finally {
     await response.body?.cancel().catch(() => {});
