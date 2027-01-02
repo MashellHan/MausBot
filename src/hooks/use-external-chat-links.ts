@@ -5,6 +5,7 @@ import { isRemotePwaMode } from "@/lib/pwa-transport";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { takePwaNotificationTargetFromLocation, takeThreadLinkFromLocation, type PwaNotificationTarget } from "@/lib/thread-refs";
 import { SW_NOTIFICATION_CLICK_TYPE } from "@/lib/web-push";
+import { noteAskedChat } from "@/state/launch-chat";
 import { openBot, openRoomThread, openThread, type Action, type AppState, type ThreadTarget } from "@/state/store";
 
 function parseNotificationTarget(data: unknown): PwaNotificationTarget | null {
@@ -98,7 +99,7 @@ export function useExternalChatLinks(source: ExternalLinkSource, dispatch: (acti
     setLink(null);
     if (state.appSettingsOpen) dispatch({ type: "toggleAppSettings", open: false });
     if (state.shortcutsOpen) dispatch({ type: "toggleShortcuts", open: false });
-    openChatLink(dispatch, link, state, showThreads);
+    if (openChatLink(dispatch, link, state, showThreads)) noteAskedChat();
   }, [link, hydrated, source, showThreads, dispatch]);
 }
 
@@ -115,7 +116,7 @@ export function useDesktopNotificationOpens(source: ExternalLinkSource, dispatch
     if (!target || !hydrated) return;
     const state = readState(source);
     setTarget(null);
-    openThread(dispatch, target, state, showThreads);
+    if (openThread(dispatch, target, state, showThreads) || state.bots.some((bot) => bot.id === target.botId)) noteAskedChat();
   }, [target, hydrated, source, showThreads, dispatch]);
 }
 

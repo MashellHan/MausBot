@@ -150,6 +150,10 @@ it("keeps every working conversation in the list, ahead of newer finished ones",
 
   scout.tasks = scout.tasks!.map((task) => ({ ...task, busy: false, activity: undefined }));
   await render([scout]);
+  expect(order()).toEqual(["done-6", "done-5", "done-4", "done-3", "done-2"]);
+  const more = host.querySelector<HTMLButtonElement>("[data-sidebar-recent] div button[aria-expanded]")!;
+  expect(more.textContent).toContain("Show 1 more");
+  await act(async () => more.click());
   expect(order()).toEqual(["done-6", "done-5", "done-4", "done-3", "done-2", "done-1"]);
 });
 
@@ -223,4 +227,22 @@ it("keeps a run waiting for a computer visible until archived", async () => {
   expect(dispatch).toHaveBeenCalledWith({ type: "switchTask", botId: "Scout", threadId: "parked", preserveSidebar: true });
   await render([{ ...scout, tasks: [...scout.tasks!, { ...run, archivedAt: 3 }] }], { groups: [] });
   expect(link()).toBeNull();
+});
+
+it("opens another bot's recent conversation beside the chat without switching the main chat", async () => {
+  const matchMedia = window.matchMedia.bind(window);
+  vi.spyOn(window, "matchMedia").mockImplementation((query) => {
+    const match = matchMedia(query);
+    Object.defineProperty(match, "matches", { value: query.includes("min-width") });
+    return match;
+  });
+  await render([bot("Scout", "Research", 10), bot("Builder", "Engineering", 30)]);
+  const control = (id: string) => rows().find((row) => row.dataset.sidebarRecentThread === id)!.parentElement!.querySelector<HTMLButtonElement>("[data-thread-open-beside]");
+  expect(control("Scout-main")).toBeNull();
+  expect(control("launch-plan")).toBeNull();
+  dispatch.mockClear();
+  await act(async () => control("Builder-main")!.click());
+  expect(dispatch.mock.calls.map(([action]) => action)).toEqual([{ type: "openForkPanel", kind: "bot", ownerId: "Builder", threadId: "Builder-main", beside: true, focusComposer: true }]);
+  await render([bot("Scout", "Research", 10)], { newChat: { botId: "Scout", session: 1, held: [] } });
+  expect(control("Scout-main")).not.toBeNull();
 });

@@ -112,6 +112,7 @@ export function Composer({
   replyDraftId,
   onClearReply,
   onConsumeReply,
+  inPanel,
   onRestoreReply,
   locked: setupLocked = false,
   needsInputStop = false,
@@ -124,6 +125,7 @@ export function Composer({
   replyDraftId?: string | null;
   onClearReply?: () => void;
   onConsumeReply?: () => void;
+  inPanel?: boolean;
   onRestoreReply?: (message: Message, threadId: string) => void;
   locked?: boolean;
   needsInputStop?: boolean;
@@ -534,7 +536,7 @@ export function Composer({
     if (group) {
       dispatch({ type: "sendGroup", groupId: group.id, mode: failedMode, pointed: failed.pointed, pointedChips: failed.pointedChips, ...retry });
     } else if (bot) {
-      dispatch({ type: "send", botId: bot.id, mode: failedMode, followUp: failed.followUp, ...(failed.pointed ? { pointed: failed.pointed } : {}), ...appsField(failed.requestText, appChoices, bots), ...retry });
+      dispatch({ type: "send", botId: bot.id, ...(inPanel ? { inPanel } : {}), mode: failedMode, followUp: failed.followUp, newChat: failed.newChat, ...(failed.pointed ? { pointed: failed.pointed } : {}), ...appsField(failed.requestText, appChoices, bots), ...retry });
     }
   };
   const send = (followUp: FollowUp | undefined = followUpFor(false), fromCiteCard = false, emailAsked = false) => {
@@ -602,7 +604,7 @@ export function Composer({
       if (fromCiteCard) keepReadingPlaceFor(sending.sendId);
       holdUnsentSend(draftId, sending);
       dispatch({
-        type: "send", botId: bot.id, text: body, ...(outboxAttachments.length ? { outboxAttachments } : {}), sendId: sending.sendId, replyToId: replyToId ?? undefined, threadId, dataContext, mode: effectiveChannelMode, mentions: sentDraft.mentions,
+        type: "send", botId: bot.id, ...(inPanel ? { inPanel } : {}), text: body, ...(outboxAttachments.length ? { outboxAttachments } : {}), sendId: sending.sendId, replyToId: replyToId ?? undefined, threadId, dataContext, mode: effectiveChannelMode, mentions: sentDraft.mentions,
         ...(pointed ? { pointed } : {}), ...(page ? { openPage: page } : {}), ...(followUp ? { followUp } : {}), ...appsField(body, appChoices, bots),
         onError: (left) => { if (restoreDraft(sending, left || (points ? !points.fits() : false))) points?.restore(); },
       });

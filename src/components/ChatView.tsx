@@ -1043,6 +1043,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
         <NewConversationInstead key={`no-write:${bot.id}`} bot={bot} onNew={() => dispatch({ type: "newTask", botId: bot.id })} />
       ) : (
       <Composer
+        inPanel={inForkPanel}
         key={bot.threadId}
         bot={profile}
         needsInputStop={needsInputStop}

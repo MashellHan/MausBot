@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const sounds = vi.hoisted(() => ({ enabled: true, finished: true }));
+const sounds = vi.hoisted(() => ({ enabled: true, finished: true, changed: null as (() => void) | null }));
 vi.mock("./notification-preferences", () => ({
   notificationSoundsEnabled: () => sounds.enabled,
   finishedNotificationsEnabled: () => sounds.finished,
+  subscribeNotificationPreferences: (listener: () => void) => { sounds.changed = listener; return () => { sounds.changed = null; }; },
 }));
 
 import { setLocale, t } from "./i18n";
@@ -11,6 +12,7 @@ import {
   buildNotificationOptions,
   isPageAttended,
   requestNotificationPermission,
+  shareNotificationChoices,
   showNotification,
   type NotifyFrame,
 } from "./notify";
@@ -257,6 +259,27 @@ describe("on the desktop app, where main shows the banner so its click outlives 
     const { notices } = installNotification("granted");
     showNotification(frame, vi.fn());
     expect(notices).toHaveLength(1);
+  });
+});
+
+describe("this device's switches, for what main shows with no window open", () => {
+  it("reach main now and at each change, until the page lets go", () => {
+    const keepChoices = vi.fn(async () => {});
+    vi.stubGlobal("window", { ogb: { desktopNotifications: { keepChoices } } });
+    const stop = shareNotificationChoices();
+    expect(keepChoices).toHaveBeenLastCalledWith({ sounds: true, finished: true, reports: true });
+    sounds.enabled = sounds.finished = false;
+    sounds.changed?.();
+    expect(keepChoices).toHaveBeenLastCalledWith({ sounds: false, finished: false, reports: false });
+    stop();
+    expect(sounds.changed).toBeNull();
+  });
+
+  it("stay with the page in a browser and in an older app", () => {
+    vi.stubGlobal("window", {});
+    expect(() => shareNotificationChoices()()).not.toThrow();
+    vi.stubGlobal("window", { ogb: { desktopNotifications: { show: vi.fn() } } });
+    expect(() => shareNotificationChoices()()).not.toThrow();
   });
 });
 

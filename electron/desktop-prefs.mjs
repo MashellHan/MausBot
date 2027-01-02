@@ -71,6 +71,7 @@ function parse(raw) {
     ...(isTalkKey(record.talkKey) ? { talkKey: record.talkKey } : {}),
     ...(typeof record.railHidden === "boolean" ? { railHidden: record.railHidden } : {}),
     ...(typeof record.windowFrame === "boolean" ? { windowFrame: record.windowFrame } : {}),
+    ...(record.openMedia === true ? { openMedia: true } : {}),
     ...(Object.keys(quickAsks).length ? { quickAsks } : {}) };
 }
 
@@ -162,6 +163,8 @@ export function createDesktopPrefs({ read, write }) {
       const windowFrame = on !== false;
       if ((current().windowFrame !== false) !== windowFrame) save({ ...current(), windowFrame });
     },
+    openMedia: () => current().openMedia === true,
+    setOpenMedia(enabled) { save({ ...current(), openMedia: enabled === true }); },
   };
 }
 

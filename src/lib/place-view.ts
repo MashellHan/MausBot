@@ -3,7 +3,7 @@ import type { CloudAccountState } from "../../electron/cloud-account.mjs";
 import { activeLocale, t } from "@/lib/i18n";
 import { cloudPlanView } from "@/lib/cloud-plan";
 import { engineSignedOut } from "@/lib/failed-turn";
-import { browserAvailable, builtInBrowserEnabled, type FeatureFlagConfig } from "@/lib/feature-flags";
+import { browserProblem, builtInBrowserEnabled, type FeatureFlagConfig } from "@/lib/feature-flags";
 import { askComputerPanelView } from "@/lib/computer-panel-focus";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { pageOnRemoteServer } from "@/lib/local-computer";
@@ -60,10 +60,10 @@ export function localComputerName(config: Pick<ConfigStatus, "computerName" | "h
 }
 
 export function placeFacts(input: {
-  bot: Pick<Bot, "name" | "modelSelection" | "toolScope" | "cloudBackend">;
+  bot: Pick<Bot, "name" | "modelSelection" | "toolScope" | "cloudBackend" | "browserProfile" | "browser">;
   place: PlaceFacts["place"];
   seat: PlaceSeat;
-  config: (FeatureFlagConfig & Pick<ConfigStatus, "box" | "computerName" | "hostLabel">) | null | undefined;
+  config: (FeatureFlagConfig & Pick<ConfigStatus, "box" | "browserProfiles" | "computerName" | "hostLabel">) | null | undefined;
   instances: InstanceInfo[];
   local?: PlaceFacts["local"];
   computer?: PlaceFacts["computer"];
@@ -71,6 +71,8 @@ export function placeFacts(input: {
 }): PlaceFacts {
   const { bot, config, seat } = input;
   const instance = input.instances.find((candidate) => candidate.instanceId === bot.modelSelection.instanceId);
+  const throughMausBot = config?.browserProfiles?.some((profile) => profile.id === bot.browserProfile && (profile.browser as string | undefined) === "mausbot");
+  const problem = throughMausBot ? null : browserProblem(config);
   const computer = localComputerName(config);
   const local = input.local ? (computer && !input.local.computer ? { ...input.local, computer } : input.local)
     : computer ? { ready: true, computer } : undefined;
@@ -83,7 +85,8 @@ export function placeFacts(input: {
     backend: bot.cloudBackend === "vps" ? "vps" : "box",
     engine: engineFacts(instance, bot.modelSelection.model),
     toolsAllowComputer: canUseMcpServer(bot.toolScope, "computer"),
-    browserOn: builtInBrowserEnabled(config) && browserAvailable(config),
+    browserOn: bot.browser !== false && builtInBrowserEnabled(config),
+    ...(problem ? { browserProblem: problem } : {}),
     role: seat.role,
     mode: seat.mode,
     ...(local ? { local } : {}),
@@ -102,8 +105,8 @@ export function placeRowViewFor(row: PlaceRow, seat: PlaceSeat, worksOnLabel?: s
 }
 
 export function placeBlocked(view: PlaceView): boolean {
-  return view.state === "cc-cannot" || view.state === "cc-on-my-cloud" || view.state === "browser-off" || view.state === "browser-cannot"
-    || view.state === "vm-cannot" || view.state === "local-unavailable";
+  return view.state === "cc-cannot" || view.state === "cc-on-my-cloud" || view.state === "browser-off" || view.state === "browser-unavailable"
+    || view.state === "browser-cannot" || view.state === "vm-cannot" || view.state === "local-unavailable";
 }
 
 export function placeHasIssue(view: PlaceView): boolean {
