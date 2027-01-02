@@ -1123,6 +1123,22 @@ describe("EventBus status-line progress", () => {
     expect(parsedContinue.decision).toMatchObject({ status: "continue", next: "reviewer" });
     expect(parsedContinue.decision?.status === "continue" ? parsedContinue.decision.instruction : "").toContain("«redacted");
     expect(continueReply).not.toContain("MIIEInstrSecretLine");
+
+    // Escaped close tag and trailing prose after the leading JSON object must still scrub before bounding.
+    const escapedNative = `Done.\n<openmaus-goal>{"status":"completed","detail":"Checked ${detailPem}"} thanks<\\/openmaus-goal>`;
+    const escapedReply = safeGoalReply(escapedNative, "Done.", "bot-1");
+    const parsedEscaped = parseGroupGoalDecision(escapedReply);
+    expect(parsedEscaped.decision?.status).toBe("completed");
+    expect(parsedEscaped.decision?.detail).toContain("«redacted");
+    expect(escapedReply).not.toContain("MIIEDetailSecretLine");
+
+    // Truncated envelope (no close tag) with trailing prose after leading JSON object must also scrub before bounding.
+    const truncatedNative = `Handing off.\n<openmaus-goal>{"status":"continue","next":"reviewer","instruction":"Inspect ${instrPem}"} trailing note`;
+    const truncatedReply = safeGoalReply(truncatedNative, "Handing off.", "bot-1");
+    const parsedTruncated = parseGroupGoalDecision(truncatedReply);
+    expect(parsedTruncated.decision).toMatchObject({ status: "continue", next: "reviewer" });
+    expect(parsedTruncated.decision?.status === "continue" ? parsedTruncated.decision.instruction : "").toContain("«redacted");
+    expect(truncatedReply).not.toContain("MIIEInstrSecretLine");
   });
 
   it("keeps native question options for policy routing while redacting delivered and logged questions", async () => {

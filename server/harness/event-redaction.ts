@@ -92,31 +92,86 @@ export function nativeAssistantText(event: AssistantTextEvent): string {
   return nativeAssistantTexts.get(event) ?? event.text;
 }
 
-export function safeGoalReply(nativeJoined: string, redactedJoined: string, botId?: string): string {
-  // Security: scrub raw detail/instruction before the parser's character bounds cut away a PEM END line or token boundary.
-  const scrubText = (value: string) => redactSecretsInPrefix(value, botId);
-  const scrubNext = (value: string) => redactCredentialsInText(value, botId);
-  const closeAt = nativeJoined.lastIndexOf(GROUP_GOAL_CONTROL_CLOSE);
-  const openAt = closeAt < 0 ? nativeJoined.lastIndexOf(GROUP_GOAL_CONTROL_OPEN) : nativeJoined.lastIndexOf(GROUP_GOAL_CONTROL_OPEN, closeAt);
-  let source = nativeJoined;
-  if (openAt >= 0) {
-    const start = openAt + GROUP_GOAL_CONTROL_OPEN.length;
-    const rawPayload = closeAt > openAt ? nativeJoined.slice(start, closeAt) : nativeJoined.slice(start);
-    try {
-      const obj = JSON.parse(rawPayload.trim()) as Record<string, unknown>;
-      if (obj && typeof obj === "object" && !Array.isArray(obj)) {
-        const next: Record<string, unknown> = { ...obj };
-        if (typeof next.detail === "string") next.detail = scrubText(next.detail);
-        if (typeof next.instruction === "string") next.instruction = scrubText(next.instruction);
-        if (typeof next.next === "string") next.next = scrubNext(next.next);
-        const rebuilt = `${GROUP_GOAL_CONTROL_OPEN}${JSON.stringify(next)}${closeAt > openAt ? GROUP_GOAL_CONTROL_CLOSE : ""}`;
-        source = nativeJoined.slice(0, openAt) + rebuilt + (closeAt > openAt ? nativeJoined.slice(closeAt + GROUP_GOAL_CONTROL_CLOSE.length) : "");
-      }
-    } catch {
-      // Fall back to direct parsing below when payload is not standalone JSON.
+const ESCAPED_GOAL_CONTROL_CLOSE = "<\\/openmaus-goal>";
+
+function leadingJsonObject(s: string): { object: string; end: number } | null {
+  let i = 0;
+  while (i < s.length && /\s/.test(s[i] as string)) i++;
+  if (s[i] !== "{") return null;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let k = i; k < s.length; k++) {
+    const c = s[k] as string;
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (c === "\\") escaped = true;
+      else if (c === "\"") inString = false;
+    } else if (c === "\"") inString = true;
+    else if (c === "{") depth++;
+    else if (c === "}") {
+      depth--;
+      if (depth === 0) return { object: s.slice(i, k + 1), end: k + 1 };
     }
   }
-  const { decision } = parseGroupGoalDecision(source);
+  return null;
+}
+
+function isAtLineStart(text: string, index: number): boolean {
+  for (let i = index - 1; i >= 0; i--) {
+    const c = text[i] as string;
+    if (c === "\n" || c === "\r") return true;
+    if (!/\s/.test(c)) return false;
+  }
+  return true;
+}
+
+function scrubGoalPayload(payload: string, botId?: string): string | null {
+  const found = leadingJsonObject(payload);
+  if (!found) return null;
+  const rest = payload.slice(found.end);
+  if (
+    rest.includes(GROUP_GOAL_CONTROL_OPEN) ||
+    rest.includes(GROUP_GOAL_CONTROL_CLOSE) ||
+    rest.includes(ESCAPED_GOAL_CONTROL_CLOSE) ||
+    rest.includes("{")
+  ) {
+    return null;
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(found.object);
+  } catch {
+    return null;
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const next: Record<string, unknown> = { ...(raw as Record<string, unknown>) };
+  if (typeof next.detail === "string") next.detail = redactSecretsInPrefix(next.detail, botId);
+  if (typeof next.instruction === "string") next.instruction = redactSecretsInPrefix(next.instruction, botId);
+  if (typeof next.next === "string") next.next = redactCredentialsInText(next.next, botId);
+  return `${GROUP_GOAL_CONTROL_OPEN}${JSON.stringify(next)}${GROUP_GOAL_CONTROL_CLOSE}`;
+}
+
+export function safeGoalReply(nativeJoined: string, redactedJoined: string, botId?: string): string {
+  // Security: scrub raw detail/instruction before the parser's character bounds cut away a PEM END line or token boundary.
+  // Never pass unscrubbed nativeJoined into parseGroupGoalDecision.
+  let decision = null;
+  const closeAt = Math.max(
+    nativeJoined.lastIndexOf(GROUP_GOAL_CONTROL_CLOSE),
+    nativeJoined.lastIndexOf(ESCAPED_GOAL_CONTROL_CLOSE),
+  );
+  const openAt = closeAt < 0 ? -1 : nativeJoined.lastIndexOf(GROUP_GOAL_CONTROL_OPEN, closeAt);
+  if (openAt >= 0 && closeAt > openAt) {
+    const scrubbedEnvelope = scrubGoalPayload(nativeJoined.slice(openAt + GROUP_GOAL_CONTROL_OPEN.length, closeAt), botId);
+    if (scrubbedEnvelope) decision = parseGroupGoalDecision(scrubbedEnvelope).decision;
+  }
+  if (!decision) {
+    const open = nativeJoined.lastIndexOf(GROUP_GOAL_CONTROL_OPEN);
+    if (open >= 0 && open === nativeJoined.indexOf(GROUP_GOAL_CONTROL_OPEN) && isAtLineStart(nativeJoined, open)) {
+      const scrubbedEnvelope = scrubGoalPayload(nativeJoined.slice(open + GROUP_GOAL_CONTROL_OPEN.length), botId);
+      if (scrubbedEnvelope) decision = parseGroupGoalDecision(scrubbedEnvelope).decision;
+    }
+  }
   if (!decision) return redactedJoined;
   const visible = visibleCoordinatorText(redactedJoined);
   const envelope = `${GROUP_GOAL_CONTROL_OPEN}${JSON.stringify(decision)}${GROUP_GOAL_CONTROL_CLOSE}`;

@@ -2008,7 +2008,7 @@ describe("ACP turns (fake CLI)", () => {
   ])("keeps the $requestType summary limit and appends only a permission's text justification", async ({ toolCallId, justification, requestType }) => {
     const command = "echo " + "x".repeat(300);
     process.env.FAKE_ACP_PERMISSION_TOOL_CALL = JSON.stringify({ toolCallId, kind: "execute", rawInput: { command, justification } });
-    await create(AcmeDriver, "permission");
+    await create(GrokAgentDriver, "permission");
     await instance.adapter.sendTurn({ threadId: "t-acp-justification", text: "go", cwd: scratch });
     const opened = await recorder.until((event) => event.type === "request.opened");
     const expected = requestType === "question" ? command : command.slice(0, 200)

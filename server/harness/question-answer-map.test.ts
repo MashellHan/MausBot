@@ -2,10 +2,9 @@ import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
 
-import { ASK_USER_QUESTION_TOOL, formatQuestionAnswers, QUESTION_DISMISS_MESSAGE, type AskQuestion, type ProtocolAskQuestion } from "../../shared/ask-question.ts";
+import { ASK_USER_QUESTION_TOOL, formatQuestionAnswers, QUESTION_DISMISS_MESSAGE, questionAnswersByQuestion, type AskQuestion, type ProtocolAskQuestion } from "../../shared/ask-question.ts";
 import { EVENTS_DIR, ensureDirs } from "../config.ts";
 import type { RuntimeEvent } from "../contracts.ts";
-import { claudeAsks, claudeCanUseTool } from "../drivers/claude-asks.ts";
 import { codexQuestionReply } from "../drivers/codex-questions.ts";
 import { addHeldWordScrubber, HELD_SECRET_MASK } from "../redact.ts";
 import { EventBus } from "./bus.ts";
@@ -50,29 +49,16 @@ describe("createQuestionAnswerMap", () => {
 
     const nativeQuestion = "Rotate token=abc123def456ghi789 in production now?";
     const nativeOption = "Use sk-" + "a".repeat(24);
-    const asks = claudeAsks({
-      onAsk: (ask) => {
-        const questions = ask.input.questions as AskQuestion[];
-        bus.publish(openedEvent({
-          threadId: "t-claude-redacted",
-          requestId: ask.id,
-          summary: nativeQuestion,
-          questions,
-        }));
-      },
-      onResolve: () => {},
-    });
-    const canUse = claudeCanUseTool(asks);
-    const resultPromise = canUse(
-      ASK_USER_QUESTION_TOOL,
-      {
-        questions: [{
-          question: nativeQuestion,
-          options: [{ label: nativeOption }, { label: "Skip" }],
-        }],
-      },
-      { signal: new AbortController().signal, toolUseID: "tu-redacted-1", requestId: "req-claude-1" },
-    );
+    const nativeQuestions: AskQuestion[] = [{
+      question: nativeQuestion,
+      options: [{ label: nativeOption }, { label: "Skip" }],
+    }];
+    bus.publish(openedEvent({
+      threadId: "t-claude-redacted",
+      requestId: "req-claude-1",
+      summary: nativeQuestion,
+      questions: nativeQuestions,
+    }));
 
     await bus.flush();
     expect(seen).toHaveLength(1);
@@ -86,16 +72,8 @@ describe("createQuestionAnswerMap", () => {
     const cardReply = formatQuestionAnswers(delivered.questions!, [[delivered.questions![0]!.options[0]!.label]]);
     const translated = answerMap.translate("t-claude-redacted", delivered.requestId!, cardReply);
     expect(translated).not.toBeNull();
-    expect(asks.answer(delivered.requestId!, "answer", translated!)).toBe(true);
-
-    const result = await resultPromise;
-    expect(result).toMatchObject({
-      behavior: "allow",
-      updatedInput: {
-        answers: {
-          [nativeQuestion]: nativeOption,
-        },
-      },
+    expect(questionAnswersByQuestion(translated!, nativeQuestions)).toEqual({
+      [nativeQuestion]: nativeOption,
     });
   });
 
