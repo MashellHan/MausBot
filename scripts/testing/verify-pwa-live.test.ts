@@ -328,6 +328,17 @@ describe("verify-pwa-live", () => {
     expect(cdpCalls.some((c) => c.method === "Network.emulateNetworkConditions" && c.params?.downloadThroughput === 200 * 1024 && c.params?.latency === 150)).toBe(true);
     expect(cdpCalls.some((c) => c.method === "Emulation.setCPUThrottlingRate" && c.params?.rate === 4)).toBe(true);
     expect(cdpCalls.some((c) => c.method === "Network.setCacheDisabled" && c.params?.cacheDisabled === false)).toBe(true);
+    expect(
+      cdpCalls.some(
+        (c) =>
+          c.method === "Network.emulateNetworkConditions" &&
+          c.params?.offline === false &&
+          c.params?.latency === 0 &&
+          c.params?.downloadThroughput === -1 &&
+          c.params?.uploadThroughput === -1,
+      ),
+    ).toBe(true);
+    expect(cdpCalls.some((c) => c.method === "Emulation.setCPUThrottlingRate" && c.params?.rate === 1)).toBe(true);
 
     const with405 = await runMockBrowser({ emit405: true, fcpMs: 820, maxColdMs: 3000 });
     expect(with405.ok).toBe(false);
@@ -340,5 +351,46 @@ describe("verify-pwa-live", () => {
 
     const slowMountErrors = evaluateColdPerfBudget({ mountedWallMs: 3400, fcpMs: 900, http405Count: 0 }, { maxColdMs: 3000 });
     expect(slowMountErrors).toEqual(["cold load mountedWallMs 3400ms exceeds budget 3000ms"]);
+
+    // Fail-closed when --throttle-4g is requested but CDP throttling fails to attach.
+    let cdpFailEval = 0;
+    const cdpFailPage = {
+      on: () => {},
+      goto: async () => {},
+      waitForLoadState: async () => {},
+      reload: async () => {},
+      waitForFunction: async () => {},
+      evaluate: async () => {
+        cdpFailEval += 1;
+        if (cdpFailEval === 1) return { mounted: true, safeMode: false, swController: false, lang: "zh", crashQueue: [] };
+        if (cdpFailEval === 2) return { ttfbMs: 50, dclMs: 120, fcpMs: 180, resourceCount: 4, totalTransferKB: 80, totalDecodedKB: 160, topChunks: [] };
+        if (cdpFailEval === 3) return undefined;
+        return { mounted: true, safeMode: false, swController: true, lang: "zh", crashQueue: [] };
+      },
+    };
+    const cdpFailure = await runBrowserVerification("https://mymausbot.pages.dev", {
+      perf: true,
+      throttle4g: true,
+      maxColdMs: 3000,
+      playwrightLoader: async () => ({
+        source: "mock-playwright",
+        mod: {
+          chromium: {
+            launch: async () => ({
+              newContext: async () => ({
+                newPage: async () => cdpFailPage,
+                newCDPSession: async () => {
+                  throw new Error("CDP session target detached");
+                },
+              }),
+              close: async () => {},
+            }),
+          },
+        },
+      }),
+    });
+    expect(cdpFailure.ok).toBe(false);
+    expect(cdpFailure.engines[0]?.coldPerf?.throttled4g).toBe(false);
+    expect(cdpFailure.errors.some((e) => e.includes("Failed to enable --throttle-4g CDP throttling") && e.includes("CDP session target detached"))).toBe(true);
   });
 });

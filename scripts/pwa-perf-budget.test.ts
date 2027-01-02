@@ -166,6 +166,42 @@ describe("pwa-perf-budget", () => {
     expect(report.errors.some((e) => e.includes("zod schema runtime") && e.includes("shared-zod-777.js"))).toBe(true);
   });
 
+  it("fails closed when index.html static entry leaks zod or heavy chunks, when JS AST parsing fails, or when required chunks are missing", () => {
+    const leakedIndex = createBudgetDist({
+      "assets/index-AAA111.js": [
+        'import enCore from "./locale-en-core-111.js";',
+        'import { vnc } from "./vendor-novnc-777.js";',
+        'export const ZodError = "ZodError";',
+        'export const loadApp = () => import("./App-333.js");',
+        "export const boot = () => [enCore, vnc, ZodError];",
+      ].join("\n"),
+      "assets/vendor-novnc-777.js": "export const vnc = true;",
+    });
+    const leakedReport = evaluatePwaPerfBudget(leakedIndex);
+    expect(leakedReport.ok).toBe(false);
+    expect(leakedReport.errors.some((e) => e.includes("index.html static entry") && e.includes('desktop/heavy chunk "vendor-novnc"'))).toBe(true);
+    expect(leakedReport.errors.some((e) => e.includes("index.html static entry") && e.includes("zod schema runtime"))).toBe(true);
+
+    const brokenAst = createBudgetDist({
+      "assets/index-AAA111.js": "import enCore from './locale-en-core-111.js'; export function broken( {",
+    });
+    const astReport = evaluatePwaPerfBudget(brokenAst);
+    expect(astReport.ok).toBe(false);
+    expect(astReport.errors.some((e) => e.includes("Failed to parse static entry JS chunk") && e.includes("index-AAA111.js"))).toBe(true);
+
+    const missingRequired = createBudgetDist({
+      "assets/index-AAA111.js": "export const boot = () => 1;",
+      "assets/locale-en-core-111.js": null,
+      "assets/locale-zh-core-444.js": null,
+      "assets/App-333.js": null,
+    });
+    const missingReport = evaluatePwaPerfBudget(missingRequired);
+    expect(missingReport.ok).toBe(false);
+    expect(missingReport.errors.some((e) => e.includes("Missing required locale-en-core chunk"))).toBe(true);
+    expect(missingReport.errors.some((e) => e.includes("Missing required locale-zh-core chunk"))).toBe(true);
+    expect(missingReport.errors.some((e) => e.includes("Missing required App entry chunk"))).toBe(true);
+  });
+
   it("parses CLI budget overrides cleanly and rejects non-positive values", () => {
     const parsed = parseBudgetCliArgs([
       "--dir",

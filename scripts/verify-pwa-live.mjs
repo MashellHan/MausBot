@@ -448,17 +448,31 @@ async function runPlaywrightEngine(engineName, launcher, url, executablePath, br
     });
     const page = await context.newPage();
     let cdpSession = null;
-    if (engineName === "chromium" && (perf || throttle4g) && typeof context.newCDPSession === "function") {
-      try {
-        cdpSession = await context.newCDPSession(page);
-        await cdpSession.send("Network.enable").catch(() => undefined);
-        await cdpSession.send("Network.setCacheDisabled", { cacheDisabled: true });
+    let throttleApplied = false;
+    const cdpErrors = [];
+    if (engineName === "chromium" && (perf || throttle4g)) {
+      if (typeof context.newCDPSession !== "function") {
         if (throttle4g) {
-          await cdpSession.send("Network.emulateNetworkConditions", MOBILE_4G_NETWORK);
-          await cdpSession.send("Emulation.setCPUThrottlingRate", { rate: MOBILE_4G_CPU_THROTTLE_RATE });
+          cdpErrors.push("Failed to enable --throttle-4g: Chromium context does not expose newCDPSession()");
         }
-      } catch {
-        cdpSession = null;
+      } else {
+        try {
+          cdpSession = await context.newCDPSession(page);
+          await cdpSession.send("Network.enable").catch(() => undefined);
+          await cdpSession.send("Network.setCacheDisabled", { cacheDisabled: true });
+          if (throttle4g) {
+            await cdpSession.send("Network.emulateNetworkConditions", MOBILE_4G_NETWORK);
+            await cdpSession.send("Emulation.setCPUThrottlingRate", { rate: MOBILE_4G_CPU_THROTTLE_RATE });
+            throttleApplied = true;
+          }
+        } catch (err) {
+          cdpSession = null;
+          throttleApplied = false;
+          if (throttle4g) {
+            const reason = err instanceof Error ? err.message : String(err);
+            cdpErrors.push(`Failed to enable --throttle-4g CDP throttling: ${reason}`);
+          }
+        }
       }
     }
 
@@ -561,7 +575,7 @@ async function runPlaywrightEngine(engineName, launcher, url, executablePath, br
         consoleErrorCount: coldConsoleErrorCount,
         http405Count: coldHttp405Count,
         topChunks: Array.isArray(sample.topChunks) ? sample.topChunks : [],
-        throttled4g: throttle4g && Boolean(cdpSession),
+        throttled4g: throttleApplied,
       };
     };
 
@@ -585,6 +599,15 @@ async function runPlaywrightEngine(engineName, launcher, url, executablePath, br
     phase = "reload";
     if (cdpSession) {
       await cdpSession.send("Network.setCacheDisabled", { cacheDisabled: false }).catch(() => undefined);
+      if (throttleApplied) {
+        await cdpSession.send("Network.emulateNetworkConditions", {
+          offline: false,
+          latency: 0,
+          downloadThroughput: -1,
+          uploadThroughput: -1,
+        }).catch(() => undefined);
+        await cdpSession.send("Emulation.setCPUThrottlingRate", { rate: 1 }).catch(() => undefined);
+      }
     }
 
     // Wait briefly for Service Worker registration to become active before reload verification.
@@ -611,6 +634,7 @@ async function runPlaywrightEngine(engineName, launcher, url, executablePath, br
     const reloaded = await inspectPage();
 
     const errors = [
+      ...cdpErrors,
       ...collectFatalErrors(consoleErrors, pageErrors, [...cold.crashQueue, ...reloaded.crashQueue]),
       ...assetFailures.map((entry) => `asset failure: ${entry}`),
       ...http405Failures.map((entry) => `http 405 failure: ${entry}`),

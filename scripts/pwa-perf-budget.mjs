@@ -128,6 +128,7 @@ function createDistReader(root) {
     const chunks = [];
     const dynamicDeps = new Set();
     const missing = [];
+    const parseErrors = [];
 
     while (queue.length > 0) {
       const assetPath = queue.shift();
@@ -143,7 +144,13 @@ function createDistReader(root) {
       chunks.push(asset);
 
       const parsed = parseJs(assetPath);
-      if (!parsed || !parsed.ok) continue;
+      if (!parsed || !parsed.ok) {
+        parseErrors.push({
+          path: assetPath,
+          error: parsed?.error ?? "failed to parse JavaScript module",
+        });
+        continue;
+      }
       for (const dep of parsed.staticImports) {
         if (!visited.has(dep)) queue.push(dep);
       }
@@ -154,10 +161,24 @@ function createDistReader(root) {
     }
 
     chunks.sort((a, b) => b.gzipBytes - a.gzipBytes || a.path.localeCompare(b.path));
-    return { chunks, dynamicDeps: [...dynamicDeps].sort(), missing };
+    return { chunks, dynamicDeps: [...dynamicDeps].sort(), missing, parseErrors };
   };
 
   return { readAsset, parseJs, collectStaticJsGraph };
+}
+
+function checkForbiddenBootModules(chunks, graphLabel, errors) {
+  for (const chunk of chunks) {
+    const lowerName = chunk.fileName.toLowerCase();
+    for (const forbidden of FORBIDDEN_APP_BOOT_CHUNKS) {
+      if (lowerName.includes(forbidden)) {
+        errors.push(`${graphLabel} must not include desktop/heavy chunk "${forbidden}": ${chunk.path}`);
+      }
+    }
+    if (chunk.code && ZOD_BOOT_PATTERNS.some((pattern) => pattern.test(chunk.code))) {
+      errors.push(`${graphLabel} must not bundle zod schema runtime: ${chunk.path}`);
+    }
+  }
 }
 
 function summarizeChunk(chunk) {
@@ -241,6 +262,9 @@ export function evaluatePwaPerfBudget(distDir, budgetOverrides = {}) {
   for (const missing of indexGraph.missing) {
     errors.push(`Missing static entry chunk referenced from index.html: ${missing}`);
   }
+  for (const parseErr of indexGraph.parseErrors) {
+    errors.push(`Failed to parse static entry JS chunk ${parseErr.path}: ${parseErr.error}`);
+  }
 
   const indexCssEntries = refs
     .filter((ref) => ref.tag === "link" && ref.rel === "stylesheet" && ref.path.startsWith("/assets/"))
@@ -264,6 +288,7 @@ export function evaluatePwaPerfBudget(distDir, budgetOverrides = {}) {
       errors.push(`index.html static entry must not import full English locale chunk: ${chunk.path}`);
     }
   }
+  checkForbiddenBootModules(indexGraph.chunks, "index.html static entry", errors);
 
   const allAssetJsPaths = listAssetsJs(root);
   const enCorePath =
@@ -271,7 +296,9 @@ export function evaluatePwaPerfBudget(distDir, budgetOverrides = {}) {
     allAssetJsPaths.find((p) => isLocaleEnCoreChunk(basename(p))) ??
     null;
   const enCoreAsset = enCorePath ? reader.readAsset(enCorePath) : null;
-  if (enCoreAsset) {
+  if (!enCoreAsset) {
+    errors.push("Missing required locale-en-core chunk in dist/assets/");
+  } else {
     if (enCoreAsset.gzipBytes > budgets.localeEnCoreMaxGzipBytes) {
       errors.push(
         `locale-en-core (${enCoreAsset.path}) gzip ${formatKb(enCoreAsset.gzipBytes)} exceeds budget ${formatKb(budgets.localeEnCoreMaxGzipBytes)}`,
@@ -286,7 +313,9 @@ export function evaluatePwaPerfBudget(distDir, budgetOverrides = {}) {
 
   const zhCorePath = allAssetJsPaths.find((p) => isLocaleZhCoreChunk(basename(p))) ?? null;
   const zhCoreAsset = zhCorePath ? reader.readAsset(zhCorePath) : null;
-  if (zhCoreAsset) {
+  if (!zhCoreAsset) {
+    errors.push("Missing required locale-zh-core chunk in dist/assets/");
+  } else {
     if (zhCoreAsset.gzipBytes > budgets.localeZhCoreMaxGzipBytes) {
       errors.push(
         `locale-zh-core (${zhCoreAsset.path}) gzip ${formatKb(zhCoreAsset.gzipBytes)} exceeds budget ${formatKb(budgets.localeZhCoreMaxGzipBytes)}`,
@@ -314,10 +343,15 @@ export function evaluatePwaPerfBudget(distDir, budgetOverrides = {}) {
   const appEntryPaths = appEntryCandidates.length > 0 ? appEntryCandidates : fallbackAppEntry;
 
   let appCritical = null;
-  if (appEntryPaths.length > 0) {
+  if (appEntryPaths.length === 0) {
+    errors.push("Missing required App entry chunk in dist/assets/");
+  } else {
     const appGraph = reader.collectStaticJsGraph(appEntryPaths);
     for (const missing of appGraph.missing) {
       errors.push(`Missing static chunk in App critical boot graph: ${missing}`);
+    }
+    for (const parseErr of appGraph.parseErrors) {
+      errors.push(`Failed to parse App critical JS chunk ${parseErr.path}: ${parseErr.error}`);
     }
     const appTotals = sumMetrics(appGraph.chunks);
     if (appTotals.gzipBytes > budgets.appCriticalJsMaxGzipBytes) {
@@ -326,17 +360,7 @@ export function evaluatePwaPerfBudget(distDir, budgetOverrides = {}) {
       );
     }
 
-    for (const chunk of appGraph.chunks) {
-      const lowerName = chunk.fileName.toLowerCase();
-      for (const forbidden of FORBIDDEN_APP_BOOT_CHUNKS) {
-        if (lowerName.includes(forbidden)) {
-          errors.push(`App critical static boot graph must not include desktop/heavy chunk "${forbidden}": ${chunk.path}`);
-        }
-      }
-      if (chunk.code && ZOD_BOOT_PATTERNS.some((pattern) => pattern.test(chunk.code))) {
-        errors.push(`App critical static boot graph must not bundle zod schema runtime: ${chunk.path}`);
-      }
-    }
+    checkForbiddenBootModules(appGraph.chunks, "App critical static boot graph", errors);
 
     appCritical = {
       entries: appEntryPaths,
