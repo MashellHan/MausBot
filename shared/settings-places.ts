@@ -48,6 +48,7 @@ export const SETTINGS_PLACES = [
   {"id":"keys","path":"Settings → AI → Other services","words":["api keys","api key","keys","key","openai","anthropic","xai","openrouter","router","base url","mistral","minimax","groq","cerebras","deepseek","opencode","composio","elevenlabs","default voice","read aloud voice","live call voice","voice for all bots"]},
   {"id":"backup-model","path":"Settings → AI → Backup model → Automatic recovery","words":["backup model","fallback","recovery"],"advanced":true},
   {"id":"continue-after-limit","path":"Settings → AI → When a usage limit is reached → Continue by itself when the limit resets","words":["usage limit","limit reset","continue","resume","quota"],"advanced":true},
+  {"id":"task-routing-defaults","path":"Settings → AI → Routing and extraction → Auto routing defaults","words":["task routing","auto routing","free model","daily model","advanced model","routing defaults"],"advanced":true},
   {"id":"routing","path":"Settings → AI → Routing and extraction","words":["decision and extraction","decision","extraction","routing","who answers","jev","typesafe","cloudflare","workers ai"],"advanced":true},
   {"id":"images","path":"Settings → AI → Images","words":["image generation","images","generate","picture"],"advanced":true},
   {"id":"videos","path":"Settings → AI → Video generation","words":["video generation","videos","video","clip","clips"],"advanced":true},

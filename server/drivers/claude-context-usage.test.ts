@@ -83,6 +83,14 @@ describe("claudeContextUsage", () => {
     expect(context.frame({ type: "assistant" })).toBe(false);
   });
 
+  it("only queries the session for the model that ran the last turn", async () => {
+    const { session: live, asked } = session(async () => answer);
+    const previous = { ...live, lastTurnModel: "sonnet" };
+    await expect(liveContextBreakdown(previous, undefined, "opus")).resolves.toBeNull();
+    expect(asked).toEqual([]);
+    await expect(liveContextBreakdown(previous, undefined, "sonnet")).resolves.toEqual(breakdown);
+  });
+
   it("has no breakdown from a CLI that does not know the request", async () => {
     const { context, answered } = harness();
     const reading = context.read();

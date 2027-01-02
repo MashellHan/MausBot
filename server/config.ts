@@ -33,7 +33,7 @@ import { settledFileCache, settledFileStamp } from "./settled-file.ts";
 import { isRemoteMcpServer, mcpServerServes, parseStoredMcpServer } from "./mcp-registry.ts"; import { postizKeyHeaders } from "./postiz/connection.ts";
 import { parseJson, schemaIssue, type JsonObject, type JsonValue } from "./schema.ts";
 import { forgetRecoveredConfigWarning, parseStoredConfigWith, readStoredConfig } from "./stored-config.ts";
-import { deciderConfigSchema, deciderPatchSchema, type DeciderConfig } from "./decider/config.ts";
+import { deciderConfigSchema, deciderPatchSchema, type DeciderConfig } from "./decider/config.ts"; import { taskRoutingDefaultsSchema } from "./task-routing-defaults.ts";
 import { applyOpenAiCompatHeaderDefaults, openAiCompatConfigHeadersSchema, type OpenAICompatCustomHeadersConfig } from "./drivers/openai-compat-headers.ts";
 import { fishKeyFromLiveKey, liveConfigSchema, liveConfigWithEnv, liveSettingEnv, type LiveConfig } from "./live-config.ts";
 import { ttsConfigSchema, type TtsConfig } from "./tts/config.ts";
@@ -275,7 +275,7 @@ const appConfigSchema = z.object({
   /** Who may sign in with an emailed code: addresses or `@domain` entries; admins get every scope, members chat only. */
   signIn: z.object({ admins: z.array(z.string().max(320)).max(500).optional(), members: z.array(z.string().max(320)).max(5000).optional() }).optional(),
   defaultModelSelection: defaultModelSelectionSchema.optional(),
-  automaticRecovery: automaticRecoverySchema.optional(),
+  automaticRecovery: automaticRecoverySchema.optional(), taskRoutingDefaults: taskRoutingDefaultsSchema.optional(),
   cacheKeepWarm: cacheKeepWarmSchema.optional(),
   newBotDefaults: newBotDefaultsSchema.optional(),
   newBots: newBotsConfigSchema.optional(),
@@ -397,7 +397,7 @@ export interface AppConfig extends HelperConfig, Pick<z.output<typeof appConfigS
   /** Preferred selection for newly created bots; existing bots keep theirs. */
   defaultModelSelection?: ModelSelection;
   /** Off by default; one backup attempt only before any work starts. */
-  automaticRecovery?: { enabled: boolean; backup?: ModelSelection };
+  automaticRecovery?: { enabled: boolean; backup?: ModelSelection }; taskRoutingDefaults?: import("../shared/model-routing.ts").TaskRoutingDefaults;
   cacheKeepWarm?: { enabled: boolean; windowMinutes?: number };
   /** UI creation template. Saving it never mutates a bot or grants access. */
   newBotDefaults?: NewBotDefaults;
@@ -888,7 +888,7 @@ export function saveConfig(
   keepImageModels();
   if (checkedPatch.vps !== undefined) disk.vps = normalizeVpsConfig(checkedPatch.vps);
   // vpsServers is kept even when empty: the running config is updated by Object.assign, which cannot drop a key.
-  for (const key of ["language", "computerName", "everyBotRules", "vpsServers", "customDomain", "signIn", "automaticRecovery", "cacheKeepWarm", "usageCaps", "teammateSkills", "maxTurnToolCalls", "attachmentsMaxBytes", "disabledEngines", "browserRouting"] as const)
+  for (const key of ["language", "computerName", "everyBotRules", "vpsServers", "customDomain", "signIn", "automaticRecovery", "taskRoutingDefaults", "cacheKeepWarm", "usageCaps", "teammateSkills", "maxTurnToolCalls", "attachmentsMaxBytes", "disabledEngines", "browserRouting"] as const)
     if (checkedPatch[key] === null) delete disk[key]; else if (checkedPatch[key] !== undefined) disk[key] = (key === "browserRouting" ? normalizeBrowserRouting(checkedPatch.browserRouting) ?? null : checkedPatch[key]) as JsonValue;
   if (disk.browserRouting === null) delete disk.browserRouting;
   if (checkedPatch.defaultModelSelection !== undefined) {

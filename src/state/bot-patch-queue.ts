@@ -1,10 +1,11 @@
 import type { Bot, BotAnnouncement } from "./store";
 
 export function taskRoutingSaved(saved: BotAnnouncement, expected: Bot): boolean {
-  return Boolean(saved.taskRouting) === Boolean(expected.taskRouting) &&
+  return (saved.taskRouting ?? null) === (expected.taskRouting ?? null) &&
     (["free", "daily", "advanced"] as const).every(name => {
-      const a = saved.taskRoutingTiers?.[name], b = expected.taskRoutingTiers?.[name];
-      return a?.instanceId === b?.instanceId && a?.model === b?.model && a?.effort === b?.effort && a?.variant === b?.variant;
+      const a = saved.taskRoutingTiers?.[name] ?? null, b = expected.taskRoutingTiers?.[name] ?? null;
+      if (a === false || b === false || a === null || b === null) return a === b;
+      return a.instanceId === b.instanceId && a.model === b.model && a.effort === b.effort && a.variant === b.variant;
     });
 }
 
@@ -38,8 +39,6 @@ export type BotUpdatePatch = Partial<
     | "voiceNotes"
     | "voiceNoteEveryReply"
     | "xResearch"
-    | "taskRouting"
-    | "taskRoutingTiers"
     | "teamFilesEdit"
     | "toolsOff"
     | "pinned"
@@ -67,6 +66,8 @@ export type BotUpdatePatch = Partial<
   sharedComputerId?: string | null;
   sharedComputerName?: string | null;
   imageModelSelection?: Bot["imageModelSelection"] | null;
+  taskRouting?: Bot["taskRouting"] | null;
+  taskRoutingTiers?: { [K in "free" | "daily" | "advanced"]?: import("../../shared/model-routing").TaskRoutingTier | null };
   connectorTools?: Bot["connectorTools"] | null;
   connectorScopes?: Bot["connectorScopes"] | null;
   phoneApps?: Bot["phoneApps"] | null;
@@ -87,7 +88,7 @@ export type BotUpdatePatch = Partial<
 
 export type BotStatePatch = Omit<
   BotUpdatePatch,
-  "computer" | "sharedComputerId" | "sharedComputerName" | "imageModelSelection" | "connectorTools" | "connectorScopes" | "phoneApps" | "peers" | "liveOverride" | "defaultBot" | "acknowledgeLocalAuto" | "applyToAllThreads" | "keepThreadModels" | "threadId" | "mainThreadChoice"
+  "computer" | "sharedComputerId" | "sharedComputerName" | "imageModelSelection" | "taskRouting" | "connectorTools" | "connectorScopes" | "phoneApps" | "peers" | "liveOverride" | "defaultBot" | "acknowledgeLocalAuto" | "applyToAllThreads" | "keepThreadModels" | "threadId" | "mainThreadChoice"
 > & {
   mainThreadId?: string;
   peers?: string[];
@@ -95,6 +96,7 @@ export type BotStatePatch = Omit<
   sharedComputerId?: Bot["sharedComputerId"];
   sharedComputerName?: Bot["sharedComputerName"];
   imageModelSelection?: Bot["imageModelSelection"];
+  taskRouting?: Bot["taskRouting"];
   connectorTools?: Bot["connectorTools"];
   connectorScopes?: Bot["connectorScopes"];
   phoneApps?: Bot["phoneApps"];
@@ -158,6 +160,7 @@ export function stateOverlay(patch: BotUpdatePatch): BotStatePatch {
     sharedComputerId,
     sharedComputerName,
     imageModelSelection,
+    taskRouting,
     connectorTools,
     connectorScopes,
     phoneApps,
@@ -183,6 +186,8 @@ export function stateOverlay(patch: BotUpdatePatch): BotStatePatch {
   else if (sharedComputerName !== undefined) normalized.sharedComputerName = sharedComputerName;
   if (imageModelSelection === null) normalized.imageModelSelection = undefined;
   else if (imageModelSelection !== undefined) normalized.imageModelSelection = imageModelSelection;
+  if (taskRouting === null) normalized.taskRouting = undefined;
+  else if (taskRouting !== undefined) normalized.taskRouting = taskRouting;
   if (connectorTools === null) normalized.connectorTools = undefined;
   else if (connectorTools !== undefined) normalized.connectorTools = connectorTools;
   if (connectorScopes === null) normalized.connectorScopes = undefined;
@@ -276,7 +281,11 @@ export function createBotPatchQueue(options: BotPatchQueueOptions): BotPatchQueu
         idleWaiters: [],
       };
       entries.set(botId, entry);
+      const pendingTiers = entry.pending.taskRoutingTiers, nextTiers = patch.taskRoutingTiers;
       entry.pending = { ...entry.pending, ...patch };
+      if (pendingTiers && nextTiers && typeof pendingTiers === "object" && typeof nextTiers === "object") {
+        entry.pending.taskRoutingTiers = { ...pendingTiers, ...nextTiers };
+      }
       if (hasOwn(patch, "approvalMode") && !hasOwn(patch, "applyToAllThreads")) delete entry.pending.applyToAllThreads;
       // A private Full/Custom grant cannot be cancelled once it crosses the Electron bridge.
       const inFlightMode = entry.inFlight.approvalMode;
