@@ -4,7 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BotEditorStore, type Message, type useStore } from "@/state/store";
-import type { AskQuestion } from "../../shared/ask-question";
+import { questionAnswersByQuestion, type AskQuestion } from "../../shared/ask-question";
+import { forgetKeptAnswers } from "@/lib/kept-answers";
 import { answersInOneTap, QuestionCard } from "./QuestionCard";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -49,6 +50,7 @@ beforeEach(() => {
   document.body.appendChild(host);
   root = createRoot(host);
   dispatch.mockReset();
+  forgetKeptAnswers();
 });
 
 afterEach(() => {
@@ -220,8 +222,10 @@ describe("QuestionCard answered in one step", () => {
     type(secondField, "omb-preview");
     press(secondField, { key: "Enter" });
     expect(dispatch).toHaveBeenCalledTimes(1);
-    expect(dispatch.mock.calls[0]![0].message).toContain("Q: Which checks?\nA: Lint, Typecheck");
-    expect(dispatch.mock.calls[0]![0].message).toContain("Q: What should the repository be called?\nA: omb-preview");
+    expect(questionAnswersByQuestion(dispatch.mock.calls[0]![0].message, [{ ...checks, header: "Checks" }, { ...name, header: "Repo" }])).toEqual({
+      "Which checks?": "Lint, Typecheck",
+      "What should the repository be called?": "omb-preview",
+    });
   });
 
   it("disables Submit answers on an all-optional elicitation form until at least one field is answered", () => {
