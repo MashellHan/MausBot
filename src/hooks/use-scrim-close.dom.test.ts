@@ -21,8 +21,9 @@ const { NewAutomation } = await import("@/components/automations/NewAutomation")
 const { useScrimClose } = await import("@/hooks/use-modal-dialog");
 
 function SearchOrSaveDialog({ children, guard = true }: { children: ReactElement; guard?: boolean }) {
-  const scrim = useScrimClose(onClose, guard);
-  return createElement("div", scrim, createElement("div", { role: "dialog" }, children));
+  const scrim = useScrimClose(onClose);
+  const backdrop = guard ? scrim : { onMouseDown: (event: { target: EventTarget | null; currentTarget: EventTarget | null }) => { if (event.target === event.currentTarget) onClose(); } };
+  return createElement("div", backdrop, createElement("div", { role: "dialog" }, children));
 }
 
 const onClose = vi.fn();

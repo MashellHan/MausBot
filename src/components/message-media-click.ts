@@ -1,5 +1,7 @@
-import { isPlaceId } from "@/lib/place-chat";
 import { requestMessageFile, type MessageAttachmentContext } from "./AttachmentPreview";
+
+const PLACED_ID = /^(?:cloud|s[0-9a-f]{8}):(?=.)/;
+const isPlaceId = (value: unknown): value is string => typeof value === "string" && PLACED_ID.test(value);
 
 type Click = Pick<MouseEvent, "isTrusted" | "button" | "ctrlKey" | "altKey" | "shiftKey" | "metaKey" | "detail"> & { currentTarget: { isConnected: boolean } };
 

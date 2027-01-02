@@ -253,7 +253,7 @@ it("takes the row away when another tab delivers the message in a new conversati
 });
 
 it("keeps a new thread's stuck message out of a new thread in another folder, and that one's out of it", async () => {
-  localStorage.setItem("omb-advanced-mode", "1");
+  localStorage.setItem("omb-interface-mode", "advanced");
   await launch();
   await open("pepper");
   await newThreadIn("Alpha");
@@ -279,7 +279,7 @@ it("keeps a new thread's stuck message out of a new thread in another folder, an
 });
 
 it("keeps a half-written message in the new thread it is written in when Retry sends another folder's message", async () => {
-  localStorage.setItem("omb-advanced-mode", "1");
+  localStorage.setItem("omb-interface-mode", "advanced");
   await launch();
   await open("pepper");
   await newThreadIn("Alpha");

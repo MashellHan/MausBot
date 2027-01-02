@@ -142,7 +142,7 @@ export function SidebarRecentConversations({ bots, groups, routineRuns, viewerEm
       {fold && <div>
         <button type="button" aria-expanded={showAll} onClick={() => setShowAll((open) => !open)}
           className={cn(ROW_CLASS, "ps-6 text-[12px] text-ink-secondary hover:text-ink")}>
-          {showAll ? t("sidebar.threads.showFewer") : t("sidebar.threads.showMore", { count: entries.length - PREVIEW_ROWS })}
+          {showAll ? t("botPanel.conversations.showFewer") : t("botPanel.conversations.showMore", { count: entries.length - PREVIEW_ROWS })}
         </button>
       </div>}
       {runs.map(({ owner, task }) => (

@@ -72,7 +72,7 @@ export function recoverWindowPage(win, page, { allowed, home, dialog, t, quit, s
     asking = true;
     const { response } = await dialog.showMessageBox(win, {
       type: "error",
-      buttons: [t("native.dialog.pageStopped.reload"), t("native.recovery.quitPlain")],
+      buttons: [t("native.dialog.pageStopped.reload"), t("native.role.quit")],
       defaultId: 0,
       cancelId: 0,
       message: t("native.dialog.pageStopped.title"),
