@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "5c6a88e7ae3250051703f4868610a7ecd38ab0cb",
-  "lastSyncedUpstreamTag": "v0.1.228-1106-g5c6a88e7ae",
+  "lastSyncedUpstreamSha": "fc81583bbb7a5b9ac4c84af836da8e33f99ab2c5",
+  "lastSyncedUpstreamTag": "v0.1.228-1338-gfc81583bbb",
   "lastSyncedAt": "2027-01-02",
   "lastSyncPrs": [
     "#2073",
@@ -472,7 +472,13 @@
     "#3515",
     "#3516",
     "#3517",
-    "#3518"
+    "#3518",
+    "#3542",
+    "#3546",
+    "#3548",
+    "#3550",
+    "#3551",
+    "#3552"
   ],
   "explicitDispositions": [
     {
@@ -13582,6 +13588,54 @@
         "#3517"
       ],
       "reason": "Batch 34 P05: await session.commands events in server/drivers/pi.test.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#11439"
+      ],
+      "upstreamSha": "79cfad6dbd",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3548",
+        "#3552",
+        "#3551"
+      ],
+      "reason": "Batch 35 P01+P02 (codex/jan02-mid-engine): ACP native compaction, pre-edit unified diffs & ToolDiffView, event/message/preview redaction, Codex warm compaction & MCP readiness/Always allow, Antigravity CSRF MCP readiness, skills re-hash, routine outcome verification, cold send precheck, main-thread folder guard, child human-in-loop quiet completion, offline L1-L6 conformance gate; omitted absent fork modules grok-build/copilot/skill-burger/telegram/fake-cursor-sdk/direct-settlement/independent-review; i18n synced in #3551."
+    },
+    {
+      "upstreamPrs": [
+        "#11436"
+      ],
+      "upstreamSha": "873bea267b",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3542",
+        "#3551"
+      ],
+      "reason": "Batch 35 P03 (codex/jan02-mid-basefix): runtime answered-child queue, attachment accents, table losses, composer fenced-code list markers, Wi-Fi pairing skill, explicit browser surface, phone pairing QR, UsageInsights local estimate separation, Antigravity subagent projection fixtures, Grok ACP Bash UTF-8, desktop project key fallback, snoozed thread retention, one-time import settings, X Article code indentation, dialog scrim guard, iCloud 412 single-file read, built-in memory disabled + agents-session-search-tool extraction, coordinate_bots mentions, German/Chinese catalog updates (#3551)."
+    },
+    {
+      "upstreamPrs": [
+        "#11437"
+      ],
+      "upstreamSha": "da740d7271",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3550",
+        "#3551"
+      ],
+      "reason": "Batch 35 P04 (codex/jan02-mid-chat): app-wide Auto routing defaults & migration, desktop chat own window with self-contained sizing, Take turns final-only voice adapted to fork CallView, export transcript indentation, /chat/<id> relative links, clear stale Claude context usage on model/provider change; omitted absent fork modules Hindsight/TeamGroup/RoomFeed/BotExchangeLine/TurnsCallVoice; i18n synced in #3551."
+    },
+    {
+      "upstreamPrs": [
+        "#11441"
+      ],
+      "upstreamSha": "fc81583bbb",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3546"
+      ],
+      "reason": "Batch 35 P05 (#11441): question cards keep in-progress answers across chat switches while excluding secrets, recovery phrases, PINs, SSNs, and digits."
     }
   ],
   "historicalGapBackfill": {
