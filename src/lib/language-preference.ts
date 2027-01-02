@@ -117,9 +117,13 @@ export function useLanguageChoice(): string | null {
   return useSyncExternalStore(subscribe, languageChoice, () => null);
 }
 
-/** The person's own language, loaded before a page first draws, so they never see another one first. */
-export function loadPageLanguage(): Promise<string> {
-  return loadLocale(effectiveLanguage(languageChoice(), undefined) || globalThis.navigator?.language);
+/** The person's own language, loaded before a page first draws, so they never see another one first.
+ * Loads only the minimal cold-boot pack by default so slow mobile links render immediately. */
+export function loadPageLanguage(options?: { boot?: boolean; full?: boolean; prefetchRest?: boolean }): Promise<string> {
+  return loadLocale(
+    effectiveLanguage(languageChoice(), undefined) || globalThis.navigator?.language,
+    options ?? { boot: true },
+  );
 }
 
 /** Shows `language` (the system's when empty) once its pack has loaded, and draws the caller again then. `windowPage`:

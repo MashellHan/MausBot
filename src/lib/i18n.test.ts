@@ -257,9 +257,14 @@ describe("loading a language", () => {
     let offline = true;
     vi.doMock("@/locales", async (original) => {
       const real = await original<typeof import("@/locales")>();
-      return { ...real, loadLocalePack: (tag: string) => offline ? Promise.reject(new Error("offline")) : real.loadLocalePack(tag) };
+      return {
+        ...real,
+        loadLocalePack: (tag: string, options?: Parameters<typeof real.loadLocalePack>[1]) =>
+          offline && tag !== "en" ? Promise.reject(new Error("offline")) : real.loadLocalePack(tag, options),
+      };
     });
     const page = await import("./i18n");
+    await page.loadLocale("en", { boot: true });
     expect(await page.loadLocale("fr")).toBe("en");
     expect(page.t("rail.thisComputer")).toBe("This computer");
     offline = false;
@@ -267,36 +272,59 @@ describe("loading a language", () => {
     expect(page.t("rail.thisComputer")).toBe("Cet ordinateur");
   });
 
-  it("loads the small core pack first and merges the rest pack in place with a locale notification", async () => {
+  it("consumes preloaded window.__ombLocaleBoot JSON without loading English on zh-CN cold boot, then upgrades to core and full", async () => {
     vi.resetModules();
-    const page = await import("./i18n");
-    const packs = await import("@/locales");
-    const nonCoreKey = "settings.account.emails" as const;
-    const initialRevision = page.activeLocaleRevision();
-    const listener = vi.fn();
-    const stop = page.subscribeLocale(listener);
+    vi.stubGlobal("__ombLocaleBoot", {
+      code: "zh",
+      promise: Promise.resolve({ "rail.thisComputer": "这台电脑（预拉）", "pair.sessionEnded": "会话已结束" }),
+    });
     try {
-      expect(packs.isLocaleFullLoaded("en")).toBe(false);
-      expect(packs.en[nonCoreKey]).toBeUndefined();
+      const page = await import("./i18n");
+      const packs = await import("@/locales");
+      const appCoreKey = "sidebar.nav.apps" as const;
+      const nonCoreKey = "settings.account.emails" as const;
+      const initialRevision = page.activeLocaleRevision();
+      const listener = vi.fn();
+      const stop = page.subscribeLocale(listener);
+      try {
+        // Production starts with an empty en object so non-English cold boots never fetch English.
+        expect(Object.keys(packs.en)).toEqual([]);
+        expect(packs.isLocaleBootLoaded("en")).toBe(false);
+        expect(page.t("page.broken.reload")).toBe("Reload");
+        expect(packs.isLocaleBootLoaded("en")).toBe(false);
 
-      expect(await page.loadLocale("zh-CN", { prefetchRest: false })).toBe("zh");
-      expect(packs.isLocaleFullLoaded("zh")).toBe(false);
-      expect(page.t("rail.thisComputer")).toBe("这台电脑");
-      expect(packs.locales.zh?.[nonCoreKey]).toBeUndefined();
+        expect(await page.loadLocale("zh-CN", { boot: true })).toBe("zh");
+        expect(packs.isLocaleBootLoaded("zh")).toBe(true);
+        expect(packs.isLocaleCoreLoaded("zh")).toBe(false);
+        expect(packs.isLocaleFullLoaded("zh")).toBe(false);
+        expect(packs.isLocaleBootLoaded("en")).toBe(false);
+        expect(page.t("rail.thisComputer")).toBe("这台电脑（预拉）");
+        expect(packs.locales.zh?.[appCoreKey]).toBeUndefined();
 
-      const zhRef = packs.locales.zh;
-      await packs.loadLocaleFullPack("zh");
-      expect(packs.locales.zh).toBe(zhRef);
-      expect(packs.isLocaleFullLoaded("zh")).toBe(true);
-      expect(packs.locales.zh?.[nonCoreKey]).toBeTruthy();
-      expect(page.activeLocaleRevision()).toBeGreaterThan(initialRevision);
-      expect(listener).toHaveBeenCalled();
+        const zhRef = packs.locales.zh;
+        await packs.loadLocaleCorePack("zh");
+        expect(packs.locales.zh).toBe(zhRef);
+        expect(packs.isLocaleCoreLoaded("zh")).toBe(true);
+        expect(packs.locales.zh?.[appCoreKey]).toBeTruthy();
+        expect(packs.locales.zh?.[nonCoreKey]).toBeUndefined();
 
-      await packs.loadLocaleFullPack("en");
-      expect(packs.isLocaleFullLoaded("en")).toBe(true);
-      expect(packs.en[nonCoreKey]).toBeTruthy();
+        await packs.loadLocaleFullPack("zh");
+        expect(packs.locales.zh).toBe(zhRef);
+        expect(packs.isLocaleFullLoaded("zh")).toBe(true);
+        expect(packs.locales.zh?.[nonCoreKey]).toBeTruthy();
+        expect(page.activeLocaleRevision()).toBeGreaterThan(initialRevision);
+        expect(listener).toHaveBeenCalled();
+
+        // Prefetching full zh does not eagerly pull English.
+        expect(packs.isLocaleFullLoaded("en")).toBe(false);
+        await packs.loadLocaleFullPack("en");
+        expect(packs.isLocaleFullLoaded("en")).toBe(true);
+        expect(packs.en[nonCoreKey]).toBeTruthy();
+      } finally {
+        stop();
+      }
     } finally {
-      stop();
+      vi.unstubAllGlobals();
     }
   });
 

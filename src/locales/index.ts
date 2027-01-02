@@ -1,15 +1,34 @@
 import type enFull from "./en.json";
-import enCore from "virtual:locale-core/en";
 import { retryDynamicImport } from "../lib/dynamic-import-retry";
 
 export type LocaleKey = keyof typeof enFull;
 export type LocalePack = Partial<Record<LocaleKey, string>>;
 
-/** Mutable English catalog starting with the small cold-boot core subset; `loadLocaleFullPack("en")` merges the rest
- * in place so existing `{ en }` importers see all keys once background hydration finishes. */
-export const en: Record<LocaleKey, string> = { ...enCore } as Record<LocaleKey, string>;
+/** Mutable English catalog; starts empty in production so non-English cold starts never download English JSON.
+ * English boot/core/rest packs hydrate into this object in place on demand. */
+export const en: Record<LocaleKey, string> = {} as Record<LocaleKey, string>;
+
+const bootPackLoaders = {
+  en: () => import("virtual:locale-boot/en"),
+  de: () => import("virtual:locale-boot/de"),
+  es: () => import("virtual:locale-boot/es"),
+  fr: () => import("virtual:locale-boot/fr"),
+  hi: () => import("virtual:locale-boot/hi"),
+  ja: () => import("virtual:locale-boot/ja"),
+  "pt-br": () => import("virtual:locale-boot/pt-br"),
+  zh: () => import("virtual:locale-boot/zh"),
+  "zh-tw": () => import("virtual:locale-boot/zh-tw"),
+  uk: () => import("virtual:locale-boot/uk"),
+  vi: () => import("virtual:locale-boot/vi"),
+  tr: () => import("virtual:locale-boot/tr"),
+  pl: () => import("virtual:locale-boot/pl"),
+  ru: () => import("virtual:locale-boot/ru"),
+  it: () => import("virtual:locale-boot/it"),
+  ko: () => import("virtual:locale-boot/ko"),
+} satisfies Record<string, () => Promise<{ default: LocalePack }>>;
 
 const corePackLoaders = {
+  en: () => import("virtual:locale-core/en"),
   de: () => import("virtual:locale-core/de"),
   es: () => import("virtual:locale-core/es"),
   fr: () => import("virtual:locale-core/fr"),
@@ -46,7 +65,7 @@ const restPackLoaders = {
   ko: () => import("virtual:locale-rest/ko"),
 } satisfies Record<string, () => Promise<{ default: LocalePack }>>;
 
-export type PackName = "en" | keyof typeof corePackLoaders;
+export type PackName = keyof typeof bootPackLoaders;
 
 /** Every language tag the app answers to, and the pack it shows. */
 export const localePacks: Readonly<Record<string, PackName>> = {
@@ -79,12 +98,22 @@ export interface LoadLocalePackOptions {
   loader?: () => Promise<{ default: LocalePack }>;
   delaysMs?: readonly number[];
   delay?: (ms: number) => Promise<void>;
-  /** When true, awaits the non-core remainder pack too instead of only the cold-boot core subset. */
+  /** When true, loads only the minimal cold-boot pack (preferring any <head> preloaded JSON). */
+  boot?: boolean;
+  /** When true, awaits the non-core remainder pack too instead of only the boot/core subsets. */
   full?: boolean;
 }
 
+interface PreloadedBootLocale {
+  code?: unknown;
+  promise?: Promise<unknown>;
+}
+
+const loadingBootPacks = new Map<PackName, Promise<LocalePack>>();
 const loadingCorePacks = new Map<PackName, Promise<LocalePack>>();
 const loadingRestPacks = new Map<PackName, Promise<LocalePack>>();
+const bootLoadedPacks = new Set<PackName>();
+const coreLoadedPacks = new Set<PackName>();
 const fullLoadedPacks = new Set<PackName>();
 const packUpgradeListeners = new Set<(packName: PackName) => void>();
 
@@ -99,6 +128,16 @@ export function subscribeLocalePackUpgrades(listener: (packName: PackName) => vo
   };
 }
 
+export function isLocaleBootLoaded(tag: string): boolean {
+  const name = localePacks[tag];
+  return name ? bootLoadedPacks.has(name) : true;
+}
+
+export function isLocaleCoreLoaded(tag: string): boolean {
+  const name = localePacks[tag];
+  return name ? coreLoadedPacks.has(name) : true;
+}
+
 export function isLocaleFullLoaded(tag: string): boolean {
   const name = localePacks[tag];
   return name ? fullLoadedPacks.has(name) : true;
@@ -106,6 +145,8 @@ export function isLocaleFullLoaded(tag: string): boolean {
 
 /** Used by test setup once full catalogs are hydrated synchronously into `en` and `locales`. */
 export function markLocaleFullForTests(name: PackName): void {
+  bootLoadedPacks.add(name);
+  coreLoadedPacks.add(name);
   fullLoadedPacks.add(name);
 }
 
@@ -115,29 +156,101 @@ function bindPackAliases(name: PackName, target: LocalePack): void {
   }
 }
 
+function mergeIntoPack(name: PackName, entries: LocalePack): LocalePack {
+  const target = name === "en" ? en : (locales[name] ?? {});
+  Object.assign(target, entries);
+  if (name !== "en") bindPackAliases(name, target);
+  return target;
+}
+
+async function consumePreloadedBootJson(name: PackName): Promise<LocalePack | null> {
+  const win = typeof globalThis !== "undefined"
+    ? (globalThis as { __ombLocaleBoot?: PreloadedBootLocale })
+    : undefined;
+  const preload = win?.__ombLocaleBoot;
+  if (!preload || preload.code !== name || !preload.promise) return null;
+  try {
+    const data = await preload.promise;
+    if (data && typeof data === "object" && !Array.isArray(data)) {
+      return data as LocalePack;
+    }
+  } catch {
+    // Fall through to dynamic virtual module import.
+  }
+  return null;
+}
+
+export async function loadLocaleBootPack(
+  tag: string,
+  options?: LoadLocalePackOptions,
+): Promise<LocalePack | undefined> {
+  const name = localePacks[tag];
+  if (!name) return undefined;
+  if (!options?.loader && bootLoadedPacks.has(name) && locales[tag]) return locales[tag];
+  const existing = !options?.loader ? loadingBootPacks.get(name) : undefined;
+  const loadPromise = existing ?? (async () => {
+    if (!options?.loader) {
+      const preloaded = await consumePreloadedBootJson(name);
+      if (preloaded) return preloaded;
+    }
+    const mod = await retryDynamicImport(
+      options?.loader ?? bootPackLoaders[name],
+      {
+        delaysMs: options?.delaysMs,
+        delay: options?.delay,
+      },
+    );
+    return mod.default;
+  })();
+  if (!existing && !options?.loader) loadingBootPacks.set(name, loadPromise);
+  try {
+    const entries = await loadPromise;
+    const target = mergeIntoPack(name, entries);
+    bootLoadedPacks.add(name);
+    notifyPackUpgraded(name);
+    return target;
+  } finally {
+    if (!options?.loader && loadingBootPacks.get(name) === loadPromise) {
+      loadingBootPacks.delete(name);
+    }
+  }
+}
+
 export async function loadLocaleCorePack(
   tag: string,
   options?: LoadLocalePackOptions,
 ): Promise<LocalePack | undefined> {
   const name = localePacks[tag];
-  if (locales[tag] || !name || name === "en") return locales[tag];
+  if (!name) return undefined;
+  if (!options?.loader && coreLoadedPacks.has(name) && locales[tag]) return locales[tag];
   const existing = !options?.loader ? loadingCorePacks.get(name) : undefined;
-  const loadPromise = existing ?? retryDynamicImport(
-    options?.loader ?? corePackLoaders[name],
-    {
-      delaysMs: options?.delaysMs,
-      delay: options?.delay,
-    },
-  ).then((mod) => ({ ...mod.default }));
+  const loadPromise = existing ?? (async () => {
+    if (options?.loader) {
+      const mod = await retryDynamicImport(options.loader, {
+        delaysMs: options.delaysMs,
+        delay: options.delay,
+      });
+      return mod.default;
+    }
+    const [bootEntries, deltaMod] = await Promise.all([
+      bootLoadedPacks.has(name)
+        ? Promise.resolve<LocalePack>({})
+        : loadLocaleBootPack(tag, { delaysMs: options?.delaysMs, delay: options?.delay }).then(() => ({})),
+      retryDynamicImport(corePackLoaders[name], {
+        delaysMs: options?.delaysMs,
+        delay: options?.delay,
+      }),
+    ]);
+    return { ...bootEntries, ...deltaMod.default };
+  })();
   if (!existing && !options?.loader) loadingCorePacks.set(name, loadPromise);
   try {
-    const pack = await loadPromise;
-    if (locales[tag]) {
-      Object.assign(locales[tag], pack);
-      return locales[tag];
-    }
-    bindPackAliases(name, pack);
-    return pack;
+    const entries = await loadPromise;
+    const target = mergeIntoPack(name, entries);
+    bootLoadedPacks.add(name);
+    coreLoadedPacks.add(name);
+    notifyPackUpgraded(name);
+    return target;
   } finally {
     if (!options?.loader && loadingCorePacks.get(name) === loadPromise) {
       loadingCorePacks.delete(name);
@@ -151,9 +264,9 @@ export async function loadLocaleFullPack(
 ): Promise<LocalePack | undefined> {
   const name = localePacks[tag];
   if (!name) return undefined;
-  if (fullLoadedPacks.has(name) && locales[tag]) return locales[tag];
-  if (name !== "en" && !locales[tag]) {
-    await loadLocaleCorePack(tag, options?.loader ? undefined : { delaysMs: options?.delaysMs, delay: options?.delay });
+  if (!options?.loader && fullLoadedPacks.has(name) && locales[tag]) return locales[tag];
+  if (!options?.loader && !coreLoadedPacks.has(name)) {
+    await loadLocaleCorePack(tag, { delaysMs: options?.delaysMs, delay: options?.delay });
   }
   const existing = !options?.loader ? loadingRestPacks.get(name) : undefined;
   const loadPromise = existing ?? retryDynamicImport(
@@ -166,9 +279,9 @@ export async function loadLocaleFullPack(
   if (!existing && !options?.loader) loadingRestPacks.set(name, loadPromise);
   try {
     const rest = await loadPromise;
-    const target = name === "en" ? en : (locales[tag] ?? {});
-    Object.assign(target, rest);
-    if (name !== "en") bindPackAliases(name, target);
+    const target = mergeIntoPack(name, rest);
+    bootLoadedPacks.add(name);
+    coreLoadedPacks.add(name);
     fullLoadedPacks.add(name);
     notifyPackUpgraded(name);
     return target;
@@ -179,15 +292,14 @@ export async function loadLocaleFullPack(
   }
 }
 
-/** Schedules non-blocking hydration of the full remainder pack for `tag` (and English fallback) after first paint. */
+/** Schedules non-blocking hydration of the full remainder pack for `tag` after first paint.
+ * Non-English locales only prefetch their own catalog here; English fallback loads on demand if a key is missing. */
 export function prefetchLocaleFullPack(tag: string): void {
   const name = localePacks[tag];
+  if (!name || fullLoadedPacks.has(name)) return;
   const run = () => {
-    if (name && name !== "en" && !fullLoadedPacks.has(name)) {
+    if (!fullLoadedPacks.has(name)) {
       void loadLocaleFullPack(tag).catch(() => undefined);
-    }
-    if (!fullLoadedPacks.has("en")) {
-      void loadLocaleFullPack("en").catch(() => undefined);
     }
   };
   if (typeof globalThis.requestIdleCallback === "function") {
@@ -203,6 +315,9 @@ export async function loadLocalePack(
 ): Promise<LocalePack | undefined> {
   if (options?.full) {
     return loadLocaleFullPack(tag, options);
+  }
+  if (options?.boot) {
+    return loadLocaleBootPack(tag, options);
   }
   return loadLocaleCorePack(tag, options);
 }

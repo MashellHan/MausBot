@@ -670,7 +670,7 @@ describe("pwa-cache", () => {
     expect(precachedPaths).toContain("/mini-app-frame");
     expect(precachedPaths).not.toContain("/mini-app-frame.html");
     expect(precachedPaths).not.toContain("/index.html");
-    expect(cacheEntries.has("omb-pwa-shell-v38")).toBe(true);
+    expect(cacheEntries.has("omb-pwa-shell-v39")).toBe(true);
     expect(swGlobal.skipWaiting).not.toHaveBeenCalled();
 
     const activatePromises: Promise<unknown>[] = [];
@@ -682,7 +682,7 @@ describe("pwa-cache", () => {
     // Online navigation serves fresh HTML within timeout (never stale cached "/") and strips `.redirected`.
     const poisoned = new Response("<html>poisoned</html>", { status: 200 });
     Object.defineProperty(poisoned, "redirected", { value: true });
-    cacheEntries.get("omb-pwa-shell-v38")!.set("/", poisoned);
+    cacheEntries.get("omb-pwa-shell-v39")!.set("/", poisoned);
 
     let navResponsePromise!: Promise<Response>;
     const bgPromises: Promise<unknown>[] = [];
@@ -697,7 +697,7 @@ describe("pwa-cache", () => {
     await Promise.all(bgPromises);
 
     // Offline navigation falls back to cached "/" and still strips `.redirected`.
-    cacheEntries.get("omb-pwa-shell-v38")!.set("/", poisoned);
+    cacheEntries.get("omb-pwa-shell-v39")!.set("/", poisoned);
     mockFetch.mockRejectedValueOnce(new Error("offline"));
     let offlineNavPromise!: Promise<Response>;
     const offlineBg: Promise<unknown>[] = [];
@@ -731,13 +731,13 @@ describe("pwa-cache", () => {
     const staleAsset = await staleAssetPromise;
     await Promise.all(staleWait);
     expect(staleAsset.status).toBe(404);
-    expect(cacheEntries.get("omb-pwa-shell-v38")!.has("/assets/font-stale.woff2")).toBe(false);
-    expect(cacheEntries.get("omb-pwa-shell-v38")!.has("/")).toBe(false);
+    expect(cacheEntries.get("omb-pwa-shell-v39")!.has("/assets/font-stale.woff2")).toBe(false);
+    expect(cacheEntries.get("omb-pwa-shell-v39")!.has("/")).toBe(false);
     expect(postMessage).toHaveBeenCalledWith({ type: "omb:stale-asset-reload" });
     expect(navigate).not.toHaveBeenCalled();
 
     // Cold cache redirected navigation (e.g. /legacy/) must also resolve with redirected === false.
-    cacheEntries.get("omb-pwa-shell-v38")!.delete("/");
+    cacheEntries.get("omb-pwa-shell-v39")!.delete("/");
     let coldNavPromise!: Promise<Response>;
     listeners.get("fetch")!({
       request: { method: "GET", mode: "navigate", url: "https://mausbot.mxhan.com/legacy/" },
@@ -749,7 +749,7 @@ describe("pwa-cache", () => {
     expect(await coldNav.text()).toBe("<html>/legacy/</html>");
 
     // Non-HTML navigation response must not overwrite cached "/", and uppercase /API/ paths are bypassed by isApiOrDynamicPath.
-    cacheEntries.get("omb-pwa-shell-v38")!.delete("/");
+    cacheEntries.get("omb-pwa-shell-v39")!.delete("/");
     const nonHtmlRes = new Response("{\"not\":\"html\"}", { status: 200, headers: { "content-type": "application/json" } });
     Object.defineProperty(nonHtmlRes, "type", { value: "basic" });
     Object.defineProperty(nonHtmlRes, "redirected", { value: false });
@@ -762,7 +762,7 @@ describe("pwa-cache", () => {
     });
     const nonHtmlNav = await nonHtmlNavPromise;
     expect(await nonHtmlNav.text()).toBe("{\"not\":\"html\"}");
-    expect(cacheEntries.get("omb-pwa-shell-v38")!.has("/")).toBe(false);
+    expect(cacheEntries.get("omb-pwa-shell-v39")!.has("/")).toBe(false);
 
     let apiHandled = false;
     listeners.get("fetch")!({
@@ -773,7 +773,7 @@ describe("pwa-cache", () => {
     expect(apiHandled).toBe(false);
 
     // /mini-app-frame and /mini-app-frame.html use a dedicated cache key and must never fall back to cached '/'.
-    cacheEntries.get("omb-pwa-shell-v38")!.set("/", new Response("<html>root-spa</html>", { status: 200, headers: { "content-type": "text/html" } }));
+    cacheEntries.get("omb-pwa-shell-v39")!.set("/", new Response("<html>root-spa</html>", { status: 200, headers: { "content-type": "text/html" } }));
     for (const framePath of ["/mini-app-frame", "/mini-app-frame.html"]) {
       let framePromise!: Promise<Response>;
       const frameBg: Promise<unknown>[] = [];

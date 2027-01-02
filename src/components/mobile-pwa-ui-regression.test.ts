@@ -71,10 +71,10 @@ describe("mobile PWA UI surface, header isolation, composer pill, and SW cache r
     expect(hero).not.toContain('data-testid="working-icon"');
   });
 
-  it("bumps the PWA service worker shell cache to v37 and asset cache to v7, bypassing JS/CSS module cloning", () => {
+  it("bumps the PWA service worker shell cache to v39 and asset cache to v9, bypassing JS/CSS/JSON module cloning", () => {
     const sw = read("public/sw.js");
-    expect(sw).toContain('const CACHE_NAME = `${CACHE_PREFIX}v37`;');
-    expect(sw).toContain('const ASSET_CACHE_NAME = `${ASSET_CACHE_PREFIX}v7`;');
+    expect(sw).toContain('const CACHE_NAME = `${CACHE_PREFIX}v39`;');
+    expect(sw).toContain('const ASSET_CACHE_NAME = `${ASSET_CACHE_PREFIX}v9`;');
     expect(sw).toContain('const SW_SKIP_WAITING_TYPE = "SKIP_WAITING";');
     expect(sw).toContain("if (isBypassedImmutableAssetPath(url.pathname)) return;");
   });

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  extractBootLocaleManifest,
   extractHtmlReferences,
   looksLikeHtml,
   parseJsModuleDependencies,
@@ -82,6 +83,10 @@ function createFixtureDist(overrides: Record<string, string | null> = {}): strin
     if (Object.hasOwn(overrides, rel) && overrides[rel] === null) continue;
     const finalContent = Object.hasOwn(overrides, rel) ? (overrides[rel] as string) : content;
     writeFileSync(join(dir, rel), finalContent, "utf8");
+  }
+  for (const [rel, content] of Object.entries(overrides)) {
+    if (content === null || Object.hasOwn(files, rel)) continue;
+    writeFileSync(join(dir, rel), content, "utf8");
   }
   return dir;
 }
@@ -201,5 +206,38 @@ describe("pwa-build-integrity", () => {
 
     const weakCspErrors = validateHeadersPolicy(VALID_HEADERS.replace("connect-src 'none'; ", ""));
     expect(weakCspErrors.some((e) => e.includes("connect-src 'none'"))).toBe(true);
+  });
+
+  it("verifies static JSON assets listed in <meta name=\"omb-locale-boot\"> and fails on missing or invalid JSON", () => {
+    const manifest = { en: "/assets/locale-boot-en-1111aaaa.json", zh: "/assets/locale-boot-zh-2222bbbb.json" };
+    const htmlWithMeta = `<!doctype html><html><head><meta name="omb-locale-boot" content='${JSON.stringify(manifest)}' /><script src="/boot-theme.js"></script><script type="module" crossorigin src="/assets/index-AAA111.js"></script></head><body><div id="root"></div></body></html>`;
+    const extracted = extractBootLocaleManifest(htmlWithMeta);
+    expect(extracted).toEqual({ present: true, ok: true, error: null, entries: manifest });
+
+    const validDir = createFixtureDist({
+      "index.html": htmlWithMeta,
+      "assets/locale-boot-en-1111aaaa.json": '{"pair.sessionEnded":"Session ended"}',
+      "assets/locale-boot-zh-2222bbbb.json": '{"pair.sessionEnded":"会话已结束"}',
+    });
+    const okReport = verifyDistIntegrity(validDir);
+    expect(okReport.ok).toBe(true);
+    expect(okReport.stats.assetsChecked).toBe(8);
+
+    const missingBootDir = createFixtureDist({
+      "index.html": htmlWithMeta,
+      "assets/locale-boot-en-1111aaaa.json": '{"pair.sessionEnded":"Session ended"}',
+    });
+    const missingReport = verifyDistIntegrity(missingBootDir);
+    expect(missingReport.ok).toBe(false);
+    expect(missingReport.errors.some((e) => e.includes("/assets/locale-boot-zh-2222bbbb.json") && e.includes("Missing asset"))).toBe(true);
+
+    const brokenJsonDir = createFixtureDist({
+      "index.html": htmlWithMeta,
+      "assets/locale-boot-en-1111aaaa.json": "{not-valid-json",
+      "assets/locale-boot-zh-2222bbbb.json": '{"pair.sessionEnded":"会话已结束"}',
+    });
+    const brokenReport = verifyDistIntegrity(brokenJsonDir);
+    expect(brokenReport.ok).toBe(false);
+    expect(brokenReport.errors.some((e) => e.includes("Invalid JSON in /assets/locale-boot-en-1111aaaa.json"))).toBe(true);
   });
 });

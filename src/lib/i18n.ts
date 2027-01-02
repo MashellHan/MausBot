@@ -1,6 +1,7 @@
 import { productName } from "@/lib/brand";
 import {
   en,
+  isLocaleBootLoaded,
   isLocaleFullLoaded,
   loadLocaleFullPack,
   loadLocalePack,
@@ -12,6 +13,15 @@ import {
   type LocaleKey,
   type LocalePack,
 } from "@/locales";
+
+/** Minimal inline fallbacks so critical error/loading notices stay readable even before any locale JSON loads. */
+const EMERGENCY_FALLBACKS: Partial<Record<LocaleKey, string>> = {
+  "page.broken.title": "Something went wrong",
+  "page.broken.body": "Try reloading the page.",
+  "page.broken.reload": "Reload",
+  "cloudWork.longer": "This is taking longer than expected.",
+  "error.unexpected": "Something went wrong.",
+};
 
 export function resolveLocale(tag: string | undefined, available: ReadonlySet<string>): string {
   if (!tag) return "en";
@@ -38,17 +48,21 @@ export function setLocale(tag: string | undefined): string {
   return show(resolveLocale(tag, new Set(Object.keys(locales))));
 }
 
-/** Loads `tag`'s cold-boot core pack and shows it unless another language was asked for meanwhile; schedules the
- * non-core remainder asynchronously so first render stays fast and full keys merge seamlessly in the background. */
+/** Loads `tag`'s boot or core pack and shows it unless another language was asked for meanwhile; schedules the
+ * remainder asynchronously so first render stays fast and full keys merge seamlessly in the background. */
 export async function loadLocale(
   tag: string | undefined,
-  options?: { full?: boolean; prefetchRest?: boolean },
+  options?: { boot?: boolean; full?: boolean; prefetchRest?: boolean },
 ): Promise<string> {
   const asked = ++switches;
   const target = resolveLocale(tag, knownLocales());
-  await loadLocalePack(target, options?.full ? { full: true } : undefined).catch(() => undefined);
-  const shown = asked === switches ? show(resolveLocale(tag, new Set(Object.keys(locales)))) : active;
-  if (asked === switches && !options?.full && options?.prefetchRest !== false && shown === target) {
+  const loadOptions = options?.full ? { full: true } : options?.boot ? { boot: true } : undefined;
+  await loadLocalePack(target, loadOptions).catch(() => undefined);
+  const loaded = target === "en" ? isLocaleBootLoaded("en") || Object.keys(en).length > 0 : Boolean(locales[target]);
+  const shown = asked === switches
+    ? show(loaded ? target : resolveLocale(tag, new Set(Object.keys(locales))))
+    : active;
+  if (asked === switches && !options?.full && !options?.boot && options?.prefetchRest !== false && shown === target) {
     prefetchLocaleFullPack(shown);
   }
   return shown;
@@ -91,14 +105,14 @@ export function activeLocale(): string {
   return active;
 }
 
-/** Monotonic version incremented on language switch and on async core-to-full pack hydration. */
+/** Monotonic version incremented on language switch and on async boot/core/full pack hydration. */
 export function activeLocaleRevision(): number {
   return localeRevision;
 }
 
 const localeListeners = new Set<() => void>();
 
-/** Calls `listener` each time the page shows another language or its full pack merges in; for useActiveLocale. */
+/** Calls `listener` each time the page shows another language or its pack merges in; for useActiveLocale. */
 export function subscribeLocale(listener: () => void): () => void {
   localeListeners.add(listener);
   return () => { localeListeners.delete(listener); };
@@ -154,13 +168,15 @@ export function tFromServer(key: string | undefined, fallback: string, params?: 
 export function tFromServer(key: string | undefined, fallback: string | undefined, params?: Record<string, string | number>): string | undefined;
 export function tFromServer(key: string | undefined, fallback: string | undefined, params?: Record<string, string | number>): string | undefined {
   if (!key) return fallback;
-  if (!Object.hasOwn(en, key)) {
+  const activeTemplate = Object.hasOwn(activePack, key) ? activePack[key as LocaleKey] : undefined;
+  const enTemplate = Object.hasOwn(en, key) ? en[key as LocaleKey] : undefined;
+  const template = activeTemplate ?? enTemplate;
+  if (template === undefined) {
     if (!isLocaleFullLoaded("en") || !isLocaleFullLoaded(active)) {
       ensureFullPackOnMiss(activePack);
     }
     return fallback;
   }
-  const template = activePack[key as LocaleKey] ?? en[key as LocaleKey]!;
   const unfilled = [...template.matchAll(/\{(\w+)\}/g)].some(([, name]) => !params || !Object.hasOwn(params, name!));
   return unfilled ? fallback : t(key as LocaleKey, params);
 }
@@ -173,9 +189,10 @@ export function activePackComplete(): boolean {
 /** `{app}` is the product's name as a person reads it (productName) unless `params` names it. A key neither the
  * active pack nor English carries shows itself: a dynamic call site must not unmount the view it renders. */
 export function t(key: LocaleKey, params?: Record<string, string | number>, pack: LocalePack = activePack): string {
-  const ownTemplate = pack[key];
-  const template = ownTemplate ?? en[key] ?? key;
-  if (ownTemplate === undefined && (pack === activePack || pack === en)) {
+  const ownTemplate = Object.hasOwn(pack, key) ? pack[key] : undefined;
+  const fallbackTemplate = Object.hasOwn(en, key) ? en[key] : EMERGENCY_FALLBACKS[key];
+  const template = ownTemplate ?? fallbackTemplate ?? key;
+  if (ownTemplate === undefined && EMERGENCY_FALLBACKS[key] === undefined && (pack === activePack || pack === en)) {
     ensureFullPackOnMiss(pack);
   }
   if (!params && !template.includes("{app}")) return template;

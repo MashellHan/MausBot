@@ -1,8 +1,8 @@
 const CACHE_PREFIX = "omb-pwa-shell-";
-const CACHE_NAME = `${CACHE_PREFIX}v38`;
+const CACHE_NAME = `${CACHE_PREFIX}v39`;
 const MINI_APP_FRAME_SHELL_KEY = "/mini-app-frame";
 const ASSET_CACHE_PREFIX = "omb-pwa-assets-";
-const ASSET_CACHE_NAME = `${ASSET_CACHE_PREFIX}v8`;
+const ASSET_CACHE_NAME = `${ASSET_CACHE_PREFIX}v9`;
 const SW_SKIP_WAITING_TYPE = "SKIP_WAITING";
 const MAX_CACHED_ASSETS = 192;
 const NAV_NETWORK_TIMEOUT_MS = 3_000;
@@ -25,7 +25,7 @@ function isFontAssetPath(rawPathname) {
 }
 
 function isBypassedImmutableAssetPath(rawPathname) {
-  return /\.(?:m?js|css)$/i.test(String(rawPathname || ""));
+  return /\.(?:m?js|css|json)$/i.test(String(rawPathname || ""));
 }
 
 function pruneAssetCache(cache) {
