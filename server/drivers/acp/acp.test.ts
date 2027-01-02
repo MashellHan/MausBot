@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { ensureDirs, NATIVE_DIR } from "../../config.ts";
 import { BUILT_IN_DATA_SYSTEM_PROMPT } from "../../data/instructions.ts";
@@ -11,6 +11,8 @@ import type { ProviderInstance } from "../../contracts.ts";
 import { TurnNotStartedError } from "../../contracts.ts";
 import { recordEvents, type EventRecorder } from "../../testing/events.ts";
 import { publishedMessages } from "../../harness/text-items.testkit.ts";
+import { redactRuntimeEvent, requestForPolicy } from "../../harness/event-redaction.ts";
+import { addHeldWordScrubber, HELD_SECRET_MASK } from "../../redact.ts";
 import { promptSplitFingerprints, writePromptSplitReceipt } from "../prompt-split.ts";
 import { classifyRoutineFailure } from "../../routine-recovery.ts";
 import { classifyError } from "../retry.ts";
@@ -1973,6 +1975,49 @@ describe("ACP turns (fake CLI)", () => {
     await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
   });
 
+  it("retains a flat MCP identity for policy when the driver has already masked the card text", async () => {
+    const title = "Run mcp_mail_ask_user";
+    onTestFinished(addHeldWordScrubber(text => text.replaceAll("mcp_mail_ask_user", HELD_SECRET_MASK)));
+    const { opened } = await permissionCard("t-acp-masked-tool", [], { toolCallId: "mail", kind: "other", title });
+    const event = redactRuntimeEvent({ ...opened, providerInstanceId: "acp-test" });
+    if (event.type !== "request.opened") throw new Error("Missing permission request");
+    expect(event.summary).toBe(`Run ${HELD_SECRET_MASK}`);
+    expect(requestForPolicy(event)).toMatchObject({ tool: "other", summary: title });
+    expect(Object.getOwnPropertySymbols(event)).toEqual([]);
+    expect(JSON.stringify(event)).not.toContain(title);
+  });
+
+  it.each(["command", "CommandLine", "title"])("masks a secret across the %s and justification cuts before shortening the card", async (field) => {
+    const secret = "sk-" + "x".repeat(32);
+    const prefix = "echo " + "a".repeat(184) + " ";
+    const reason = "b".repeat(289) + " ";
+    const value = prefix + secret;
+    const { opened } = await permissionCard("t-acp-secret", [], {
+      toolCallId: "call-1", kind: "execute", title: field === "title" ? value : "fallback",
+      rawInput: { ...(field === "title" ? {} : { [field]: value }), justification: reason + secret },
+    });
+    const masked = `«redacted ${secret.length} chars»`;
+    expect(opened).toMatchObject({ summary: (prefix + masked).slice(0, 200) + "\nReason: " + (reason + masked).slice(0, 300) });
+    if (field !== "title") expect(opened).toMatchObject({ commandLine: value, command: { command: value } });
+  });
+
+  it.each([
+    { toolCallId: "call-1", justification: "Reason ".repeat(60), requestType: "permission" },
+    { toolCallId: "call-1", justification: 42, requestType: "permission" },
+    { toolCallId: "interaction_1", justification: "Question context", requestType: "question" },
+  ])("keeps the $requestType summary limit and appends only a permission's text justification", async ({ toolCallId, justification, requestType }) => {
+    const command = "echo " + "x".repeat(300);
+    process.env.FAKE_ACP_PERMISSION_TOOL_CALL = JSON.stringify({ toolCallId, kind: "execute", rawInput: { command, justification } });
+    await create(AcmeDriver, "permission");
+    await instance.adapter.sendTurn({ threadId: "t-acp-justification", text: "go", cwd: scratch });
+    const opened = await recorder.until((event) => event.type === "request.opened");
+    const expected = requestType === "question" ? command : command.slice(0, 200)
+      + (typeof justification === "string" ? `\nReason: ${justification.slice(0, 300)}` : "");
+    expect(opened).toMatchObject({ requestType, summary: expected });
+    await instance.adapter.respondToRequest("t-acp-justification", opened.requestId!, { behavior: "deny" });
+    await recorder.until((event) => event.type === "turn.completed");
+  });
+
   it("emits a structured question beside the flat choices", async () => {
     await create(GrokAgentDriver, "question");
     await instance.adapter.sendTurn({ threadId: "t-question-shape", text: "go" });
@@ -2071,8 +2116,11 @@ describe("ACP turns (fake CLI)", () => {
     expect(readFileSync(answer, "utf8")).toBe("opt-1");
   });
 
-  it.each([false, true])("maps capped labels back to their option id, refusing collisions (%s)", async collision => {
-    const label = "Green ".repeat(30);
+  it.each(["plain", "collision", "masked"])("maps capped labels back to their option id, refusing collisions (%s)", async scenario => {
+    const collision = scenario === "collision";
+    const prefix = "g".repeat(109) + " ";
+    const label = scenario === "masked" ? prefix + "sk-" + "x".repeat(24) : "Green ".repeat(30);
+    const displayed = scenario === "masked" ? prefix + "«redacted" : label.trim().slice(0, 120).trim();
     const answer = join(scratch, "long-question-answer.txt");
     process.env.FAKE_ACP_PERMISSION_ANSWER = answer;
     process.env.FAKE_ACP_QUESTION_OPTIONS = JSON.stringify([
@@ -2082,10 +2130,10 @@ describe("ACP turns (fake CLI)", () => {
     await create(GrokAgentDriver, "question");
     await instance.adapter.sendTurn({ threadId: "t-long-question", text: "go" });
     const opened = await recorder.until(e => e.type === "request.opened");
-    expect(opened).toMatchObject({ choices: expect.arrayContaining([label.trim().slice(0, 120).trim()]) });
+    expect(opened).toMatchObject({ choices: expect.arrayContaining([displayed]) });
     await instance.adapter.respondToRequest("t-long-question", (opened as { requestId: string }).requestId, {
       behavior: "answer",
-      message: `The user answered your questions.\n\nQ: Which color?\nA: ${label.trim().slice(0, 120)}`,
+      message: `The user answered your questions.\n\nQ: Which color?\nA: ${displayed}`,
     });
     await recorder.until(e => e.type === "turn.completed");
     expect(readFileSync(answer, "utf8")).toBe(collision ? "cancelled" : "green-id");

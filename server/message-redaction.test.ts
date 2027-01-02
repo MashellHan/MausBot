@@ -205,7 +205,8 @@ describe("redactBotAuthored", () => {
       tool: { name: "", summary: `Contains ${OPENAI_KEY}` },
     };
     const emptyNameResult = redactBotAuthored(emptyToolName);
-    expect(emptyNameResult.tool).toBe(emptyToolName.tool);
+    expect(emptyNameResult.tool).toEqual({ name: "", summary: `Contains ${mask(OPENAI_KEY)}` });
+    expect(emptyNameResult.tool).not.toBe(emptyToolName.tool);
   });
 
   it("scrubs routineRun and goalRun fields including optional detail normalization", () => {
@@ -794,5 +795,25 @@ describe("redactBotAuthored", () => {
     expect(result.card?.title).toBe(`Run with ${HELD_SECRET_MASK}`);
     expect(result.card?.subtitle).toBe(`OTP ${HELD_SECRET_MASK}`);
     expect(result.card?.commandAllowlist).toBeUndefined();
+  });
+
+  it("scrubs every tool preview even with an empty name, without changing the caller's tool", () => {
+    const secret = "sk-" + "x".repeat(24);
+    const tool = {
+      name: "", itemId: "call", label: secret, spoken: secret, problem: secret,
+      input: secret, output: secret, summary: secret,
+      whose: { person: secret, app: secret },
+      step: { activity: "command" as const, target: secret, detail: secret },
+    };
+    const before = structuredClone(tool);
+    const result = redactBotAuthored({ role: "bot", kind: "activity", tool });
+    const safe = mask(secret);
+    expect(result.tool).toEqual({
+      name: "", itemId: "call", label: safe, spoken: safe, problem: safe,
+      input: safe, output: safe, summary: safe,
+      whose: { person: safe, app: safe },
+      step: { activity: "command", target: safe, detail: safe },
+    });
+    expect(tool).toEqual(before);
   });
 });

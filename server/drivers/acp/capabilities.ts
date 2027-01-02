@@ -16,6 +16,7 @@ export function acpCapabilities(support: AcpSupport): ProviderAdapter["capabilit
     modelVariants: support.modelVariants === true,
     localComputerMcp: true,
     ...(support.trustedContextReading ? {} : { contextReading: "meter" as const }),
+    ...(support.nativeCompaction ? { nativeCompaction: true } : {}),
     engineAdmission: true, ...(support.askTool ? { askTool: { kind: "native" as const, name: support.askTool } } : {}),
     ...(support.steer ? {
       queueing: true,
