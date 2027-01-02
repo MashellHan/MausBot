@@ -58,7 +58,7 @@ import type { ApprovalMode } from "../../shared/approval-mode.ts";
 import { CodexDeviceAuthController } from "./codex-device-auth.ts"; import { messageItem } from "../harness/text-items.ts";
 import { codexAccountEmail, codexHome, readCodexRateLimits } from "./codex-identity.ts";
 import { keepChatsOutOfCodexHistory, linkSharedCodexHome } from "./codex-shared-home.ts";
-import { grantedPermissions, additionalPermissionSummary, mcpAppApprovalForm, mcpAppApprovalText, mcpElicitationDeclined } from "./codex-app-approval.ts"; import { openCodexElicitationForm } from "./mcp-elicitation-form.ts";
+import { grantedPermissions, additionalPermissionSummary, mcpAppApprovalForm, mcpAppApprovalText, mcpElicitationDeclined, plainRecord } from "./codex-app-approval.ts"; import { openCodexElicitationForm } from "./mcp-elicitation-form.ts";
 import { CODEX_TOOL_CONVERSION_REFUSAL, CONNECTION_INPUT_REFUSAL, isCodexToolConversionRefusal } from "../../shared/failed-turn.ts";
 import { archivedNativeCodexThread, CODEX_MISSING_CREDENTIALS, codexConnectionInputRefused, CODEX_SIGN_IN_EXPIRED, codexInvalidEncryptedContent, codexLimitFacts, codexNotSignedIn, CodexRpcError, codexSignInExpired, codexPlanModelRefused, codexResumeRebuild, codexSignInRefused, codexUserError, codexUserFailure, type CodexRoute } from "./codex-errors.ts";
 import { codexTierOf } from "./codex-tier.ts"; import { codexChatgptLoginMark, codexLoginCheck, codexLoginStamp, keptCodexLogin, readCodexLogin, refreshCodexAccount } from "./codex-login.ts";

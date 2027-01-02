@@ -223,7 +223,7 @@ export interface FollowupPayload {
   sender?: ResolvedSender; fromDevice?: Message["fromDevice"];
   trigger?: UsageTrigger;
   origin?: WorkOrigin;
-  queuedAt?: number;
+  queuedAt?: number; typedAt?: number;
   rowId?: string; mentions?: string[]; widgetPress?: Message["widgetPress"]; tagAnswers?: true;
   /** The person sent this as a change to the task already running, not as a new task for after the turn. */
   modification?: true;

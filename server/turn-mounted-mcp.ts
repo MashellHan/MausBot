@@ -24,7 +24,7 @@ export const turnMountedMcp = {
     const names = turnMountedMcp.resolve(threadId, live);
     const mounts = Object.fromEntries(names.map(name => [name, null]));
     const providerTool = providerRequestTool(request.tool, request.summary, mounts, request.mcpTool);
-    const config = providerTool ? providerToolConfig(providerTool.server, servers, request.provider) : undefined;
+    const config = providerTool ? providerToolConfig(providerTool.server, servers) : undefined;
     const stale = request.mcpTool && !turnMountedMcp.unchanged(threadId, request.mcpTool.server, config);
     return { providerTool, toolAllowKey: config === undefined || stale ? null : providerResolvedToolAllowKey(instanceId, providerTool, config) };
   },

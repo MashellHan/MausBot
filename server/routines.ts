@@ -97,7 +97,7 @@ export interface RoutinePackageStamp {
 }
 
 export interface RoutineRun extends RoutineLineCodes, RoutineOwnerMark, WakeRetryMark {
-  businessResult?: "done" | "pending" | "partial" | "needs_input" | "unknown" | "failed";
+  businessResult?: "verified" | "done" | "pending" | "partial" | "needs_input" | "unknown" | "failed";
   id: string;
   routineId: string;
   routineRevision?: number;

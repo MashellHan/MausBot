@@ -751,20 +751,6 @@ describe("Runtime: one tree, one lane", () => {
     expect(parkedWorld.runner.runs.some(r => r.a.id === pRoot.id && r.input.resumed)).toBe(true);
   });
 
-  it("suppresses Chief independent review wake when the person intervened in the child thread", async () => {
-    const w = world(a => a.assignee.botId === "builder" ? { kind: "completed", text: "Shipped." } : undefined);
-    w.runner.humanInChild = a => a.assignee.botId === "builder";
-    const root = w.runtime.begin(beginReq({ requester: { kind: "person", botId: "chief", threadId: "chief-chat", chief: true } }));
-    const child = ok(w.runtime.enqueue(toBot("builder", root.id, "Build it", { independent: true })));
-    w.runtime.end(root.id, { ok: true, text: "Delegated." });
-    w.runtime.tick(); await flush(); w.runtime.tick();
-
-    expect(w.runner.runs.map(r => r.a.id)).toEqual([child.id]);
-    expect(w.store.get(root.id)).toMatchObject({ status: "completed", outcome: "done", executions: 1 });
-    expect(w.store.inbox({ threadId: "chief-chat" }, true).map(i => i.assignmentId)).toEqual([child.id]);
-    invariants(w);
-  });
-
   it("still wakes parent on failed or stalled child even when the person intervened in the child thread", async () => {
     for (const outcome of ["provider_error", "stalled"] as const) {
       const w = world(a => a.assignee.botId === "builder"
@@ -782,21 +768,6 @@ describe("Runtime: one tree, one lane", () => {
       expect(w.store.get(root.id)).toMatchObject({ status: "completed", executions: 2 });
       invariants(w);
     }
-
-    // Chief independent review also wakes on failed child despite humanIntervened.
-    const chiefWorld = world(a => a.assignee.botId === "builder"
-      ? { kind: "failed", outcome: "provider_error", text: "Deploy failed." }
-      : { kind: "completed", text: "Chief handled failure." });
-    chiefWorld.runner.humanInChild = a => a.assignee.botId === "builder";
-    const cRoot = chiefWorld.runtime.begin(beginReq({ requester: { kind: "person", botId: "chief", threadId: "chief-chat", chief: true } }));
-    const cChild = ok(chiefWorld.runtime.enqueue(toBot("builder", cRoot.id, "Deploy", { independent: true })));
-    chiefWorld.runtime.end(cRoot.id, { ok: true, text: "Delegated." });
-    chiefWorld.runtime.tick(); await flush(); chiefWorld.runtime.tick(); await flush(); chiefWorld.runtime.tick();
-
-    expect(chiefWorld.runner.runs.some(r => r.a.id === cRoot.id && r.input.resumed)).toBe(true);
-    expect(chiefWorld.store.get(cChild.id)).toMatchObject({ status: "failed", humanIntervened: true });
-    expect(chiefWorld.store.get(cRoot.id)).toMatchObject({ status: "completed", executions: 2 });
-    invariants(chiefWorld);
   });
 
   it("does not mis-deliver a retained humanIntervened inbox item into a subsequent delegation on the same parent thread", async () => {

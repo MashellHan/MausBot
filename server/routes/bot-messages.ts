@@ -429,7 +429,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         appContext?.deliver();
         if (relayed && target && onBehalfOf) relayedReaction(threadId, target.id, onBehalfOf, relayed);
         // An older server ignores `page`; this tells MausBot the page reached the bot.
-        return json(res, 202, { ...receipt, ...("message" in receipt ? { message: withoutServerMessageContext(receipt.message) } : {}), ...(browserPage ? { page: true } : {}) });
+        return json(res, 202, { ...receipt, ...("message" in receipt && receipt.message ? { message: withoutServerMessageContext(receipt.message) } : {}), ...(browserPage ? { page: true } : {}) });
       } catch (error) {
         slot?.release();
         settleSend?.(false);

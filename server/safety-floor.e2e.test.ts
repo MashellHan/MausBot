@@ -85,7 +85,7 @@ it("denies a never-list command a grant would have allowed, at a saved command a
 
     const secret = "sk-" + "x".repeat(24);
     const word = "fixture-private-word";
-    await api("POST", "/api/vault/masked/words", { value: word, bots: [bot.id] }, 201);
+    await api("POST", "/api/vault/secrets", { name: "Fixture secret", value: word, bots: [bot.id] }, 201);
     const sensitive = await ask(socket, `echo ${word} ${secret}`);
     const opened = await stream.until(frame => frame.kind === "runtime" && frame.event?.type === "request.opened" && frame.event.requestId === sensitive.id);
     expect(opened.event.summary).toContain("«redacted");

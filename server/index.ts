@@ -7486,6 +7486,7 @@ async function beginTurn(
     coordination?: { id: string; resumed: boolean; settle: (outcome: HostTurnResult) => void };
     /** Carries on a run already started (a hand-off's result, an answered card, a restart): usage caps never refuse it (usage-caps.ts). */ continuesRun?: boolean;
     /** A person's own send: it may run beside a room turn on another thread. */ allowRoomTurnElsewhere?: boolean;
+    /** Server-set only: when a line that waited before it came here was typed. */ typedAt?: number;
   },
 ) {
   workspaceMaintenance.assertAvailable(); moveFreeze.assertTurns(); drainOnStop.assertTurns();
