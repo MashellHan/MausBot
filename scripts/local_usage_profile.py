@@ -728,9 +728,13 @@ def collect(config, run, repository_category, *, at=None, days=60, previous=None
                         continue
                     normalized_repo = normalize_repository(
                         saved["repository"], canonical_by_id, profile, config, repository_category)
+                    if normalized_repo["name"].casefold() in private_names:
+                        continue
                     owner, name = normalized_repo["name"].split("/", 1)
                     updated = {**saved, "repository": normalized_repo, "owner": owner, "name": name}
                     updated["head"] = observed_head(config, profile, budget, updated, repository_category)
+                    if updated["repository"]["name"].casefold() in private_names:
+                        continue
                     candidates[repo_id] = updated
             history_reasons, drifted, eligibility_days = [], set(), set()
             eligibility_by_category = {category: set() for category in ("work", "personal", "unclassified")}
@@ -768,13 +772,14 @@ def collect(config, run, repository_category, *, at=None, days=60, previous=None
                     for item in typed["prs"]
                 ]
                 for repo_id, canonical_repo in live_canonical_by_id.items():
-                    cached_repo = cache.get(repo_id)
-                    if isinstance(cached_repo, dict) and isinstance(cached_repo.get("items"), list):
-                        cached_repo["items"] = [
-                            {**item, "repository": dict(canonical_repo)}
-                            if isinstance(item, dict) else item
-                            for item in cached_repo["items"]
-                        ]
+                    for store in (cache, progress):
+                        entry = store.get(repo_id)
+                        if isinstance(entry, dict) and isinstance(entry.get("items"), list):
+                            entry["items"] = [
+                                {**item, "repository": dict(canonical_repo)}
+                                if isinstance(item, dict) else item
+                                for item in entry["items"]
+                            ]
             raw_commits = {}
             for candidate in candidates.values():
                 repo_id = candidate["repository"]["id"]
