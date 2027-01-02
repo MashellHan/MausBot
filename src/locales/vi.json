@@ -7706,5 +7706,6 @@
   "routines.rules.placeholder": "Thêm quy tắc, ví dụ: “Luôn đính kèm bảng tính”",
   "routines.rules.help": "Mỗi lượt chạy sẽ tuân theo các quy tắc này bên cạnh phần hướng dẫn. Khi bạn dặn bot trong cuộc trò chuyện của tác vụ định kỳ này cách chạy từ giờ trở đi, bot sẽ thêm quy tắc vào đây.",
   "settings.ai.disabledStatus": "Đã tắt — không bao giờ tải, thăm dò hay đọc",
-  "settings.ai.disabledEnvStatus": "Đã tắt bởi OMB_DISABLED_ENGINES"
+  "settings.ai.disabledEnvStatus": "Đã tắt bởi OMB_DISABLED_ENGINES",
+  "settings.taskRouting.title": "Cài đặt mặc định cho định tuyến tự động"
 }

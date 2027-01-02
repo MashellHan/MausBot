@@ -13100,5 +13100,6 @@
   "routines.rules.placeholder": "新增規則，例如「務必附上試算表」",
   "routines.rules.help": "每次執行除了原有指示外，也會遵守這些規則。當你在這個例行工作的對話中告訴機器人今後應如何執行時，它就會在這裡新增一條規則。",
   "settings.ai.disabledStatus": "已停用 — 絕不載入、探測或讀取",
-  "settings.ai.disabledEnvStatus": "由 OMB_DISABLED_ENGINES 停用"
+  "settings.ai.disabledEnvStatus": "由 OMB_DISABLED_ENGINES 停用",
+  "settings.taskRouting.title": "自動路由預設值"
 }

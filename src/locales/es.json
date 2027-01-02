@@ -8049,5 +8049,6 @@
   "routines.rules.placeholder": "Añade una regla, como «Adjunta siempre la hoja de cálculo»",
   "routines.rules.help": "Cada ejecución sigue estas reglas además de las instrucciones. Cuando le dices al bot en la conversación de esta rutina cómo deben ir sus ejecuciones a partir de ahora, añade una regla aquí.",
   "settings.ai.disabledStatus": "Desactivado — nunca se carga, sondea ni lee",
-  "settings.ai.disabledEnvStatus": "Desactivado por OMB_DISABLED_ENGINES"
+  "settings.ai.disabledEnvStatus": "Desactivado por OMB_DISABLED_ENGINES",
+  "settings.taskRouting.title": "Valores predeterminados del enrutamiento automático"
 }

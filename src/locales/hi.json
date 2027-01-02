@@ -5313,5 +5313,6 @@
   "routines.rules.placeholder": "कोई नियम जोड़ें, जैसे “हमेशा स्प्रेडशीट संलग्न करें”",
   "routines.rules.help": "हर रन निर्देशों के साथ इनका भी पालन करता है। जब आप इस रूटीन की बातचीत में बॉट को बताते हैं कि आगे से इसके रन कैसे चलने चाहिए, तो वह यहाँ एक नियम जोड़ देता है।",
   "settings.ai.disabledStatus": "बंद — कभी लोड, जाँचा या पढ़ा नहीं जाता",
-  "settings.ai.disabledEnvStatus": "OMB_DISABLED_ENGINES द्वारा बंद"
+  "settings.ai.disabledEnvStatus": "OMB_DISABLED_ENGINES द्वारा बंद",
+  "settings.taskRouting.title": "स्वचालित रूटिंग की डिफ़ॉल्ट सेटिंग"
 }

@@ -13067,5 +13067,6 @@
   "routines.rules.placeholder": "Adicione uma regra, como “Sempre anexar a planilha”",
   "routines.rules.help": "Cada execução segue estas regras além das instruções. Quando você diz ao bot, na conversa desta rotina, como as execuções devem acontecer daqui para frente, ele adiciona uma regra aqui.",
   "settings.ai.disabledStatus": "Desativado — nunca é carregado, sondado ou lido",
-  "settings.ai.disabledEnvStatus": "Desativado por OMB_DISABLED_ENGINES"
+  "settings.ai.disabledEnvStatus": "Desativado por OMB_DISABLED_ENGINES",
+  "settings.taskRouting.title": "Padrões de roteamento automático"
 }

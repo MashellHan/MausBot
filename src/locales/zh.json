@@ -13781,5 +13781,6 @@
   "routines.rules.placeholder": "添加规则，例如“始终附上电子表格”",
   "routines.rules.help": "每次运行都会在指示之外遵守这些规则。当你在这个例行任务的对话中告诉机器人以后该怎么运行时，它会在这里添加一条规则。",
   "settings.ai.disabledStatus": "已禁用 — 绝不加载、探测或读取",
-  "settings.ai.disabledEnvStatus": "由 OMB_DISABLED_ENGINES 禁用"
+  "settings.ai.disabledEnvStatus": "由 OMB_DISABLED_ENGINES 禁用",
+  "settings.taskRouting.title": "自动路由默认设置"
 }
