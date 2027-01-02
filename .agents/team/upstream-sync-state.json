@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "upstreamRepo": "milind-soni/OpenMausBot",
-  "lastSyncedUpstreamSha": "612c1a73136e580d3e22f2277f0ed13609c86b01",
-  "lastSyncedUpstreamTag": "v0.1.227-724-g612c1a7313",
-  "lastSyncedAt": "2027-01-01",
+  "lastSyncedUpstreamSha": "5c6a88e7ae3250051703f4868610a7ecd38ab0cb",
+  "lastSyncedUpstreamTag": "v0.1.228-1106-g5c6a88e7ae",
+  "lastSyncedAt": "2027-01-02",
   "lastSyncPrs": [
     "#2073",
     "#2074",
@@ -466,7 +466,13 @@
     "#3471",
     "#3474",
     "#3476",
-    "#3479"
+    "#3479",
+    "#3491",
+    "#3513",
+    "#3515",
+    "#3516",
+    "#3517",
+    "#3518"
   ],
   "explicitDispositions": [
     {
@@ -13354,6 +13360,228 @@
         "#3479"
       ],
       "reason": "Batch 33 P01 (codex/jan01-guard): memory upkeep over-budget archiving & CJK rules, harness bus flush barrier & tool-event preservation, Boat redirect:\"error\" guard in server/boat.ts, composio-broker Cloud grant rate limit in infra/cloudflare/composio-broker/*, infra/connector/src/agent.ts, single-pass system-message-guard, team-files/team-move-in guards, quiet-status/quiet-watch; omitted absent connector/rust/*, small-pictures.*, skill-burger/*; i18n synced in #3479."
+    },
+    {
+      "upstreamPrs": [
+        "#11348"
+      ],
+      "upstreamSha": "3116a8b1f0",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3491"
+      ],
+      "reason": "Batch 34 P01: broker SESSION_LIMITER.limit fixture typing and vi.spyOn in infra/cloudflare/composio-broker/src/{test-harness,app-events.test}.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#11347"
+      ],
+      "upstreamSha": "72d045d0a8",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3513",
+        "#3518"
+      ],
+      "reason": "Batch 34 P02: mid-task follow-up modification and Auto task-routed model selection + decider turn-model job; omitted absent phone-writes/headless-chat/fake-cursor-sdk/Composer.advanced/BotModel; i18n synced in #3518."
+    },
+    {
+      "upstreamPrs": [
+        "#11349"
+      ],
+      "upstreamSha": "2ad777d52f",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3513"
+      ],
+      "reason": "Batch 34 P02: continuation order preservation across steer-queue, turn-images, and task-modification."
+    },
+    {
+      "upstreamPrs": [
+        "#11333"
+      ],
+      "upstreamSha": "535685f04a",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3515",
+        "#3518"
+      ],
+      "reason": "Batch 34 P03: connected apps dropout resilience, signed-out notices, broker connected-accounts & session-auth-configs mapped to infra/cloudflare/composio-broker/*, app-trigger-accounts; omitted absent app-watch/transcript/internal-auth/routine-script-thread/portfolio/team UI files; i18n synced in #3518."
+    },
+    {
+      "upstreamPrs": [
+        "#11357"
+      ],
+      "upstreamSha": "08aec527fb",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3515"
+      ],
+      "reason": "Batch 34 P03: connected account move saves across routines, routine-checks, connected-accounts, signed-out-apps, routine-apps, and composio-broker."
+    },
+    {
+      "upstreamPrs": [
+        "#11369"
+      ],
+      "upstreamSha": "e8651c26a6",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3516",
+        "#3518"
+      ],
+      "reason": "Batch 34 P04: open conversation beside chat, windowless notifications, page-recovery dialog, media link expiry/open-as-copy, system proxy fixtures, cloud-send race, ended Claude credit, held-back turn liveness, unsent thread isolation; omitted absent deferred My Cloud move suite & absent test files; i18n synced in #3518."
+    },
+    {
+      "upstreamPrs": [
+        "#11366"
+      ],
+      "upstreamSha": "50334b7cb2",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3513"
+      ],
+      "reason": "Batch 34 P02: continuation compat across steer-queue, followup-reorder, turn-images, task-modification, composer-attachments, scripts/contributors.*, workflow-permissions.test.ts; omitted absent .github/workflows/contributors.yml."
+    },
+    {
+      "upstreamPrs": [
+        "#11368"
+      ],
+      "upstreamSha": "cf8d3b2c82",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3515"
+      ],
+      "reason": "Batch 34 P03: fast-check bundle — connected account email/login labels, IPv6/metadata SSRF guards, Kimi MCP restart, workspace backup checkpoints, narrow sidebar bot reorder, local compose Caddy mapped to infra/compose.yaml, download quoted semicolons, composer literal URL paste, CUA/docs fixes; omitted absent browser/extension & team UI files."
+    },
+    {
+      "upstreamPrs": [
+        "#11374"
+      ],
+      "upstreamSha": "dc754db521",
+      "decision": "SKIPPED",
+      "forkPrs": [],
+      "reason": "Upstream release 0.1.228 metadata bump: package.json version, Casks/openmausbot.rb, announcements/releases.json; fork maintains independent 0.1.169 release numbering and server/data-format-released.json already has identical writes:2/reads:3 schema versions."
+    },
+    {
+      "upstreamPrs": [
+        "#11371"
+      ],
+      "upstreamSha": "6a209e0b50",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3517",
+        "#3518"
+      ],
+      "reason": "Batch 34 P05: routine failure-streak auto-pause, pause-after-firing-once, standing rules & fresh-run isolation, webhook reach note, disabled engines / OMB_DISABLED_ENGINES, drain-on-stop, compaction-resend, office attachment text, partial-reply backup recovery, Antigravity backup fallback, OpenAI chat usage, Factory Droid ACP parity & elicitation, coordinate_bots model_selection, room-ask-again, Pi slash commands; omitted 28 absent upstream-only files; i18n synced in #3518."
+    },
+    {
+      "upstreamPrs": [
+        "#11378"
+      ],
+      "upstreamSha": "3549bf6b40",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3517"
+      ],
+      "reason": "Batch 34 P05: Pi slash-command detection via userText, deferred devs-report/share-note/setting-nudge/unread-seen accounting, stale prestarted command clearing."
+    },
+    {
+      "upstreamPrs": [
+        "#11384"
+      ],
+      "upstreamSha": "98af6f1db7",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3491"
+      ],
+      "reason": "Batch 34 P01: filter bot-triggered rows in server/usage-attribution.e2e.test.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#11388"
+      ],
+      "upstreamSha": "331e20c938",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3491"
+      ],
+      "reason": "Batch 34 P01: pin miniflare>ws: 8.23.4 in pnpm-workspace.yaml and pnpm-lock.yaml; fork package.json already on ws 8.23.4."
+    },
+    {
+      "upstreamPrs": [
+        "#11397"
+      ],
+      "upstreamSha": "a8d2a0d7a8",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3516"
+      ],
+      "reason": "Batch 34 P04: preserve unsaved automation editor text on stray scrim click across use-modal-dialog, RoutineCalendarPage, WebhookTrigger, NewAutomation, and use-scrim-close.dom.test.ts; omitted absent DESIGN.md & team/Sheet.tsx."
+    },
+    {
+      "upstreamPrs": [
+        "#11401"
+      ],
+      "upstreamSha": "2f561e533a",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3491"
+      ],
+      "reason": "Batch 34 P01: waitFor event log flush in server/steer-e2e.test.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#11394"
+      ],
+      "upstreamSha": "60c16c7d10",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3516"
+      ],
+      "reason": "Batch 34 P04: port src/lib/merge-notes.{ts,test.ts} and wire serialized conflict-preserving line merge into fork src/components/bot-panel/MemoryTextEditor.tsx + MemoryPage.text.test.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#11407"
+      ],
+      "upstreamSha": "e021273efb",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3517"
+      ],
+      "reason": "Batch 34 P05: wait for session/prompt.steer RPC before ending turn in server/drivers/acp/droid-parity.test.ts."
+    },
+    {
+      "upstreamPrs": [
+        "#11409"
+      ],
+      "upstreamSha": "de35058a88",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3515"
+      ],
+      "reason": "Batch 34 P03: anchor app-trigger-accounts.test.ts clock at noon UTC."
+    },
+    {
+      "upstreamPrs": [
+        "#11400"
+      ],
+      "upstreamSha": "351b1fcd4f",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3491"
+      ],
+      "reason": "Batch 34 P01: upgrade vendored electron/vendor/electron-updater.cjs bundled js-yaml 4.3.1 -> 4.3.3 while preserving fork x-user-staging-id header; fork package.json/lockfile already on js-yaml@4.3.3 and papaparse@5.7.2."
+    },
+    {
+      "upstreamPrs": [
+        "#11413"
+      ],
+      "upstreamSha": "5c6a88e7ae",
+      "decision": "PORTED",
+      "forkPrs": [
+        "#3517"
+      ],
+      "reason": "Batch 34 P05: await session.commands events in server/drivers/pi.test.ts."
     }
   ],
   "historicalGapBackfill": {
