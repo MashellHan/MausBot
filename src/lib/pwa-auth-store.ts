@@ -1,6 +1,4 @@
 // Persistent IndexedDB/localStorage auth & DPoP key store helpers for Remote PWA.
-import { clearMiniAppClientCache } from "../components/mini-apps/mini-app-client-cache.ts";
-import { clearAllMiniAppPwaCache } from "../components/mini-apps/mini-app-pwa-idb.ts";
 import { OMB_PWA_DPOP_STORE } from "./pwa-dpop.ts";
 import type { PwaAuthRecord } from "./pwa-transport.ts";
 
@@ -703,9 +701,53 @@ async function clearStoresInDb(
   }
 }
 
+const OMB_UNSENT_SENDS_STORAGE_KEY = "omb-unsent-sends";
+const OMB_PWA_MINIAPP_CACHE_DB_NAME = "omb-pwa-miniapp-cache-v1";
+
+export function clearUnsentSendsStorageFallback(): void {
+  try {
+    const ls = globalThis.localStorage;
+    if (ls && typeof ls.removeItem === "function") {
+      ls.removeItem(OMB_UNSENT_SENDS_STORAGE_KEY);
+    } else if (ls && typeof ls.setItem === "function") {
+      ls.setItem(OMB_UNSENT_SENDS_STORAGE_KEY, "[]");
+    }
+  } catch (err) {
+    ignoreWebStorageError("clear unsent sends fallback", err);
+  }
+}
+
+export async function deleteMiniAppCacheDatabaseFallback(idbFactory?: IDBFactory): Promise<void> {
+  const idb = resolveIdbFactory(idbFactory);
+  if (!idb || typeof idb.deleteDatabase !== "function") return;
+  await new Promise<void>((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(done, IDB_OPEN_TIMEOUT_MS);
+    try {
+      const req = idb.deleteDatabase(OMB_PWA_MINIAPP_CACHE_DB_NAME);
+      req.onsuccess = done;
+      req.onerror = done;
+      req.onblocked = done;
+    } catch (err) {
+      ignoreWebStorageError("delete miniapp cache db fallback", err);
+      done();
+    }
+  });
+}
+
 export async function clearAllStoredPwaData(idbFactory?: IDBFactory): Promise<void> {
-  clearMiniAppClientCache();
-  await clearAllMiniAppPwaCache(idbFactory);
+  await import("../components/mini-apps/mini-app-client-cache.ts")
+    .then(({ clearMiniAppClientCache }) => clearMiniAppClientCache())
+    .catch(() => undefined);
+  await import("../components/mini-apps/mini-app-pwa-idb.ts")
+    .then(({ clearAllMiniAppPwaCache }) => clearAllMiniAppPwaCache(idbFactory))
+    .catch(() => deleteMiniAppCacheDatabaseFallback(idbFactory));
   await clearStoresInDb(openPwaAuthDb, [OMB_PWA_AUTH_STORE, OMB_PWA_DPOP_STORE], idbFactory);
   await clearStoresInDb(
     openPwaDb,
