@@ -6,7 +6,6 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AppState, Bot, Task } from "@/state/store";
-import { setThreadsUnfolded } from "@/lib/thread-fold-preferences";
 
 const fixture = vi.hoisted(() => ({ activeView: "chat" as AppState["activeView"], advanced: false, bots: [] as Bot[], chatWindows: false, open: null as ReturnType<typeof vi.fn> | null, selectedId: "" }));
 vi.mock("./DesktopCapabilities", async (original) => ({
@@ -40,7 +39,6 @@ const itemNamed = (label: string) => menuItems().find((row) => row.textContent?.
 beforeEach(() => {
   document.documentElement.dataset.reducedMotion = "true";
   localStorage.clear();
-  setThreadsUnfolded("research", true);
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
   fixture.bots = [research()];

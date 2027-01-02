@@ -7,12 +7,55 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { initialState, type AppState, type Bot } from "./state/store";
 
 let state: AppState;
-vi.mock("./state/store", async (original) => ({
-  ...await original<typeof import("./state/store")>(),
-  StoreProvider: ({ children }: { children: ReactNode }) => children,
-  useStore: () => ({ state, dispatch: () => {}, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} }),
-}));
+vi.mock("./state/store", async (original) => {
+  const store = await original<typeof import("./state/store")>();
+  return {
+    ...store,
+    StoreProvider: ({ children }: { children: ReactNode }) => createElement(store.BotEditorStore, {
+      value: { state, dispatch: () => {}, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} },
+      children,
+    }),
+    useStore: () => ({ state, dispatch: () => {}, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} }),
+  };
+});
 vi.mock("./lib/analytics", () => ({ initAnalytics: () => {}, track: () => {}, emailGateDone: () => true }));
+vi.mock("./components/lazy-screens", async (original) => ({ ...await original<typeof import("./components/lazy-screens")>(), preloadScreens: () => {} }));
+vi.mock("./components/DesktopAndCloudChrome", async (original) => {
+  const mod = await original<typeof import("./components/DesktopAndCloudChrome")>();
+  const noop = () => null;
+  return {
+    ...mod,
+    DeferredMiniAppsHost: ({ children }: { children: ReactNode }) => children,
+    DesktopAndCloudHosts: noop,
+    LazyAppNotices: noop,
+    LazyAppPreviewPanel: noop,
+    LazyBotLimitPopup: noop,
+    LazyCloudEngineSignIn: noop,
+    LazyCloudHowTo: noop,
+    LazyCloudIntent: noop,
+    LazyCloudSetup: noop,
+    LazyCloudWelcome: noop,
+    LazyCommandPalette: noop,
+    LazyConversationShareDialogs: noop,
+    LazyEmptyChatShell: noop,
+    LazyExtensionLoginCard: noop,
+    LazyForkPanel: noop,
+    LazyNewLocalFromMenu: noop,
+    LazyNotificationsPanel: noop,
+    LazyPlacesRail: noop,
+    LazyPwaProfileView: noop,
+    LazyPwaSplitPreviewPane: noop,
+    LazyRailFootRelay: noop,
+    LazySystemPermissionsModal: noop,
+    LazyTeamWelcome: noop,
+    LazyUpdateBanner: noop,
+    LazyWebPanelPage: noop,
+    LazyWelcomeKeeper: noop,
+    LazyWindowCaptionButtons: noop,
+    LazyWindowFrameBar: noop,
+    LazyWorkspaceBackupRecovery: ({ children }: { children: ReactNode }) => children,
+  };
+});
 let host: HTMLDivElement, root: Root;
 
 const scout = {

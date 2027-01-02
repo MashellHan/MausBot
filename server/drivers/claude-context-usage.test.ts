@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { claudeContextBreakdown, claudeContextUsage } from "./claude-context-usage.ts";
+import { claudeContextBreakdown, claudeContextUsage, liveContextBreakdown } from "./claude-context-usage.ts";
 
 // The answer Claude Code 2.1.325 gives to get_context_usage, without the fields this module does not read.
 const answer = {
@@ -84,11 +84,16 @@ describe("claudeContextUsage", () => {
   });
 
   it("only queries the session for the model that ran the last turn", async () => {
-    const { session: live, asked } = session(async () => answer);
-    const previous = { ...live, lastTurnModel: "sonnet" };
-    await expect(liveContextBreakdown(previous, undefined, "opus")).resolves.toBeNull();
+    const asked: Array<AbortSignal | undefined> = [];
+    const live = {
+      closing: false,
+      child: { exitCode: null },
+      context: { read: async (signal?: AbortSignal) => { asked.push(signal); return breakdown; } },
+      lastTurnModel: "sonnet",
+    };
+    await expect(liveContextBreakdown(live, undefined, "opus")).resolves.toBeNull();
     expect(asked).toEqual([]);
-    await expect(liveContextBreakdown(previous, undefined, "sonnet")).resolves.toEqual(breakdown);
+    await expect(liveContextBreakdown(live, undefined, "sonnet")).resolves.toEqual(breakdown);
   });
 
   it("has no breakdown from a CLI that does not know the request", async () => {
