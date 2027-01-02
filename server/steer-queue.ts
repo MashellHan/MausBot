@@ -31,6 +31,7 @@ interface QueueEntry {
     sendId?: string;
     dataContext?: Message["dataContext"];
     reason?: SteerQueueReason;
+    blockedBy?: "images";
     /** Queued by a bot running unattended: the drained turn inherits it (a queue is a delay, not a person at the keyboard). */
     unattended?: boolean;
     peerAsk?: Message["peerAsk"];
@@ -174,6 +175,7 @@ export function queueSteeredMessage(
     sendId: options.sendId,
     dataContext: options.dataContext,
     reason: options.reason,
+    ...(options.blockedBy ? { blockedBy: options.blockedBy } : {}),
     unattended: options.unattended,
     peerAsk: options.peerAsk,
     ...(options.origin ? { origin: options.origin } : {}),

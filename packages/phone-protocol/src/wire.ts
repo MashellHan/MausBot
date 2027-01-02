@@ -31,7 +31,7 @@ import type { PublishedPageCard } from "./published-page.ts";
 import type { InboxItem, InboxTask } from "./inbox.ts";
 import type { LiveCallRecord, LiveCallState, LiveCodexProgressFrame, BotLiveOverride } from "./live-call-wire.ts";
 import type { ForkOrigin, TaskClosedBy, TaskCreation, TaskOpenedBy, ThreadMachine } from "./task-provenance.ts"; import type { CompanionEndpointsSnapshot } from "./responses.ts"; import type { RoomThreadOwner } from "./room-threads.ts";
-import type { ModelSelection } from "./model-selection.ts";
+import type { EffortLevel, ModelSelection } from "./model-selection.ts";
 /** Team bot's main chat (`SHARED_CHAT_TITLE`) and a bot's unnamed main thread (`MAIN_THREAD_TITLE`, never first-message/generated). */
 export const SHARED_CHAT_TITLE = "Shared chat"; export const MAIN_THREAD_TITLE = "Main";
 
