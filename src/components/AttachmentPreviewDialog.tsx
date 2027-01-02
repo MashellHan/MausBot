@@ -15,7 +15,8 @@ import {
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { downloadRemoteUrl, isRelayMediaPath, isRemotePwaMode } from "@/lib/pwa-config";
+import { isRelayMediaPath, isRemotePwaMode } from "@/lib/pwa-config";
+import { downloadRemoteUrl } from "@/lib/pwa-media";
 import { useRemoteMediaUrl } from "@/lib/use-remote-media";
 import {
   canonicalDownloadFilename,

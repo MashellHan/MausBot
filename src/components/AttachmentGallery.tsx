@@ -6,7 +6,8 @@ import { ChevronDown, ChevronUp, Download, Film, LoaderCircle, Music, Play, Rota
 import { attachmentBasename, PREVIEW_MAX_BYTES, splitTranscriptAttachments, type TranscriptAttachments, type TranscriptFileAttachment, type TranscriptImageAttachment } from "@/lib/composer-attachments";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { downloadRemoteUrl, isRelayMediaPath, isRemotePwaMode } from "@/lib/pwa-config";
+import { isRelayMediaPath, isRemotePwaMode } from "@/lib/pwa-config";
+import { downloadRemoteUrl } from "@/lib/pwa-media";
 import { useRemoteMediaUrl } from "@/lib/use-remote-media";
 import { useOutboxRecord } from "@/state/pwa-outbox";
 import { mergeOutboxUserAttachments } from "@/state/pwa-outbox-attachments";

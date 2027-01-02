@@ -12,7 +12,10 @@ const mocks = vi.hoisted(() => ({
   createRootImpl: null as ((rootEl: Element) => { render: (node: ReactNode) => void }) | null,
   attemptPwaStorageBootAutoHeal: vi.fn(() => false),
   bootstrapPwaConfig: vi.fn<() => Promise<PwaPairingBootResult>>(async () => ({ status: "none" })),
+  hasPendingPwaPairHash: vi.fn(() => false),
+  hasPwaPairedHint: vi.fn(() => false),
   isRemotePwaMode: vi.fn(() => false),
+  isStaticPwaHost: vi.fn(() => false),
   remoteFetch: vi.fn(async () => ({
     json: async () => ({ capabilities: { cloudTeam: true }, label: "Acme Team" }),
   })),
@@ -73,6 +76,7 @@ vi.mock("react-dom/client", () => ({
 }));
 
 vi.mock("./styles.css", () => ({}));
+vi.mock("./styles-boot.css", () => ({}));
 
 vi.mock("./lib/session", () => ({
   previewBrowserSignIn: mocks.previewBrowserSignIn,
@@ -83,6 +87,9 @@ vi.mock("./lib/session", () => ({
   takeInvitedEmailFromLocation: mocks.takeInvitedEmailFromLocation,
 }));
 
+vi.mock("./lib/paired-destination", () => ({
+  pairedDestination: mocks.pairedDestination,
+}));
 vi.mock("./lib/phone-pairing", () => ({
   pairedDestination: mocks.pairedDestination,
 }));
@@ -95,7 +102,10 @@ vi.mock("./lib/brand", () => ({
 vi.mock("./lib/pwa-config", () => ({
   attemptPwaStorageBootAutoHeal: mocks.attemptPwaStorageBootAutoHeal,
   bootstrapPwaConfig: mocks.bootstrapPwaConfig,
+  hasPendingPwaPairHash: mocks.hasPendingPwaPairHash,
+  hasPwaPairedHint: mocks.hasPwaPairedHint,
   isRemotePwaMode: mocks.isRemotePwaMode,
+  isStaticPwaHost: mocks.isStaticPwaHost,
   remoteFetch: mocks.remoteFetch,
 }));
 

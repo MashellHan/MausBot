@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { MediaCard as Card } from "../../shared/media-card";
 import { setLocale } from "@/lib/i18n";
 import { workingFileStrips } from "@/lib/media-card";
-import { revokeMediaBlobCache } from "@/lib/pwa-config";
+import { revokeMediaBlobCache } from "@/lib/pwa-media";
 import { setActivePwaAuth, type PwaAuthRecord } from "@/lib/pwa-transport";
 import { MediaRow } from "./MediaCard";
 import { ChatBusyContext } from "./MessageActions";
