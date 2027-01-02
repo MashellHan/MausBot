@@ -274,6 +274,7 @@ describe("loading a language", () => {
 
   it("consumes preloaded window.__ombLocaleBoot JSON without loading English on zh-CN cold boot, then upgrades to core and full", async () => {
     vi.resetModules();
+    vi.stubGlobal("__ombTestColdLocaleBoot", true);
     vi.stubGlobal("__ombLocaleBoot", {
       code: "zh",
       promise: Promise.resolve({ "rail.thisComputer": "这台电脑（预拉）", "pair.sessionEnded": "会话已结束" }),
@@ -330,31 +331,36 @@ describe("loading a language", () => {
 
   it("hydrates only the active remainder pack on a non-core key miss without fetching English until active is full", async () => {
     vi.resetModules();
-    const page = await import("./i18n");
-    const packs = await import("@/locales");
-    const nonCoreKey = "settings.account.emails" as const;
+    vi.stubGlobal("__ombTestColdLocaleBoot", true);
+    try {
+      const page = await import("./i18n");
+      const packs = await import("@/locales");
+      const nonCoreKey = "settings.account.emails" as const;
 
-    await page.loadLocale("zh", { prefetchRest: false });
-    expect(packs.isLocaleFullLoaded("zh")).toBe(false);
-    expect(packs.isLocaleBootLoaded("en")).toBe(false);
-    expect(packs.isLocaleFullLoaded("en")).toBe(false);
+      await page.loadLocale("zh", { prefetchRest: false });
+      expect(packs.isLocaleFullLoaded("zh")).toBe(false);
+      expect(packs.isLocaleBootLoaded("en")).toBe(false);
+      expect(packs.isLocaleFullLoaded("en")).toBe(false);
 
-    // Calling t() on a non-core key triggers async hydration for zh only — never eagerly pulls English.
-    expect(page.t(nonCoreKey)).toBe(nonCoreKey);
-    await vi.waitFor(() => {
-      expect(packs.isLocaleFullLoaded("zh")).toBe(true);
-    });
-    expect(packs.isLocaleBootLoaded("en")).toBe(false);
-    expect(packs.isLocaleFullLoaded("en")).toBe(false);
-    expect(page.t(nonCoreKey)).not.toBe(nonCoreKey);
+      // Calling t() on a non-core key triggers async hydration for zh only — never eagerly pulls English.
+      expect(page.t(nonCoreKey)).toBe(nonCoreKey);
+      await vi.waitFor(() => {
+        expect(packs.isLocaleFullLoaded("zh")).toBe(true);
+      });
+      expect(packs.isLocaleBootLoaded("en")).toBe(false);
+      expect(packs.isLocaleFullLoaded("en")).toBe(false);
+      expect(page.t(nonCoreKey)).not.toBe(nonCoreKey);
 
-    // Once active full is already loaded, a genuinely untranslated key falls back to hydrating English.
-    delete packs.locales.zh![nonCoreKey];
-    expect(page.t(nonCoreKey)).toBe(nonCoreKey);
-    await vi.waitFor(() => {
-      expect(packs.isLocaleFullLoaded("en")).toBe(true);
-    });
-    expect(page.t(nonCoreKey)).toBe(page.t(nonCoreKey, undefined, packs.en));
+      // Once active full is already loaded, a genuinely untranslated key falls back to hydrating English.
+      delete packs.locales.zh![nonCoreKey];
+      expect(page.t(nonCoreKey)).toBe(nonCoreKey);
+      await vi.waitFor(() => {
+        expect(packs.isLocaleFullLoaded("en")).toBe(true);
+      });
+      expect(page.t(nonCoreKey)).toBe(page.t(nonCoreKey, undefined, packs.en));
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

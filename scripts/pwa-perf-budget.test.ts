@@ -151,6 +151,24 @@ describe("pwa-perf-budget", () => {
     expect(report.errors.some((e) => e.includes("index.html static entry JS raw"))).toBe(true);
   });
 
+  it("fails when index.html static blocking CSS exceeds its gzip/raw budget or references a missing stylesheet", () => {
+    const bigCss = `/* ${randomIncompressibleString(65 * 1024)} */ html,body{margin:0}`;
+    const oversizedDir = createBudgetDist({
+      "assets/index-BBB222.css": bigCss,
+    });
+    const oversizedReport = evaluatePwaPerfBudget(oversizedDir);
+    expect(oversizedReport.ok).toBe(false);
+    expect(oversizedReport.errors.some((e) => e.includes("index.html static entry CSS gzip"))).toBe(true);
+    expect(oversizedReport.errors.some((e) => e.includes("index.html static entry CSS raw"))).toBe(true);
+
+    const missingCssDir = createBudgetDist({
+      "assets/index-BBB222.css": null,
+    });
+    const missingCssReport = evaluatePwaPerfBudget(missingCssDir);
+    expect(missingCssReport.ok).toBe(false);
+    expect(missingCssReport.errors.some((e) => e.includes("Missing static entry stylesheet"))).toBe(true);
+  });
+
   it("fails when locale-boot, locale-en-core, locale-zh-core, or App-for-rail exceed their budgets", () => {
     const bigBoot = JSON.stringify({ data: randomIncompressibleString(50 * 1024) });
     const bigChunk = `export default "${randomIncompressibleString(180 * 1024)}";`;
@@ -239,7 +257,9 @@ describe("pwa-perf-budget", () => {
       "custom-dist",
       "--json",
       "--index-js-max-gzip-kb",
-      "180",
+      "140",
+      "--index-css-max-gzip-kb",
+      "12",
       "--zh-boot-max-gzip-kb",
       "12",
       "--app-for-rail-max-raw-kb",
@@ -248,12 +268,15 @@ describe("pwa-perf-budget", () => {
     expect(parsed.dir).toBe("custom-dist");
     expect(parsed.json).toBe(true);
     expect(parsed.overrides).toEqual({
-      indexEntryJsMaxGzipBytes: 180 * 1024,
+      indexEntryJsMaxGzipBytes: 140 * 1024,
+      indexEntryCssMaxGzipBytes: 12 * 1024,
       localeZhBootMaxGzipBytes: 12 * 1024,
       appForRailMaxRawBytes: 120 * 1024,
     });
-    expect(DEFAULT_PWA_PERF_BUDGETS.indexEntryJsMaxGzipBytes).toBe(235 * 1024);
-    expect(DEFAULT_PWA_PERF_BUDGETS.indexEntryJsMaxRawBytes).toBe(750 * 1024);
+    expect(DEFAULT_PWA_PERF_BUDGETS.indexEntryJsMaxGzipBytes).toBe(145 * 1024);
+    expect(DEFAULT_PWA_PERF_BUDGETS.indexEntryJsMaxRawBytes).toBe(450 * 1024);
+    expect(DEFAULT_PWA_PERF_BUDGETS.indexEntryCssMaxGzipBytes).toBe(15 * 1024);
+    expect(DEFAULT_PWA_PERF_BUDGETS.indexEntryCssMaxRawBytes).toBe(60 * 1024);
     expect(DEFAULT_PWA_PERF_BUDGETS.localeZhBootMaxGzipBytes).toBe(15 * 1024);
     expect(DEFAULT_PWA_PERF_BUDGETS.appCriticalJsMaxGzipBytes).toBe(1080 * 1024);
     expect(() => parseBudgetCliArgs(["--index-js-max-gzip-kb", "0"])).toThrow(/Invalid positive KB/);

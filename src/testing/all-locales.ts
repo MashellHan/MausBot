@@ -14,7 +14,11 @@ const pack = (name: string): LocalePack => {
   return found;
 };
 
-Object.assign(en, pack("en"));
+const enFull = pack("en");
+// Persist on globalThis so tests that call vi.resetModules() still see hydrated English unless they explicitly opt out.
+(globalThis as Record<string, unknown>).__ombTestDefaultEnCatalog = enFull;
+
+Object.assign(en, enFull);
 markLocaleFullForTests("en");
 
 for (const [tag, name] of Object.entries(localePacks)) {

@@ -7,6 +7,10 @@ export type LocalePack = Partial<Record<LocaleKey, string>>;
 /** Mutable English catalog; starts empty in production so non-English cold starts never download English JSON.
  * English boot/core/rest packs hydrate into this object in place on demand. */
 export const en: Record<LocaleKey, string> = {} as Record<LocaleKey, string>;
+const testDefaultEn = (globalThis as { __ombTestDefaultEnCatalog?: LocalePack; __ombTestColdLocaleBoot?: boolean });
+if (testDefaultEn.__ombTestDefaultEnCatalog && !testDefaultEn.__ombTestColdLocaleBoot) {
+  Object.assign(en, testDefaultEn.__ombTestDefaultEnCatalog);
+}
 
 const bootPackLoaders = {
   en: () => import("virtual:locale-boot/en"),
@@ -115,6 +119,11 @@ const loadingRestPacks = new Map<PackName, Promise<LocalePack>>();
 const bootLoadedPacks = new Set<PackName>();
 const coreLoadedPacks = new Set<PackName>();
 const fullLoadedPacks = new Set<PackName>();
+if (testDefaultEn.__ombTestDefaultEnCatalog && !testDefaultEn.__ombTestColdLocaleBoot) {
+  bootLoadedPacks.add("en");
+  coreLoadedPacks.add("en");
+  fullLoadedPacks.add("en");
+}
 const packUpgradeListeners = new Set<(packName: PackName) => void>();
 
 function notifyPackUpgraded(name: PackName): void {

@@ -20,7 +20,6 @@ const EMERGENCY_FALLBACKS: Partial<Record<LocaleKey, string>> = {
   "page.broken.body": "Try reloading the page.",
   "page.broken.reload": "Reload",
   "cloudWork.longer": "This is taking longer than expected.",
-  "error.unexpected": "Something went wrong.",
 };
 
 export function resolveLocale(tag: string | undefined, available: ReadonlySet<string>): string {

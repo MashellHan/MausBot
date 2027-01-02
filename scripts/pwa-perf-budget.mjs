@@ -17,8 +17,10 @@ const JS_EXTENSIONS = new Set([".js", ".mjs", ".cjs"]);
  * such as full locale JSON or desktop-only heavy libraries leaking into boot entry chunks.
  */
 export const DEFAULT_PWA_PERF_BUDGETS = Object.freeze({
-  indexEntryJsMaxGzipBytes: 235 * 1024,
-  indexEntryJsMaxRawBytes: 750 * 1024,
+  indexEntryJsMaxGzipBytes: 145 * 1024,
+  indexEntryJsMaxRawBytes: 450 * 1024,
+  indexEntryCssMaxGzipBytes: 15 * 1024,
+  indexEntryCssMaxRawBytes: 60 * 1024,
   localeEnBootMaxGzipBytes: 15 * 1024,
   localeEnBootMaxRawBytes: 45 * 1024,
   localeZhBootMaxGzipBytes: 15 * 1024,
@@ -287,10 +289,16 @@ export function evaluatePwaPerfBudget(distDir, budgetOverrides = {}) {
     errors.push(`Failed to parse static entry JS chunk ${parseErr.path}: ${parseErr.error}`);
   }
 
-  const indexCssEntries = refs
-    .filter((ref) => ref.tag === "link" && ref.rel === "stylesheet" && ref.path.startsWith("/assets/"))
-    .map((ref) => reader.readAsset(ref.path))
-    .filter(Boolean);
+  const indexCssRefs = refs.filter((ref) => ref.tag === "link" && ref.rel === "stylesheet" && ref.path.startsWith("/assets/"));
+  const indexCssEntries = [];
+  for (const ref of indexCssRefs) {
+    const asset = reader.readAsset(ref.path);
+    if (!asset) {
+      errors.push(`Missing static entry stylesheet referenced from index.html: ${ref.path}`);
+    } else {
+      indexCssEntries.push(asset);
+    }
+  }
 
   const indexTotals = sumMetrics(indexGraph.chunks);
   if (indexTotals.gzipBytes > budgets.indexEntryJsMaxGzipBytes) {
@@ -301,6 +309,18 @@ export function evaluatePwaPerfBudget(distDir, budgetOverrides = {}) {
   if (indexTotals.rawBytes > budgets.indexEntryJsMaxRawBytes) {
     errors.push(
       `index.html static entry JS raw ${formatKb(indexTotals.rawBytes)} exceeds budget ${formatKb(budgets.indexEntryJsMaxRawBytes)}`,
+    );
+  }
+
+  const indexCssTotals = sumMetrics(indexCssEntries);
+  if (indexCssTotals.gzipBytes > budgets.indexEntryCssMaxGzipBytes) {
+    errors.push(
+      `index.html static entry CSS gzip ${formatKb(indexCssTotals.gzipBytes)} exceeds budget ${formatKb(budgets.indexEntryCssMaxGzipBytes)}`,
+    );
+  }
+  if (indexCssTotals.rawBytes > budgets.indexEntryCssMaxRawBytes) {
+    errors.push(
+      `index.html static entry CSS raw ${formatKb(indexCssTotals.rawBytes)} exceeds budget ${formatKb(budgets.indexEntryCssMaxRawBytes)}`,
     );
   }
 
@@ -454,7 +474,7 @@ export function evaluatePwaPerfBudget(distDir, budgetOverrides = {}) {
       ...indexTotals,
       chunks: indexGraph.chunks.map(summarizeChunk),
       css: indexCssEntries.map(summarizeChunk),
-      cssTotals: sumMetrics(indexCssEntries),
+      cssTotals: indexCssTotals,
     },
     appCritical,
     locales: {
@@ -485,6 +505,8 @@ export function parseBudgetCliArgs(argv) {
       json: { type: "boolean", default: false },
       "index-js-max-gzip-kb": { type: "string" },
       "index-js-max-raw-kb": { type: "string" },
+      "index-css-max-gzip-kb": { type: "string" },
+      "index-css-max-raw-kb": { type: "string" },
       "en-boot-max-gzip-kb": { type: "string" },
       "en-boot-max-raw-kb": { type: "string" },
       "zh-boot-max-gzip-kb": { type: "string" },
@@ -502,6 +524,8 @@ export function parseBudgetCliArgs(argv) {
   const map = [
     ["index-js-max-gzip-kb", "indexEntryJsMaxGzipBytes"],
     ["index-js-max-raw-kb", "indexEntryJsMaxRawBytes"],
+    ["index-css-max-gzip-kb", "indexEntryCssMaxGzipBytes"],
+    ["index-css-max-raw-kb", "indexEntryCssMaxRawBytes"],
     ["en-boot-max-gzip-kb", "localeEnBootMaxGzipBytes"],
     ["en-boot-max-raw-kb", "localeEnBootMaxRawBytes"],
     ["zh-boot-max-gzip-kb", "localeZhBootMaxGzipBytes"],
@@ -529,7 +553,7 @@ function runCli() {
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   } else {
     const indexPart = report.indexEntry
-      ? `index=${formatKb(report.indexEntry.gzipBytes)} gz / ${formatKb(report.indexEntry.rawBytes)} raw (${report.indexEntry.chunkCount} chunks)`
+      ? `index=${formatKb(report.indexEntry.gzipBytes)} gz / ${formatKb(report.indexEntry.rawBytes)} raw (${report.indexEntry.chunkCount} chunks), css=${formatKb(report.indexEntry.cssTotals.gzipBytes)} gz / ${formatKb(report.indexEntry.cssTotals.rawBytes)} raw`
       : "index=n/a";
     const appPart = report.appCritical
       ? `App=${formatKb(report.appCritical.gzipBytes)} gz / ${formatKb(report.appCritical.rawBytes)} raw (${report.appCritical.chunkCount} chunks)`
