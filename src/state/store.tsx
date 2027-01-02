@@ -26,7 +26,7 @@ import { leafAfterOptimisticRollback, nextLiveSendNonce, optimisticMessageId, op
 import { applyRoomSnapshot, patchedGroups, roomAnswers, type GroupSnapshotAction } from "./room-frames";
 import { savedStateAction, type SavedOwner, type SavedSnapshot } from "./saved-state";
 import { createOlderMessagesLoader } from "./older-message-pages";
-import { advancesSelection, hydratedSelectedId, keepBotNavigation, keepGroupNavigation, navigatedSince, reconcileSwitchRead, replaySwitchEvents, switchedBot, visibleMessages } from "./snapshot-navigation";
+import { advancesSelection, awaitedBuffers, hydratedSelectedId, keepBotNavigation, keepGroupNavigation, navigatedSince, reconcileSwitchRead, replaySwitchEvents, snapshotMovesChat, staysOnThread, switchedBot, visibleMessages } from "./snapshot-navigation";
 export { visibleMessages } from "./snapshot-navigation";
 export { awayFromMainThread, botOpensTo, markedThread, openBot, openBotRow, openBotThread, openRoomThread, openThread, visibleNotificationThread, type ThreadTarget } from "./thread-navigation";
 import type { TurnDigest } from "../../shared/digest";
@@ -51,14 +51,14 @@ import { reviewedSkillSha256, type SkillRequestCardData } from "../../shared/ski
 import type { Routine, RoutineInput, RoutineRun, RoutineRunLimits, RoutineRunStatusFilter } from "@/lib/routines";
 import type { WebhookAttempt, WebhookIngressStatus, WebhookTrigger } from "@/lib/webhooks";
 import { duplicateBotProfile, restrictedCopyRequest } from "@/lib/bot-duplicate";
-import { markVisibleBotThreadsRead, markVisibleGroupThreadsRead } from "./read-visible";
+import { markVisibleBotThreadsRead, markVisibleGroupThreadsRead, openedBySelect } from "./read-visible";
 import { applyWindowPref, reportWindowPrefs } from "@/lib/window-prefs"; import { applyThemeFrame } from "@/lib/theme/runtime"; import { appCatalogAnnounced } from "@/lib/app-catalog-signal";
 import { placeUnreadDivider, threadOpensUnread, threadReadCursor, unreadDividerFor, type UnreadDivider } from "@/lib/unread-divider";
 import type { ComputerStart } from "@/lib/computer-start";
 import { parseComputerHelp } from "@/lib/computer-control";
 import { dismissResponse, skillAnswerResponse, skillDecisionFields, type SkillDecisions } from "@/lib/card-answer";
 import { forgetLiveTurns, noteRuntimeTurn, sendStop } from "@/lib/stop-turn";
-import { readLastConversation, rememberConversation } from "@/lib/last-conversation";
+import { readLastConversation, rememberConversation } from "@/lib/last-conversation"; import { ownChatSwitchFailed, popoutAddress } from "@/lib/chat-popout";
 import { readLastBotSection, rememberBotSection } from "@/lib/last-bot-section";
 import { isPageAttended, showNotification } from "@/lib/notify";
 import { randomUuid } from "@/lib/random-uuid";
@@ -66,7 +66,7 @@ import { useShowThreads } from "@/lib/thread-preferences";
 import { speechOwner, spokenReplyStream } from "@/lib/spoken-reply-stream";
 import { t } from "@/lib/i18n";
 export { formatTime } from "@/lib/clock-time";
-import { createBotPatchQueue, flushWhenLeaving, keepaliveFits, stateOverlay, taskRoutingSaved, type BotUpdatePatch } from "./bot-patch-queue"; import { settingsSaved } from "./settings-saved"; import { createNewTaskOnce } from "./new-task-once"; import { createNewChat, reduceNewChat, type NewChatAction, type NewChat } from "./new-chat";
+import { createBotPatchQueue, flushWhenLeaving, keepaliveFits, stateOverlay, taskRoutingSaved, type BotUpdatePatch } from "./bot-patch-queue"; import { flushThreadSettings, settingsSaved } from "./settings-saved"; import { createNewTaskOnce } from "./new-task-once"; import { createNewChat, reduceNewChat, type NewChatAction, type NewChat } from "./new-chat";
 import { liveCallFromFrame, nextLiveCallLookup } from "./live-call";
 import { isNoAiRefusal, useChatErrorClear } from "./chat-error"; import { useAwaitedChat } from "./awaited-chat";
 import { openLiveEvents, publishLiveFrame, publishMissedFrames, withoutScreenPixels } from "@/lib/live-events";
@@ -931,8 +931,9 @@ function reduceApp(state: AppState, action: Action): AppState {
       const nextBots = mergedActionBots.map((sent) => {
         const bot = sent.messages ? sent : { ...sent, messages: [] };
         const previous = state.bots.find((candidate) => candidate.id === bot.id);
+        const stays = staysOnThread(previous, bot, action.navigationSince, state.transcriptGeneration, action.preserveNavigation === true, popoutAddress());
         return keepBotNavigation(previous, previous ? { ...bot, tasks: mergeTaskStamps(previous.tasks, bot.tasks) } : bot,
-          action.preserveNavigation === true && navigatedSince(previous, action.navigationSince, state.transcriptGeneration), action.taskIdsAtStart);
+          stays, action.taskIdsAtStart, snapshotMovesChat(previous, bot, popoutAddress()));
       });
       const nextGroups = action.groups.map((group) => {
         const previous = state.groups.find((candidate) => candidate.id === group.id);
@@ -950,7 +951,7 @@ function reduceApp(state: AppState, action: Action): AppState {
         computerControl: action.computerControl,
         selectedId,
         hydrated: true as const, cachedHydrated: false,
-        backgroundThreadEvents: {},
+        backgroundThreadEvents: awaitedBuffers(state.backgroundThreadEvents, resumed.bots),
         loadingOlder: {},
         transcriptGeneration: {},
         modelVariantSessions: {},
@@ -1222,7 +1223,7 @@ function reduceApp(state: AppState, action: Action): AppState {
       if ((switchedThread || (before.awaitingThreadSnapshot && action.bot.threadId === before.threadId)) &&
           Array.isArray(action.bot.messages)) {
         // The slim deletion broadcast can beat the full snapshot; later duplicate snapshots must not overwrite newer messages. Neither leaves a blank new chat.
-        const switched = { ...reducer(switching, { type: "taskSwitched", bot: { ...before, ...action.bot, computer: action.bot.computer, sharedComputerId: action.bot.sharedComputerId, sharedComputerName: action.bot.sharedComputerName, section: action.bot.section, toolScope: action.bot.toolScope, managedSections: action.bot.managedSections, messages: action.bot.messages, browserProfile: action.bot.browserProfile, vpsAlias: action.bot.vpsAlias, phoneApps: action.bot.phoneApps, onlyPeopleAdded: action.bot.onlyPeopleAdded, liveVoice: action.bot.liveVoice, liveOverride: action.bot.liveOverride, newThreadModel: action.bot.newThreadModel, starters: action.bot.starters, defaultBot: action.bot.defaultBot, sidebarHidden: action.bot.sidebarHidden } }), newChat: switching.newChat };
+        const switched = { ...reducer(switching, { type: "taskSwitched", bot: { ...before, ...action.bot, computer: action.bot.computer, sharedComputerId: action.bot.sharedComputerId, sharedComputerName: action.bot.sharedComputerName, section: action.bot.section, toolScope: action.bot.toolScope, managedSections: action.bot.managedSections, messages: action.bot.messages, browserProfile: action.bot.browserProfile, vpsAlias: action.bot.vpsAlias, phoneApps: action.bot.phoneApps, onlyPeopleAdded: action.bot.onlyPeopleAdded, liveVoice: action.bot.liveVoice, liveOverride: action.bot.liveOverride, newThreadModel: action.bot.newThreadModel, starters: action.bot.starters, taskRouting: action.bot.taskRouting, taskRoutingTiers: action.bot.taskRoutingTiers, defaultBot: action.bot.defaultBot, sidebarHidden: action.bot.sidebarHidden } }), newChat: switching.newChat };
         return demotionNotice ? { ...switched, notice: demotionNotice } : switched;
       }
       const updated = updateBot(switching, action.bot.id, (b) => {
@@ -1240,6 +1241,7 @@ function reduceApp(state: AppState, action: Action): AppState {
           section: action.bot.section, managedSections: action.bot.managedSections,
           vpsAlias: action.bot.vpsAlias, phoneApps: action.bot.phoneApps, onlyPeopleAdded: action.bot.onlyPeopleAdded,
           liveVoice: action.bot.liveVoice, liveOverride: action.bot.liveOverride, newThreadModel: action.bot.newThreadModel, starters: action.bot.starters,
+          taskRouting: action.bot.taskRouting, taskRoutingTiers: action.bot.taskRoutingTiers,
           defaultBot: action.bot.defaultBot,
           sidebarHidden: action.bot.sidebarHidden,
           tasks: mergedTasks,
@@ -2512,7 +2514,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const id = action.type === "select" ? action.id : action.botId;
           const bot = stateRef.current.bots.find((b) => b.id === id);
           const group = stateRef.current.groups.find((g) => g.id === id);
-          if (bot?.unread) {
+          if (bot?.unread && openedBySelect(bot.threadId)) {
             api(`/api/bots/${id}/read`, { method: "POST", body: JSON.stringify({ threadId: bot.threadId }) }).catch(() => {});
           } else if (group?.tasks?.find((task) => task.threadId === group.threadId)?.unread ?? group?.unread) {
             api(`/api/groups/${id}/read`, { method: "POST" }).catch(() => {});
@@ -2704,7 +2706,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             .then((r) => {
               if (action.type === "newTask") { settle(null); action.onCreated?.(); }
               if (navigation.get(action.botId) !== revision) return;
-              if (!r?.bot) { if (action.type === "switchTask") rawDispatch({ type: "switchTaskFailed", botId: action.botId, threadId: action.threadId }); return; }
+              if (!r?.bot) { if (action.type === "switchTask") { ownChatSwitchFailed(action); rawDispatch({ type: "switchTaskFailed", botId: action.botId, threadId: action.threadId }); } return; }
               const selectsAfterCreation = action.type === "newTask" && action.cwd !== undefined;
               if (selectsAfterCreation && selectionRevision.current !== selectedAtStart) return;
               const switchedTask = action.type === "switchTask" ? r.bot.tasks?.find((task) => task.threadId === action.threadId) : undefined;
@@ -2719,7 +2721,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             })
             .catch((error) => {
               if (action.type === "switchTask" && navigation.get(action.botId) === revision) {
-                rawDispatch({ type: "switchTaskFailed", botId: action.botId, threadId: action.threadId });
+                ownChatSwitchFailed(action); rawDispatch({ type: "switchTaskFailed", botId: action.botId, threadId: action.threadId });
               }
               const message = error instanceof Error ? error.message : String(error);
               settle(message);
@@ -3262,8 +3264,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [refreshInstances, requestBotRead, store]);
 
   const flushBotPatches = useCallback(
-    (botId: string) => botPatchQueue.flush(botId),
-    [botPatchQueue],
+    (botId: string, threadId?: string) => threadId
+      ? flushThreadSettings(botPatchQueue.flush(botId), taskWrites, botId, threadId)
+      : botPatchQueue.flush(botId),
+    [botPatchQueue, taskWrites],
   );
   const value = useMemo(
     () => ({ state, dispatch, flushBotPatches, refreshInstances, refreshModels }),

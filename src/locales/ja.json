@@ -13042,5 +13042,6 @@
   "routines.rules.placeholder": "ルールを追加（例：「必ずスプレッドシートを添付する」）",
   "routines.rules.help": "各実行では、指示に加えてこれらのルールにも従います。このルーティンの会話で今後の実行方法についてボットに伝えると、ここにルールが追加されます。",
   "settings.ai.disabledStatus": "無効 — 読み込み、検出、参照は一切行いません",
-  "settings.ai.disabledEnvStatus": "OMB_DISABLED_ENGINES により無効"
+  "settings.ai.disabledEnvStatus": "OMB_DISABLED_ENGINES により無効",
+  "settings.taskRouting.title": "自動ルーティングの既定値"
 }

@@ -13066,5 +13066,6 @@
   "routines.rules.placeholder": "Aggiungi una regola, ad es. «Allega sempre il foglio di calcolo»",
   "routines.rules.help": "Ogni esecuzione segue queste regole oltre alle istruzioni. Quando dici al bot nella conversazione di questa routine come devono andare d'ora in poi le sue esecuzioni, aggiunge una regola qui.",
   "settings.ai.disabledStatus": "Disattivato — mai caricato, verificato o letto",
-  "settings.ai.disabledEnvStatus": "Disattivato da OMB_DISABLED_ENGINES"
+  "settings.ai.disabledEnvStatus": "Disattivato da OMB_DISABLED_ENGINES",
+  "settings.taskRouting.title": "Impostazioni predefinite di instradamento automatico"
 }

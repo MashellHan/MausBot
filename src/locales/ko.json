@@ -9271,5 +9271,6 @@
   "routines.rules.placeholder": "규칙 추가 (예: “항상 스프레드시트를 첨부하기”)",
   "routines.rules.help": "각 실행은 지침과 함께 이 규칙들도 따릅니다. 이 루틴의 대화에서 앞으로 실행 방식을 봇에게 알려 주면 여기에 규칙이 추가돼요.",
   "settings.ai.disabledStatus": "비활성화됨 — 불러오기, 탐색, 읽기를 전혀 하지 않음",
-  "settings.ai.disabledEnvStatus": "OMB_DISABLED_ENGINES에 의해 비활성화됨"
+  "settings.ai.disabledEnvStatus": "OMB_DISABLED_ENGINES에 의해 비활성화됨",
+  "settings.taskRouting.title": "자동 라우팅 기본 설정"
 }

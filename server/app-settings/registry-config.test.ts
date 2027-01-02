@@ -89,12 +89,12 @@ function bot(fields: Partial<BotRecord> & { id: string; name: string }): BotReco
 }
 
 describe("configEntries", () => {
-  it("registers all 30 unique writable config entries with metadata", () => {
+  it("registers all 31 unique writable config entries with metadata", () => {
     const h = makeHarness();
     const ids = h.entries.map((entry) => entry.id);
 
-    expect(ids).toHaveLength(30);
-    expect(new Set(ids).size).toBe(30);
+    expect(ids).toHaveLength(31);
+    expect(new Set(ids).size).toBe(31);
     for (const entry of h.entries) {
       expect(entry.label.length).toBeGreaterThan(0);
       expect(entry.help.length).toBeGreaterThan(0);
@@ -166,6 +166,15 @@ describe("configEntries", () => {
     expect(backup.value.safeParse({ enabled: true, backup: { instanceId: "claude", model: "sonnet" } }).success).toBe(true);
     await backup.write({ enabled: false });
     expect(h.saveConfig).toHaveBeenLastCalledWith({ automaticRecovery: { enabled: false } });
+
+    // ai.taskRoutingDefaults
+    const taskDefaults = h.get("ai.taskRoutingDefaults");
+    expect(taskDefaults.current(undefined)).toEqual({});
+    expect(taskDefaults.describe?.({ enabled: true })).toEqual({ change: "Set Auto routing defaults with Auto on" });
+    expect(taskDefaults.describe?.({ enabled: false })).toEqual({ change: "Set Auto routing defaults with Auto off" });
+    expect(taskDefaults.value.safeParse({ enabled: true, free: { instanceId: "claude", model: "haiku" } }).success).toBe(true);
+    await taskDefaults.write({ enabled: true, daily: { instanceId: "claude", model: "sonnet" } });
+    expect(h.saveConfig).toHaveBeenLastCalledWith({ taskRoutingDefaults: { enabled: true, daily: { instanceId: "claude", model: "sonnet" } } });
 
     // ai.routing: rejects empty object, keys/tokens, and customBaseUrl
     const routing = h.get("ai.routing");

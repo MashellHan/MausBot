@@ -79,9 +79,11 @@ export function writeControlFrame(stdin: Writable, frame: unknown): Promise<bool
   });
 }
 
-type LiveSession = { closing: boolean; child: { exitCode: number | null }; context: Pick<ReturnType<typeof claudeContextUsage>, "read"> };
+type LiveSession = { lastTurnModel?: string; closing: boolean; child: { exitCode: number | null }; context: Pick<ReturnType<typeof claudeContextUsage>, "read"> };
 
 /** A session that is closing or whose CLI exited has nobody left to ask. */
-export async function liveContextBreakdown(session: LiveSession | undefined, signal?: AbortSignal): Promise<ContextBreakdown | null> {
-  return session && !session.closing && session.child.exitCode === null ? session.context.read(signal) : null;
+export async function liveContextBreakdown(session: LiveSession | undefined, signal?: AbortSignal, model?: string): Promise<ContextBreakdown | null> {
+  if (!session || session.closing || session.child.exitCode !== null || signal?.aborted) return null;
+  if (model !== undefined && session.lastTurnModel !== model) return null;
+  return session.context.read(signal);
 }

@@ -5732,5 +5732,6 @@
   "routines.rules.placeholder": "Додайте правило, наприклад «Завжди прикріплювати таблицю»",
   "routines.rules.help": "Кожен запуск дотримується цих правил додатково до інструкцій. Коли в розмові цієї рутини ви кажете боту, як надалі мають відбуватися запуски, він додає правило сюди.",
   "settings.ai.disabledStatus": "Вимкнено — ніколи не завантажується, не перевіряється та не зчитується",
-  "settings.ai.disabledEnvStatus": "Вимкнено через OMB_DISABLED_ENGINES"
+  "settings.ai.disabledEnvStatus": "Вимкнено через OMB_DISABLED_ENGINES",
+  "settings.taskRouting.title": "Стандартні налаштування автоматичної маршрутизації"
 }

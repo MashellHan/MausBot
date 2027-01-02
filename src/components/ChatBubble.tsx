@@ -163,7 +163,7 @@ export const Bubble = memo(function Bubble({
     canSpeak: message.kind === "text" && !peer,
     viewRaw,
     onToggleRaw: () => setViewRaw((raw) => !raw),
-    onRegenerate, reply: user ? undefined : { author: peer?.name ?? message.from?.name ?? botName, at: message.at },
+    onRegenerate, reply: user ? undefined : { author: peer?.name ?? message.from?.name ?? botName, at: message.at, text: fixListOpen === undefined ? stripThoughtTags(stripLeakedSystemHarnessMessages(rawText, { preserveIndentation: true })) : splitChangeList(stripThoughtTags(stripLeakedSystemHarnessMessages(rawText, { preserveIndentation: true })), fixListOpen, { preserveIndentation: true }).answer },
     pin: remoteClient ? undefined : {
       pinned,
       onToggle: () => dispatch({ type: "updateTask", botId, threadId, patch: { pinnedMessageId: pinned ? "" : message.id } }),

@@ -494,6 +494,10 @@ const bridge = {
     ipcRenderer.on("mini-app-pip:state", handler);
     return () => ipcRenderer.removeListener("mini-app-pip:state", handler);
   },
+  /** A chat of this computer's page in a window of its own: the chat without the sidebar (openmausbot://thread/<id>?bot=<id>). */
+  chatPopout: {
+    open: (link) => ipcRenderer.invoke("chat-popout:open", link),
+  },
   /** Electron 32 removed File.path, and only the preload can ask. */
   getPathForFile: (file) => {
     try {

@@ -5454,5 +5454,6 @@
   "routines.rules.placeholder": "Ajoutez une règle, par ex. « Toujours joindre la feuille de calcul »",
   "routines.rules.help": "Chaque exécution suit ces règles en plus des instructions. Lorsque vous indiquez au bot, dans la discussion de cette routine, comment ses exécutions doivent se dérouler désormais, il ajoute une règle ici.",
   "settings.ai.disabledStatus": "Désactivé — jamais chargé, sondé ni lu",
-  "settings.ai.disabledEnvStatus": "Désactivé par OMB_DISABLED_ENGINES"
+  "settings.ai.disabledEnvStatus": "Désactivé par OMB_DISABLED_ENGINES",
+  "settings.taskRouting.title": "Réglages par défaut du routage automatique"
 }

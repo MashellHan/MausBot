@@ -8741,5 +8741,6 @@
   "routines.rules.placeholder": "Dodaj regułę, np. „Zawsze załączaj arkusz kalkulacyjny”",
   "routines.rules.help": "Każde uruchomienie stosuje się do nich oprócz instrukcji. Gdy w rozmowie tej rutyny powiesz botowi, jak odtąd mają przebiegać uruchomienia, doda on tutaj regułę.",
   "settings.ai.disabledStatus": "Wyłączony — nigdy nieładowany, niesprawdzany i nieodczytywany",
-  "settings.ai.disabledEnvStatus": "Wyłączone przez OMB_DISABLED_ENGINES"
+  "settings.ai.disabledEnvStatus": "Wyłączone przez OMB_DISABLED_ENGINES",
+  "settings.taskRouting.title": "Domyślne ustawienia automatycznego kierowania"
 }

@@ -1,8 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Archive, BellDot, Check, CheckCheck, ChevronRight, ClipboardCopy, Copy, Crown, Folder, FolderMinus, FolderOpen, FolderPlus, Loader2, MessagesSquare, MoreHorizontal, Pause, Pencil, Pin, PinOff, Play, SquarePen, Star, Trash2, Users } from "lucide-react";
+import { AppWindowMac, Archive, BellDot, Check, CheckCheck, ChevronRight, ClipboardCopy, Copy, Crown, Folder, FolderMinus, FolderOpen, FolderPlus, Loader2, MessagesSquare, MoreHorizontal, Pause, Pencil, Pin, PinOff, Play, SquarePen, Star, Trash2, Users } from "lucide-react";
+import { openChatWindow } from "@/lib/chat-popout";
+import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { isBotHeld, isEveryBotPaused, isPausedHere, setEveryBotPaused, setPaused } from "@/lib/bot-pause";
 import { api, openBot, type Bot } from "@/state/store";
+import { botWindowThread } from "@/state/thread-navigation";
 import { useStoreRef } from "@/state/store-ref";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { cn } from "@/lib/cn";
@@ -35,6 +38,7 @@ import { openWorkingFolderProblem, useOpenWorkingFolder } from "@/lib/working-fo
 
 const EMPTY_DEPARTMENTS: string[] = [];
 const sameStrings = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+const isPlaceId = (id: string) => /^(?:cloud|s[0-9a-f]{8}):(?=.)/.test(id);
 
 type Flyout = "more" | "move";
 
@@ -83,8 +87,9 @@ export function BotContextMenu({
   const shown = motion.value;
   const store = useStoreRef();
   const dispatch = useStoreDispatch();
-  const { bot, deleting, engine, visibleBotCount, selectedIsBot, config } = useStoreSelector((state) => {
-    if (!shown) return { bot: undefined, deleting: false, engine: undefined, visibleBotCount: 0, selectedIsBot: false, config: undefined };
+  const { capabilities } = useDesktopCapabilities();
+  const { bot, deleting, engine, visibleBotCount, selectedIsBot, onScreen, config } = useStoreSelector((state) => {
+    if (!shown) return { bot: undefined, deleting: false, engine: undefined, visibleBotCount: 0, selectedIsBot: false, onScreen: false, config: undefined };
     const found = state.bots.find((b) => b.id === shown.botId);
     return {
       bot: found,
@@ -92,6 +97,7 @@ export function BotContextMenu({
       engine: found ? state.instances.find((instance) => instance.instanceId === found.modelSelection.instanceId) : undefined,
       visibleBotCount: state.bots.filter((candidate) => !candidate.hidden).length,
       selectedIsBot: found ? state.selectedId === found.id : false,
+      onScreen: found ? state.activeView === "chat" && state.selectedId === found.id : false,
       config: state.config,
     };
   }, sameFields);
@@ -240,6 +246,13 @@ export function BotContextMenu({
     </button>
   );
   const divider = (key: string) => <div key={key} role="separator" className={MENU_ITEM_SEPARATOR} />;
+  // This computer's chat, on a desktop that opens one in a window of its own: the conversation the bot's row opens.
+  const openWindow = remoteClient || isPlaceId(bot.id) ? null : openChatWindow(capabilities);
+  const openInWindow = () => openWindow ? item(
+    <AppWindowMac size={16} className="text-ink-secondary" />,
+    t("sidebar.bot.openWindow"),
+    () => openWindow(botWindowThread(bot, showThreads, onScreen), bot.id),
+  ) : null;
   // The menu stays until the folder is open, so a folder that isn't there can say so where it was asked for.
   const openFolder = async () => {
     const openedMenu = menu;
@@ -328,6 +341,7 @@ export function BotContextMenu({
       owner,
       ...moveToTeam.items(bot, item),
       ...moveToCloud.items(bot, item),
+      openInWindow(),
       ...deleteAll,
     ];
     // Simple view hides the thread list: start one, see them all (the panel's Threads page), and choose the one it opens.
@@ -491,6 +505,7 @@ export function BotContextMenu({
         item(<ClipboardCopy size={16} className="text-ink-secondary" />, t("sidebar.copyConversationId"), () => {
           void copyText(bot.threadId);
         }),
+        openInWindow(),
         divider("d3"), ...moveToTeam.items(bot, item), ...moveToCloud.items(bot, item),
         ...(bot.defaultBot ? [<HideDefaultBotItem key="hide" bot={bot} onDone={onClose} className={MENU_ITEM} />, ...(admin === true && !bot.defaultBot.person ? [<DemoteDefaultBotItem key="demote" bot={bot} onDone={onClose} className={MENU_ITEM} />] : [])] : member ? ownDelete() : [
           item(<Archive size={16} className="text-ink-secondary" />, t("sidebar.bot.archive"), () => onArchive(bot), { disabled: archiveBlocked, hint: archiveHint }),

@@ -1,6 +1,7 @@
 import type { Message } from "@/state/store";
 import { closeUnfinishedCodeFence } from "../../shared/markdown-code-fence";
 import { redactSecretsInText } from "../../shared/redact";
+import { trimBlankLines } from "../../shared/system-message-guard";
 import { attachmentBasename, splitTranscriptAttachments } from "./composer-attachments";
 import { copyText } from "./copy-text";
 
@@ -325,7 +326,7 @@ export function formatReplyMarkdown({ text, author, at }: ExportReplyOptions): s
     "",
     "---",
     "",
-    closeUnfinishedCodeFence(redactSecretsInText(text.trim())),
+    closeUnfinishedCodeFence(redactSecretsInText(trimBlankLines(text))),
     "",
   ].join("\n");
 }

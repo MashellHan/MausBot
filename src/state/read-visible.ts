@@ -1,6 +1,13 @@
 import { botShowsUnread } from "@/lib/bot-unread";
+import { ownChatWaitOver, popoutChat } from "@/lib/chat-popout";
 import { remoteFetch } from "@/lib/pwa-config";
 import type { AppState, BotAnnouncement, Group } from "./store";
+
+/** The conversation selecting its bot opens when `threadId` is what comes on screen: that one, except in a chat's own
+ * window still waiting for the chat on its address, which puts none else of a bot on screen. */
+export function openedBySelect(threadId: string | undefined, own: { thread: string; bot: string | null } | null = popoutChat()): string | undefined {
+  return own === null || threadId === undefined || ownChatWaitOver() || own.thread === threadId ? threadId : undefined;
+}
 
 type SendRead = (path: string, threadId: string, updatedAt: number, reason?: "seen") => void;
 const sendRead: SendRead = (path, threadId, _updatedAt, reason) => {

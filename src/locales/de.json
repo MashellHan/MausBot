@@ -5754,5 +5754,6 @@
   "routines.rules.placeholder": "Regel hinzufügen, z. B. „Immer die Tabelle anhängen“",
   "routines.rules.help": "Jeder Lauf befolgt diese zusätzlich zu den Anweisungen. Wenn du dem Bot in der Unterhaltung dieser Routine sagst, wie seine Läufe ab sofort ablaufen sollen, fügt er hier eine Regel hinzu.",
   "settings.ai.disabledStatus": "Deaktiviert — wird nie geladen, abgefragt oder gelesen",
-  "settings.ai.disabledEnvStatus": "Durch OMB_DISABLED_ENGINES deaktiviert"
+  "settings.ai.disabledEnvStatus": "Durch OMB_DISABLED_ENGINES deaktiviert",
+  "settings.taskRouting.title": "Standardeinstellungen für automatisches Routing"
 }

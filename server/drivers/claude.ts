@@ -659,6 +659,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
     // before its next model call (2.1.221).
     interface Session {
       child: ReturnType<typeof spawnCli>;
+      lastTurnModel?: string;
       broker?: Awaited<ReturnType<typeof createPermissionBroker>>;
       elicit: ReturnType<typeof claudeElicitations>;
       context: ReturnType<typeof claudeContextUsage>;
@@ -1077,6 +1078,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
       if (!turn.sessionReset && !imagesOver && live && !live.turn && !live.closing && live.child.exitCode === null && live.argsKey === argsKey && (sessionId ? sessionId === live.sessionId : !live.resumed)) {
         if (live.idleTimer) { stopIdleClose(`${instanceId}\0${threadId}`, live.idleTimer); live.idleTimer = null; } // busy again: no longer idle
         const engineStart = live.spare ? "prestarted" : "warm"; if (live.spare) { live.spare = false; live.resumed = undefined; live.take?.(turnId); appendNative(threadId, { dir: "out", source: "claude.session", msg: { took: "prestarted" } }); }
+        live.lastTurnModel = turn.model;
         live.turn = { turnId, input: turn, retryAbort, settled: false, sawStreamDelta: false, awaitingInit: true, pendingSteers: new Set(), deferred: null, continuationGrace: null, continuationSilence: null };
         active.set(threadId, { stop: () => {
           if (live.turn) live.turn.stopRequested = true;
@@ -1229,6 +1231,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
         context: claudeContextUsage((frame) => writeControlFrame(session.child.stdin, frame)),
         mcpConfigPath,
         systemPromptPath,
+        lastTurnModel: spare ? undefined : turn.model,
         argsKey, cliVersion: cliHelpVersion, passedAutocompact,
         volatile: spare ? null : turn.systemVolatile ?? "", roster: { launched: turn.systemRoster ?? "", now: turn.systemRoster ?? "" },
         sessionId: sessionId ?? newSessionId,
@@ -1917,7 +1920,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
             void spares.get(threadId)?.then(close);
           },
         },
-        contextBreakdown: async (threadId, options) => liveContextBreakdown(sessions.get(threadId), options?.signal),
+        contextBreakdown: async (threadId, options) => liveContextBreakdown(sessions.get(threadId), options?.signal, options?.model),
         stopAll: async () => {
           for (const { stop } of active.values()) stop();
           for (const threadId of Array.from(sessions.keys())) closeSession(threadId, "stopAll");

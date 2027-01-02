@@ -8795,5 +8795,6 @@
   "routines.rules.placeholder": "Добавьте правило, например «Всегда прикреплять таблицу»",
   "routines.rules.help": "Каждый запуск следует этим правилам в дополнение к инструкциям. Когда в беседе этой рутины вы говорите боту, как должны проходить запуски впредь, он добавляет правило сюда.",
   "settings.ai.disabledStatus": "Отключён — никогда не загружается, не проверяется и не считывается",
-  "settings.ai.disabledEnvStatus": "Отключено через OMB_DISABLED_ENGINES"
+  "settings.ai.disabledEnvStatus": "Отключено через OMB_DISABLED_ENGINES",
+  "settings.taskRouting.title": "Настройки автоматической маршрутизации по умолчанию"
 }

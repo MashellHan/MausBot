@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { claudeContextBreakdown, claudeContextUsage } from "./claude-context-usage.ts";
+import type { ContextBreakdown } from "../../shared/context-breakdown.ts";
+import { claudeContextBreakdown, claudeContextUsage, liveContextBreakdown } from "./claude-context-usage.ts";
 
 // The answer Claude Code 2.1.325 gives to get_context_usage, without the fields this module does not read.
 const answer = {
@@ -21,7 +22,7 @@ const answer = {
   },
   apiUsage: null,
 };
-const breakdown = {
+const breakdown: ContextBreakdown = {
   tokens: 17998, window: 1000000,
   categories: [
     { id: "system_prompt", kind: "used", tokens: 1929 },
@@ -81,6 +82,19 @@ describe("claudeContextUsage", () => {
     expect(context.frame({ type: "control_response", response: { subtype: "success", request_id: "other", response: answer } })).toBe(false);
     expect(context.frame({ type: "control_request", request_id: "context-usage-1", request: { subtype: "elicitation" } })).toBe(false);
     expect(context.frame({ type: "assistant" })).toBe(false);
+  });
+
+  it("only queries the session for the model that ran the last turn", async () => {
+    const asked: Array<AbortSignal | undefined> = [];
+    const live = {
+      closing: false,
+      child: { exitCode: null },
+      context: { read: async (signal?: AbortSignal) => { asked.push(signal); return breakdown; } },
+      lastTurnModel: "sonnet",
+    };
+    await expect(liveContextBreakdown(live, undefined, "opus")).resolves.toBeNull();
+    expect(asked).toEqual([]);
+    await expect(liveContextBreakdown(live, undefined, "sonnet")).resolves.toEqual(breakdown);
   });
 
   it("has no breakdown from a CLI that does not know the request", async () => {

@@ -12990,5 +12990,6 @@
   "routines.rules.placeholder": "“Her zaman elektronik tabloyu ekle” gibi bir kural ekleyin",
   "routines.rules.help": "Her çalıştırma, yönergelere ek olarak bunlara uyar. Bu rutinin sohbetinde bota bundan sonra çalıştırmaların nasıl gitmesi gerektiğini söylediğinizde buraya bir kural ekler.",
   "settings.ai.disabledStatus": "Devre dışı — hiç yüklenmez, yoklanmaz veya okunmaz",
-  "settings.ai.disabledEnvStatus": "OMB_DISABLED_ENGINES tarafından devre dışı bırakıldı"
+  "settings.ai.disabledEnvStatus": "OMB_DISABLED_ENGINES tarafından devre dışı bırakıldı",
+  "settings.taskRouting.title": "Otomatik yönlendirme varsayılanları"
 }
