@@ -31,7 +31,7 @@ describe("the note's way to My Cloud", () => {
     vi.stubGlobal("window", { ogb: { cloudAccount: { connectHome } }, confirm });
     vi.doMock("@/state/store", () => ({ useStore: () => ({ state: { config: { cloudHome: false } }, dispatch: vi.fn() }) }));
     vi.doMock("./ProIntroduction", () => ({ useCloudPlan: () => ({ view: { kind: "paid", label: "Pro", checking: false }, account: { machine: { status: "ready" } } }) }));
-    vi.doMock("./onboarding/WelcomeGate", () => ({ localDesktopPage: () => true }));
+    vi.doMock("./onboarding/welcome-viewer", () => ({ localDesktopPage: () => true }));
     vi.doMock("@/lib/brand", () => ({ brandStatus: () => ({ source: "default" }), productName: () => "MausBot" }));
     const { RoutineScheduleNote } = await import("./RoutineScheduleNote");
     const html = renderToStaticMarkup(createElement(RoutineScheduleNote));
@@ -52,6 +52,6 @@ describe("the note's way to My Cloud", () => {
     find(tree)!.props.onClick();
     expect(connectHome).toHaveBeenCalledOnce();
     vi.unstubAllGlobals();
-    vi.doUnmock("@/state/store"); vi.doUnmock("./ProIntroduction"); vi.doUnmock("./onboarding/WelcomeGate"); vi.doUnmock("@/lib/brand");
+    vi.doUnmock("@/state/store"); vi.doUnmock("./ProIntroduction"); vi.doUnmock("./onboarding/welcome-viewer"); vi.doUnmock("@/lib/brand");
   });
 });

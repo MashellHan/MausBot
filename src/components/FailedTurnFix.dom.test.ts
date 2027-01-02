@@ -24,6 +24,7 @@ vi.mock("@/lib/interface-mode", async (importOriginal) => ({ ...await importOrig
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
 const { FailedTurnRow } = await import("./ChatView");
+const { LazyModelPicker } = await import("./lazy-overlays");
 
 const RETIRED = failedTurnTool("OpenAI has shut down the model gpt-5, so this bot can't answer with it.",
   { text: { key: "chat.notice.modelRetired", params: { provider: "OpenAI", model: "gpt-5", replacement: "gpt-6.2-sol", detail: "" } } });
@@ -63,7 +64,11 @@ const settle = async () => {
 };
 
 async function pickFromRow(tool: ReturnType<typeof failedTurnTool>, threadId = "thread-scout") {
+  await LazyModelPicker.preload();
   flushSync(() => root.render(createElement(FailedTurnRow, { tool, engine: fixture.instances[0], botId: "scout", threadId })));
+  await vi.waitFor(() => {
+    expect(host.querySelector<HTMLButtonElement>('[data-failed-turn-fix="model"] button')).not.toBeNull();
+  });
   flushSync(() => host.querySelector<HTMLButtonElement>('[data-failed-turn-fix="model"] button')!.click());
   await settle();
   const option = [...document.querySelectorAll<HTMLElement>("button, [role=option], [role=menuitemradio]")]

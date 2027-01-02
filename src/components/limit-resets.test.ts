@@ -16,6 +16,10 @@ const fixture = vi.hoisted(() => ({
   dispatch: vi.fn(),
   api: vi.fn(async (..._args: unknown[]) => ({}) as unknown),
 }));
+vi.mock("@/state/api", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/state/api")>(),
+  api: (...args: unknown[]) => fixture.api(...args),
+}));
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
   useStore: () => ({ state: fixture.state, dispatch: fixture.dispatch, refreshInstances: vi.fn(), refreshModels: vi.fn() }),
