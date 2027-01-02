@@ -66,7 +66,7 @@ describe("tool groups on the agents server", () => {
     expect(offSearch.description).not.toContain("memory files");
     expect(offSearch.description).not.toContain("accepted team notes");
     expect(offSearch.description).not.toContain("scope=team");
-    const offScope = (offSearch.inputSchema as { properties: { scope: { enum: string[]; description: string } } }).properties.scope;
+    const offScope = (offSearch.inputSchema as unknown as { properties: { scope: { enum: string[]; description: string } } }).properties.scope;
     expect(offScope.enum).toEqual(["all", "conversations"]);
     expect(offScope.description).not.toMatch(/\b(memory|team)\b/i);
 
@@ -76,7 +76,7 @@ describe("tool groups on the agents server", () => {
     const onSearch = onTools.find((tool) => tool.name === "session_search")!;
     expect(onSearch.description).toContain("memory files");
     expect(onSearch.description).toContain("scope=team");
-    const onScope = (onSearch.inputSchema as { properties: { scope: { enum: string[]; description: string } } }).properties.scope;
+    const onScope = (onSearch.inputSchema as unknown as { properties: { scope: { enum: string[]; description: string } } }).properties.scope;
     expect(onScope.enum).toEqual(["all", "conversations", "memory", "team"]);
   });
 
