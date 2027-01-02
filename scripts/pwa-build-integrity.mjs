@@ -57,6 +57,54 @@ export function extractHtmlReferences(html) {
   return refs;
 }
 
+function decodeHtmlAttr(raw) {
+  return raw
+    .replaceAll("&quot;", '"')
+    .replaceAll("&#39;", "'")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&amp;", "&");
+}
+
+/** Extracts `<meta name="omb-locale-boot" content="...">` static boot locale JSON manifest, if present. */
+export function extractBootLocaleManifest(html) {
+  const stripped = html.replace(/<!--[\s\S]*?-->/g, "");
+  const metaRe = /<meta\b([^>]*?)>/gi;
+  let match;
+  while ((match = metaRe.exec(stripped)) !== null) {
+    const attrs = match[1];
+    const nameMatch = /\bname\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i.exec(attrs);
+    const name = (nameMatch ? (nameMatch[1] ?? nameMatch[2] ?? nameMatch[3] ?? "") : "").toLowerCase();
+    if (name !== "omb-locale-boot") continue;
+    const contentMatch = /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
+    const raw = contentMatch ? (contentMatch[1] ?? contentMatch[2] ?? "") : "";
+    if (!raw) return { present: true, ok: false, error: "empty omb-locale-boot meta content", entries: {} };
+    try {
+      const parsed = JSON.parse(decodeHtmlAttr(raw));
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return { present: true, ok: false, error: "omb-locale-boot meta content must be a JSON object", entries: {} };
+      }
+      const entries = {};
+      for (const [code, value] of Object.entries(parsed)) {
+        const normalized = normalizeAssetPath(value, "/");
+        if (!normalized || !normalized.startsWith("/assets/") || !normalized.endsWith(".json")) {
+          return { present: true, ok: false, error: `invalid boot locale asset path for "${code}": ${String(value)}`, entries: {} };
+        }
+        entries[code] = normalized;
+      }
+      return { present: true, ok: true, error: null, entries };
+    } catch (err) {
+      return {
+        present: true,
+        ok: false,
+        error: `invalid JSON in omb-locale-boot meta: ${err instanceof Error ? err.message : String(err)}`,
+        entries: {},
+      };
+    }
+  }
+  return { present: false, ok: true, error: null, entries: {} };
+}
+
 function staticStringValue(node) {
   if (!node) return null;
   if (node.type === "Literal" && typeof node.value === "string") return node.value;
@@ -322,6 +370,16 @@ export function verifyDistIntegrity(distDir) {
         errors.push(`Missing public asset referenced by ${htmlFile}: ${ref.path}`);
       }
     }
+    const bootManifest = extractBootLocaleManifest(html);
+    if (bootManifest.present) {
+      if (!bootManifest.ok) {
+        errors.push(`${htmlFile}: ${bootManifest.error}`);
+      } else {
+        for (const [code, assetPath] of Object.entries(bootManifest.entries)) {
+          enqueueAsset(assetPath, `${htmlFile} (omb-locale-boot:${code})`);
+        }
+      }
+    }
   }
 
   const visited = new Set();
@@ -349,7 +407,13 @@ export function verifyDistIntegrity(distDir) {
       continue;
     }
 
-    if (JS_EXTENSIONS.has(ext)) {
+    if (ext === ".json") {
+      try {
+        JSON.parse(buf.toString("utf8"));
+      } catch (err) {
+        errors.push(`Invalid JSON in ${assetPath} (referenced by ${referencedBy}): ${err instanceof Error ? err.message : String(err)}`);
+      }
+    } else if (JS_EXTENSIONS.has(ext)) {
       const code = buf.toString("utf8");
       const parsed = parseJsModuleDependencies(code, assetPath);
       if (!parsed.ok) {

@@ -30,9 +30,20 @@ const mocks = vi.hoisted(() => {
   };
 });
 
-vi.mock("./pwa-config", () => mocks);
+vi.mock("./pwa-config", () => ({
+  getPwaAuth: mocks.getPwaAuth,
+  isRelayMediaPath: mocks.isRelayMediaPath,
+  isRemotePwaMode: mocks.isRemotePwaMode,
+}));
+vi.mock("./pwa-media", () => ({
+  RemoteMediaError: mocks.RemoteMediaError,
+  clearCachedMediaBlob: mocks.clearCachedMediaBlob,
+  resolveRemoteMediaUrl: mocks.resolveRemoteMediaUrl,
+  retainMediaBlobUrl: mocks.retainMediaBlobUrl,
+  subscribePwaMediaReconnect: mocks.subscribePwaMediaReconnect,
+}));
 
-import { RemoteMediaError } from "./pwa-config";
+import { RemoteMediaError } from "./pwa-media";
 import { useRemoteMediaUrl, type RemoteMediaState, type UseRemoteMediaOptions } from "./use-remote-media";
 
 interface Deferred<T> {

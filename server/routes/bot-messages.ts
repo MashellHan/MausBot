@@ -14,6 +14,7 @@ import { personWait } from "../../shared/person-wait.ts";
 import type { ResolvedSender } from "../../shared/wire.ts";
 import { admit } from "../admission.ts";
 import { transitionProgressiveIntakeState } from "../../shared/progressive-intake.ts";
+import { modificationSteerPrompt } from "../task-modification.ts";
 import { dismissQuestionCard } from "../card-dismissal.ts";
 import { AppMessageRate, appContextBlock, prepareAppMessage } from "../chat-apps.ts";
 import { prepareWidgetPress, reopenCancelledPress } from "../chat-widgets.ts";
@@ -502,7 +503,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         restoreHeldSteeredQueue(held);
         return json(res, 200, { ok: true, queued: true, threadId: bot.threadId, blockedBy: steerAdmission.blockedBy });
       }
-      const prompt = (steerInput?.texts ?? held.items.map((item) => item.prompt)).join("\n\n");
+      const prompt = modificationSteerPrompt((steerInput?.texts ?? held.items.map((item) => item.prompt)).join("\n\n"));
       const images = steerInput?.images ?? [];
       const steerTarget = handoffs.current(bot.threadId);
       const turn = liveTurn?.(bot.threadId), waitOnTurn = deps.queuedSteers?.beforeSteer(bot.id, bot.threadId);

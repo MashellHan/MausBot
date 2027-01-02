@@ -21,11 +21,9 @@ import {
   attemptPwaStorageBootAutoHeal,
   beginPwaIdbActivity,
   bootstrapPwaConfig,
-  clearCachedMediaBlob,
   clearPendingPwaPairHash,
   clearPwaAuth,
   clearPwaStorageBootAutoHeal,
-  downloadRemoteUrl,
   getActiveDpopKey,
   getLastPwaAuthResetNotice,
   getPwaAuth,
@@ -40,12 +38,16 @@ import {
   remoteFetchInit,
   remoteUrl,
   resetPwaConfigForTests,
-  resolveRemoteMediaUrl,
-  revokeMediaBlobCache,
   takePwaPairFromLocation,
   validateRelayUrl,
   whenPwaStorageIdle,
 } from "./pwa-config";
+import {
+  clearCachedMediaBlob,
+  downloadRemoteUrl,
+  resolveRemoteMediaUrl,
+  revokeMediaBlobCache,
+} from "./pwa-media";
 
 function encodeBase64Url(value: unknown): string {
   const bytes = new TextEncoder().encode(JSON.stringify(value));
@@ -365,9 +367,8 @@ describe("pwa pairing lifecycle, IndexedDB persistence, and authenticated fetch"
     expect(getActiveDpopKey()).not.toBeNull();
 
     // Media blob URL resolution deduplicates requests and revokes cached blob URLs on logout.
-    const createObjectURL = vi.fn(() => "blob:https://mausbot.mxhan.com/1");
-    const revokeObjectURL = vi.fn();
-    vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:https://mausbot.mxhan.com/1");
+    const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     const mediaFetch = vi.fn(
       async () =>
         new Response(new Blob(["img"], { type: "image/png" }), {
@@ -659,13 +660,11 @@ describe("pwa pairing lifecycle, IndexedDB persistence, and authenticated fetch"
     await activatePwaPairing({ relayUrl: "https://relay.mxhan.com", credential: `omb_pair_${"m".repeat(43)}` }, { idb, fetchImpl: fetchMock });
 
     const createdBlobs: Blob[] = [];
-    vi.stubGlobal("URL", {
-      createObjectURL: vi.fn((blob: Blob) => {
-        createdBlobs.push(blob);
-        return `blob:https://mausbot.mxhan.com/${createdBlobs.length}`;
-      }),
-      revokeObjectURL: vi.fn(),
+    vi.spyOn(URL, "createObjectURL").mockImplementation((obj: Blob | MediaSource) => {
+      if (obj instanceof Blob) createdBlobs.push(obj);
+      return `blob:https://mausbot.mxhan.com/${createdBlobs.length}`;
     });
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
 
     for (const badType of ["image/svg+xml", "text/html", "application/javascript", ""]) {
       const badFetch = vi.fn(async () =>
@@ -735,10 +734,8 @@ describe("pwa pairing lifecycle, IndexedDB persistence, and authenticated fetch"
 
     let blobSeq = 0;
     const revoked: string[] = [];
-    vi.stubGlobal("URL", {
-      createObjectURL: vi.fn(() => `blob:https://mausbot.mxhan.com/race-${++blobSeq}`),
-      revokeObjectURL: vi.fn((url: string) => { revoked.push(url); }),
-    });
+    vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:https://mausbot.mxhan.com/race-${++blobSeq}`);
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation((url: string) => { revoked.push(url); });
 
     const deferred = () => {
       let resolve!: (res: Response) => void;

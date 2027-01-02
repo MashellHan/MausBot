@@ -20,7 +20,13 @@ export const SW_PUSH_SUBSCRIPTION_CHANGE_TYPE = "omb:pushsubscriptionchange" as 
 export const SW_SET_BADGE_TYPE = "omb:set-app-badge" as const;
 
 const CACHE_KEY_PREFIX = "omb.webPush.sub.v1:";
-const OPT_OUT_KEY = "omb.webPush.optOut.v1";
+import {
+  isSecurePushOrigin,
+  isWebPushOptedOut,
+  isWebPushSupported,
+  requestWebPushPermissionOnGesture,
+  setWebPushOptOut,
+} from "./web-push-gesture";
 
 export type WebPushAvailabilityState = "needs-install" | "unsupported" | "default" | "denied" | "granted";
 
@@ -77,33 +83,10 @@ const INITIAL_SNAPSHOT: WebPushClientSnapshot = {
 
 let snapshotOwner: string | null = null;
 let clientSnapshot: WebPushClientSnapshot = INITIAL_SNAPSHOT;
-let optOutFallback = false;
 let autoSyncInFlight: Promise<void> | null = null;
 const snapshotListeners = new Set<() => void>();
 
-export function isWebPushOptedOut(): boolean {
-  try {
-    if (typeof globalThis.localStorage?.getItem === "function") {
-      return globalThis.localStorage.getItem(OPT_OUT_KEY) === "1";
-    }
-  } catch {
-    return optOutFallback;
-  }
-  return optOutFallback;
-}
-
-function setWebPushOptOut(optedOut: boolean): void {
-  optOutFallback = optedOut;
-  try {
-    if (optedOut) {
-      if (typeof globalThis.localStorage?.setItem === "function") {
-        globalThis.localStorage.setItem(OPT_OUT_KEY, "1");
-      }
-    } else if (typeof globalThis.localStorage?.removeItem === "function") {
-      globalThis.localStorage.removeItem(OPT_OUT_KEY);
-    }
-  } catch {}
-}
+export { isSecurePushOrigin, isWebPushOptedOut, isWebPushSupported, requestWebPushPermissionOnGesture };
 
 function currentOwner(): string {
   return getPwaAuth()?.ownerKey ?? "local";
@@ -219,29 +202,6 @@ export function isStandalonePwa(env: WebPushEnvironment = {}): boolean {
     } catch {}
   }
   return false;
-}
-
-function isLoopbackHost(hostname: string): boolean {
-  const lower = hostname.toLowerCase();
-  return lower === "localhost" || lower === "127.0.0.1" || lower === "::1" || lower === "[::1]";
-}
-
-export function isSecurePushOrigin(env: WebPushEnvironment = {}): boolean {
-  const { loc, secure } = resolveEnv(env);
-  if (!secure) return false;
-  if (!loc || typeof loc.protocol !== "string" || !loc.protocol) return true;
-  if (loc.protocol === "https:") return true;
-  return loc.protocol === "http:" && typeof loc.hostname === "string" && isLoopbackHost(loc.hostname);
-}
-
-export function isWebPushSupported(env: WebPushEnvironment = {}): boolean {
-  const { nav, win } = resolveEnv(env);
-  if (!nav || !win) return false;
-  if (!isSecurePushOrigin(env)) return false;
-  const hasSw = "serviceWorker" in nav && Boolean(nav.serviceWorker);
-  const hasPushManager = "PushManager" in win && Boolean(win.PushManager);
-  const hasNotification = typeof Notification !== "undefined";
-  return hasSw && hasPushManager && hasNotification;
 }
 
 export function currentNotificationPermission(env: WebPushEnvironment = {}): NotificationPermission | "unsupported" {
@@ -750,16 +710,6 @@ export function syncAppBadge(unreadCount: number, options: SyncAppBadgeOptions =
       });
     } catch {}
   }
-}
-
-/** Must run synchronously before any await so iOS WebKit accepts the user gesture. */
-export function requestWebPushPermissionOnGesture(): void {
-  if (!isWebPushSupported() || isWebPushOptedOut()) return;
-  if (typeof Notification === "undefined" || Notification.permission !== "default") return;
-  if (typeof Notification.requestPermission !== "function") return;
-  try {
-    void Promise.resolve(Notification.requestPermission()).catch(() => {});
-  } catch {}
 }
 
 export async function syncPushSubscriptionOnForeground(options: { fetchImpl?: typeof fetch } = {}): Promise<void> {

@@ -66,7 +66,7 @@ import { useShowThreads } from "@/lib/thread-preferences";
 import { speechOwner, spokenReplyStream } from "@/lib/spoken-reply-stream";
 import { t } from "@/lib/i18n";
 export { formatTime } from "@/lib/clock-time";
-import { createBotPatchQueue, flushWhenLeaving, keepaliveFits, stateOverlay, type BotUpdatePatch } from "./bot-patch-queue"; import { settingsSaved } from "./settings-saved"; import { createNewTaskOnce } from "./new-task-once"; import { createNewChat, reduceNewChat, type NewChatAction, type NewChat } from "./new-chat";
+import { createBotPatchQueue, flushWhenLeaving, keepaliveFits, stateOverlay, taskRoutingSaved, type BotUpdatePatch } from "./bot-patch-queue"; import { settingsSaved } from "./settings-saved"; import { createNewTaskOnce } from "./new-task-once"; import { createNewChat, reduceNewChat, type NewChatAction, type NewChat } from "./new-chat";
 import { liveCallFromFrame, nextLiveCallLookup } from "./live-call";
 import { isNoAiRefusal, useChatErrorClear } from "./chat-error"; import { useAwaitedChat } from "./awaited-chat";
 import { openLiveEvents, publishLiveFrame, publishMissedFrames, withoutScreenPixels } from "@/lib/live-events";
@@ -121,7 +121,7 @@ export type SecretRequestCardData = Omit<import("../../shared/wire").SecretReque
 
 export type ComputerControlState = { held: boolean; helpReason: string | null; help?: import("../../shared/wire").ComputerHelpRef | null };
 
-export interface Message extends Pick<import("../../shared/wire").WireMessage, "steered" | "steerUnconfirmed" | "widget" | "app" | "fromApp" | "pointed" | "routedBy" | "quickModel" | "aside" | "relayed" | "automated" | "waitId" | "waitContinuation" | "automation" | "publishedPage" | "template" | "media" | "sender" | "setupSuggestion" | "settingsCard" | "emailDraft" | "draftBlock" | "helperIntro" | "helperWords" | "helperFollowup" | "setupOffer" | "savedSteps" | "setupChoices" | "setupChoicesPending" | "setupChoicesUpdating" | "setupRequest" | "relay" | "inbox" | "sentDirectly" | "doneWhen" | "checkBack" | "checkRound" | "checkChanges" | "handoff" | "bugReport" | "engineCompaction" | "stoppedBy" | "askedBy" | "subagent" | "spawn"> {
+export interface Message extends Pick<import("../../shared/wire").WireMessage, "steered" | "steerUnconfirmed" | "widget" | "app" | "fromApp" | "pointed" | "routedBy" | "quickModel" | "taskRoute" | "aside" | "relayed" | "automated" | "waitId" | "waitContinuation" | "automation" | "publishedPage" | "template" | "media" | "sender" | "setupSuggestion" | "settingsCard" | "emailDraft" | "draftBlock" | "helperIntro" | "helperWords" | "helperFollowup" | "setupOffer" | "savedSteps" | "setupChoices" | "setupChoicesPending" | "setupChoicesUpdating" | "setupRequest" | "relay" | "inbox" | "sentDirectly" | "doneWhen" | "checkBack" | "checkRound" | "checkChanges" | "handoff" | "bugReport" | "engineCompaction" | "stoppedBy" | "askedBy" | "subagent" | "spawn"> {
   itemId?: string;
   id: string;
   role: "bot" | "user";
@@ -307,7 +307,7 @@ export interface Bot extends DefaultBotFields, Pick<WireBot, "mascotFaceColor" |
   busy?: boolean;
   activity?: "working" | "waiting-on-you" | "idle" | "no-signal" | "dead" | "parked.computer";
   turnStartedAt?: number | null;
-  modelSelection: ModelSelection; imageModelSelection?: ModelSelection;
+  modelSelection: ModelSelection; imageModelSelection?: ModelSelection; taskRouting?: boolean; taskRoutingTiers?: import("../../shared/model-routing").TaskRoutingTiers;
   computer?: "cloud" | "vm" | "local" | "browser" | "off"; sharedComputerId?: string; sharedComputerName?: string;
   cloudBackend?: CloudBackend;
   autoStartVps?: boolean;
@@ -568,7 +568,7 @@ export interface AppState {
     nonce: number;
     kind: Exclude<MausMotion, "none">;
   } | null;
-  pendingQueued: Record<string, Array<{ queueId: string; text: string; reason?: SteerQueueReason; sender?: ResolvedSender; pointed?: Array<QueuedPointedElement | import("../../shared/browser-pick").BrowserPick>; pointedChips?: QueuedPointedChip[]; mentions?: string[]; replyToId?: string; channelMode?: "chat" | "goal" }>>;
+  pendingQueued: Record<string, Array<{ queueId: string; text: string; reason?: SteerQueueReason; sender?: ResolvedSender; modification?: true; pointed?: Array<QueuedPointedElement | import("../../shared/browser-pick").BrowserPick>; pointedChips?: QueuedPointedChip[]; mentions?: string[]; replyToId?: string; channelMode?: "chat" | "goal" }>>;
   consumedQueueIds: Record<string, true>;
   backgroundThreadEvents: Record<string, Array<Extract<Action, { type: "messageAdded" | "messagePatched" | "threadActive" | "optimisticMessageRemoved" }>>>;
   loadingOlder: Record<string, true>;
@@ -677,7 +677,7 @@ export type Action =
       dataContext?: import("../../shared/data-context").DataContext; pointed?: Array<import("../../shared/app-frame/point").PointedElement | import("../../shared/browser-pick").BrowserPick>; openPage?: import("../lib/open-page").OpenPage; mode?: "chat" | "goal";
       followUp?: import("../../shared/follow-up").FollowUp; mentions?: string[]; apps?: string[]; inPanel?: boolean; /** A message sent again: the blank chat it was first sent in. */ newChat?: UnsentNewChat; /** `left`: the blank chat it was sent in is off screen. */ onError?: (left?: boolean) => void;
     }
-  | { type: "pendingQueued"; threadId: string; queueId: string; text: string; reason?: SteerQueueReason; pointed?: Array<QueuedPointedElement | import("../../shared/browser-pick").BrowserPick>; pointedChips?: QueuedPointedChip[]; mentions?: string[]; replyToId?: string; channelMode?: "chat" | "goal" }
+  | { type: "pendingQueued"; threadId: string; queueId: string; text: string; reason?: SteerQueueReason; modification?: true; pointed?: Array<QueuedPointedElement | import("../../shared/browser-pick").BrowserPick>; pointedChips?: QueuedPointedChip[]; mentions?: string[]; replyToId?: string; channelMode?: "chat" | "goal" }
   | { type: "consumePendingQueued"; threadId: string; queueId: string }
   | { type: "cancelQueued"; botId: string; queueId: string; threadId?: string; onCancelled?: () => void }
   | { type: "steerQueued"; botId: string; queueId: string; threadId?: string; onError?: () => void; onSettled?: () => void }
@@ -1526,7 +1526,7 @@ function reduceApp(state: AppState, action: Action): AppState {
         ...state,
         pendingQueued: {
           ...state.pendingQueued,
-          [action.threadId]: [...prev, { queueId: action.queueId, text: action.text, ...(action.reason ? { reason: action.reason } : {}), ...(action.pointedChips?.length ? { pointed: action.pointed, pointedChips: action.pointedChips, mentions: action.mentions, replyToId: action.replyToId, channelMode: action.channelMode } : {}) }],
+          [action.threadId]: [...prev, { queueId: action.queueId, text: action.text, ...(action.reason ? { reason: action.reason } : {}), ...(action.modification ? { modification: true as const } : {}), ...(action.pointedChips?.length ? { pointed: action.pointed, pointedChips: action.pointedChips, mentions: action.mentions, replyToId: action.replyToId, channelMode: action.channelMode } : {}) }],
         },
       };
     }
@@ -2052,6 +2052,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (!persisted) return;
         const expectedSelection = expected.modelSelection;
         if (
+          !taskRoutingSaved(persisted, expected) ||
           approvalModeFor(persisted) !== approvalModeFor(expected) ||
           (persisted.memoryEnabled !== false) !== (expected.memoryEnabled !== false) ||
           persisted.modelSelection.instanceId !== expectedSelection.instanceId ||

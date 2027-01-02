@@ -22,7 +22,8 @@ import {
 import { FileTypeIcon } from "./FileTypeIcon";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { downloadRemoteUrl, isRelayMediaPath, isRemotePwaMode, remoteFetch } from "@/lib/pwa-config";
+import { isRelayMediaPath, isRemotePwaMode, remoteFetch } from "@/lib/pwa-config";
+import { downloadRemoteUrl } from "@/lib/pwa-media";
 import { useRemoteMediaUrl } from "@/lib/use-remote-media";
 import { canRevealHostPath, normalizeHostFilePath, revealBridge, revealHostPath, revealProblemText } from "@/lib/reveal-host-path";
 import { serverErrorText } from "@/lib/server-error";

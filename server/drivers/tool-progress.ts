@@ -114,15 +114,22 @@ const ACP_KINDS: Record<string, TurnProgressActivity> = {
   other: "tool",
 };
 
+const ACP_MAX_CONTENT_SCAN = 64;
+const ACP_TOOL_OUTPUT_MAX_CHARS = 16 * 1024;
+
 /** An ACP tool_call or tool_call_update still running. A call with a diff reports the new text's size; a diff with no
  * old text is a new file. An update that names no kind and carries no diff says nothing new. */
 export function acpToolProgress(update: unknown): TurnProgressFields | null {
   const u = update as { sessionUpdate?: unknown; toolCallId?: unknown; kind?: unknown; title?: unknown; status?: unknown; content?: unknown; locations?: unknown } | null;
   if (u?.sessionUpdate !== "tool_call" && u?.sessionUpdate !== "tool_call_update") return null;
   if (u.status === "completed" || u.status === "failed") return null;
-  const diffs = (Array.isArray(u.content) ? u.content : []).filter(
-    (part): part is { path?: unknown; oldText?: unknown; newText?: unknown } => part?.type === "diff",
-  );
+  const content = Array.isArray(u.content) ? u.content : [];
+  const scanLimit = Math.min(content.length, ACP_MAX_CONTENT_SCAN);
+  const diffs: Array<{ path?: unknown; oldText?: unknown; newText?: unknown }> = [];
+  for (let i = 0; i < scanLimit; i++) {
+    const part = content[i] as { type?: unknown; path?: unknown; oldText?: unknown; newText?: unknown } | null;
+    if (part?.type === "diff") diffs.push(part);
+  }
   const kind = typeof u.kind === "string" ? ACP_KINDS[u.kind] : undefined;
   const itemId = typeof u.toolCallId === "string" && u.toolCallId ? u.toolCallId : undefined;
   const toolState = u.status === "in_progress" ? "running" : u.status === "pending" ? "pending" : undefined;
@@ -146,8 +153,24 @@ export function acpToolOutput(update: unknown): OutputReport | null {
   const u = update as { sessionUpdate?: unknown; toolCallId?: unknown; status?: unknown; content?: unknown } | null;
   if (u?.sessionUpdate !== "tool_call" && u?.sessionUpdate !== "tool_call_update") return null;
   if (u.status === "completed" || u.status === "failed" || typeof u.toolCallId !== "string" || !u.toolCallId) return null;
-  const text = (Array.isArray(u.content) ? u.content as Array<{ type?: unknown; content?: { type?: unknown; text?: unknown } }> : [])
-    .flatMap((part) => (part?.type === "content" && part.content?.type === "text" && typeof part.content.text === "string" ? [part.content.text] : []))
-    .join("\n");
+  const content = Array.isArray(u.content)
+    ? (u.content as Array<{ type?: unknown; content?: { type?: unknown; text?: unknown } }>)
+    : [];
+  const parts: string[] = [];
+  let remaining = ACP_TOOL_OUTPUT_MAX_CHARS;
+  // Walk backwards so only the bounded tail is kept without concatenating megabytes of leading output.
+  for (let i = content.length - 1; i >= 0 && remaining > 0; i--) {
+    const part = content[i];
+    if (part?.type !== "content" || part.content?.type !== "text" || typeof part.content.text !== "string") continue;
+    const sepCost = parts.length > 0 ? 1 : 0;
+    if (remaining <= sepCost) break;
+    remaining -= sepCost;
+    const chunk = part.content.text.length <= remaining
+      ? part.content.text
+      : part.content.text.slice(-remaining);
+    parts.push(chunk);
+    remaining -= chunk.length;
+  }
+  const text = parts.reverse().join("\n");
   return text ? { type: "item.output", itemType: "tool", itemId: u.toolCallId, text, whole: true } : null;
 }

@@ -34,6 +34,8 @@ overrides:
   # cross-spawn 7.0.x passes a Windows batch file's arguments to cmd.exe in a way that lets them inject a command.
   # Every dependent asks for ^7.0.x, so the patched release is forced here.
   cross-spawn: 7.1.2
+  # miniflare pins a ws inside GHSA-8862-65x6-997w and GHSA-25qv-j4h4-x525 (a remote peer can exhaust or block the process).
+  "miniflare>ws": 8.23.4
   # Transitive runtime packages with published high/critical advisories whose parents still allow older ranges:
   # htmlparser2/html-to-text -> domutils, mermaid -> es-toolkit, hast-util-from-html -> parse5, fumadocs-mdx -> vite.
   domutils: ">=4.1.0"

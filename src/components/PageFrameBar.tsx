@@ -1,7 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 
 import { railTabsSupported, sayFrameDrawn, useTabsRoom } from "@/lib/chrome-rail";
-import { cn } from "@/lib/cn";
 import { usePlaces } from "@/lib/places";
 
 import { captionChrome, DesktopCapabilitiesProvider, useDesktopCapabilities, windowFrameable, windowFramed } from "./DesktopCapabilities";
@@ -30,8 +29,8 @@ function PageFrameBar() {
   return (
     <div data-page-frame-bar {...dragProps} className="fixed left-[var(--rail-beside,0px)] right-0 top-0 z-30 grid h-10 grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center bg-frame">
       {/* The same start as WindowFrameBar's: after the traffic lights on macOS, and half the bar wide. */}
-      <div className={cn("flex min-w-0 items-center", mac ? "pl-20" : "pl-2")}>
-        <div ref={tabsRoom} data-frame-tabs-room className={cn("h-10", tabsShown ? "min-w-28 flex-1" : "w-px")} />
+      <div className={`flex min-w-0 items-center ${mac ? "pl-20" : "pl-2"}`}>
+        <div ref={tabsRoom} data-frame-tabs-room className={`h-10 ${tabsShown ? "min-w-28 flex-1" : "w-px"}`} />
       </div>
       <span aria-hidden="true" />
       <span aria-hidden="true" className={mac ? "pr-2" : "pr-[140px]"} />

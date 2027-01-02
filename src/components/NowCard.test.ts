@@ -21,6 +21,7 @@ const {
   hasPriorityLiveStatusMock,
   currentTurnPlanFromMessagesMock,
   nowStepsMock,
+  runningStepMock,
 } = vi.hoisted(() => ({
   dispatchMock: vi.fn(),
   focusActivityRunMock: vi.fn(),
@@ -32,6 +33,7 @@ const {
   hasPriorityLiveStatusMock: vi.fn(() => false),
   currentTurnPlanFromMessagesMock: vi.fn<() => readonly TurnPlanStep[] | undefined>(() => undefined),
   nowStepsMock: vi.fn<() => readonly NowStep[]>(() => []),
+  runningStepMock: vi.fn<() => NowStep | undefined>(() => undefined),
 }));
 
 vi.mock("@/state/store-select", () => ({
@@ -57,6 +59,7 @@ vi.mock("@/lib/chat-live-status", () => ({
 vi.mock("@/lib/now-steps", () => ({
   currentTurnPlanFromMessages: currentTurnPlanFromMessagesMock,
   nowSteps: nowStepsMock,
+  runningStep: runningStepMock,
 }));
 
 import { setLocale, t } from "@/lib/i18n";
@@ -92,6 +95,7 @@ describe("src/components/NowCard", () => {
     hasPriorityLiveStatusMock.mockReturnValue(false);
     currentTurnPlanFromMessagesMock.mockReturnValue(undefined);
     nowStepsMock.mockReturnValue([]);
+    runningStepMock.mockReturnValue(undefined);
 
     host = document.createElement("div");
     document.body.appendChild(host);

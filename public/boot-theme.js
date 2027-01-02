@@ -61,6 +61,57 @@
   var meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", bg);
 
+  // Start fetching the active language's tiny static boot JSON immediately in <head>, in parallel with
+  // the entry JS/CSS downloads, eliminating the post-DCL locale waterfall on slow mobile links.
+  (function preloadBootLocale() {
+    try {
+      if (typeof fetch !== "function" || typeof document.querySelector !== "function") return;
+      var manifestMeta = document.querySelector('meta[name="omb-locale-boot"]');
+      var rawManifest = manifestMeta && typeof manifestMeta.getAttribute === "function"
+        ? manifestMeta.getAttribute("content")
+        : null;
+      if (!rawManifest) return;
+      var manifest = JSON.parse(rawManifest);
+      if (!manifest || typeof manifest !== "object") return;
+      var savedLang = null;
+      try {
+        if (window.ogb && window.ogb.desktopLanguage && typeof window.ogb.desktopLanguage.choice === "function") {
+          savedLang = window.ogb.desktopLanguage.choice();
+        }
+      } catch {}
+      if (savedLang === null || savedLang === undefined) {
+        try { savedLang = window.localStorage.getItem("omb-language"); } catch {}
+      }
+      var rawTag = (savedLang && String(savedLang).trim())
+        || (typeof navigator !== "undefined" && navigator && typeof navigator.language === "string" ? navigator.language : "")
+        || "en";
+      var norm = String(rawTag).trim().replace(/_/g, "-").toLowerCase();
+      var ALIASES = {
+        en: "en", de: "de", es: "es", fr: "fr", hi: "hi", ja: "ja",
+        pt: "pt-br", "pt-br": "pt-br",
+        zh: "zh", "zh-hant": "zh-tw", "zh-hk": "zh-tw", "zh-mo": "zh-tw", "zh-tw": "zh-tw",
+        uk: "uk", vi: "vi", tr: "tr", pl: "pl", ru: "ru", it: "it", ko: "ko",
+      };
+      var code = "en";
+      var candidate = norm;
+      while (candidate) {
+        if (Object.prototype.hasOwnProperty.call(ALIASES, candidate)) {
+          code = ALIASES[candidate];
+          break;
+        }
+        var sep = candidate.lastIndexOf("-");
+        if (sep < 0) break;
+        candidate = candidate.slice(0, sep);
+      }
+      var url = Object.prototype.hasOwnProperty.call(manifest, code) ? manifest[code] : null;
+      if (typeof url !== "string" || url.indexOf("/assets/") !== 0) return;
+      var promise = fetch(url, { credentials: "same-origin" })
+        .then(function (res) { return res && res.ok ? res.json() : null; })
+        .catch(function () { return null; });
+      window.__ombLocaleBoot = { code: code, url: url, promise: promise };
+    } catch {}
+  })();
+
   // Pre-React recovery guard: heals stale cached HTML -> 404 /assets/* deadlocks before main.tsx runs.
   var RELOAD_KEY = "omb-stale-module-reload-at", RELOAD_GUARD_KEY = "omb.pwa.reload.guard.v1";
   var BOOT_SENTINEL_KEY = "omb.pwa.boot.sentinel.v1", CRASH_QUEUE_KEY = "omb.pwa.crash.queue.v1";
