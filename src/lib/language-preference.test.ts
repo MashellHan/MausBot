@@ -236,4 +236,18 @@ describe("app language in the desktop app", () => {
     expect(stale.preference.languageChoice(), "the app's pick outranks a page's older one").toBe("es");
     expect(stale.bridge.set).not.toHaveBeenCalled();
   });
+
+  it("loads the core pack by default in loadPageLanguage and only restricts to boot when { boot: true } is requested", async () => {
+    const bootPage = await openPage(desktopApp("zh"));
+    const bootPacks = await import("@/locales");
+    expect(await bootPage.preference.loadPageLanguage({ boot: true })).toBe("zh");
+    expect(bootPacks.isLocaleBootLoaded("zh")).toBe(true);
+    expect(bootPacks.isLocaleCoreLoaded("zh")).toBe(false);
+
+    const corePage = await openPage(desktopApp("zh"));
+    const corePacks = await import("@/locales");
+    expect(await corePage.preference.loadPageLanguage({ prefetchRest: false })).toBe("zh");
+    expect(corePacks.isLocaleCoreLoaded("zh")).toBe(true);
+    expect(corePacks.isLocaleFullLoaded("zh")).toBe(false);
+  });
 });

@@ -17,11 +17,11 @@ import {
   remoteFetch,
   type PwaPairingBootResult,
 } from "./lib/pwa-config";
-import { t } from "./lib/i18n";
+import { knownLocales, resolveLocale, t } from "./lib/i18n";
 import { loadPageLanguage, startupLocaleTag } from "./lib/language-preference";
-import { prefetchLocaleFullPack } from "./locales";
+import { loadLocaleCorePack } from "./locales";
 import { applySkinChoice, readSkin, readSkinChoice, subscribeSkin } from "./lib/skins";
-import { canSkipBlockingLocaleLoad, syncDocumentThemeColor } from "./lib/boot-shell-theme";
+import { syncDocumentThemeColor } from "./lib/boot-shell-theme";
 import { applyChatWidth, readChatWidth } from "./lib/chat-width";
 import { applyChatTextSize, readChatTextSize } from "./lib/chat-text-size";
 import { applyFont, readFont } from "./lib/fonts";
@@ -124,12 +124,8 @@ function StorageAutoHealPending() {
   );
 }
 
-const pageLanguage = canSkipBlockingLocaleLoad(startupLocaleTag())
-  ? (() => {
-    prefetchLocaleFullPack("en");
-    return Promise.resolve("en");
-  })()
-  : raceWithTimeout(loadPageLanguage(), PAGE_LANGUAGE_BOOT_TIMEOUT_MS, "en");
+const bootLocaleCode = resolveLocale(startupLocaleTag(), knownLocales());
+const pageLanguage = raceWithTimeout(loadPageLanguage({ boot: true }), PAGE_LANGUAGE_BOOT_TIMEOUT_MS, "en");
 
 // The app is its own chunk, so these pages don't parse it. Everywhere else its fetch starts now, alongside the session
 // read, instead of after it. On an unpaired static PWA host (no paired hint and no pairing hash), defer loading the App
@@ -137,7 +133,12 @@ const pageLanguage = canSkipBlockingLocaleLoad(startupLocaleTag())
 const PAGES_WITHOUT_THE_APP = new Set(["/home", "/pair", "/desktop-viewer"]);
 // A chunk the server no longer serves (a redeploy mid-session) reloads the tab instead of leaving it on the error page.
 startStaleChunkGuard();
-const loadApp = () => retryDynamicImport(() => import("./App"));
+const loadApp = async () => {
+  const appPromise = retryDynamicImport(() => import("./App"));
+  const corePromise = loadLocaleCorePack(bootLocaleCode).catch(() => undefined);
+  const [mod] = await Promise.all([appPromise, corePromise]);
+  return mod;
+};
 const withTheApp = !PAGES_WITHOUT_THE_APP.has(location.pathname);
 const eagerLoadApp = withTheApp && (!staticPwaHost || hasPwaPairedHint() || hasLocationAuthHash);
 // Asked before the app's scripts, so it isn't queued behind them on a browser's few connections per server.

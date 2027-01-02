@@ -15,6 +15,7 @@ const LAZY_LIBRARIES: ReadonlyArray<readonly [file: string, packages: RegExp]> =
   ["vendor-codemirror", /[\\/]node_modules[\\/](codemirror|@codemirror|@lezer)[\\/]/],
   ["vendor-novnc", /[\\/]node_modules[\\/]@novnc[\\/]/],
 ];
+const VIRTUAL_LOCALE_BOOT_PREFIX = "\0virtual:locale-boot/";
 const VIRTUAL_LOCALE_CORE_PREFIX = "\0virtual:locale-core/";
 const VIRTUAL_LOCALE_REST_PREFIX = "\0virtual:locale-rest/";
 const ENGLISH_FULL_FILE = "src/locales/en.json";
@@ -231,7 +232,9 @@ function plan(at: PageStarts, ids: readonly string[], graph: GraphCache): Map<st
   const planned = new Map<string, string>();
   const put = (id: string, file: string) => { if (!planned.has(id)) planned.set(id, file); };
   for (const id of ids) {
-    if (id.startsWith(VIRTUAL_LOCALE_CORE_PREFIX)) {
+    if (id.startsWith(VIRTUAL_LOCALE_BOOT_PREFIX)) {
+      put(id, `locale-${id.slice(VIRTUAL_LOCALE_BOOT_PREFIX.length)}-boot`);
+    } else if (id.startsWith(VIRTUAL_LOCALE_CORE_PREFIX)) {
       put(id, `locale-${id.slice(VIRTUAL_LOCALE_CORE_PREFIX.length)}-core`);
     } else if (id.startsWith(VIRTUAL_LOCALE_REST_PREFIX)) {
       put(id, `locale-${id.slice(VIRTUAL_LOCALE_REST_PREFIX.length)}-rest`);

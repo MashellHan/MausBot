@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   bootstrapBrand: vi.fn(async () => {}),
   productName: vi.fn(() => "MausBot"),
   loadPageLanguage: vi.fn(async () => "en"),
+  loadLocaleCorePack: vi.fn(async () => ({})),
   startupLocaleTag: vi.fn(() => "en"),
   canSkipBlockingLocaleLoad: vi.fn(() => true),
   syncDocumentThemeColor: vi.fn(),
@@ -113,6 +114,14 @@ vi.mock("./lib/language-preference", () => ({
   loadPageLanguage: mocks.loadPageLanguage,
   startupLocaleTag: mocks.startupLocaleTag,
 }));
+
+vi.mock("./locales", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./locales")>();
+  return {
+    ...actual,
+    loadLocaleCorePack: mocks.loadLocaleCorePack,
+  };
+});
 
 vi.mock("./lib/skins", () => ({
   applySkinChoice: mocks.applySkinChoice,
@@ -279,6 +288,7 @@ beforeEach(() => {
   mocks.bootstrapBrand.mockReset().mockResolvedValue(undefined);
   mocks.productName.mockReset().mockReturnValue("MausBot");
   mocks.loadPageLanguage.mockReset().mockResolvedValue("en");
+  mocks.loadLocaleCorePack.mockReset().mockResolvedValue({});
   mocks.startupLocaleTag.mockReset().mockReturnValue("en");
   mocks.canSkipBlockingLocaleLoad.mockReset().mockReturnValue(true);
   mocks.syncDocumentThemeColor.mockReset();
