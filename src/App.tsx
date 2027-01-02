@@ -136,6 +136,8 @@ import { isRemoteClientSession, isRemotePwaMode } from "@/lib/pwa-transport";
 import { usePwaViewportVars } from "@/lib/pwa-viewport";
 import { MOBILE_DRAWER_TRIGGER_CLASS } from "@/lib/pwa-header-status";
 import { followUnsentSender } from "@/lib/unsent-sender";
+import { ownChatFailedToOpen, ownChatWaitEnded, popoutAddress, popoutChat } from "@/lib/chat-popout";
+import { productName } from "@/lib/brand";
 import { api } from "@/state/api";
 
 function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
@@ -144,6 +146,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const remotePwa = isRemotePwaMode();
   const store = useStoreRef();
   const dispatch = store.dispatch;
+  const popout = popoutAddress();
   const {
     config, bots, groups, notifications, notificationUnreadCount, forkPanel, hydrated, connected, cachedHydrated, cloudAdd,
     activeView, selectedId, newChat, pluginsOpen, settingsOpen, notificationsOpen,
@@ -264,6 +267,9 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const group = groups.find((g) => g.id === selectedId);
   const chiefStep = useChiefStepOpen();
   const bot = group || chiefStep ? undefined : (bots.find((b) => b.id === selectedId) ?? bots[0]);
+  // A chat's own window is named for the chat it was opened for, from its first moment.
+  const ownChat = popout ? popoutChat() : null;
+  const ownBot = ownChat ? bots.find((candidate) => candidate.id === ownChat.bot) : undefined;
   const chatBot = useMemo(() => bot && newChatBot(bot, newChat), [bot, newChat]);
   useAutoOpenPinnedMiniApp({
     botId: bot?.id,
@@ -279,6 +285,23 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const drawnChat = usePrefetchedSwitch(chatBot);
   useReadAhead(store.state);
   const shownChat = useSwitchHold(activeView === "chat" ? drawnChat : undefined, (id) => bots.find((held) => held.id === id)) ?? drawnChat;
+  // Until a chat's own window shows the chat it was opened for, it draws no other chat: not the one the page loaded on,
+  // nor the one a switch still being read keeps on screen. The chat ends the wait, and so does its bot saying it is gone,
+  // or the page's switch to it failing: the window then shows the chat its bot has, with what went wrong.
+  const drawn = shownChat ?? bot;
+  const reachedOwnChat = useRef(false);
+  const switching = (ownBot ?? bot)?.switchingTo;
+  const ownChatUnreachable = notice?.kind === "thread-gone" || notice?.kind === "bot-gone" || (ownChatFailedToOpen() && switching === undefined);
+  const waitingForOwnChat = ownChat !== null && !reachedOwnChat.current && !ownChatUnreachable && !(drawn?.threadId === ownChat.thread && drawn.switchingTo === undefined);
+  useEffect(() => {
+    if (waitingForOwnChat) return;
+    reachedOwnChat.current = true;
+    if (ownChat !== null) ownChatWaitEnded();
+  }, [waitingForOwnChat, ownChat]);
+  // A chat's own window is named for the chat it was opened for from its first moment, then for the chat it shows.
+  useEffect(() => {
+    if (popout) document.title = [waitingForOwnChat ? ownBot?.name : (group?.name ?? bot?.name), productName()].filter(Boolean).join(" · ");
+  }, [popout, waitingForOwnChat, group?.name, ownBot?.name, bot?.name]);
   const phoneLayout = useMediaQuery(PHONE_LAYOUT, false);
   const initialPwaShellRef = useRef<ReturnType<typeof resolveInitialPwaShellState> | null>(null);
   if (initialPwaShellRef.current === null) {
@@ -685,7 +708,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     () => null,
   );
   // The sidebar is on screen, so its update button is too. In Simple that button is the one; the top bar leaves its own out.
-  const sidebarShown = !calendarFocus && ((sidebarInline && !pwaTabletSidebarCollapsed) || drawerOpen);
+  const sidebarShown = !popout && !calendarFocus && ((sidebarInline && !pwaTabletSidebarCollapsed) || drawerOpen);
   const railInSidebar = sidebarShown && sidebarCorner({ framed, advanced, phone: phoneLayout, icons: collapseSidebar || sidebarDensity === "icons", raw: interfaceMode === "raw" });
   const strips = <>
     {showUpdateBanner && <LazyUpdateBanner sidebarIndicator={framed || sidebarShown} />}
@@ -703,9 +726,10 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       {desktopCloudChrome && <LazyConversationShareDialogs />}
       {!framed && strips}
       <div className="relative flex min-h-0 flex-1 overflow-x-clip" {...drawerSwipe.touchHandlers}>
-      {!calendarFocus && !miniAppRunnerFocus && !(remotePwa && phoneLayout && pwaBottomNav.visible) && <button
+      {!popout && !calendarFocus && !miniAppRunnerFocus && !(remotePwa && phoneLayout && pwaBottomNav.visible) && <button
         type="button"
         ref={menuButtonRef}
+        data-under-panels=""
         aria-label={t("app.openBotList")}
         aria-expanded={drawerOpen}
         onClick={openDrawer}
@@ -714,7 +738,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         <Menu size={18} className="max-md:hidden" />
         <ChevronLeft size={20} aria-hidden="true" className="hidden max-md:block" />
       </button>}
-      {!calendarFocus && (
+      {!popout && !calendarFocus && (
         <div
           aria-hidden
           onMouseDown={(e) => e.target === e.currentTarget && hideDrawer()}
@@ -736,14 +760,14 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         className={framed ? "relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-t-[12px] rounded-bl-[12px] bg-app" : "contents"}>
       {framed && strips}
       <div className={framed ? "relative flex min-h-0 flex-1 overflow-x-clip" : "contents"}>
-      {!calendarFocus && !pwaTabletSidebarCollapsed && <Sidebar
+      {!popout && !calendarFocus && !pwaTabletSidebarCollapsed && <Sidebar
         collapseToIcons={collapseSidebar}
         open={drawerOpen}
         onClose={closeDrawer}
         dragProgress={drawerSwipe.dragProgress}
         tabletToggle={pwaTabletSplit ? <PwaTabletSidebarToggle collapsed={false} onToggle={togglePwaTabletSidebar} /> : undefined}
       />}
-      {!calendarFocus && pwaTabletSplit && pwaTabletSidebarCollapsed && (
+      {!popout && !calendarFocus && pwaTabletSplit && pwaTabletSidebarCollapsed && (
         <PwaTabletSidebarToggle collapsed onToggle={togglePwaTabletSidebar} />
       )}
       <div
@@ -787,6 +811,8 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         <LazyCloudIntent />
       ) : firstRun === "sign-in" ? (
         <LazyCloudEngineSignIn />
+      ) : waitingForOwnChat ? (
+        <main data-own-chat-waiting className="relative flex h-full min-w-0 flex-1 flex-col bg-app" />
       ) : chiefStep ? (
         <LazyEmptyChatShell />
       ) : group ? (
@@ -893,7 +919,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       {/* After the modals: same z-50 tier, so DOM order keeps the palette on top. */}
       {desktopCloudChrome && <LazyCommandPalette onOpenChange={setPaletteOpen} />}
       {/* Blink resolves -webkit-app-region in DOM order, so this no-drag twin after the headers cuts the drawer button back out. */}
-      {!calendarFocus && !miniAppRunnerFocus && !(remotePwa && phoneLayout && pwaBottomNav.visible) && <span
+      {!popout && !calendarFocus && !miniAppRunnerFocus && !(remotePwa && phoneLayout && pwaBottomNav.visible) && <span
         aria-hidden
         data-drawer-button-no-drag
         style={captionChrome.noDragStyle}
