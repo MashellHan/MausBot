@@ -71,7 +71,7 @@ export function placeFacts(input: {
 }): PlaceFacts {
   const { bot, config, seat } = input;
   const instance = input.instances.find((candidate) => candidate.instanceId === bot.modelSelection.instanceId);
-  const throughMausBot = config?.browserProfiles?.some((profile) => profile.id === bot.browserProfile && profile.browser === "mausbot");
+  const throughMausBot = config?.browserProfiles?.some((profile) => profile.id === bot.browserProfile && (profile.browser as string | undefined) === "mausbot");
   const problem = throughMausBot ? null : browserProblem(config);
   const computer = localComputerName(config);
   const local = input.local ? (computer && !input.local.computer ? { ...input.local, computer } : input.local)

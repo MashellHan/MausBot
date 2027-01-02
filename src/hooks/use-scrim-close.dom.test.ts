@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement, type ReactElement } from "react";
+import { act, createElement, type HTMLAttributes, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
@@ -22,7 +22,9 @@ const { useScrimClose } = await import("@/hooks/use-modal-dialog");
 
 function SearchOrSaveDialog({ children, guard = true }: { children: ReactElement; guard?: boolean }) {
   const scrim = useScrimClose(onClose);
-  const backdrop = guard ? scrim : { onMouseDown: (event: { target: EventTarget | null; currentTarget: EventTarget | null }) => { if (event.target === event.currentTarget) onClose(); } };
+  const backdrop: HTMLAttributes<HTMLDivElement> = guard
+    ? scrim
+    : { onMouseDown: (event) => { if (event.target === event.currentTarget) onClose(); } };
   return createElement("div", backdrop, createElement("div", { role: "dialog" }, children));
 }
 
@@ -78,12 +80,12 @@ describe("a press beside a dialog people write in", () => {
   });
 
   it("still closes after a search, and a dialog that saves as it goes", async () => {
-    await draw(createElement(SearchOrSaveDialog, null, createElement("input")));
+    await draw(createElement(SearchOrSaveDialog, { children: createElement("input") }));
     await write(dialog().querySelector("input")!, "gmail");
     await pressBeside();
     expect(onClose).toHaveBeenCalledTimes(1);
 
-    await draw(createElement(SearchOrSaveDialog, { key: "saves", guard: false }, createElement("textarea")));
+    await draw(createElement(SearchOrSaveDialog, { key: "saves", guard: false, children: createElement("textarea") }));
     await write(dialog().querySelector("textarea")!, "Write in plain words.");
     await pressBeside();
     expect(onClose).toHaveBeenCalledTimes(2);
