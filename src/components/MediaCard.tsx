@@ -3,7 +3,7 @@ import { use, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { messageVideoLink, VideoAttachment } from "@/components/AttachmentGallery";
 import {
-  AttachmentPreviewDialog, AttachmentThumbnail, canonicalDownloadFilename, previewImage, saveFailureText, useLocalFileSave,
+  LazyAttachmentPreviewDialog, AttachmentThumbnail, canonicalDownloadFilename, previewImage, saveFailureText, useLocalFileSave,
   type MessageAttachmentContext, type PreviewImage,
 } from "@/components/AttachmentPreview";
 import { BOT_BUBBLE_FINISH } from "@/components/chat-bubble";
@@ -259,7 +259,7 @@ export function MediaCard({ message, threadId }: { message: Row; threadId: strin
         )}
         {file && !image && <DownloadClip clip={file} message={context} />}
       </figcaption>
-      {dialogQueue && image && <AttachmentPreviewDialog image={dialogQueue.images[dialogQueue.initialIndex] ?? image} images={dialogQueue.images} initialIndex={dialogQueue.initialIndex} onClose={() => setDialogQueue(null)} />}
+      {dialogQueue && image && <LazyAttachmentPreviewDialog image={dialogQueue.images[dialogQueue.initialIndex] ?? image} images={dialogQueue.images} initialIndex={dialogQueue.initialIndex} onClose={() => setDialogQueue(null)} />}
     </figure>
   );
 }
@@ -320,7 +320,7 @@ export function WorkingFileStrip({ messages }: { messages: readonly Row[] }) {
       <p role="status" className="px-1 text-[12px] leading-4 text-ink-tertiary tabular-nums">
         {[making ? t("media.workingFilesMaking", { made, count: files.length }) : count, lost > 0 && t("media.workingFilesLost", { count: lost })].filter(Boolean).join(" · ")}
       </p>
-      {dialogQueue && <AttachmentPreviewDialog image={dialogQueue.images[dialogQueue.initialIndex] ?? dialogQueue.images[0]!} images={dialogQueue.images} initialIndex={dialogQueue.initialIndex} onClose={() => setDialogQueue(null)} />}
+      {dialogQueue && <LazyAttachmentPreviewDialog image={dialogQueue.images[dialogQueue.initialIndex] ?? dialogQueue.images[0]!} images={dialogQueue.images} initialIndex={dialogQueue.initialIndex} onClose={() => setDialogQueue(null)} />}
     </div>
   );
 }

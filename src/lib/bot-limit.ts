@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { BOT_LIMIT_CODE, BOT_PAUSED_CODE, botsTowardLimit } from "../../shared/bot-limit";
 
 /** Which plan limit the popup is about: making bots (a server that still caps them), work handed out past what runs at
@@ -32,6 +32,20 @@ export function useBotLimitReason(): BotLimitReason | null {
 
 export function useCreatedPausedBot(): string | null {
   return useSyncExternalStore(subscribe, createdPausedBot);
+}
+
+/** Watches config `planTurns.refusedAt` from app boot so the first online refusal triggers the popup even while BotLimitPopup is lazy-loaded. */
+export function usePlanRefusalWatcher(
+  loaded: boolean,
+  turns: { refusedAt?: number; refused?: "tasks" | "paused" } | undefined,
+): void {
+  const seen = useRef<number | undefined | null>(null);
+  useEffect(() => {
+    if (!loaded) return;
+    const next = planRefusal(seen.current, turns);
+    seen.current = next.seen;
+    if (next.show) showBotLimit(next.show);
+  }, [loaded, turns?.refusedAt]);
 }
 
 /** What a config frame's refusal means for the popup: `seen` is the last refusal noted, null before the first frame, so one

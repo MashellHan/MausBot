@@ -91,13 +91,13 @@ afterEach(() => {
 });
 
 describe("the phone composer", () => {
-  it("shows only the + and the pill in Simple mode, with an inverse voice button", () => {
+  it("shows only the + and the pill in Simple mode, with an inverse voice button", async () => {
     render({ bot });
     expect(plus()).not.toBeNull();
     const pill = container.querySelector("[data-mobile-composer-pill]");
     expect(pill).not.toBeNull();
     expect(pill!.className.split(" ")).toEqual(expect.arrayContaining(["bg-composer", "rounded-[26px]"]));
-    expect(fixture.call).toMatchObject({ placement: "composer", inverse: true });
+    await vi.waitFor(() => expect(fixture.call).toMatchObject({ placement: "composer", inverse: true }));
     expect(fixture.call?.fill).toBeUndefined();
   });
 
@@ -109,13 +109,13 @@ describe("the phone composer", () => {
     expect(backdrop).not.toContain("top-1/2");
   });
 
-  it("moves Advanced mode's row of buttons into the +", () => {
+  it("moves Advanced mode's row of buttons into the +", async () => {
     fixture.advanced = true;
     render({ bot });
     expect(container.querySelector('button[aria-label="Attach a file"]')).toBeNull();
     expect(container.querySelector('[aria-label^="Ask for approval for"]')).toBeNull();
     expect(container.querySelector('[data-testid="place-chip"]')).toBeNull();
-    expect(fixture.call).toMatchObject({ inverse: true });
+    await vi.waitFor(() => expect(fixture.call).toMatchObject({ inverse: true }));
     openPlus();
     const keys = [...menu()!.querySelectorAll("[data-menu-key]")].map((row) => row.getAttribute("data-menu-key"));
     expect(keys).toEqual(expect.arrayContaining(["attach", "teach", "place", "approval", "call:turns", "call:live"]));

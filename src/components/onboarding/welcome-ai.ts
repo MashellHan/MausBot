@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { aiSignInKey, type AiTestState } from "../../../shared/ai-ranking";
-import { engineReady } from "@/components/EngineLibrary";
+import { engineReady } from "@/lib/engine-ready";
 import { welcomeAi } from "@/lib/onboarding";
 import { api, type InstanceInfo } from "@/state/store";
 

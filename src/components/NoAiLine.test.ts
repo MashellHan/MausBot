@@ -53,18 +53,19 @@ afterEach(() => {
 });
 
 describe("the line above the message box while a bot has no AI", () => {
-  it("says what is missing and opens Connect an AI in place", () => {
+  it("says what is missing and opens Connect an AI in place", async () => {
     render();
     expect(line()?.getAttribute("role")).toBe("status");
     expect(line()?.textContent).toContain("Maus needs an AI to answer. Connect one you already use, or install OpenCode to use its free models.");
     act(() => line()!.querySelector("button")!.click());
-    expect(host.querySelector('[role="dialog"]')?.textContent).toContain("Connect an AI");
+    await vi.waitFor(() => expect(host.querySelector('[role="dialog"]')?.textContent ?? "").toContain("Connect an AI"), { timeout: 5_000 });
     expect(host.querySelector('[role="dialog"]')?.closest(".ui-scrim")?.classList.contains("pointer-events-auto")).toBe(true);
   });
 
-  it("goes once the bot has an AI, and leaves an open dialog to finish", () => {
+  it("goes once the bot has an AI, and leaves an open dialog to finish", async () => {
     render();
     act(() => line()!.querySelector("button")!.click());
+    await vi.waitFor(() => expect(host.querySelector('[role="dialog"]')).not.toBeNull(), { timeout: 5_000 });
     render({ shown: bot("claude") });
     expect(line()).toBeNull();
     expect(host.querySelector('[role="dialog"]')).not.toBeNull();

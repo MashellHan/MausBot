@@ -284,7 +284,7 @@ describe("pwa-crash-log sentinel, queue auto-flush, global handlers, and pairing
       },
     });
     vi.stubGlobal("caches", {
-      keys: async () => ["omb-pwa-shell-v37", "omb-pwa-assets-v6", "unrelated-cache"],
+      keys: async () => ["omb-pwa-shell-v38", "omb-pwa-assets-v8", "unrelated-cache"],
       delete: async (k: string) => {
         deletedCaches.push(k);
         return true;
@@ -310,7 +310,7 @@ describe("pwa-crash-log sentinel, queue auto-flush, global handlers, and pairing
 
       expect(deletedDbs).toEqual(["omb-pwa-v1"]);
       expect(deletedDbs).not.toContain("omb-pwa-auth-v1");
-      expect(deletedCaches).toEqual(["omb-pwa-shell-v37", "omb-pwa-assets-v6"]);
+      expect(deletedCaches).toEqual(["omb-pwa-shell-v38", "omb-pwa-assets-v8"]);
       expect(swUpdate).toHaveBeenCalledTimes(1);
       expect(swUnregister).toHaveBeenCalledTimes(1);
       expect(local.getItem(`${PWA_LAST_PLACE_STORAGE_PREFIX}owner-a`)).toBeNull();

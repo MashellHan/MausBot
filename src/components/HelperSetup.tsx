@@ -8,8 +8,9 @@ import { phonePairingSettingsAction } from "@/lib/phone-pairing";
 import type { LocaleKey } from "@/locales";
 import type { Action } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
-import { engineReady } from "./EngineLibrary";
-import { ConnectAiDialog } from "./onboarding/ConnectAi";
+import { engineReady } from "@/lib/engine-ready";
+import { lazyScreen } from "./lazy-screen-factory";
+const LazyConnectAiDialog = lazyScreen("ConnectAiDialog", async () => (await import("./onboarding/ConnectAi")).ConnectAiDialog);
 import { useWelcomeAi } from "./onboarding/welcome-ai";
 
 const STEPS: Record<SetupStep, { label: LocaleKey; icon: LucideIcon }> = {
@@ -92,7 +93,7 @@ export function chipAction(chip: Exclude<IntroChip, "ai">): Action {
 export function IntroConnectAi({ onClose }: { onClose: () => void }) {
   const instances = useStoreSelector((s) => s.instances);
   const [chosen, setChosen] = useState<string | null>(null);
-  return <ConnectAiDialog tested={useWelcomeAi(instances, true, chosen)} onChoose={setChosen} onClose={onClose} />;
+  return <LazyConnectAiDialog tested={useWelcomeAi(instances, true, chosen)} onChoose={setChosen} onClose={onClose} />;
 }
 
 /** What is still missing, as chips under MausBot's follow-up (Simple mode): at most INTRO_CHIPS, and one that was tapped

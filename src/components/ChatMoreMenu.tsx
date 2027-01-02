@@ -35,12 +35,12 @@ import { UsageBars } from "./EngineUsage";
 import { useConversationSide } from "./TeamSideSwitch";
 import { tasksOfSide } from "@/state/team-side";
 import { openConversationDialog, shareChoices } from "./conversation-share/conversation-share";
-import { askBot } from "@/lib/template-share";
+import { askBot } from "@/lib/ask-bot";
 import { TEMPLATE_SHARE_MESSAGE } from "../../shared/share-card";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { userBotMenu } from "@/lib/own-team-bot";
 import { useTeamPeople } from "@/state/team-people";
-import { botConfirmProps } from "./ArchivedBotsPanel";
+import { botConfirmProps } from "./bot-confirm-copy";
 import { announceArchiveNotice, archiveBotWithNotice } from "./bot-archive";
 import { ConfirmDialog } from "./ConfirmDialog";
 

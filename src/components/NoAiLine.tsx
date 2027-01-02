@@ -8,9 +8,9 @@ import type { Bot, InstanceInfo, Message } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { approvalModeFor, modelSwitchNeedsAsk } from "../../shared/approval-mode";
 import { rankAis } from "../../shared/ai-ranking";
-import { engineReady } from "./EngineLibrary";
-import { offersSignIn } from "./EngineSetup";
-import { IntroConnectAi } from "./HelperSetup";
+import { engineReady, offersSignIn } from "@/lib/engine-ready";
+import { lazyScreen } from "./lazy-screen-factory";
+const LazyIntroConnectAi = lazyScreen("IntroConnectAi", async () => (await import("./HelperSetup")).IntroConnectAi);
 import { aiModel, aiRuns } from "./onboarding/welcome-ai";
 import { isOnboardingCard, shouldHideOnboardingCard } from "./OptionCard";
 
@@ -67,7 +67,7 @@ export function NoAiLine({ bot, messages }: { bot: Pick<Bot, "id" | "name" | "mo
           </div>
         </div>
       )}
-      {connecting && <IntroConnectAi onClose={() => setConnecting(false)} />}
+      {connecting && <LazyIntroConnectAi onClose={() => setConnecting(false)} />}
     </>
   );
 }

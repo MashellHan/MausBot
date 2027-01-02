@@ -1,4 +1,4 @@
-import { lazyScreen } from "./lazy-screens";
+import { lazyScreen } from "./lazy-screen-factory";
 
 // Mode-specific, onboarding, and preview views kept out of the initial App chunk and loaded on demand when shown.
 export const GroupView = lazyScreen("GroupView", async () => (await import("./GroupView")).GroupView);
@@ -17,3 +17,7 @@ export const SearchResults = lazyScreen("SearchResults", async () => (await impo
 export const NewRoomPanel = lazyScreen("NewRoomPanel", async () => (await import("./SidebarNewRoomPanel")).NewRoomPanel);
 export const AboutDialog = lazyScreen("AboutDialog", async () => (await import("./AboutDialog")).AboutDialog);
 export const SignOutConfirm = lazyScreen("SignOutConfirm", async () => (await import("./settings/SignOutConfirm")).SignOutConfirm);
+export const NewTaskFolderDialog = lazyScreen("NewTaskFolderDialog", async () => (await import("./NewTaskFolderDialog")).NewTaskFolderDialog);
+export const LazyNewChatPanel = lazyScreen("SidebarNewChatPanel", async () => (await import("./SidebarNewChatPanel")).SidebarNewChatPanel);
+export const LazyDesktopWorkspaceSwitcher = lazyScreen("DesktopWorkspaceSwitcher", async () => (await import("./DesktopWorkspaceSwitcher")).DesktopWorkspaceSwitcher);
+export const LazyArchivedBotsPanel = lazyScreen("ArchivedBotsPanel", async () => (await import("./ArchivedBotsPanel")).ArchivedBotsPanel);

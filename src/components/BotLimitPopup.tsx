@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUpRight, X } from "lucide-react";
 import { CLOUD_PLAN_URL } from "@/lib/app-links";
-import { botRoom, closeBotLimit, planRefusal, showBotLimit, useBotLimitReason, useCreatedPausedBot, type BotLimitReason } from "@/lib/bot-limit";
+import { botRoom, closeBotLimit, useBotLimitReason, useCreatedPausedBot, usePlanRefusalWatcher, type BotLimitReason } from "@/lib/bot-limit";
 import { cloudPlanLabel } from "@/lib/cloud-plan";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -19,15 +19,9 @@ const BODY = "bot-limit-body";
 /** Above every dialog a person can press a create button in, and the upgrade's confirmation with it. */
 const LAYER = "z-[80]";
 
-export function BotLimitPopup() {
+export function BotLimitPopup({ watchPlanRefusal = true }: { watchPlanRefusal?: boolean } = {}) {
   const { turns, loaded } = useStoreSelector((state) => ({ turns: state.config?.planTurns, loaded: Boolean(state.config) }), sameFields);
-  const seen = useRef<number | undefined | null>(null);
-  useEffect(() => {
-    if (!loaded) return;
-    const next = planRefusal(seen.current, turns);
-    seen.current = next.seen;
-    if (next.show) showBotLimit(next.show);
-  }, [loaded, turns?.refusedAt]);
+  usePlanRefusalWatcher(watchPlanRefusal && loaded, turns);
   const reason = useBotLimitReason(), created = useCreatedPausedBot();
   return reason ? <BotLimitDialog reason={reason} created={created} onClose={closeBotLimit} /> : null;
 }

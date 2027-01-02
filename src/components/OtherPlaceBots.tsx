@@ -2,8 +2,8 @@
 // this place's bots. A row opens its bot where it lives; main switches the window there.
 import { useState } from "react";
 import { Cloud } from "lucide-react";
-import { BOT_BODY_IDS, type BotBodyId } from "../../shared/bot-body";
-import { MASCOT_FACE_COLORS, type MascotFaceColor } from "../../shared/bot-avatar";
+import { BOT_BODY_IDS, type BotBodyId } from "../../shared/bot-body-meta";
+import { MASCOT_FACE_COLORS, type MascotFaceColor } from "../../shared/bot-avatar-meta";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";

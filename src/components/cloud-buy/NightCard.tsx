@@ -1,7 +1,7 @@
 // MausBot Cloud's night card, cut like a linocut: the three bots ride a cloud under the moon while this computer's
 // laptop sleeps on the hill.
 import { memo, useRef, type ReactNode } from "react";
-import { MausAvatar } from "@/components/Avatar";
+import { GradientAvatar as MausAvatar } from "@/components/GradientAvatar";
 import { cn } from "@/lib/cn";
 import type { MausColor, MausState } from "@/lib/mascot";
 import { useLiveMotion } from "./live-motion";

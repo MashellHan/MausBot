@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Cloud, Laptop, Users, X } from "lucide-react";
 import { freeFallback } from "../../shared/ai-ranking";
-import { engineReady } from "@/components/EngineLibrary";
-import { ConnectAiDialog } from "@/components/onboarding/ConnectAi";
+import { engineReady } from "@/lib/engine-ready";
+import { lazyScreen } from "@/components/lazy-screen-factory";
+const LazyConnectAiDialog = lazyScreen("ConnectAiDialog", async () => (await import("@/components/onboarding/ConnectAi")).ConnectAiDialog);
 import { t } from "@/lib/i18n";
 import { HOME_LINE_NOTICE, homeLineShown, homeLineStage } from "@/lib/notices";
 import { hintSeenPatch } from "@/lib/onboarding";
@@ -26,7 +27,7 @@ function ConnectAiLink() {
   const [open, setOpen] = useState(false);
   return <>
     <button type="button" data-home-line-ai className="underline underline-offset-2 hover:text-ink" onClick={() => setOpen(true)}>{t("onboarding.meet.connectAi")}</button>
-    {open && <ConnectAiDialog tested={null} onClose={() => setOpen(false)} />}
+    {open && <LazyConnectAiDialog tested={null} onClose={() => setOpen(false)} />}
   </>;
 }
 

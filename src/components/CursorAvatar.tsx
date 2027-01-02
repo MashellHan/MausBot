@@ -1,7 +1,7 @@
 /** Made with Blob Studio. */
 import React, { useEffect, useId, useMemo, useRef } from 'react'
 
-import { MASCOT_BODIES } from "../../shared/mascot-bodies"
+import { MASCOT_BODIES } from "../../shared/mascot-bodies-meta"
 import { GLYPH_BANG, GLYPH_MESSAGE, GLYPH_QUERY } from "./mascot-glyphs"
 import { mascotLabel } from "@/lib/mascot-names"
 import {

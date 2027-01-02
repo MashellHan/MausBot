@@ -23,7 +23,7 @@ import { pushToTalkKeys, usePushToTalk } from "@/lib/push-to-talk";
 import { BotAvatar } from "./Avatar";
 import { navigateThreadMenu } from "./BotProjects";
 import { LiveKeyNeeded } from "./LiveKeyNeeded";
-import { liveLineHeldElsewhere } from "./LiveCallBar";
+import { liveLineHeldElsewhere } from "@/lib/live-call-line";
 import { isRoutineApproval, isSkillApproval, pendingApprovals, spokenApprovalPrompt } from "./PendingApproval";
 import { titledCard } from "./ApprovalCard";
 import { callStarted } from "@/lib/product-events";

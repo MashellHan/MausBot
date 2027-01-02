@@ -11,7 +11,7 @@ import {
   botAvatarUrlFromStoredPath,
   clampAvatarFocus,
   clampAvatarZoom,
-} from "../../shared/bot-avatar";
+} from "../../shared/bot-avatar-meta";
 import { BotAvatar } from "./Avatar";
 import { useBotEditor } from "./bot-settings/BotEditorContext";
 

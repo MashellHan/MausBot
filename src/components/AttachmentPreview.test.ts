@@ -6,11 +6,11 @@ import { describe, expect, it, vi } from "vitest";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+import { AttachmentPreviewDialog } from "./AttachmentPreviewDialog";
 import {
   AttachedFileChip,
   AttachedFileChips,
   AttachedImageGallery,
-  AttachmentPreviewDialog,
   AttachmentThumbnail,
   MarkdownImagePreview,
   OutsideWorkspaceFile,

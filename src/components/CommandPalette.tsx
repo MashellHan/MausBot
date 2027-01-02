@@ -17,11 +17,9 @@ type PaletteEntry =
   | { kind: "skills" }
   | { kind: "message"; hit: SearchHit };
 
-const OPEN_EVENT = "omb:open-command-palette";
+import { OPEN_COMMAND_PALETTE_EVENT, openCommandPalette } from "./command-palette-events";
 
-export function openCommandPalette() {
-  window.dispatchEvent(new Event(OPEN_EVENT));
-}
+export { openCommandPalette };
 
 export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean) => void }) {
   const { state, dispatch } = useStore();
@@ -41,10 +39,10 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
     };
     const onOpen = () => setOpen(true);
     window.addEventListener("keydown", onKey);
-    window.addEventListener(OPEN_EVENT, onOpen);
+    window.addEventListener(OPEN_COMMAND_PALETTE_EVENT, onOpen);
     return () => {
       window.removeEventListener("keydown", onKey);
-      window.removeEventListener(OPEN_EVENT, onOpen);
+      window.removeEventListener(OPEN_COMMAND_PALETTE_EVENT, onOpen);
     };
   }, []);
 

@@ -1,7 +1,7 @@
 // Security: the daily snapshot is counts, booleans and allowlisted words. Names, emails, ids, URLs, labels and
 // timestamps from the inputs never reach the event; only lengths, flags and allow() results do.
 import type { CloudAccountState, CloudPlanSnapshot } from "../../electron/cloud-account.mjs";
-import { engineReady } from "@/components/EngineLibrary";
+import { engineReady } from "@/lib/engine-ready";
 import { analyticsEnabled, track } from "@/lib/analytics";
 import {
   allow, APP, CLOUD_TIER, CONNECTORS_MODE, DECIDER, EDITION, engineForDriver, LOCAL_VM_MODE, TRIAL_CREDIT, VOICE,

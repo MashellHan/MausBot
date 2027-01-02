@@ -8,7 +8,7 @@ import { t } from "@/lib/i18n";
 import { activityText } from "@/lib/activity-text";
 import { cn } from "@/lib/cn";
 import { BotAvatar } from "./Avatar";
-import { OpenExchangeContext } from "./HandoffExchange";
+import { OpenExchangeContext } from "./HandoffExchangeHost";
 import { HandoffReply } from "./HandoffReply";
 import { HandoffStatusChip } from "./HandoffStatusChip";
 
