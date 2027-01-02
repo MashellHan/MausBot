@@ -1065,6 +1065,115 @@ class ProfileBeijingTests(unittest.TestCase):
         self.assertEqual(source["provenance"]["historyRepositories"], 0)
         self.assertTrue(all(day["knownCommits"] is None for day in source["days"]))
 
+    def test_repository_rename_normalizes_retained_prs_and_cache_without_day_conflict(self):
+        api = Api()
+        api.profile_pr_rows = [
+            ("public-pr-old", "2026-11-05T09:00:00Z", PUBLIC),
+            ("public-pr-2", "2026-11-09T09:02:00Z", PUBLIC),
+        ]
+        first = collect(api)
+        source_id = first["activeSourceIds"][0]
+        repo_id = profile.digest("github-repository", ACCOUNT["host"], PUBLIC["id"])
+        # Simulate pre-rename retained PR and cache items mixed with a post-rename repository name under the same id.
+        renamed = {**PUBLIC, "nameWithOwner": "fixture-owner/renamed-repo"}
+        prior = copy.deepcopy(first)
+        prior_state = prior["state"]["sources"][source_id]
+        prior_state["prs"][0]["repository"]["name"] = "fixture-owner/public-repo"
+        prior_state["cache"][repo_id]["items"][0]["repository"]["name"] = "fixture-owner/public-repo"
+
+        renamed_api = Api()
+        renamed_api.profile_pr_rows = [("public-pr-new", "2026-11-09T09:30:00Z", renamed)]
+        renamed_api.commit_dates = ("2026-09-11T08:00:00Z", "2026-11-09T11:00:00Z")
+
+        def run_renamed(args, timeout):
+            raw = renamed_api(args, timeout)
+            data = json.loads(raw)
+            if "data" in data and "viewer" in data["data"]:
+                viewer = data["data"]["viewer"]
+                if "contributionsCollection" in viewer:
+                    for group in viewer["contributionsCollection"]["commitContributionsByRepository"]:
+                        if group["repository"]["id"] == PUBLIC["id"]:
+                            group["repository"]["nameWithOwner"] = renamed["nameWithOwner"]
+                repo_obj = data["data"].get("repository")
+                if isinstance(repo_obj, dict) and repo_obj.get("id") == PUBLIC["id"]:
+                    repo_obj["nameWithOwner"] = renamed["nameWithOwner"]
+            return json.dumps(data)
+
+        second = profile.collect(
+            CONFIG,
+            run_renamed,
+            lambda remote, cfg: "personal",
+            at=AT,
+            previous=prior,
+            focus_start=dt.date.fromisoformat("2026-11-09"),
+        )
+        source = second["sources"][0]
+        self.assertNotEqual(source["status"], "unavailable")
+        self.assertNotIn("source_conflicting_repository_day", source["coverage"]["reasons"])
+        nov5 = next(row for row in source["days"] if row["day"] == "2026-11-05")
+        nov9 = next(row for row in source["days"] if row["day"] == "2026-11-09")
+        nov5_repo = next(repo for repo in nov5["repositories"] if repo["id"] == repo_id)
+        nov9_repo = next(repo for repo in nov9["repositories"] if repo["id"] == repo_id)
+        self.assertEqual(nov5_repo["name"], "fixture-owner/renamed-repo")
+        self.assertEqual(nov9_repo["name"], "fixture-owner/renamed-repo")
+        self.assertEqual(nov5_repo["knownPrs"], 1)
+        next_state = second["state"]["sources"][source_id]
+        self.assertTrue(all(
+            item["repository"]["name"] == "fixture-owner/renamed-repo"
+            for item in next_state["prs"] if item["repository"]["id"] == repo_id
+        ))
+        self.assertTrue(all(
+            item["repository"]["name"] == "fixture-owner/renamed-repo"
+            for item in next_state["cache"][repo_id]["items"]
+        ))
+
+    def test_observed_head_accepts_repository_rename_with_same_provider_id(self):
+        api = Api()
+        first = collect(api)
+        source_id = first["activeSourceIds"][0]
+        repo_id = profile.digest("github-repository", ACCOUNT["host"], PUBLIC["id"])
+        prior = copy.deepcopy(first)
+        # Drop live commitContributionsByRepository so collect() falls back to prior["candidates"] -> observed_head().
+        renamed_name = "fixture-owner/renamed-candidate-repo"
+        fallback_api = Api()
+
+        def run_renamed_candidate(args, timeout):
+            raw = fallback_api(args, timeout)
+            data = json.loads(raw)
+            if "data" in data and "viewer" in data["data"]:
+                viewer = data["data"]["viewer"]
+                if "contributionsCollection" in viewer:
+                    coll = viewer["contributionsCollection"]
+                    coll["totalCommitContributions"] = 0
+                    coll["totalRepositoriesWithContributedCommits"] = 0
+                    coll["commitContributionsByRepository"] = []
+                    coll["totalPullRequestContributions"] = 0
+                    coll["pullRequestContributions"] = {
+                        "totalCount": 0,
+                        "nodes": [],
+                        "pageInfo": {"hasNextPage": False, "endCursor": None},
+                    }
+                repo_obj = data["data"].get("repository")
+                if isinstance(repo_obj, dict) and repo_obj.get("id") == PUBLIC["id"]:
+                    repo_obj["nameWithOwner"] = renamed_name
+            return json.dumps(data)
+
+        second = profile.collect(
+            CONFIG,
+            run_renamed_candidate,
+            lambda remote, cfg: "personal",
+            at=AT,
+            previous=prior,
+            focus_start=dt.date.fromisoformat("2026-11-09"),
+        )
+        source = second["sources"][0]
+        self.assertNotEqual(source["status"], "unavailable")
+        self.assertNotIn("source_conflicting_repository_day", source["coverage"]["reasons"])
+        self.assertNotIn("history-default_branch_changed_during_history", source["coverage"]["reasons"])
+        cand = second["state"]["sources"][source_id]["candidates"][repo_id]
+        self.assertEqual(cand["repository"]["name"], renamed_name)
+        self.assertEqual((cand["owner"], cand["name"]), ("fixture-owner", "renamed-candidate-repo"))
+
 
 if __name__ == "__main__":
     unittest.main()

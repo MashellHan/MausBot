@@ -501,7 +501,7 @@ class AdoTests(unittest.TestCase):
         self.assertEqual(result["sources"][0]["days"][-1]["commits"], 0)
         self.assertNotIn(OLDER, {row["id"] for row in result["state"]["projects"]["example/project"]["cache"][REPO]["items"]})
 
-    def test_mixed_double_encoded_and_ambiguous_coauthor_delimiters_fail_closed(self):
+    def test_malformed_coauthor_lines_are_ignored_without_aborting_scan(self):
         malformed = [
             "Co-authored-by: Owner &amp;lt;alias@example.test&amp;gt;",
             "Co-authored-by: Owner <alias@example.test&gt;",
@@ -509,11 +509,38 @@ class AdoTests(unittest.TestCase):
             "Co-authored-by: Owner &lt;alias@example.test&gt; &lt;other@example.test&gt;",
             "Co-authored-by: Owner &#60;alias@example.test&#62;",
             "Co-authored-by:  &lt;alias@example.test&gt;",
+            "Co-authored-by: @some-handle-without-email",
+            "Co-authored-by: prose mentioning a co-author trailer",
         ]
         for line in malformed:
             with self.subTest(line=line):
                 api = Api()
                 api.details[OLDER]["comment"] = line
+                result = collect(api)
+                self.assertEqual(result["sources"][0]["status"], "ready")
+                self.assertEqual(result["sources"][0]["days"][-2]["commits"], 1)
+                self.assertEqual(result["sources"][0]["days"][-1]["commits"], 0)
+                self.assertNotIn("Invalid ADO commit comment", result["collection"]["reasons"])
+                self.assertNotIn(OLDER, {row["id"] for row in result["state"]["projects"]["example/project"]["cache"][REPO]["items"]})
+
+        mixed = Api()
+        mixed.details[OLDER]["comment"] = (
+            "Co-authored-by: @non-standard-handle\n"
+            "Co-authored-by: Owner <alias@example.test>\n"
+            "Co-authored-by: Broken <not-an-email"
+        )
+        credited = collect(mixed)
+        self.assertEqual(credited["sources"][0]["status"], "ready")
+        self.assertEqual(credited["sources"][0]["days"][-1]["commits"], 1)
+        item = next(row for row in credited["state"]["projects"]["example/project"]["cache"][REPO]["items"]
+                    if row["id"] == OLDER)
+        self.assertTrue(item["coauthor"])
+
+    def test_non_string_commit_comment_still_rejects_invalid_payload(self):
+        for bad_comment in (None, 123, ["Co-authored-by: Owner <alias@example.test>"]):
+            with self.subTest(bad_comment=bad_comment):
+                api = Api()
+                api.details[OLDER]["comment"] = bad_comment
                 result = collect(api)
                 self.assertIsNone(result["sources"][0]["days"][-2]["commits"])
                 self.assertIn("Invalid ADO commit comment", result["collection"]["reasons"])
@@ -859,16 +886,22 @@ class AdoTests(unittest.TestCase):
         recovered = collect(api, previous=partial)
         self.assertEqual(recovered["sources"][0]["days"][-2]["prs"], 101)
 
-    def test_creator_mismatch_malformed_coauthor_and_bad_scope_fail_closed(self):
+    def test_creator_mismatch_invalid_comment_and_bad_scope_fail_closed(self):
         api = Api()
         api.prs[0]["createdBy"]["id"] = "99999999-2222-3333-4444-555555555555"
         bad_pr = collect(api)
         self.assertEqual(bad_pr["sources"][0]["status"], "partial")
         self.assertIsNone(bad_pr["sources"][0]["days"][-1]["prs"])
         api = Api()
-        api.details[OLDER]["comment"] = "Co-authored-by: unclear person"
+        api.details[OLDER]["comment"] = None
         bad_commit = collect(api)
         self.assertIsNone(bad_commit["sources"][0]["days"][-2]["commits"])
+        api = Api()
+        api.details[OLDER]["comment"] = "Co-authored-by: unclear person"
+        ignored_trailer = collect(api)
+        self.assertEqual(ignored_trailer["sources"][0]["status"], "ready")
+        self.assertEqual(ignored_trailer["sources"][0]["days"][-2]["commits"], 1)
+        self.assertEqual(ignored_trailer["sources"][0]["days"][-1]["commits"], 0)
         for invalid in ["https://dev.azure.com/example/../_git/thing", "https://evil.test/example/project",
                         "https://dev.azure.com/example/project?token=secret"]:
             config = copy.deepcopy(CONFIG)

@@ -17,7 +17,6 @@ DATE_BASIS = {"prs": "created-at/Asia-Shanghai", "commits": "author-at/Asia-Shan
 TZ = ZoneInfo("Asia/Shanghai")
 GUID = re.compile(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", re.I)
 SHA = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", re.I)
-COAUTHOR_PREFIX = re.compile(r"^[ \t]*(?i:Co-authored-by):", re.M)
 COAUTHOR = re.compile(r"^[ \t]*(?i:Co-authored-by):[ \t]*(?P<name>.+?)[ \t]*<(?P<email>[^<>\s]+@[^<>\s]+)>[ \t]*$", re.M)
 COAUTHOR_ESCAPED = re.compile(r"^[ \t]*(?i:Co-authored-by):[ \t]*(?P<name>.+?)[ \t]*&lt;(?P<email>[^<>&\s]+@[^<>&\s]+)&gt;[ \t]*$", re.M)
 MAX_PROJECTS = 12
@@ -325,12 +324,15 @@ def credited_commit(reader, org, project, repo_id, item, emails, first):
     comment = detail.get("comment")
     if not isinstance(comment, str):
         raise ValueError("Invalid ADO commit comment")
-    matches = [*COAUTHOR.finditer(comment), *COAUTHOR_ESCAPED.finditer(comment)]
-    if (sorted(match.start() for match in matches) != [match.start() for match in COAUTHOR_PREFIX.finditer(comment)]
-            or any(not match.group("name").strip() or re.search(r"[<>]|&(?:lt|gt|amp);", match.group("name"), re.I)
-                   for match in matches)):
-        raise ValueError("Invalid ADO commit comment")
-    coauthors = {match.group("email").casefold() for match in matches}
+    # Real-world commit messages in shared repositories can include non-standard
+    # or prose "Co-authored-by:" lines; parse only well-formed trailers without
+    # aborting the repository scan on unrelated malformed lines.
+    coauthors = set()
+    for match in (*COAUTHOR.finditer(comment), *COAUTHOR_ESCAPED.finditer(comment)):
+        name = match.group("name").strip()
+        if not name or re.search(r"[<>]|&(?:lt|gt|amp);", name, re.I):
+            continue
+        coauthors.add(match.group("email").casefold())
     author_email = detail["author"].get("email", "").casefold()
     if author_email not in emails and not coauthors.intersection(emails):
         return None
