@@ -203,7 +203,7 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         cfg,
         patch: {
           disabledEngines: patch.disabledEngines,
-          defaultModelSelection: patch.defaultModelSelection,
+          defaultModelSelection: patch.defaultModelSelection ?? undefined,
           automaticRecovery: patch.automaticRecovery,
           threadTitles: patch.threadTitles,
           newBotDefaults: patch.newBotDefaults,

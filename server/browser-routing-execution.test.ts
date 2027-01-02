@@ -438,7 +438,7 @@ describe("Browser routing real execution-chain E2E integration (side-effect-free
     ]);
     const byId = new Map([localBot, browserOnlyBot, offBot].map((b) => [b.id, b]));
     const ownThreads = createOwnThreads({
-      store: { bot: (id) => byId.get(id) ?? null, taskByThread: (_b, tid) => tasks.get(tid), projectBotForTask: (id) => byId.get(id) ?? null },
+      store: { bot: (id) => byId.get(id) ?? null, taskByThread: (_b, tid) => tasks.get(tid), projectBotForTask: (id) => byId.get(id) ?? null, activePath: () => [] },
       registry: { instances: () => [], cliTarget: () => ({ driverKind: "codex" }) },
       node: () => undefined, current: () => undefined, proposalRefusal: () => null, givesWay: () => null,
       modelName: (s) => s.model, hint: () => ({ why: "", connect: "" }), sourceLevel: () => "ask", mayRaise: () => true, bridged: () => false,

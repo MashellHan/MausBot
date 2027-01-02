@@ -645,7 +645,8 @@ it("bots.skills updates multiple bots in one call (botIds and assignments) and o
       step({ action: "set", id: "bots.skills", value: JSON.stringify({ botIds: "all", skills: ["triage", "shared-rule"] }) }),
     ], 60_000);
     const [uniform] = results(await finished("SKILLS-BATCH"));
-    expect(uniform).toMatchObject({ isError: false, text: expect.stringMatching(new RegExp(`^Done: Give ${allBots.length} bots \\(.+\\) the library skills triage, shared-rule\\.`)) });
+    const expectedCount = allBots.length <= 3 ? `${allBots.length} bots \\(.+\\)` : `${allBots.length} bots`;
+    expect(uniform).toMatchObject({ isError: false, text: expect.stringMatching(new RegExp(`^Done: Give ${expectedCount} the library skills triage, shared-rule\\.`)) });
     for (const one of allBots) expect(await assigned(one.id)).toEqual(["triage", "shared-rule"]);
     expect(await granted(peer.id)).toContain("shared-rule");
 

@@ -497,7 +497,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
       }
       return json(res, 200, { installing: antigravityInstallRunning(), ...(antigravityInstallStep() ? { step: antigravityInstallStep() } : {}) });
     }
-    const instanceAction = /^\/api\/instances\/([\w.-]+)\/(refresh-models|install|check|auth\/start|auth\/terminal|auth\/complete|auth\/cancel|auth\/sign-out)$/.exec(path);
+    const instanceAction = /^\/api\/instances\/([\w.-]+)\/(refresh-models|install|check|auth\/start|auth\/complete|auth\/cancel|auth\/sign-out)$/.exec(path);
     if (method === "POST" && instanceAction) {
       if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
         return json(res, 415, { error: "content-type must be application/json" });
@@ -589,22 +589,6 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
             return json(res, 401, { error: "Your session ended. Start a new sign-in." });
           }
           return json(res, 200, { auth: started });
-        }
-        if (action === "auth/terminal") {
-          const instance = registry.get(instanceId);
-          if (!instance) return json(res, 404, { error: "unknown instance" });
-          if (claudeSignIn() !== "terminal") {
-            return json(res, 403, { error: `Signing in with Terminal works only in the ${productName()} app on the computer it runs on. Use the sign-in steps shown here instead.` });
-          }
-          if (!instance.openSignInTerminal) return json(res, 400, { error: "This account does not sign in with Terminal." });
-          await readBody(req, 4096);
-          const current = registry.get(instanceId);
-          if (!current?.openSignInTerminal) return json(res, 404, { error: "unknown instance" });
-          const disabled = disabledEngineRefusal(current.driverKind, cfg);
-          if (disabled) return json(res, 409, { error: disabled, code: "engine_disabled" });
-          await current.openSignInTerminal();
-          registry.forgetSnapshots();
-          return json(res, 200, { ok: true });
         }
         if (action === "auth/sign-out") {
           const instance = registry.get(instanceId);

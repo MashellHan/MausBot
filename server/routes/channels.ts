@@ -121,7 +121,7 @@ export interface ChannelRouteDeps {
   cancelGroupTurnOperations(groupId: string, threadId: string): void;
   /** Whether this bot's live turn in the thread is a job another bot handed it. */
   speakerOnHandedWork(threadId: string, botId: string): boolean;
-  liveTurn(threadId: string): string | undefined;
+  liveTurn?(threadId: string): string | undefined;
   drainQueuedChannelSends(threadId?: string): ChannelQueueDrainResult | undefined;
   clearTurnDigestState(threadId: string): void;
   closeOpenApprovals(threadId: string): void;
@@ -879,7 +879,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
           if (!ownsThread) {
             return { status: 409, body: { error: "the channel switched tasks before it could be interrupted" } };
           }
-          if (!stopReachesLiveTurn(body.turnId, deps.liveTurn(body.threadId))) return { status: 200, body: { ok: true, outcome: "already-stopped" } };
+          if (!stopReachesLiveTurn(body.turnId, deps.liveTurn?.(body.threadId))) return { status: 200, body: { ok: true, outcome: "already-stopped" } };
         }
         const activeThreads = [...new Set([
           ...[...(groupTurnOperations.get(group.id) ?? [])].filter((operation) => !operation.cancelled).map((operation) => operation.threadId),

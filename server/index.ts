@@ -512,7 +512,7 @@ import { testDisk } from "./app-file-space.ts";
 import { createAppFileSendGuard } from "./app-file-guard.ts";
 import { connectorAccessDecision, describeConnectorScopes } from "../shared/connector-scopes.ts";
 import { bindThreadLogCapProvider, threadLogCapOrDefault } from "./thread-log-rotation.ts";
-import { createTunnelRequestHandler, doorBaseUrl, listenWebhookIngress, type WebhookIngress } from "./webhook-ingress.ts"; import { createBotApiHost } from "./bot-api-host.ts"; import { BotApiManager } from "./bot-api.ts"; import { BOT_API_PARTS, BOT_API_REFUSAL, BOT_API_TOOLS, botApiRouteRefused } from "./bot-api-fence.ts";
+import { createTunnelRequestHandler, doorBaseUrl, listenWebhookIngress, webhookReach, type WebhookIngress } from "./webhook-ingress.ts"; import { createBotApiHost } from "./bot-api-host.ts"; import { BotApiManager } from "./bot-api.ts"; import { BOT_API_PARTS, BOT_API_REFUSAL, BOT_API_TOOLS, botApiRouteRefused } from "./bot-api-fence.ts";
 import { addressFor } from "./webhook-address.ts";
 import { assertModelVariantSupported, memberTurnSelection } from "./member-turn.ts";
 import { WebhookManager } from "./webhooks.ts";
@@ -7107,54 +7107,15 @@ function drainQueuedSendsNow() {
   );
 }
 
-const directDelivery = createDirectDelivery({
-  admit: (botId, threadId) => admit("direct", {}, {
-    atCapacity: botAtThreadCapacity(botId, threadId),
-    threadBusy: threadBusy(botId, threadId),
-    groupTurn: roomTurnHolds(activeGroupTurnForBot(botId, threadId), threadId, true),
-    parksBehindCoordination: parksBehindCoordination(botId, threadId),
-  }),
-  queue: (line, reason) => queueSteeredMessage(line.botId, line.threadId, line.text, {
-    replyToId: line.replyTo?.id, sendId: line.sendId,
-    dataContext: line.dataContext, fromApp: line.app?.fromApp, pointedRefs: line.app?.pointed, mentions: line.mentions, tagAnswers: line.tagAnswers,
-    reason,
-    prompt: (line.app?.context ?? "") + appMentionPrompt(line.apps) + personPrompt(line.threadId, line.sender, promptWithReply(promptWithDataContext(line.text, line.dataContext), line.replyTo, userNameFor(line.threadId)), line.fromDevice),
-    sender: line.sender, ...(line.fromDevice ? { fromDevice: line.fromDevice } : {}), trigger: line.trigger, via: line.via, callId: line.callId, reaction: line.replyTo?.reactedWith,
-  }),
-  start: (line) => startTurn(line.botId, line.text, {
-    threadId: line.threadId, replyTo: line.replyTo, sendId: line.sendId, sender: line.sender, ...(line.fromDevice ? { fromDevice: line.fromDevice } : {}),
-    trigger: line.trigger, via: line.via, callId: line.callId, dataContext: line.dataContext, app: line.app, mentions: line.mentions, apps: line.apps, tagAnswers: line.tagAnswers,
-    userMessage: line.userMessage, onDispatch: line.onDispatch, attemptedRecoveryModels: line.attemptedRecoveryModels, recoveryLimits: line.recoveryLimits, allowRoomTurnElsewhere: true,
-  }),
+const { directDelivery, startOrQueueDirectMessage } = createDirectDelivery({
+  atCapacity: botAtThreadCapacity,
+  threadBusy,
+  groupTurn: (botId, threadId) => roomTurnHolds(activeGroupTurnForBot(botId, threadId), threadId, true),
+  parksBehindCoordination,
+  prompt: (line) => (line.app?.context ?? "") + appMentionPrompt(line.apps) + personPrompt(line.threadId, line.sender, promptWithReply(promptWithDataContext(line.text, line.dataContext), line.replyTo, userNameFor(line.threadId)), line.fromDevice),
+  start: startTurn,
   why: waitWords.queued,
 });
-
-async function startOrQueueDirectMessage(botId: string, threadId: string, text: string, replyTo?: ReplyTarget, sendId?: string, sender?: ResolvedSender, trigger?: UsageTrigger, via?: "call", callId?: string, dataContext?: DataContext, app?: DirectApp, mentions?: string[], apps?: string[], fromDevice?: string, tagAnswers?: true) {
-  const decision = admit("direct", {}, {
-    atCapacity: botAtThreadCapacity(botId, threadId),
-    threadBusy: threadBusy(botId, threadId),
-    groupTurn: roomTurnHolds(activeGroupTurnForBot(botId, threadId), threadId, true),
-    parksBehindCoordination: parksBehindCoordination(botId, threadId),
-  });
-  if (decision.action === "queue") {
-    const queued = queueSteeredMessage(botId, threadId, text, {
-      replyToId: replyTo?.id,
-      sendId,
-      dataContext, fromApp: app?.fromApp, pointedRefs: app?.pointed, mentions, tagAnswers,
-      reason: decision.reason,
-      prompt: (app?.context ?? "") + appMentionPrompt(apps) + personPrompt(threadId, sender, promptWithReply(promptWithDataContext(text, dataContext), replyTo, userNameFor(threadId)), fromDevice),
-      sender,
-      ...(fromDevice ? { fromDevice } : {}),
-      trigger,
-      via,
-      callId,
-      reaction: replyTo?.reactedWith,
-    });
-    return { ok: true as const, queued: true as const, queueId: queued.id, threadId, at: queued.queuedAt, reason: decision.reason, why: waitWords.queued(threadId, decision.reason) };
-  }
-  const message = await startTurn(botId, text, { threadId, replyTo, sendId, sender, ...(fromDevice ? { fromDevice } : {}), trigger, via, callId, dataContext, app, mentions, apps, tagAnswers, allowRoomTurnElsewhere: true });
-  return { ok: true as const, threadId, message };
-}
 
 function directSendRefusal(botId: string, threadId: string): DirectSendRefused | null { const standIn = store.standIns.get(botId); if (standIn) return new DirectSendRefused(409, { error: botMoveRefusal(standIn)!, code: "moved" });
   try {
@@ -9527,11 +9488,15 @@ try {
   webhookIngressError = error instanceof Error ? error.message : String(error);
   console.error(`openmausbot webhook receiver unavailable: ${webhookIngressError}`);
 }
-const webhookIngressStatus = () => ({
-  available: Boolean(webhookIngress),
-  baseUrl: webhookIngress?.baseUrl ?? `http://127.0.0.1:${WEBHOOK_PORT}`,
-  ...(webhookIngressError ? { error: webhookIngressError } : {}),
-});
+const webhookIngressStatus = () => {
+  const baseUrl = webhookIngress?.baseUrl ?? `http://127.0.0.1:${WEBHOOK_PORT}`;
+  return {
+    available: Boolean(webhookIngress),
+    baseUrl,
+    reach: webhookReach(baseUrl),
+    ...(webhookIngressError ? { error: webhookIngressError } : {}),
+  };
+};
 webhookBase = doorBaseUrl(webhookIngress, process.env[SERVES_TUNNEL_ENV] === "1");
 ROUTES.push(createTeamFilesRoutes({ files: teamFilesHost.files, actor: (auth) => auth.kind === "session" && auth.session.email ? { person: personKey(auth.session), admin: auth.scopes.includes("admin") } : null, personName: (person) => teamHost.personName(person), botName: (botId) => store.bot(botId)?.name })); ROUTES.push(createWebhookRoutes({ webhooks, ingress: webhookIngressStatus, visible: (auth) => visibleTo(viewerFor(auth)) }), botApi.routes);
 

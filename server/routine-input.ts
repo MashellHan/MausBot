@@ -158,7 +158,7 @@ export function sanitizeInput(input: RoutineInput, after: number, _kept?: unknow
   if (botIds && (target !== "bot" || checks || input.deliver != null || sameConversation || schedule.type === "limit_reset")) throw userErrorThrown("serverError.routine.severalBots");
   if (creating && input.sameConversation === undefined) sameConversation = keepsOneConversationByDefault({ target, schedule, useLentComputer, botIds, deliver: input.deliver });
   // Each run of such a routine starts a new session (routine-same-conversation.ts), so the last run's report is what it knows of it.
-  if (creating && input.continuity === undefined && sameConversation && schedule.type !== "event" && !roomTarget) continuity = true;
+  if (creating && input.continuity === undefined && sameConversation && !roomTarget) continuity = true;
   return {
     name,
     prompt,

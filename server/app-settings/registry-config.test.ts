@@ -648,8 +648,8 @@ describe("configEntries", () => {
     const botSkills = h.get("bots.skills");
 
     expect(botSkills.read()).toBe("");
-    expect(botSkills.current({ botId: "bot-1" })).toEqual({ botId: "bot-1", skills: ["code-review"] });
-    expect(botSkills.current({ botId: "bot-2" })).toEqual({ botId: "bot-2", skills: [] });
+    expect(botSkills.current({ botId: "bot-1" })).toEqual({ botId: "bot-1", skills: ["code-review"], state: { optOuts: [], chiefChoices: {} } });
+    expect(botSkills.current({ botId: "bot-2" })).toEqual({ botId: "bot-2", skills: [], state: { optOuts: [], chiefChoices: {} } });
     expect(botSkills.current({ botId: "ghost" })).toBeUndefined();
 
     expect(botSkills.value.safeParse({ botId: "bot-1", skills: ["a", "b"] }).success).toBe(true);
