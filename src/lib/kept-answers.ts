@@ -45,8 +45,9 @@ function forgetSettled(threadId: string, card: Message["card"]): void {
 }
 
 function onFrame(frame: ServerFrame): void {
-  if (frame.kind === "message" || frame.kind === "message.patch") forgetSettled(frame.threadId, (frame.message as Message | undefined)?.card);
-  else if (frame.kind === "thread.deleted") forget((spot) => frame.threadIds.includes(spot.threadId));
+  const candidate = frame as ServerFrame | { kind: "thread.deleted"; threadIds?: readonly string[] };
+  if (candidate.kind === "message" || candidate.kind === "message.patch") forgetSettled(candidate.threadId, (candidate.message as Message | undefined)?.card);
+  else if (candidate.kind === "thread.deleted" && Array.isArray(candidate.threadIds)) forget((spot) => candidate.threadIds!.includes(spot.threadId));
 }
 
 /** Forgets what is settled, on whatever device, what is deleted, and everything once another account is in use. */
