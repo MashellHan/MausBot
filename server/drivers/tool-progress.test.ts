@@ -108,6 +108,32 @@ describe("ACP: a tool call still running", () => {
     expect(acpToolProgress({ sessionUpdate: "tool_call", toolCallId: "t1", kind: "think" })).toBeNull();
     expect(acpToolProgress({ sessionUpdate: "agent_message_chunk", content: { text: "hi" } })).toBeNull();
   });
+
+  it("bounds content scanning on huge diff arrays", () => {
+    let accessed = 0;
+    const rawContent = Array.from({ length: 5_000 }, (_, i) => ({
+      type: "diff",
+      path: `/work/f-${i}.ts`,
+      oldText: "old",
+      newText: "1234",
+    }));
+    const tracked = new Proxy(rawContent, {
+      get(target, prop, receiver) {
+        if (typeof prop === "string" && /^\d+$/.test(prop)) accessed += 1;
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+
+    const report = acpToolProgress({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "e-huge",
+      kind: "edit",
+      status: "in_progress",
+      content: tracked,
+    });
+    expect(report).toMatchObject({ activity: "edit", file: "f-0.ts", bytes: 64 * 4, itemId: "e-huge", toolState: "running" });
+    expect(accessed).toBeLessThanOrEqual(64);
+  });
 });
 
 describe("a running command's output, as engines stream it", () => {
@@ -125,5 +151,23 @@ describe("a running command's output, as engines stream it", () => {
     expect(acpToolOutput({ sessionUpdate: "tool_call_update", toolCallId: "c1", status: "completed",
       content: [{ type: "content", content: { type: "text", text: "done" } }] })).toBeNull();
     expect(acpToolOutput({ sessionUpdate: "tool_call_update", toolCallId: "c1", status: "in_progress", content: [{ type: "terminal", terminalId: "t" }] })).toBeNull();
+  });
+
+  it("keeps only the bounded 16 KiB tail when a running ACP call emits megabytes of output", () => {
+    const head = "HEAD-".repeat(10_000);
+    const tail = "TAIL-END-MARKER";
+    const output = acpToolOutput({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "c-big",
+      status: "in_progress",
+      content: [
+        { type: "content", content: { type: "text", text: head } },
+        { type: "content", content: { type: "text", text: `${"m".repeat(20_000)}${tail}` } },
+      ],
+    });
+    expect(output).not.toBeNull();
+    expect(output!.text.length).toBe(16 * 1024);
+    expect(output!.text.endsWith(tail)).toBe(true);
+    expect(output!.text).not.toContain("HEAD-");
   });
 });

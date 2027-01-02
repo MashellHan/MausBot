@@ -437,7 +437,7 @@ describe("DeepSeek Harness after a provider was added in dsh since its process s
       config: { cli: FAKE_CLI, fullAuto: false, workspace: scratch },
       environment: {
         HOME: scratch, USERPROFILE: scratch, DSH_HOME: join(scratch, "dsh"), DEEPSEEK_API_KEY: "sk-fixture",
-        FAKE_ACP_MODELS_FILE: modelsFile, FAKE_ACP_LAUNCH_COUNT_FILE: join(scratch, "launches"),
+        FAKE_ACP_MODELS_FILE: modelsFile,
         FAKE_ACP_RPC_APPEND_FILE: join(scratch, "rpc.jsonl"),
       },
     });
@@ -448,11 +448,9 @@ describe("DeepSeek Harness after a provider was added in dsh since its process s
       const done = await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
       return { done, events: recorder.events.filter((event) => event.turnId === turnId) };
     };
-    const launches = () => Number(readFileSync(join(scratch, "launches"), "utf8"));
     const countRequests = (method: string) => readFileSync(join(scratch, "rpc.jsonl"), "utf8").trim().split("\n")
       .filter((line) => (JSON.parse(line) as { method: string }).method === method).length;
-    const prompts = () => countRequests("session/prompt");
-    return { run, launches, prompts, countRequests, modelsFile };
+    return { run, countRequests, modelsFile };
   };
 
   it("sends the wire pair for the picker id and reports it on session.started", async () => {
@@ -475,18 +473,16 @@ describe("DeepSeek Harness after a provider was added in dsh since its process s
     expect(f.countRequests("initialize")).toBe(1);
   });
 
-  it("never swaps a catalog model for another one: fails the stale process and retries on a fresh one", async () => {
+  it("never swaps a catalog model for another one: a stale process gives way to a fresh one in the same turn", async () => {
     const f = await open();
     expect((await f.run("deepseek-official/deepseek-v4-flash")).done).toMatchObject({ ok: true });
     writeFileSync(f.modelsFile, `${base}\n${added}\n`);
-    const stale = await f.run(addedPicker);
-    expect(stale.done).toMatchObject({ ok: false });
-    expect(stale.events.some((event) => event.type === "runtime.notice")).toBe(false);
-    expect(stale.events.find((event) => event.type === "runtime.error")).toMatchObject({ message: expect.stringContaining("deepseek-v4-pro") });
-    expect(f.prompts()).toBe(1);
-    const retry = await f.run(addedPicker);
-    expect(retry.done).toMatchObject({ ok: true });
-    expect(f.launches()).toBe(2);
+    const { done, events } = await f.run(addedPicker);
+    expect(done).toMatchObject({ ok: true });
+    expect(events.filter((event) => event.type === "runtime.notice" || event.type === "runtime.error")).toEqual([]);
+    expect(events.filter((event) => event.type === "session.started").at(-1)).toMatchObject({ model: added });
+    expect(f.countRequests("session/prompt")).toBe(2);
+    expect(f.countRequests("initialize")).toBe(2);
   });
 });
 

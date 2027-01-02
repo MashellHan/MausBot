@@ -284,7 +284,6 @@ const support: AcpSupport & Required<Pick<AcpSupport, "configureSession">> = {
     const output = antigravitySessionOutputDirectory(antigravityProfileDirectory(instanceId), sessionId);
     return [...(turn.skillFiles ?? []).map(dirname), ...(output ? [output] : [])];
   },
-  sanitizeToolPayload: true,
   updateFilter: antigravityUpdateFilter,
   trackFilteredTools: true,
   turnObserver: antigravityTurnObserver,
